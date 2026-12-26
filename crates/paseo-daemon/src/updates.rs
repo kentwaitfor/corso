@@ -25,6 +25,8 @@ pub use terminals::TerminalNotice;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     Agent(Snapshot),
+    /// The same in the form of a saved agent, whose conversation is not open.
+    AsSaved(Snapshot),
     /// The agent with this id was deleted.
     Removed {
         agent: String,
