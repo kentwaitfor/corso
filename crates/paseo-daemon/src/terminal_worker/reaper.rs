@@ -112,6 +112,20 @@ pub async fn reap(home: &Path, grace: Duration, only: Option<&[PathBuf]>) -> Res
     }
 }
 
+/// Tries again what an earlier try could not end. For somebody who does not want to touch the terminals of a daemon that
+/// runs.
+pub async fn retry(home: &Path) -> Result<(), ReapError> {
+    let records = record::all(home)?;
+    let found = records.found.into_iter();
+    let closing = found.filter(|one| one.record.closing.is_some());
+    let unreadable = records.unreadable.into_iter().map(|one| one.path);
+    let paths: Vec<_> = closing.map(|one| one.path).chain(unreadable).collect();
+    if paths.is_empty() {
+        return Ok(());
+    }
+    reap(home, Duration::ZERO, Some(&paths)).await
+}
+
 struct Candidate {
     program: TerminalProgram,
     state: Program,
@@ -144,10 +158,14 @@ async fn reap_one(home: &Path, found: Found, grace: Duration) -> io::Result<Vec<
     if no_list.is_none() {
         if tracked.worker == Worker::Owned && !grace.is_zero() {
             let until = Instant::now() + grace;
-            if let Err(error) = link::shut_down(record, grace).await {
+            let asked = link::shut_down(record, grace).await;
+            tracked.settle(until).await;
+            // One without terminals ends when its daemon leaves, so it can be gone before it hears this.
+            if let Err(error) = asked
+                && tracked.worker.is_open()
+            {
                 tracing::warn!(%error, worker = %record.pid, "a terminal worker does not answer");
             }
-            tracked.settle(until).await;
         }
         if tracked.is_open() {
             tracked.kill().await;
