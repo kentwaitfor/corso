@@ -7,7 +7,6 @@ mod adapters;
 mod agent_tools;
 mod agents;
 mod catalogs;
-mod code_hosts;
 mod commands;
 mod config;
 mod connections;
@@ -30,7 +29,6 @@ mod supervisor;
 mod terminal_worker;
 mod terminals;
 mod updates;
-mod watches;
 mod worker;
 mod workspaces;
 

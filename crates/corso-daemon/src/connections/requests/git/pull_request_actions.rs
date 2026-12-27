@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_code_hosts::Opened;
 use corso_core::pull_requests::{Action, Current, Method, NewRequest, NotAllowed};
 use corso_git as git;
 use corso_protocol::{
@@ -19,7 +20,6 @@ use corso_protocol::{
 use super::actions::{Described, act, finish};
 use super::pull_requests::ask_again;
 use super::{Reply, unknown};
-use crate::code_hosts::Opened;
 use crate::connections::agent_requests::on_screen;
 use crate::connections::describe::number;
 use crate::connections::outbox::Outbox;

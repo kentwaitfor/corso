@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_code_hosts::Said;
 use corso_core::pull_requests::{
     Access, Check, CheckResult, Checks, Facts, GitHubFacts, GitLabFacts, Mergeable, PullRequest,
     Review,
@@ -15,7 +16,6 @@ use corso_protocol::{
 use serde_json::{Map, Value, json};
 
 use super::unknown;
-use crate::code_hosts::Said;
 use crate::connections::Daemon;
 use crate::connections::describe::{number, traits};
 use crate::workspaces::Looker;

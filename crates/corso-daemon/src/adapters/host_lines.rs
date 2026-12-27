@@ -7,6 +7,7 @@ use std::task::{Context, Poll, ready};
 use axum::Error;
 use axum::extract::ws::{CloseFrame, Message};
 use axum::http::{HeaderMap, HeaderValue};
+use corso_code_hosts::ssh::Tunnel;
 use corso_core::hosts::{Place, Target, Trouble};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::net::UnixStream;
@@ -16,7 +17,6 @@ use tokio_tungstenite::tungstenite::{self, protocol};
 use url::Url;
 
 use super::relay_socket::{RelaySocket, Transport, limits, stream_to};
-use super::ssh::Tunnel;
 
 /// What a daemon is asked for on a connection that already leads to it.
 const NEAR: &str = "ws://localhost/ws";

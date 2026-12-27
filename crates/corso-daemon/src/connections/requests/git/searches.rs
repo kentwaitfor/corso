@@ -1,5 +1,6 @@
 //! Requests that search the issues and pull requests of a repository.
 
+use corso_code_hosts::{Failure, There};
 use corso_core::pull_requests::Access;
 use corso_core::remotes::HostKind;
 use corso_core::tickets::{Kind, Ticket};
@@ -12,7 +13,6 @@ use serde_json::{Value, json};
 
 use super::Reply;
 use super::pull_request_details::{there, why_no_access};
-use crate::code_hosts::{Failure, There};
 use crate::connections::Daemon;
 
 /// Gives the request back if it is about something else.

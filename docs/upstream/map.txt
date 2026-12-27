@@ -109,6 +109,7 @@ paseo packages/server/src/server/session/agent-config/
 paseo packages/server/src/server/session/agent-queue-source*
 paseo packages/server/src/server/session/agent-updates/
 paseo packages/server/src/server/session/legacy-rewind-epoch/
+ours  crates/corso-code-hosts/src/watches*
 ours  crates/corso-core/src/agents*
 ours  crates/corso-core/src/asking.rs
 ours  crates/corso-core/src/watches*
@@ -128,7 +129,6 @@ ours  crates/corso-daemon/src/connections/retiring.rs
 ours  crates/corso-daemon/src/connections/subagent_requests.rs
 ours  crates/corso-daemon/src/followers.rs
 ours  crates/corso-daemon/src/older_agents.rs
-ours  crates/corso-daemon/src/watches*
 
 ### Timeline
 paseo packages/server/src/server/agent/agent-stream-coalescer*
@@ -358,18 +358,18 @@ paseo packages/server/src/server/forge-web*
 paseo packages/server/src/services/
 paseo packages/server/src/utils/change-request-checkout*
 paseo packages/server/src/utils/ssh-hostname*
+ours  crates/corso-code-hosts/
+ours  crates/corso-code-hosts/src/gitea*
+ours  crates/corso-code-hosts/src/github*
+ours  crates/corso-code-hosts/src/gitlab*
+ours  crates/corso-code-hosts/src/host_program.rs
+ours  crates/corso-code-hosts/src/patience.rs
+ours  crates/corso-code-hosts/src/ssh.rs
 ours  crates/corso-core/src/git/offered.rs
 ours  crates/corso-core/src/git/provenance.rs
 ours  crates/corso-core/src/pull_requests*
 ours  crates/corso-core/src/remotes*
 ours  crates/corso-core/src/tickets.rs
-ours  crates/corso-daemon/src/adapters/gitea*
-ours  crates/corso-daemon/src/adapters/github*
-ours  crates/corso-daemon/src/adapters/gitlab*
-ours  crates/corso-daemon/src/adapters/host_program.rs
-ours  crates/corso-daemon/src/adapters/patience.rs
-ours  crates/corso-daemon/src/adapters/ssh.rs
-ours  crates/corso-daemon/src/code_hosts*
 ours  crates/corso-daemon/src/connections/describe/hosted.rs
 ours  crates/corso-daemon/src/connections/host_looks.rs
 ours  crates/corso-daemon/src/connections/outbox/looks.rs
@@ -1687,7 +1687,7 @@ ours  crates/clippy.toml
 ours  crates/corso-core/Cargo.toml
 ours  crates/corso-core/src/lib.rs
 ours  crates/corso-daemon/Cargo.toml
-ours  crates/corso-git/Cargo.toml
 ours  crates/corso-daemon/src/adapters.rs
+ours  crates/corso-git/Cargo.toml
 ours  crates/corso-system/Cargo.toml
 ours  crates/corso-system/src/lib.rs

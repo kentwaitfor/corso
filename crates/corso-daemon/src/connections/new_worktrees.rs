@@ -1,12 +1,12 @@
 //! Makes a worktree for a new workspace, also from a pull request.
 
+use corso_code_hosts::{CodeHosts, There};
 use corso_core::git::{NewName, Urgency, Wanted};
 use corso_core::remotes::HostKind;
 use corso_core::workspaces::Wishes;
 use corso_git as git;
 use corso_git::NotMade;
 
-use crate::code_hosts::{CodeHosts, There};
 use crate::workspaces::{Directory, Entry, OpenError, Source};
 
 /// What a client wants.

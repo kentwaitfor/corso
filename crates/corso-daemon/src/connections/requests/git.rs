@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_code_hosts::Web;
 use corso_core::git::{Change, Commit, Distance, PUBLISH_REMOTE, Upstream};
 use corso_git as git;
 use corso_git::Report;
@@ -36,7 +37,6 @@ pub use pull_requests::describe as describe_pull_request;
 pub use worktrees::source as worktree;
 
 use super::{Reply, unless_missing};
-use crate::code_hosts::Web;
 use crate::connections::agent_requests::on_screen;
 use crate::connections::describe::forge_web;
 use crate::connections::outbox::Outbox;

@@ -1,5 +1,7 @@
 //! Projects that come from another machine.
 
+use corso_code_hosts::Failure;
+use corso_code_hosts::Hosted;
 use corso_core::remotes::{Protocol, Source};
 use corso_protocol::{
     GithubRepository, GithubRepositoryVisibility as Visibility, ProjectGithubCloneProtocol,
@@ -13,8 +15,6 @@ use corso_protocol::{
     WorkspaceGithubSearchRepositoriesResponsePayloadUnavailable as Unavailable,
 };
 
-use crate::adapters::github::Hosted;
-use crate::code_hosts::Failure;
 use crate::connections::Daemon;
 use crate::connections::outbox::Outbox;
 
