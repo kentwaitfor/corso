@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { owner, type Tools } from "../../support/agent-tools.ts";
+import { DaemonClient } from "../../support/daemon-client.ts";
 import { createDaemonTestContext, type DaemonTestContext } from "../../support/daemon-test-context.ts";
 
 const URL = "https://github.com/team/app/pull/7";
@@ -149,6 +150,9 @@ test("a watch outlives the daemon until the user stops it or archives the agent"
   await vi.waitFor(() => expect(looks()).toHaveLength(2), NEWS);
   expect(news()).toEqual([]);
   await ctx.daemon.restart();
+  await ctx.client.close();
+  ctx.client = new DaemonClient({ url: ctx.daemon.url });
+  await ctx.client.connect();
   await expect.poll(news, NEWS).toHaveLength(2);
   for (const text of news()) expect(text).toContain("Checks passed on def.");
 
