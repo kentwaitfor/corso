@@ -44,11 +44,11 @@ pub async fn invite(home: &Path) -> Result<Outcome, Failure> {
         String::new(),
         "The address works once. An earlier one does not work any more.".into(),
     ];
-    lines.push(match listen.is_near() {
-        true => format!(
-            "This daemon listens only on this machine, at {listen}. To reach it from another one, change daemon.listen."
+    lines.push(match &listen {
+        Address::Network { port, .. } if listen.is_near() => format!(
+            "This daemon listens only on this machine, at {listen}. To reach it from another one, change daemon.listen. If the other machine reaches this one over SSH, put ssh://{host_name}?daemonPort={port}& in place of tcp://{place}?."
         ),
-        false => format!("Change {place} if the other machine reaches this one in another way."),
+        _ => format!("Change {place} if the other machine reaches this one in another way."),
     });
     let data = json!({ "address": address, "expiresInSeconds": seconds });
     Ok(outcome(data, address, lines))

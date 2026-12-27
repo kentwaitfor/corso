@@ -8,13 +8,18 @@ use axum::Error;
 use axum::extract::ws::{CloseFrame, Message};
 use axum::http::{HeaderMap, HeaderValue};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use paseo_core::hosts::{Place, Target};
+use paseo_core::hosts::{Place, Target, Trouble};
 use tokio::net::UnixStream;
 use tokio_tungstenite::client_async_with_config;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{self, protocol};
+use url::Url;
 
 use super::relay_socket::{RelaySocket, Transport, limits, stream_to};
+use super::ssh::Tunnel;
+
+/// What a daemon is asked for on a connection that already leads to it.
+const NEAR: &str = "ws://localhost/ws";
 
 /// A WebSocket that this daemon opened, in the same form as one that it was asked for.
 pub struct HostSocket(RelaySocket);
@@ -32,21 +37,50 @@ pub fn has_keys(headers: &HeaderMap) -> bool {
     headers.get(KEYS.0).is_some_and(|value| value == KEYS.1)
 }
 
-/// `largest` is the largest message that may come in, in bytes. No error names the address, because a password can
-/// be in it.
-pub async fn dial(target: &Target, home: &Path, largest: usize) -> anyhow::Result<Dialed> {
-    let (stream, address): (Box<dyn Transport>, &str) = match &target.place {
-        Place::Web(url) => (stream_to(url).await?, url.as_str()),
-        Place::Socket(path) => {
-            let path = match path.strip_prefix("~/") {
-                Some(rest) => home.join(rest),
-                None => PathBuf::from(path),
-            };
-            let stream = UnixStream::connect(path).await?;
-            (Box::new(stream), "ws://localhost/ws")
-        }
-        Place::Ssh(_) => anyhow::bail!("this daemon cannot connect over SSH yet"),
+/// `largest` is the largest message that may come in, in bytes. The log does not name the address, because a password
+/// can be in it.
+pub async fn dial(target: &Target, home: &Path, largest: usize) -> Result<Dialed, Trouble> {
+    let (dialed, words) = match &target.place {
+        Place::Ssh(place) => match Tunnel::open(place) {
+            Ok((tunnel, words)) => {
+                let dialed = greet(NEAR, Box::new(tunnel), largest).await;
+                (dialed, Some(words))
+            }
+            Err(error) => (Err(error.into()), None),
+        },
+        Place::Web(url) => (reach(url, largest).await, None),
+        Place::Socket(path) => (enter(path, home, largest).await, None),
     };
+    match (dialed, words) {
+        (Ok(dialed), _) => Ok(dialed),
+        (Err(error), words) => {
+            tracing::debug!("cannot reach a host: {error:#}");
+            match words {
+                Some(words) => Err(words.trouble().await),
+                None => Err(Trouble::Unreachable),
+            }
+        }
+    }
+}
+
+async fn reach(url: &Url, largest: usize) -> anyhow::Result<Dialed> {
+    greet(url.as_str(), stream_to(url).await?, largest).await
+}
+
+async fn enter(path: &str, home: &Path, largest: usize) -> anyhow::Result<Dialed> {
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(path),
+    };
+    let stream = UnixStream::connect(path).await?;
+    greet(NEAR, Box::new(stream), largest).await
+}
+
+async fn greet(
+    address: &str,
+    stream: Box<dyn Transport>,
+    largest: usize,
+) -> anyhow::Result<Dialed> {
     let mut request = address.into_client_request()?;
     let (name, value) = KEYS;
     let headers = request.headers_mut();

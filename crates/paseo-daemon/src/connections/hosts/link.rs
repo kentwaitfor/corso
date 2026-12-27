@@ -76,11 +76,7 @@ pub async fn meet(
     card: &Card,
 ) -> Result<Met, Trouble> {
     let met = tokio::time::timeout(GREETING, async {
-        let dialed = dial(target, home, wire::LARGEST).await;
-        let Dialed { socket, has_keys } = dialed.map_err(|error| {
-            tracing::debug!("cannot reach a host: {error:#}");
-            Trouble::Unreachable
-        })?;
+        let Dialed { socket, has_keys } = dial(target, home, wire::LARGEST).await?;
         let (mut socket, key, password): (Line, _, _) = match (has_keys, key) {
             (true, key) => {
                 let called = keyed::call(socket, &card.keys, key, &card.label, target).await;
