@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use axum::{Extension, Router};
+use corso_git as git;
+use corso_opencode as opencode;
 use corso_system::leftovers::Leftovers;
 use corso_system::lock_file::Endpoints;
 use corso_system::machine_file::{self, MachineFile};
@@ -16,12 +18,12 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::catalog_file::CatalogFile;
+use crate::adapters::configured;
 use crate::adapters::equipped::{self, Door};
 use crate::adapters::listening::{Address, Listener, without_delay};
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
 use crate::adapters::storage::Storage;
-use crate::adapters::{configured, git, opencode};
 use crate::agents::Agents;
 use crate::agents::post::AgentAudience;
 use crate::catalogs::{self, Catalogs, Known};

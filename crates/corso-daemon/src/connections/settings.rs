@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_git as git;
 use corso_protocol::{
     DaemonConfigReloadRequest, DaemonConfigReloadResponse, DaemonConfigReloadResponsePayload,
     DaemonFrame, GetDaemonConfigRequestMessage, GetDaemonConfigResponseMessage,
@@ -14,7 +15,6 @@ use serde_json::{Value, json};
 
 use super::server_info::status;
 use super::{Daemon, Relay};
-use crate::adapters::git;
 use crate::agent_tools::Switches;
 use crate::config::{LISTEN, PASSWORD, Settings};
 use crate::updates::Update;

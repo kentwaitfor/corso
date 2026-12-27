@@ -1,10 +1,10 @@
+use corso_git::folders::folder;
 use corso_protocol::{
     FileDownloadTokenRequest, FileDownloadTokenResponse, FileDownloadTokenResponsePayload,
     SessionOutboundMessage as Answer,
 };
 
 use super::{Places, Refusal, aside};
-use crate::adapters::folder;
 use crate::connections::Daemon;
 use crate::connections::downloads::Offer;
 use crate::connections::outbox::Outbox;

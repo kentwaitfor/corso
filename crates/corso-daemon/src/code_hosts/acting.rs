@@ -2,10 +2,10 @@
 
 use corso_core::pull_requests::{Allowed, NewRequest};
 use corso_core::remotes::{Address, HostKind};
+use corso_git::Report;
 use tokio::time::Instant;
 
 use super::{CodeHost, CodeHosts, Failure, Opened, Place, REMEMBERED, locked};
-use crate::adapters::git::Report;
 
 /// Why something was not done on a code host.
 #[derive(Debug, thiserror::Error)]

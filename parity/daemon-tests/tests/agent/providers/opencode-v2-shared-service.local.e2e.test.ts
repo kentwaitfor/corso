@@ -26,7 +26,7 @@ import {
 
 const withOpenCode = Boolean(process.env.PARITY_OPENCODE);
 /** Paseo's plugin, letter by letter. */
-const PLUGIN = path.join(import.meta.dirname, "../../../../../crates/corso-daemon/src/adapters/opencode/plugin");
+const PLUGIN = path.join(import.meta.dirname, "../../../../../crates/corso-opencode/src/plugin");
 
 type NewAgent = Parameters<DaemonClient["createAgent"]>[0];
 /** Where the OpenCode server runs: named by the user, found running, or started by Paseo. */

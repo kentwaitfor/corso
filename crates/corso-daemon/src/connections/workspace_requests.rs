@@ -6,6 +6,7 @@ use std::sync::Arc;
 use corso_core::agents::{Agent, Reason, Visibility, patch};
 use corso_core::git::Urgency;
 use corso_core::workspaces::Workspace;
+use corso_git as git;
 use corso_protocol::{
     ArchiveWorkspaceRequest, ArchiveWorkspaceResponseMessage,
     ArchiveWorkspaceResponseMessagePayload,
@@ -32,7 +33,6 @@ use super::Daemon;
 use super::clearing::{self, Lost, Stopped};
 use super::lanes::{Cancel, Ended, Return};
 use super::outbox::Outbox;
-use crate::adapters::git;
 use crate::workspaces::Cleared;
 
 #[derive(Debug, thiserror::Error)]

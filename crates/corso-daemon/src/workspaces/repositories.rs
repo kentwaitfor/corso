@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use corso_core::git::Lines;
 use corso_core::workspaces::{Checkout, Managed, Workspace, WorkspaceKind};
+use corso_git as git;
 use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::{Directory, real_path};
-use crate::adapters::git;
 use crate::updates::{Update, Updates};
 
 /// How long somebody looks at a folder after they did something there.

@@ -121,7 +121,6 @@ use crate::followers::Followers;
 use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Stopping, TerminalFate, begun};
-use crate::live_diffs::LiveDiffs;
 use crate::machines::{KnownMachines, Stay};
 use crate::passwords::{Cut, Passwords};
 use crate::pushes::Pushes;
@@ -140,6 +139,7 @@ pub use downloads::Downloads;
 /// The turns of workspaces that are put away or brought back.
 pub type Lanes = lanes::Lanes<workspace_requests::Put>;
 
+use corso_git::live_diffs::LiveDiffs;
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;
 pub use guard::Peer;
