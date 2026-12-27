@@ -3,6 +3,10 @@
 use std::path::Path;
 
 use corso_core::git::{Change, Entry, Hunk, LineKind, Span};
+use corso_git::diffs::{
+    Body, Comparison, From, LARGEST_DIFF, LARGEST_FILE, MOST_FILES, Runs, Sides, To, Unread, base,
+    of_commit as changed_by, root,
+};
 use corso_protocol::{
     CheckoutCommitFileDiffRequest, CheckoutCommitFileDiffResponse,
     CheckoutCommitFileDiffResponsePayload, CheckoutDiffGetRequest, CheckoutDiffGetRequestCompare,
@@ -18,10 +22,6 @@ use corso_protocol::{
 };
 
 use super::unknown;
-use crate::adapters::git::diffs::{
-    Body, Comparison, From, LARGEST_DIFF, LARGEST_FILE, MOST_FILES, Runs, Sides, To, Unread, base,
-    of_commit as changed_by, root,
-};
 use crate::connections::Daemon;
 
 /// How long all files may be in a message, in bytes. More does not fit through Paseo's relay.

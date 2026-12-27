@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use corso_core::git::branch_name;
+use corso_git as git;
+use corso_git::{Merge, NotDone};
 use corso_protocol::{
     CheckoutDiffGetResponsePayloadError as WireError, CheckoutDiscardChangesRequest,
     CheckoutDiscardChangesResponse, CheckoutDiscardChangesResponsePayload,
@@ -17,7 +19,6 @@ use corso_protocol::{
 use super::actions::act;
 use super::pull_requests::ask_again;
 use super::{Reply, unknown};
-use crate::adapters::git::{self, Merge, NotDone};
 use crate::connections::Daemon;
 use crate::workspaces::Looker;
 

@@ -19,13 +19,13 @@ use tokio::sync::oneshot;
 use super::super::{Reply, not_done};
 use super::diffs::{TOO_LARGE, describe, fits, not_begun};
 use super::unknown;
-use crate::adapters::git::diffs::{From, To, Unread, base, root};
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, subscription_id};
-use crate::live_diffs::{Begin, End, Lines, Start, Step, Wanted};
 
 mod frames;
 
+use corso_git::diffs::{From, To, Unread, base, root};
+use corso_git::live_diffs::{Begin, End, Lines, Start, Step, Wanted};
 use frames::Batch;
 
 /// Gives the request back if it is about something else.

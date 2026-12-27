@@ -2,10 +2,10 @@
 
 use corso_core::git::Offered;
 use corso_core::remotes::HostKind;
+use corso_git as git;
 
 use super::acting::There;
 use super::{CodeHosts, Failure, Place};
-use crate::adapters::git;
 
 impl There {
     /// github.com itself, for whoever runs `gh` in a folder that has no code host.

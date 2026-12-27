@@ -392,6 +392,7 @@ dependencies = [
  "corso-claude",
  "corso-codex",
  "corso-core",
+ "corso-git",
  "corso-highlight",
  "corso-mock-provider",
  "corso-opencode",
@@ -422,6 +423,27 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-git"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-highlight",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "notify",
+ "rand 0.10.5",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
