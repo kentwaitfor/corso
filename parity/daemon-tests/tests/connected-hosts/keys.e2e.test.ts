@@ -132,9 +132,10 @@ ours("a password is used once and nobody on the way can read it", async () => {
 ours("another password takes away the access of every machine", async () => {
   const [a, b] = [await daemon(), await daemon(protectedOne)];
   const { paseo } = await api(a);
-  await paseo.hosts.add({ connection: (await command(b, "invite")).address });
+  const host = await paseo.hosts.add({ connection: (await command(b, "invite")).address });
   await online(paseo);
-  const config = JSON.parse(saved(b, "config.json"));
+  const before = saved(b, "config.json");
+  const config = JSON.parse(before);
   await b.restart();
   await online(paseo, 40_000);
   config.daemon.auth.password = hashSync("another-password", 4);
@@ -142,7 +143,38 @@ ours("another password takes away the access of every machine", async () => {
   await b.restart();
   await failure(paseo).toBe("authentication_failed");
   expect(await machines(b)).toEqual([]);
+
+  // The earlier password does not give it back.
+  writeFileSync(path.join(b.paseoHome, "config.json"), before);
+  await b.restart();
+  for (const enabled of [false, true]) await paseo.hosts.update(host.registrationId, { enabled });
+  await failure(paseo).toBe("authentication_failed");
+  expect(await machines(b)).toEqual([]);
+}, 90_000);
+
+ours("a line that is open ends when a client sets another password", async () => {
+  const [a, b] = [await daemon(), await daemon(protectedOne)];
+  const { paseo } = await api(a);
+  await paseo.hosts.add({ connection: (await command(b, "invite")).address });
+  await online(paseo);
+  const client = createHostClient(`tcp://127.0.0.1:${b.port}?password=${PASSWORD}`, {
+    clientId: "setter",
+    reconnect: { enabled: false },
+  });
+  cleanup.push(() => client.close());
+  await client.connect();
+  await client.setDaemonPassword({ password: "another-password", currentPassword: PASSWORD });
+  await failure(paseo).toBe("authentication_failed");
+  expect(await machines(b)).toEqual([]);
 }, 60_000);
+
+ours("a code without the key that it belongs to is refused", async () => {
+  const { paseo } = await api(await daemon());
+  for (const wrong of ["daemonCode=c", "daemonKey=&daemonCode=c"]) {
+    const add = paseo.hosts.add({ connection: `tcp://127.0.0.1:1?${wrong}` });
+    await expect(add).rejects.toMatchObject({ code: "invalid_connection" });
+  }
+});
 
 ours("once a daemon is known, no other one gets to see anything", async () => {
   const [a, b, c] = [await daemon(), await daemon(protectedOne), await daemon(protectedOne)];

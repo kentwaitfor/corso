@@ -84,7 +84,8 @@ pub async fn call<S: Socket>(
     let key = HostKey(met.key.write());
     let card = Card {
         name: name.into(),
-        code: target.code.clone(),
+        // It is only for the daemon that it came from.
+        code: target.code.clone().filter(|_| known.is_some()),
         password: target.password.clone(),
     };
     let card = serde_json::to_vec(&card).map_err(|_| Trouble::Unreachable)?;

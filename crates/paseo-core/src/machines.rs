@@ -115,6 +115,15 @@ impl Machines {
         open.is_some_and(|open| now < open.until && is_same(&open.code.0, &code.0))
     }
 
+    /// The same, and then the code lets nobody else in. For a daemon that is known already.
+    pub fn use_up(&mut self, code: &Code, now: Instant) -> bool {
+        let takes = self.takes(code, now);
+        if takes {
+            self.invitation = None;
+        }
+        takes
+    }
+
     /// Adds a daemon that is not known yet. A code is used up by that.
     pub fn add(&mut self, new: Machine, by: Reason) -> Result<(), Full> {
         if self.known.len() >= MOST {
@@ -130,18 +139,34 @@ impl Machines {
         Ok(())
     }
 
-    /// Returns whether it was known.
+    /// Returns whether it was known. An open invitation ends, because the daemon may have the code.
     pub fn remove(&mut self, id: &MachineId) -> bool {
         let before = self.known.len();
         self.known.retain(|known| known.id != *id);
-        self.known.len() < before
+        let was_known = self.known.len() < before;
+        if was_known {
+            self.invitation = None;
+        }
+        was_known
     }
 }
 
 /// Names come from the other side and get into terminals and logs.
 fn cut(name: &str) -> String {
-    let shown = name.chars().filter(|letter| !letter.is_control());
+    let shown = name
+        .chars()
+        .filter(|letter| !letter.is_control() && !is_unseen(*letter));
     shown.take(LONGEST_NAME).collect()
+}
+
+/// Letters that only change how others look, such as their direction: Unicode's groups Cf, Zl and Zp.
+fn is_unseen(letter: char) -> bool {
+    matches!(letter,
+        '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}' | '\u{890}'..='\u{891}'
+        | '\u{8e2}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{110bd}' | '\u{110cd}'
+        | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e007f}')
 }
 
 /// Looks at everything, so that the time does not tell where the first difference is.
@@ -185,6 +210,30 @@ mod tests {
         assert!(machines.takes(&code("two"), start));
         machines.add(machine("b"), Reason::Code).unwrap();
         assert!(!machines.takes(&code("two"), start));
+    }
+
+    #[test]
+    fn a_known_daemon_uses_a_code_up_as_well() {
+        let start = Instant::now();
+        let mut machines = Machines::default();
+        machines.add(machine("a"), Reason::Password).unwrap();
+        machines.invite(code("one"), start);
+        assert!(!machines.use_up(&code("two"), start));
+        assert!(machines.use_up(&code("one"), start));
+        assert!(!machines.takes(&code("one"), start));
+        // Somebody who is removed may still have a code.
+        machines.invite(code("three"), start);
+        assert!(!machines.remove(&machine("b").id));
+        assert!(machines.takes(&code("three"), start));
+        assert!(machines.remove(&machine("a").id));
+        assert!(!machines.takes(&code("three"), start));
+    }
+
+    #[test]
+    fn names_have_only_letters_that_can_be_seen() {
+        let name = "a\u{202e}b\u{200b}\u{2066}\u{2028}\u{e0041}\u{feff}\u{7}ü 机\u{e9}";
+        assert_eq!(cut(name), "abü 机é");
+        assert_eq!(cut(&"\u{202e}".repeat(LONGEST_NAME)), "");
     }
 
     #[test]

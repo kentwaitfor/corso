@@ -35,6 +35,8 @@ pub enum NoEntry {
     Busy,
     #[error(transparent)]
     Full(#[from] paseo_core::machines::Full),
+    #[error("the password changed meanwhile")]
+    Changed,
     #[error("the list of known machines cannot be read or saved")]
     Broken,
 }
@@ -42,7 +44,11 @@ pub enum NoEntry {
 impl NoEntry {
     /// Whether the same daemon can have more luck soon.
     pub fn is_for_now(&self) -> bool {
-        matches!(self, Self::Busy | Self::Broken)
+        // There is room again once the user takes one away.
+        matches!(
+            self,
+            Self::Busy | Self::Broken | Self::Changed | Self::Full(_)
+        )
     }
 }
 
@@ -50,9 +56,15 @@ pub struct KnownMachines {
     pub keys: MachineKeys,
     file: MachineFile,
     /// `None` if the file cannot be read.
-    known: Mutex<Option<Machines>>,
-    /// Changes when the user takes one away.
+    known: Mutex<Option<Known>>,
+    /// Changes when the user takes one away, or all of them with another password.
     removals: watch::Sender<()>,
+}
+
+struct Known {
+    machines: Machines,
+    /// Everybody was forgotten, but the file still has them.
+    is_ahead: bool,
 }
 
 /// Tells a connection when its daemon may not be here any more.
@@ -79,8 +91,45 @@ impl KnownMachines {
         Arc::new(Self {
             keys,
             file,
-            known: Mutex::new(known),
+            known: Mutex::new(known.map(|machines| Known {
+                machines,
+                is_ahead: false,
+            })),
             removals: watch::Sender::default(),
+        })
+    }
+
+    /// Forgets everybody if the password is another one now, also in the file. Has to be called after each change.
+    pub fn follow(&self, passwords: &Passwords) {
+        // An error is in the log, and until the list is saved nobody comes in.
+        let _ = self.with(passwords, |_| Ok(()));
+    }
+
+    /// Works with the list for the password that counts now.
+    fn with<T>(
+        &self,
+        passwords: &Passwords,
+        work: impl FnOnce(&mut Machines) -> Result<T, NoEntry>,
+    ) -> Result<T, NoEntry> {
+        let mut known = self.known();
+        let known = known.as_mut().ok_or(NoEntry::Broken)?;
+        if known.machines.follow(&passwords.mark()) {
+            // Without a file there is nobody to forget.
+            known.is_ahead = self.file.exists();
+            self.removals.send_replace(());
+        }
+        if known.is_ahead {
+            // Otherwise they would be known again with the earlier password, after a restart.
+            self.save(&known.machines)?;
+            known.is_ahead = false;
+        }
+        work(&mut known.machines)
+    }
+
+    fn save(&self, machines: &Machines) -> Result<(), NoEntry> {
+        self.file.save(machines).map_err(|error| {
+            tracing::error!("cannot save the known machines: {error:#}");
+            NoEntry::Broken
         })
     }
 
@@ -95,7 +144,8 @@ impl KnownMachines {
         // From before the check, so that no removal is missed.
         let removals = self.removals.subscribe();
         let mark = passwords.mark();
-        let mut id = self.enter(&shown, trusted || mark.is_none(), passwords)?;
+        let is_free = trusted || mark.is_none();
+        let mut id = self.enter(&shown, is_free, &mark, passwords)?;
         if id.is_none() {
             let password = shown.password.clone().ok_or(NoEntry::Unknown)?;
             let checked = passwords.check(password).await;
@@ -103,11 +153,7 @@ impl KnownMachines {
                 Refusal::Throttled => NoEntry::Busy,
                 _ => NoEntry::WrongPassword,
             })?;
-            // It was right for the password of that time.
-            if passwords.mark() != mark {
-                return Err(NoEntry::WrongPassword);
-            }
-            id = self.enter(&shown, true, passwords)?;
+            id = self.enter(&shown, true, &mark, passwords)?;
         }
         Ok(Stay {
             machines: Arc::clone(self),
@@ -116,18 +162,32 @@ impl KnownMachines {
         })
     }
 
-    /// `None` if the daemon still has to show the password.
+    /// `None` if the daemon still has to show the password. Whether it `is_proved` was found out for the password with
+    /// the `mark`, and does not count for another one.
     fn enter(
         &self,
         shown: &Shown,
         is_proved: bool,
+        mark: &Mark,
         passwords: &Passwords,
     ) -> Result<Option<MachineId>, NoEntry> {
-        let mut known = self.known();
-        let known = known.as_mut().ok_or(NoEntry::Broken)?;
-        known.follow(&passwords.mark());
+        self.with(passwords, |known| match known.mark() == mark {
+            true => self.enter_list(known, shown, is_proved),
+            false => Err(NoEntry::Changed),
+        })
+    }
+
+    fn enter_list(
+        &self,
+        known: &mut Machines,
+        shown: &Shown,
+        is_proved: bool,
+    ) -> Result<Option<MachineId>, NoEntry> {
         let now = format!("{:.3}", Timestamp::now());
         if let Some(id) = known.came(&shown.key, &shown.name, &now) {
+            if let Some(code) = &shown.code {
+                known.use_up(code, Instant::now());
+            }
             if let Err(error) = self.file.save(known) {
                 tracing::warn!("cannot save when a machine was here: {error:#}");
             }
@@ -154,58 +214,45 @@ impl KnownMachines {
             },
             by,
         )?;
-        self.file.save(&next).map_err(|error| {
-            tracing::error!("cannot save the known machines: {error:#}");
-            NoEntry::Broken
-        })?;
+        self.save(&next)?;
         *known = next;
         Ok(Some(id))
     }
 
     /// A new code, which replaces the one before.
-    pub fn invite(&self, mark: &Mark) -> Result<Code, NoEntry> {
+    pub fn invite(&self, passwords: &Passwords) -> Result<Code, NoEntry> {
         let code = Code(BASE64_URL_SAFE_NO_PAD.encode(rand::random::<[u8; 18]>()));
-        let mut known = self.known();
-        let known = known.as_mut().ok_or(NoEntry::Broken)?;
-        known.follow(mark);
-        known.invite(code.clone(), Instant::now());
-        Ok(code)
+        self.with(passwords, |known| {
+            known.invite(code.clone(), Instant::now());
+            Ok(code)
+        })
     }
 
-    pub fn all(&self, mark: &Mark) -> Result<Vec<Machine>, NoEntry> {
-        let mut known = self.known();
-        let known = known.as_mut().ok_or(NoEntry::Broken)?;
-        known.follow(mark);
-        Ok(known.all().to_vec())
+    pub fn all(&self, passwords: &Passwords) -> Result<Vec<Machine>, NoEntry> {
+        self.with(passwords, |known| Ok(known.all().to_vec()))
     }
 
     /// Ends the connection of the daemon as well. Returns whether it was known.
-    pub fn remove(&self, id: &MachineId, mark: &Mark) -> Result<bool, NoEntry> {
-        {
-            let mut known = self.known();
-            let known = known.as_mut().ok_or(NoEntry::Broken)?;
+    pub fn remove(&self, id: &MachineId, passwords: &Passwords) -> Result<bool, NoEntry> {
+        self.with(passwords, |known| {
             let mut next = known.clone();
-            next.follow(mark);
             if !next.remove(id) {
                 return Ok(false);
             }
-            self.file.save(&next).map_err(|error| {
-                tracing::error!("cannot save the known machines: {error:#}");
-                NoEntry::Broken
-            })?;
+            self.save(&next)?;
             *known = next;
-        }
-        self.removals.send_replace(());
-        Ok(true)
+            self.removals.send_replace(());
+            Ok(true)
+        })
     }
 
     fn has(&self, id: &MachineId) -> bool {
         let known = self.known();
-        let mut all = known.iter().flat_map(Machines::all);
+        let mut all = known.iter().flat_map(|known| known.machines.all());
         all.any(|machine| machine.id == *id)
     }
 
-    fn known(&self) -> MutexGuard<'_, Option<Machines>> {
+    fn known(&self) -> MutexGuard<'_, Option<Known>> {
         // The list is replaced in single steps, so it is whole after a panic.
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -251,7 +298,7 @@ mod tests {
         assert_eq!(admit(with("a", "right")).await, Ok(()));
         assert_eq!(admit(shown("a")).await, Ok(()));
 
-        let code = machines.invite(&passwords.mark()).unwrap();
+        let code = machines.invite(&passwords).unwrap();
         let with_code = |name| Shown {
             code: Some(code.clone()),
             ..shown(name)
@@ -262,11 +309,12 @@ mod tests {
 
         // Both are still known after a restart.
         let again = super::tests::machines(&folder);
-        let names = again.all(&passwords.mark()).unwrap();
+        let names = again.all(&passwords).unwrap();
         let names: Vec<_> = names.into_iter().map(|machine| machine.name).collect();
         assert_eq!(names, ["a", "b"]);
         // And nobody is with another password.
-        assert!(again.all(&None).unwrap().is_empty());
+        let open = Passwords::new(Password::None).unwrap();
+        assert!(again.all(&open).unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -275,7 +323,7 @@ mod tests {
         let machines = machines(&folder);
         let open = Passwords::new(Password::None).unwrap();
         assert!(machines.admit(shown("a"), &open, false).await.is_ok());
-        assert_eq!(machines.all(&None).unwrap().len(), 1);
+        assert_eq!(machines.all(&open).unwrap().len(), 1);
         let closed = passwords("p");
         assert!(machines.admit(shown("a"), &closed, false).await.is_err());
         assert!(machines.admit(shown("a"), &closed, true).await.is_ok());
@@ -288,9 +336,9 @@ mod tests {
         let open = Passwords::new(Password::None).unwrap();
         let mut a = machines.admit(shown("a"), &open, false).await.unwrap();
         let mut b = machines.admit(shown("b"), &open, false).await.unwrap();
-        let id = machines.all(&None).unwrap()[0].id.clone();
-        assert_eq!(machines.remove(&id, &None), Ok(true));
-        assert_eq!(machines.remove(&id, &None), Ok(false));
+        let id = machines.all(&open).unwrap()[0].id.clone();
+        assert_eq!(machines.remove(&id, &open), Ok(true));
+        assert_eq!(machines.remove(&id, &open), Ok(false));
         a.is_over().await;
         let moment = std::time::Duration::from_millis(20);
         assert!(tokio::time::timeout(moment, b.is_over()).await.is_err());
@@ -305,5 +353,89 @@ mod tests {
         let entry = machines.admit(shown("a"), &open, false).await;
         assert_eq!(entry.map(drop), Err(NoEntry::Broken));
         assert!(!folder.0.join("machines.json").exists());
+    }
+
+    fn with_code(name: &str, code: &Code) -> Shown {
+        Shown {
+            code: Some(code.clone()),
+            ..shown(name)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_code_counts_once_also_for_a_known_daemon() {
+        let folder = TestFolder::new();
+        let (machines, passwords) = (machines(&folder), passwords("p"));
+        let admit = async |shown| machines.admit(shown, &passwords, false).await.map(drop);
+        let first = machines.invite(&passwords).unwrap();
+        admit(with_code("a", &first)).await.unwrap();
+        let second = machines.invite(&passwords).unwrap();
+        admit(with_code("a", &second)).await.unwrap();
+        assert_eq!(admit(with_code("c", &second)).await, Err(NoEntry::Unknown));
+
+        let third = machines.invite(&passwords).unwrap();
+        let id = machines.all(&passwords).unwrap()[0].id.clone();
+        assert_eq!(machines.remove(&id, &passwords), Ok(true));
+        assert_eq!(admit(with_code("a", &third)).await, Err(NoEntry::Unknown));
+    }
+
+    #[tokio::test]
+    async fn an_earlier_password_brings_nobody_back() {
+        let folder = TestFolder::new();
+        let (one, two) = (passwords("one"), passwords("two"));
+        let first = machines(&folder);
+        let mut stay = first.admit(shown("a"), &one, true).await.unwrap();
+        first.follow(&one);
+        assert_eq!(first.all(&one).unwrap().len(), 1);
+        first.follow(&two);
+        stay.is_over().await;
+        assert!(machines(&folder).all(&one).unwrap().is_empty());
+
+        // The same if the password changed while the daemon was stopped.
+        let second = machines(&folder);
+        second.follow(&one);
+        second.admit(shown("a"), &one, true).await.unwrap();
+        machines(&folder).follow(&two);
+        assert!(machines(&folder).all(&one).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn nobody_comes_in_until_the_list_of_the_new_password_is_saved() {
+        let folder = TestFolder::new();
+        let (one, two) = (passwords("one"), passwords("two"));
+        let machines = machines(&folder);
+        machines.admit(shown("a"), &one, true).await.unwrap();
+        let (path, away) = (folder.0.join("machines.json"), folder.0.join("away"));
+        std::fs::rename(&path, &away).unwrap();
+        // A folder in its place cannot be replaced.
+        std::fs::create_dir_all(path.join("full")).unwrap();
+        machines.follow(&two);
+        for passwords in [&one, &two] {
+            let entry = machines.admit(shown("a"), passwords, true).await;
+            assert_eq!(entry.map(drop), Err(NoEntry::Broken));
+        }
+        std::fs::remove_dir_all(&path).unwrap();
+        assert!(machines.all(&two).unwrap().is_empty());
+        assert!(path.is_file());
+    }
+
+    #[test]
+    fn what_was_proved_for_another_password_does_not_count() {
+        let folder = TestFolder::new();
+        let machines = machines(&folder);
+        let new = passwords("new");
+        for before in [None, passwords("old").mark()] {
+            let entry = machines.enter(&shown("a"), true, &before, &new);
+            assert_eq!(entry, Err(NoEntry::Changed));
+        }
+        assert!(machines.all(&new).unwrap().is_empty());
+        let entry = machines.enter(&shown("a"), true, &new.mark(), &new);
+        assert!(matches!(entry, Ok(Some(_))));
+    }
+
+    #[test]
+    fn a_full_list_can_have_room_again() {
+        assert!(NoEntry::from(paseo_core::machines::Full).is_for_now());
+        assert!(!NoEntry::Unknown.is_for_now() && !NoEntry::WrongPassword.is_for_now());
     }
 }

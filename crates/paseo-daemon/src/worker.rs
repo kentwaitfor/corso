@@ -225,6 +225,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             folder: config.web_app,
         },
     });
+    // It can be another one since the last time.
+    daemon.machines.follow(&daemon.passwords);
     daemon.hosts.start();
     connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));

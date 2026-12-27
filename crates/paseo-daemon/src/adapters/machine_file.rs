@@ -13,11 +13,18 @@ use super::files;
 const VERSION: u8 = 1;
 
 /// Makes the key if there is none. One that cannot be read is replaced, and then this daemon has to be added again
-/// everywhere.
+/// everywhere. One of a later version stays, and is an error.
 pub fn own_keys(home: &Path) -> anyhow::Result<MachineKeys> {
     let path = home.join("machine-key.json");
     if let Some(text) = files::read_optional(&path)? {
         files::private_file(&path)?;
+        let version = serde_json::from_str(&text)
+            .ok()
+            .map(|saved: AnyKey| saved.v);
+        ensure!(
+            version.is_none_or(|version| version == VERSION),
+            "machine-key.json has an unknown version"
+        );
         match read_keys(&text) {
             Some(keys) => return Ok(keys),
             None => tracing::warn!("this machine's key is broken and is replaced"),
@@ -35,8 +42,13 @@ pub fn own_keys(home: &Path) -> anyhow::Result<MachineKeys> {
 
 fn read_keys(text: &str) -> Option<MachineKeys> {
     let saved: SavedKey = serde_json::from_str(text).ok()?;
-    let keys = MachineKeys::read(&saved.secret_key).ok()?;
-    (saved.v == VERSION).then_some(keys)
+    MachineKeys::read(&saved.secret_key).ok()
+}
+
+/// A key of any version.
+#[derive(Deserialize)]
+struct AnyKey {
+    v: serde_json::Value,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +63,10 @@ pub struct MachineFile(PathBuf);
 impl MachineFile {
     pub fn new(home: &Path) -> Self {
         Self(home.join("machines.json"))
+    }
+
+    pub fn exists(&self) -> bool {
+        self.0.exists()
     }
 
     pub fn load(&self) -> anyhow::Result<Machines> {
@@ -144,6 +160,11 @@ mod tests {
         let second = own_keys(&folder.0).unwrap().public();
         assert!(second != first);
         assert_eq!(own_keys(&folder.0).unwrap().public(), second);
+        for other in [r#"{"v":2,"secretKey":"s"}"#, r#"{"v":"next"}"#] {
+            std::fs::write(&path, other).unwrap();
+            assert!(own_keys(&folder.0).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), other);
+        }
     }
 
     #[test]

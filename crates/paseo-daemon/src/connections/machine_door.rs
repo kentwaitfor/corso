@@ -108,12 +108,12 @@ async fn talk(daemon: &Daemon, mut socket: WebSocket) -> Result<(), axum::Error>
 }
 
 fn answer(daemon: &Daemon, question: Question) -> Result<Answer, NoEntry> {
-    let mark = daemon.passwords.mark();
-    let has_password = mark.is_some();
+    let passwords = &daemon.passwords;
+    let has_password = passwords.is_set();
     Ok(match question {
         Question::Invite => Answer::Invitation {
             key: daemon.machines.keys.public().write(),
-            code: daemon.machines.invite(&mark)?.0,
+            code: daemon.machines.invite(passwords)?.0,
             seconds: CODE_LASTS.as_secs(),
             listen: daemon.listen.clone(),
             host_name: daemon.identity.host_name.clone(),
@@ -121,14 +121,14 @@ fn answer(daemon: &Daemon, question: Question) -> Result<Answer, NoEntry> {
         Question::List => Answer::Machines {
             machines: daemon
                 .machines
-                .all(&mark)?
+                .all(passwords)?
                 .into_iter()
                 .map(Into::into)
                 .collect(),
             has_password,
         },
         Question::Remove { id } => Answer::Removed {
-            was_known: daemon.machines.remove(&MachineId(id), &mark)?,
+            was_known: daemon.machines.remove(&MachineId(id), passwords)?,
             has_password,
         },
     })
