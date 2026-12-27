@@ -7,7 +7,8 @@ mod look_up;
 mod picture;
 mod tooltip;
 
-pub use address::{Address, Place, SCHEME, SettingsPage};
+pub use crate::own::SCHEME;
+pub use address::{Address, Place, SettingsPage};
 pub use file::{
     Context, FileTarget, Lines, Link, classify, is_absolute, is_external, looks_like_file, parse,
 };
