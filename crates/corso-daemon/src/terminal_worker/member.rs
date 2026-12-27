@@ -114,12 +114,15 @@ impl Member {
         let _ = self.requests.send((request, None));
     }
 
-    pub async fn ask(&self, request: Request) -> Result<Reply, Unanswered> {
+    /// The request is in line when this returns, and not only once somebody waits for the answer.
+    pub fn ask(
+        &self,
+        request: Request,
+    ) -> impl Future<Output = Result<Reply, Unanswered>> + Send + use<> {
         let (sender, answer) = oneshot::channel();
-        self.requests
-            .send((request, Some(sender)))
-            .map_err(|_| Unanswered::Gone)?;
-        answer.await.unwrap_or(Err(Unanswered::Gone))
+        // If nobody takes it, the sender is gone too.
+        let _ = self.requests.send((request, Some(sender)));
+        async { answer.await.unwrap_or(Err(Unanswered::Gone)) }
     }
 
     /// Waits while the connection is broken. `false` if the worker is over.
