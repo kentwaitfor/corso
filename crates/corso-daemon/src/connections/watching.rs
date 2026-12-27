@@ -14,13 +14,13 @@ use corso_core::workspaces::WorkspaceKind;
 use corso_core::workspaces::watching::{Plan, Shown};
 use corso_events::Event;
 use corso_git as git;
+use corso_workspaces::{Entry, Filter, Kept, Reading};
 use tokio::sync::Semaphore;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::Daemon;
 use super::outbox::{Looks, Outbox};
-use crate::workspaces::{Entry, Filter, Kept, Reading};
 
 /// News that comes this close together makes one plan.
 const TOGETHER: Duration = Duration::from_millis(150);
@@ -470,13 +470,13 @@ async fn read(daemon: &Daemon, folder: &str, reads: &Semaphore) -> Reading {
 mod tests {
     use corso_system::files::TestFolder;
     use corso_system::starting::Start;
+    use corso_workspaces::Looker;
 
     use super::*;
     use crate::connections::lists::tests::daemon;
     use crate::connections::outbox::Outbox;
     use crate::connections::provider_requests::Form;
     use crate::connections::sessions::Session;
-    use crate::workspaces::Looker;
 
     const LONG: Duration = Duration::from_secs(20);
 

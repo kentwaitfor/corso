@@ -16,6 +16,7 @@ use corso_protocol::{
     CheckoutPrMergeResponse, CheckoutPrMergeResponsePayload, SessionInboundMessage as Request,
     SessionOutboundMessage as Answer,
 };
+use corso_workspaces::Looker;
 
 use super::actions::{Described, act, finish};
 use super::pull_requests::ask_again;
@@ -24,7 +25,6 @@ use crate::connections::agent_requests::on_screen;
 use crate::connections::describe::number;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, wording};
-use crate::workspaces::Looker;
 
 /// Gives the request back if it is about something else.
 pub async fn answer(

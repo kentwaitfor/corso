@@ -9,6 +9,7 @@ use corso_protocol::{
     OpenProjectResponseMessagePayload, OpenProjectResponseMessagePayloadErrorCode,
     SessionInboundMessage as Request, SessionOutboundMessage,
 };
+use corso_workspaces::{Filter, LabelsError, OpenError, Query};
 
 use super::{Reply, failed, unless_missing};
 use crate::connections::describe::Standings;
@@ -19,7 +20,6 @@ use crate::connections::{
     Daemon, agent_requests, archives, config_requests, describe, label_requests, lists,
     project_requests, recoveries, script_requests, setup_requests, workspace_requests,
 };
-use crate::workspaces::{Filter, LabelsError, OpenError, Query};
 
 /// Gives the request back if it is about something else.
 pub async fn answer(

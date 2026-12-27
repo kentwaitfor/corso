@@ -23,6 +23,9 @@ use corso_system::owner_socket::{self, OwnerSocket};
 use corso_system::{identity, machine};
 use corso_terminal_host as terminal_worker;
 use corso_terminal_host::terminals::{self, Terminals};
+use corso_workspaces::Directory;
+use corso_workspaces::icons::Icons;
+use corso_workspaces::scripts::Scripts;
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -39,16 +42,13 @@ use crate::connections::{
     self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
     Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
 };
-use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Notice, Stopping, TerminalFate, begun};
 use crate::machines::KnownMachines;
 use crate::older_agents;
 use crate::pushes::Pushes;
 use crate::schedules::Schedules;
-use crate::scripts::Scripts;
 use crate::skills::Skills;
-use crate::workspaces::Directory;
 
 /// How long the end may take. The supervisor is about to use force then.
 const LIMIT: Duration = Duration::from_secs(10);

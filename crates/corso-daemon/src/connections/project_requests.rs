@@ -8,11 +8,11 @@ use corso_protocol::{
     ProjectRenameResponse, ProjectRenameResponsePayload, SessionOutboundMessage as Answer,
 };
 use corso_system::clock::now;
+use corso_workspaces::OpenError;
 
 use super::Daemon;
 use super::journal;
 use super::outbox::Outbox;
-use crate::workspaces::OpenError;
 
 mod cloning;
 mod icons;

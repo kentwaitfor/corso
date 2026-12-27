@@ -7,10 +7,10 @@ use corso_protocol::{
     CheckoutDiffGetResponsePayloadError as WireError,
     CheckoutDiffGetResponsePayloadErrorCode as Code,
 };
+use corso_workspaces::Looker;
 
 use super::unknown;
 use crate::connections::Daemon;
-use crate::workspaces::Looker;
 
 /// Does something to the repository of a folder, and then reads its state again.
 pub async fn act<T: Send + 'static, E: Described + Send + 'static>(

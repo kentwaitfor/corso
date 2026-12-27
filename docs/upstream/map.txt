@@ -293,7 +293,6 @@ ours  crates/corso-core/src/git/worktrees.rs
 ours  crates/corso-core/src/icons.rs
 ours  crates/corso-core/src/names.rs
 ours  crates/corso-core/src/workspaces*
-ours  crates/corso-daemon/src/adapters/icons.rs
 ours  crates/corso-daemon/src/connections/archives.rs
 ours  crates/corso-daemon/src/connections/clearing.rs
 ours  crates/corso-daemon/src/connections/creations.rs
@@ -317,13 +316,14 @@ ours  crates/corso-daemon/src/connections/recoveries.rs
 ours  crates/corso-daemon/src/connections/requests/workspaces.rs
 ours  crates/corso-daemon/src/connections/workspace_requests.rs
 ours  crates/corso-daemon/src/connections/worktree_archives.rs
-ours  crates/corso-daemon/src/icons.rs
-ours  crates/corso-daemon/src/workspaces*
 ours  crates/corso-git/src/folders/folder/removing.rs
 ours  crates/corso-git/src/making*
 ours  crates/corso-git/src/removing.rs
 ours  crates/corso-git/src/worktrees.rs
 ours  crates/corso-storage/src/registry*
+ours  crates/corso-workspaces/
+ours  crates/corso-workspaces/src/icon_files.rs
+ours  crates/corso-workspaces/src/icons.rs
 
 ### Git and diffs
 paseo packages/server/src/git-metadata/
@@ -403,13 +403,13 @@ ours  crates/corso-daemon/src/connections/describe/scripts.rs
 ours  crates/corso-daemon/src/connections/outbox/setups.rs
 ours  crates/corso-daemon/src/connections/script_requests.rs
 ours  crates/corso-daemon/src/connections/setup_requests.rs
-ours  crates/corso-daemon/src/project_configs.rs
-ours  crates/corso-daemon/src/scripts.rs
-ours  crates/corso-daemon/src/setups.rs
 ours  crates/corso-git/src/folders/project_files.rs
 ours  crates/corso-system/src/project_command.rs
 ours  crates/corso-system/src/service_ports.rs
 ours  crates/corso-system/src/shell.rs
+ours  crates/corso-workspaces/src/project_configs.rs
+ours  crates/corso-workspaces/src/scripts.rs
+ours  crates/corso-workspaces/src/setups.rs
 
 ### Terminals of the daemon
 paseo packages/server/src/server/terminal-*

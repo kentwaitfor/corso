@@ -15,12 +15,12 @@ use corso_protocol::{
     CheckoutPushResponsePayload, SessionInboundMessage as Request,
     SessionOutboundMessage as Answer,
 };
+use corso_workspaces::Looker;
 
 use super::actions::act;
 use super::pull_requests::ask_again;
 use super::{Reply, unknown};
 use crate::connections::Daemon;
-use crate::workspaces::Looker;
 
 /// Gives the request back if it is about something else.
 pub async fn answer(daemon: &Arc<Daemon>, request: Request, by: Looker) -> Result<Reply, Request> {

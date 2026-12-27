@@ -4,10 +4,10 @@ use std::sync::{Arc, PoisonError};
 
 use corso_core::workspaces::Project;
 use corso_protocol::WorkspaceProjectDescriptorPayload;
+use corso_workspaces::icons::Shown;
 
 use super::Outbox;
 use crate::connections::{Daemon, lists};
-use crate::icons::Shown;
 
 /// A picture, and whether the client was the owner then.
 pub struct Told {

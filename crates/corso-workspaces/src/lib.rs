@@ -15,13 +15,18 @@ use crate::setups::Setups;
 mod changes;
 mod fetching;
 mod filter;
+pub mod icon_files;
+pub mod icons;
 mod labels;
 mod lists;
 mod managed;
 mod missing;
+pub mod project_configs;
 mod projects;
 mod repositories;
 mod roots;
+pub mod scripts;
+pub mod setups;
 mod worktrees;
 
 use corso_events::EventBus;

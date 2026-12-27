@@ -12,6 +12,7 @@ use corso_protocol::{
     CreationSnapshotKind, DaemonFrame, SessionEventSubscription as SessionEvent,
     SessionOutboundMessage, encode,
 };
+use corso_workspaces::Directory;
 use tokio::sync::{Notify, mpsc, oneshot};
 use uuid::Uuid;
 
@@ -24,7 +25,6 @@ use super::server_info::session;
 use super::sessions::Session;
 use super::written::Written;
 use super::{Daemon, projectless, wire};
-use crate::workspaces::Directory;
 
 mod agents;
 mod archives;

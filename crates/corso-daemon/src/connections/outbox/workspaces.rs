@@ -10,11 +10,11 @@ use corso_protocol::{
     WorkspaceProjectDescriptorPayload, WorkspaceUpdateMessage, WorkspaceUpdateMessagePayload,
     WorkspaceUpdateMessagePayloadRemove, WorkspaceUpdateMessagePayloadUpsert,
 };
+use corso_workspaces::Filter;
 
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, lists};
-use crate::workspaces::Filter;
 
 pub struct WantedWorkspaces {
     pub(super) subscription: String,

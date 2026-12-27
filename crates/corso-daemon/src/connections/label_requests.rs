@@ -9,9 +9,9 @@ use corso_protocol::{
     WorkspaceLabelDeleteRequest, WorkspaceLabelDeleteResponse, WorkspaceLabelDeleteResponsePayload,
     WorkspaceLabelUpdateRequest, WorkspaceLabelUpdateResponse, WorkspaceLabelUpdateResponsePayload,
 };
+use corso_workspaces::LabelsError;
 
 use super::Daemon;
-use crate::workspaces::LabelsError;
 
 macro_rules! colors {
     ($($color:ident)*) => {

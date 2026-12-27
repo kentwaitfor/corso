@@ -8,14 +8,14 @@ use corso_protocol::{
     FetchWorkspacesResponseMessagePayload, FetchWorkspacesResponseMessagePayloadPageInfo,
     SessionOutboundMessage,
 };
+use corso_workspaces::Filter;
+use corso_workspaces::scripts::Configured;
 
 use super::{Lists, Workspace, number};
 use crate::connections::agent_requests::ListError;
 use crate::connections::describe::Standings;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, describe, requests, subscription_id};
-use crate::scripts::Configured;
-use crate::workspaces::Filter;
 
 impl Lists {
     /// A workspace as it is now, and the number of its last change.

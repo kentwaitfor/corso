@@ -3,9 +3,9 @@
 use std::collections::HashSet;
 
 use corso_protocol::SessionEventSubscription as Event;
+use corso_workspaces::Looker;
 
 use super::Outbox;
-use crate::workspaces::Looker;
 
 /// What some clients show.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -67,11 +67,11 @@ mod tests {
     use std::collections::HashMap;
 
     use corso_events::EventBus;
+    use corso_workspaces::Filter;
 
     use super::*;
     use crate::connections::provider_requests::Form;
     use crate::connections::sessions::Session;
-    use crate::workspaces::Filter;
 
     #[test]
     fn a_client_without_news_of_workspaces_looks_at_none() {

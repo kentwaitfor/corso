@@ -5,13 +5,13 @@ use corso_protocol::{
     AgentSnapshotPayload, CreationSnapshotWorkspace as Workspace,
     FetchAgentsResponseMessagePayloadEntriesItem as Entry,
 };
+use corso_workspaces::facts;
 use serde_json::{Value, json};
 
 use super::super::order::Rank;
 use super::super::tool_requests::row as agent_row;
 use super::super::workspace_tools::{branch, folder, row as workspace_row};
 use super::{Done, PAGE, Search, Setback, Visit};
-use crate::workspaces::facts;
 
 const RELATIVE: &str = "Home-relative or relative cwd filters require a destination daemon with discoveryQuery \
                         support; pass an absolute path on the target host.";

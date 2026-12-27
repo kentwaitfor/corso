@@ -27,13 +27,13 @@ use corso_protocol::{
     WorkspaceTitleSetResponsePayload,
 };
 use corso_system::clock::now;
+use corso_workspaces::Cleared;
 use indexmap::IndexMap;
 
 use super::Daemon;
 use super::clearing::{self, Lost, Stopped};
 use super::lanes::{Cancel, Ended, Return};
 use super::outbox::Outbox;
-use crate::workspaces::Cleared;
 
 #[derive(Debug, thiserror::Error)]
 enum ArchiveError {

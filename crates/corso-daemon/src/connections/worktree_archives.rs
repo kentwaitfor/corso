@@ -11,6 +11,7 @@ use corso_protocol::{
     PaseoWorktreeArchiveResponsePayloadDirectoryLeftBehind as LeftBehind, WorkspaceArchiveWarning,
 };
 use corso_system::clock::now;
+use corso_workspaces::Cleared;
 use futures_util::future::join_all;
 
 use super::Daemon;
@@ -20,7 +21,6 @@ use super::outbox::Outbox;
 use super::workspace_requests::{
     By, Put, Warn, put_away, put_record_away, summary, warnings_about,
 };
-use crate::workspaces::Cleared;
 
 /// Why nothing was archived.
 #[derive(Debug, thiserror::Error)]

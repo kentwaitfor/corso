@@ -12,9 +12,9 @@ use corso_protocol::{
     WorkspaceRecoveryRestoreResponsePayload, WorkspaceRecoveryState,
     WorkspaceRecoveryStateRecoverable, WorkspaceRecoveryStateUnavailable,
 };
+use corso_workspaces::Entry;
 
 use super::{Daemon, merge_archives};
-use crate::workspaces::Entry;
 
 /// What it takes to bring a workspace back.
 #[derive(Debug, Clone, PartialEq, Eq)]

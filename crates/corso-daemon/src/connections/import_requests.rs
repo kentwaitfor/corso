@@ -9,6 +9,7 @@ use corso_protocol::{
     RecentProviderSessionDescriptorPayload, ResumeAgentRequestMessage, SessionOutboundMessage,
 };
 use corso_system::files::same_folder;
+use corso_workspaces::OpenError;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -17,7 +18,6 @@ use super::outbox::Outbox;
 use super::server_info::status;
 use super::{Daemon, describe_agent, recoveries};
 use crate::agents::{AgentError, Resumption};
-use crate::workspaces::OpenError;
 
 /// Entries in a list when the client does not say.
 const PAGE: usize = 20;
