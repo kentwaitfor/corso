@@ -27,7 +27,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(30);
 const REWIND_LIMIT: Duration = Duration::from_secs(300);
 /// After this the conversation is closed instead, which stops Claude for sure.
 const INTERRUPT_LIMIT: Duration = Duration::from_secs(5);
-const END_LIMIT: Duration = Duration::from_secs(3);
+/// How long Claude Code has to end by itself, as in Paseo.
+const END_LIMIT: Duration = Duration::from_secs(2);
 /// The helper says why Claude Code did not start before it refuses.
 const REASON_LIMIT: Duration = Duration::from_secs(1);
 
