@@ -195,6 +195,8 @@ pub struct Agents {
     closing: AtomicBool,
     /// Messages for agents that are gone, which were still in the queue when the daemon started.
     strays: SyncMutex<Vec<Departure>>,
+    /// When an agent was last archived.
+    last_archive: SyncMutex<String>,
 }
 
 /// When a message reaches an agent that is in the middle of a turn. Without a turn, each of them
@@ -493,6 +495,7 @@ impl Agents {
             updates,
             closing: AtomicBool::new(false),
             strays: SyncMutex::default(),
+            last_archive: SyncMutex::default(),
         };
         let mut waiting = agents.storage.waiting.all()?;
         let mut moving: HashMap<_, _> =
@@ -2484,6 +2487,18 @@ mod tests {
             ..Plan::default()
         };
         agents.create(plan).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn agents_archived_one_after_the_other_have_that_order() {
+        let agents = agents().await;
+        let mut times = vec![];
+        for number in 0..20 {
+            let id = number.to_string();
+            create(&agents, &id, "fake").await.unwrap();
+            times.push(agents.archive(&id).await.unwrap());
+        }
+        assert!(times.is_sorted_by(|a, b| a < b), "{times:?}");
     }
 
     #[tokio::test]
