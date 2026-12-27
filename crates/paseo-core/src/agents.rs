@@ -31,12 +31,13 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use self::following::Count;
 use crate::timeline::Metric;
 
 pub use background::{Errands, Going, Heartbeat, Watch, Work, is_the_daemons};
 pub use catalog::{About, Catalog, Command, CommandKind, Earlier, Model, OwnModel, Thinking};
 pub use change::{Change, patch};
-pub use family::{parent_in, parent_labels};
+pub use family::{parent_and_server, parent_in, parent_labels};
 pub use helpers::{Helper, Hint, Offer, helpers};
 pub use names::{NoAgent, is_full_id, named};
 pub use permissions::{Action, Answer, Request, RequestKind};
@@ -286,7 +287,7 @@ pub struct Agent {
     last_turn: Option<String>,
     background: Option<Vec<Going>>,
     errands: Vec<Going>,
-    awaited: usize,
+    awaited: Count,
     /// The title in [`Session::metadata`] before the provider put its own there. Not saved.
     title_before: Option<Value>,
     /// When a helper that the provider started changed last, while one of them works. It is not
@@ -397,7 +398,7 @@ impl Agent {
             last_turn: None,
             background: None,
             errands: vec![],
-            awaited: 0,
+            awaited: Count::default(),
             title_before: None,
             subagents_work_since: None,
             former: vec![],

@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use paseo_core::agents::caller::check_labels;
-use paseo_core::agents::following::Beginning;
+use paseo_core::agents::following::{Beginning, Following};
 use paseo_core::agents::news::{QUEUED, about_waiting};
 use paseo_core::agents::{Agent, Change};
 use paseo_core::timeline::activity;
-use paseo_protocol::AgentActiveTurnBehavior;
+use paseo_protocol::{AgentActiveTurnBehavior, AgentStatus};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -105,6 +105,14 @@ struct One {
     agent_id: String,
 }
 
+/// An agent that can be on another daemon.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Anywhere {
+    agent_id: String,
+    server_id: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Letter {
@@ -150,6 +158,16 @@ struct NewForm {
     labels: Option<Map<String, Value>>,
     #[serde(default)]
     settings: NewSettings,
+}
+
+/// An agent that somebody wants to follow.
+pub(super) struct Target {
+    pub id: String,
+    pub active: bool,
+    /// What it did last.
+    pub last: String,
+    pub status: AgentStatus,
+    pub waits_for: usize,
 }
 
 /// `Some(None)` takes a value away.
@@ -351,7 +369,7 @@ impl Tools {
         let queued = sent.map_err(plain)?;
         let after = agents.get(&id).await.map_err(plain)?;
         let (subscribed, more) = match &self.caller {
-            Some(caller) => self.about_news(caller, &id).await,
+            Some(caller) => self.about_news(caller, &id, None).await,
             None => (false, String::new()),
         };
         let mut answer = json!({
@@ -389,9 +407,15 @@ impl Tools {
     }
 
     /// Whether the caller will hear about the agent, and what it should do meanwhile.
-    async fn about_news(&self, caller: &str, agent: &str) -> (bool, String) {
+    pub(super) async fn about_news(
+        &self,
+        caller: &str,
+        agent: &str,
+        server: Option<&str>,
+    ) -> (bool, String) {
         let all = self.daemon.followers.all_of(caller.into()).await;
-        if !all.iter().any(|following| following.followed == agent) {
+        let is_it = |of: &Following| of.followed == agent && of.server.as_deref() == server;
+        if !all.iter().any(is_it) {
             return (false, NO_NEWS.into());
         }
         let steers = self.daemon.agents.can_steer(caller).await;
@@ -403,9 +427,52 @@ impl Tools {
         caller.ok_or_else(|| format!("{tool} requires an agent-scoped session"))
     }
 
-    async fn follow(&self, One { agent_id }: One) -> Outcome {
+    /// `None` for this daemon.
+    fn elsewhere(&self, server: Option<String>) -> Option<String> {
+        server.filter(|server| *server != self.daemon.identity.server_id)
+    }
+
+    async fn follow(&self, meant: Anywhere) -> Outcome {
         let caller = self.caller_of("subscribe_agent")?;
-        let id = self.meant(&agent_id).await?;
+        let server = self.elsewhere(meant.server_id);
+        let target = match &server {
+            Some(server) => self.target_there(server, &meant.agent_id).await?,
+            None => self.target(caller, &meant.agent_id).await?,
+        };
+        let active = target.active;
+        let follow = Follow {
+            follower: caller.into(),
+            followed: target.id,
+            server,
+            by_birth: None,
+            // The caller only wants to hear about later turns.
+            last: (!active).then_some(target.last),
+            beginning: Beginning {
+                active,
+                first: false,
+            },
+        };
+        let following = self.daemon.followers.follow(follow).await;
+        let following = following.ok_or("Agent subscriptions are not configured")?;
+        let following = following.map_err(|error| error.to_string())?;
+        let mut subscription = json!({
+            "agentId": following.followed,
+            "boundToParent": following.by_birth,
+            "createdAt": following.since,
+        });
+        if let Some(server) = following.server {
+            subscription["serverId"] = server.into();
+        }
+        Ok(json!({
+            "subscription": subscription,
+            "targetStatus": target.status,
+            "targetWaitingOn": target.waits_for,
+            "guidance": if active { FOLLOWS_ACTIVE } else { FOLLOWS_IDLE },
+        }))
+    }
+
+    async fn target(&self, caller: &str, agent_id: &str) -> Result<Target, String> {
+        let id = self.meant(agent_id).await?;
         if id == caller {
             return Err("An agent cannot subscribe to itself".into());
         }
@@ -415,42 +482,25 @@ impl Tools {
         if agent.archived_at.is_some() {
             return Err(format!("Agent {id} is archived"));
         }
-        let active = agents.has_work(&id).await.map_err(plain)?;
-        // The caller only wants to hear about later turns.
-        let last = agent.last_turn().unwrap_or("settled:initial").to_owned();
-        let follow = Follow {
-            follower: caller.into(),
-            followed: id,
-            by_birth: None,
-            last: (!active).then_some(last),
-            beginning: Beginning {
-                active,
-                first: false,
-            },
-        };
-        let following = self.daemon.followers.follow(follow).await;
-        let following = following.ok_or("Agent subscriptions are not configured")?;
-        let following = following.map_err(|error| error.to_string())?;
-        Ok(json!({
-            "subscription": {
-                "agentId": following.followed,
-                "boundToParent": following.by_birth,
-                "createdAt": following.since,
-            },
-            "targetStatus": describe_agent::agent(&agent).status,
-            "targetWaitingOn": agent.waits_for(),
-            "guidance": if active { FOLLOWS_ACTIVE } else { FOLLOWS_IDLE },
-        }))
+        Ok(Target {
+            active: agents.has_work(&id).await.map_err(plain)?,
+            last: agent.last_turn().unwrap_or("settled:initial").to_owned(),
+            status: describe_agent::agent(&agent).status,
+            waits_for: agent.waits_for(),
+            id,
+        })
     }
 
-    async fn unfollow(&self, One { agent_id }: One) -> Outcome {
+    async fn unfollow(&self, meant: Anywhere) -> Outcome {
         let caller = self.caller_of("unsubscribe_agent")?;
-        let text = agent_id.trim();
+        let text = meant.agent_id.trim();
         if text.is_empty() {
             return Err("Agent ID cannot be empty".into());
         }
+        let server = self.elsewhere(meant.server_id);
         let followers = &self.daemon.followers;
         let all = followers.all_of(caller.into()).await.into_iter();
+        let all = all.filter(|following| following.server == server);
         let all: Vec<_> = all.map(|following| following.followed).collect();
         let lower = text.to_lowercase();
         let begins = |id: &&String| id.to_lowercase().starts_with(&lower);
@@ -459,13 +509,20 @@ impl Tools {
             text.to_owned()
         } else {
             match &*found {
+                [] if server.is_some() => text.to_owned(),
                 [] => self.meant(text).await?,
                 [_] => found.remove(0),
                 _ => return Err(ambiguous(text, &found)),
             }
         };
-        let unsubscribed = followers.unfollow(caller.into(), id.clone()).await;
-        Ok(json!({ "unsubscribed": unsubscribed, "agentId": id }))
+        let unsubscribed = followers
+            .unfollow(caller.into(), id.clone(), server.clone())
+            .await;
+        let mut answer = json!({ "unsubscribed": unsubscribed, "agentId": id });
+        if let Some(server) = server {
+            answer["serverId"] = server.into();
+        }
+        Ok(answer)
     }
 
     async fn followed(&self) -> Outcome {
@@ -473,9 +530,20 @@ impl Tools {
         let mut rows = vec![];
         for following in self.daemon.followers.all_of(caller.into()).await {
             let mut row = Map::new();
-            let agent = self.daemon.agents.get(&following.followed).await;
-            row.insert("agentId".into(), following.followed.into());
-            if let Ok(agent) = agent {
+            row.insert("agentId".into(), following.followed.as_str().into());
+            if let Some(server) = following.server {
+                row.insert("serverId".into(), server.into());
+                if let Some(view) = self.daemon.followers.far_view(following.id).await {
+                    if let Some(title) = view.title.filter(|title| !title.is_empty()) {
+                        row.insert("title".into(), title.into());
+                    }
+                    let status = json!(describe_agent::status(view.status));
+                    row.insert("targetStatus".into(), status);
+                    if let Some(count) = view.waits_for {
+                        row.insert("targetWaitingOn".into(), count.into());
+                    }
+                }
+            } else if let Ok(agent) = self.daemon.agents.get(&following.followed).await {
                 if let Some(title) = agent.title.clone().filter(|title| !title.is_empty()) {
                     row.insert("title".into(), title.into());
                 }

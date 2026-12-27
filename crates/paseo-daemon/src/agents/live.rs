@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
+use paseo_core::agents::following::Count;
 use paseo_core::agents::idling::Open;
 use paseo_core::agents::letters::{Sender, delivered, shown};
 use paseo_core::agents::mailbox::{Haste, Mail, Mailbox, Next, Now, Release, Way};
@@ -2537,12 +2538,12 @@ impl State {
     }
 
     /// The agent waits for this many others now.
-    pub(super) fn awaits(&mut self, others: usize) {
+    pub(super) fn awaits(&mut self, others: Count) {
         if !self.agent.awaits(others) {
             return;
         }
         self.publish_agent();
-        let unheard = self.unheard.take().filter(|_| others == 0);
+        let unheard = self.unheard.take().filter(|_| others.all == 0);
         if let Some(turn) = unheard.filter(|_| self.finished_since().is_some()) {
             self.publish_notice(Reason::Finished, &turn);
         }

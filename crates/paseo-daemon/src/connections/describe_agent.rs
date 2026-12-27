@@ -46,6 +46,16 @@ pub fn background<'a>(items: impl IntoIterator<Item = &'a Going>) -> Vec<AgentBa
     items.into_iter().map(item).collect()
 }
 
+pub fn status(status: Status) -> AgentStatus {
+    match status {
+        Status::Initializing => AgentStatus::Initializing,
+        Status::Idle => AgentStatus::Idle,
+        Status::Running => AgentStatus::Running,
+        Status::Error => AgentStatus::Error,
+        Status::Closed => AgentStatus::Closed,
+    }
+}
+
 pub fn agent(agent: &Agent) -> AgentSnapshotPayload {
     let requests = agent.requests().iter().filter_map(|request| {
         same_form(request)
@@ -57,8 +67,7 @@ pub fn agent(agent: &Agent) -> AgentSnapshotPayload {
     let starting = agent.status() == Status::Initializing;
     let closed = agent.status() == Status::Closed;
     let hidden = agent.visibility == Visibility::Internal || agent.archived_at.is_some();
-    let waiting = (!hidden).then(|| agent.waits_for());
-    let waiting = waiting.and_then(|count| i64::try_from(count).ok());
+    let waiting = |count: usize| i64::try_from(count).ok().filter(|_| !hidden);
     AgentSnapshotPayload {
         id: agent.id.clone(),
         provider: agent.provider.clone(),
@@ -81,13 +90,7 @@ pub fn agent(agent: &Agent) -> AgentSnapshotPayload {
         created_at: agent.created_at.clone(),
         updated_at: agent.updated_at.clone(),
         last_user_message_at: agent.last_user_message_at.clone(),
-        status: match agent.status() {
-            Status::Initializing => AgentStatus::Initializing,
-            Status::Idle => AgentStatus::Idle,
-            Status::Running => AgentStatus::Running,
-            Status::Error => AgentStatus::Error,
-            Status::Closed => AgentStatus::Closed,
-        },
+        status: status(agent.status()),
         background_work: agent.background().filter(|_| !hidden).map(|all| {
             let count = |number: usize| i64::try_from(number).unwrap_or(i64::MAX);
             let heartbeats = agent.heartbeats();
@@ -98,8 +101,8 @@ pub fn agent(agent: &Agent) -> AgentSnapshotPayload {
                 heartbeat_count: some(heartbeats),
             }
         }),
-        waiting_on: waiting,
-        local_waiting_on: waiting,
+        waiting_on: waiting(agent.waits_for()),
+        local_waiting_on: waiting(agent.waits_here_for()),
         active_turn: (!closed).then(|| {
             agent.turn().map(|turn| AgentSnapshotPayloadActiveTurn {
                 turn_id: turn.id.clone(),

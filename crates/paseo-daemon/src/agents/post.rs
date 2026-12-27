@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
+use paseo_core::agents::following::Count;
 use paseo_core::agents::letters::{Letter, Sender};
 use paseo_core::agents::news::End;
 use paseo_core::agents::{Errands, Going};
@@ -31,7 +32,7 @@ impl Post for Weak<Agents> {
         .boxed()
     }
 
-    fn awaits(&self, agent: String, others: usize) -> BoxFuture<'static, ()> {
+    fn awaits(&self, agent: String, others: Count) -> BoxFuture<'static, ()> {
         let agents = self.upgrade();
         async move {
             let Some(agents) = agents else { return };

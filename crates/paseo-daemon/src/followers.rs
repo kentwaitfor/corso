@@ -1,5 +1,6 @@
 //! Tells agents about the agents that they follow. It listens to the daemon's updates and keeps
-//! what it needs of them, so that it sees everything in the order in which it happened.
+//! what it needs of them, so that it sees everything in the order in which it happened. Agents on
+//! other daemons are watched from here, each in a task of its own.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -7,20 +8,22 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use paseo_core::agents::following::{
-    Beginning, Ending, Event, Following, Follows, Gone, How, Notice, Sight, Step, View,
+    Beginning, Count, Ending, Event, FarEvent, FarView, Following, Follows, Gone, How, Notice,
+    Sight, Step, View,
 };
 use paseo_core::agents::letters::{From, Letter, Sender};
 use paseo_core::agents::{Outcome, Status};
 use paseo_core::timeline::{Item, ToolStatus};
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinSet;
 
 use crate::adapters::storage::Storage;
 use crate::agents::{Snapshot, now};
 use crate::updates::{Departure, News, Stream, Update, Updates};
 
-/// The wait before a notice is sent again, and the longest one after many tries.
-const RETRY: Duration = Duration::from_secs(1);
-const LONGEST_RETRY: Duration = Duration::from_secs(30);
+/// The wait before something is tried again, and the longest one after many tries.
+pub const RETRY: Duration = Duration::from_secs(1);
+pub const LONGEST_RETRY: Duration = Duration::from_secs(30);
 
 /// Takes letters to agents.
 pub trait Post: Send + Sync + 'static {
@@ -29,8 +32,16 @@ pub trait Post: Send + Sync + 'static {
     fn send(&self, to: String, letter: Letter) -> BoxFuture<'static, Result<(), String>>;
 
     /// The agent waits for the end of so many others.
-    fn awaits(&self, agent: String, others: usize) -> BoxFuture<'static, ()>;
+    fn awaits(&self, agent: String, others: Count) -> BoxFuture<'static, ()>;
 }
+
+/// Looks at agents on other daemons.
+pub trait Lookout: Send + Sync + 'static {
+    /// Shows everything that happens to the agent, until this is dropped.
+    fn watch(&self, server: String, agent: String, show: Show) -> BoxFuture<'static, ()>;
+}
+
+pub type Show = Box<dyn Fn(FarEvent) + Send + Sync>;
 
 /// The way to the task that does the work.
 #[derive(Clone)]
@@ -42,6 +53,8 @@ enum Input {
     Update(Arc<Update>),
     /// The notice of this subscription arrived.
     Told(String),
+    /// The agent on another daemon that this subscription is for did something.
+    Saw(String, FarEvent),
     Call(Box<dyn FnOnce(&mut Desk) + Send>),
     Stop,
 }
@@ -51,6 +64,8 @@ enum Input {
 pub struct Follow {
     pub follower: String,
     pub followed: String,
+    /// The daemon that has the followed agent, if it is not this one.
+    pub server: Option<String>,
     /// `None` leaves it as it is.
     pub by_birth: Option<bool>,
     /// The last turn that the follower knows about already.
@@ -73,7 +88,7 @@ impl Followers {
         updates.listen(move |update| listener.send(Input::Update(Arc::clone(update))).is_ok());
         let sights = agents.into_iter().map(|seen| (seen.agent.id.clone(), seen));
         let mut desk = Desk {
-            follows: Follows::default(),
+            follows: Follows::new(server.clone()),
             sights: Sights {
                 agents: sights.collect(),
             },
@@ -81,12 +96,26 @@ impl Followers {
             storage,
             post,
             inbox: inbox.downgrade(),
+            lookout: None,
+            watched: HashMap::new(),
         };
         for following in known {
             desk.follows.restore(&desk.sights, following);
         }
         tokio::spawn(desk.work(inputs));
         Ok(Self { inbox })
+    }
+
+    /// Agents on other daemons are seen from now on.
+    pub fn look_out(&self, lookout: Arc<dyn Lookout>) {
+        let begin = move |desk: &mut Desk| {
+            desk.lookout = Some(lookout);
+            for (id, watched) in std::mem::take(&mut desk.watched) {
+                desk.watch(id, watched.agent, watched.server);
+            }
+        };
+        // It fails if the work has ended already.
+        let _ = self.inbox.send(Input::Call(Box::new(begin)));
     }
 
     /// Nothing that happens from now on is told. The end of the daemon is not the agents' end.
@@ -100,13 +129,15 @@ impl Followers {
             let Follow {
                 follower,
                 followed,
+                server,
                 by_birth,
                 last,
                 beginning,
             } = follow;
             let subscriptions = &desk.storage.subscriptions;
-            let last = last.as_deref();
-            let following = subscriptions.add(&follower, &followed, by_birth, last, &now())?;
+            let (server, last) = (server.as_deref(), last.as_deref());
+            let following =
+                subscriptions.add(&follower, &followed, server, by_birth, last, &now())?;
             desk.follows
                 .follow(&desk.sights, following.clone(), beginning);
             Ok(following)
@@ -115,8 +146,17 @@ impl Followers {
     }
 
     /// `false` if the agent did not follow the other one.
-    pub async fn unfollow(&self, follower: String, followed: String) -> bool {
-        let call = move |desk: &mut Desk| desk.follows.unfollow(&desk.sights, &follower, &followed);
+    pub async fn unfollow(
+        &self,
+        follower: String,
+        followed: String,
+        server: Option<String>,
+    ) -> bool {
+        let call = move |desk: &mut Desk| {
+            let server = server.as_deref();
+            desk.follows
+                .unfollow(&desk.sights, &follower, &followed, server)
+        };
         self.call(call).await.unwrap_or_default()
     }
 
@@ -127,6 +167,12 @@ impl Followers {
             all.cloned().collect()
         };
         self.call(all).await.unwrap_or_default()
+    }
+
+    /// The last thing that is known of an agent on another daemon that this subscription is for.
+    pub async fn far_view(&self, id: String) -> Option<FarView> {
+        self.call(move |desk| desk.follows.far_view(&id).cloned())
+            .await?
     }
 
     /// Runs `work` between two updates. `None` if the daemon ends.
@@ -243,6 +289,16 @@ pub struct Desk {
     post: Arc<dyn Post>,
     /// Weak, so that the task ends when nobody else needs it.
     inbox: mpsc::WeakUnboundedSender<Input>,
+    lookout: Option<Arc<dyn Lookout>>,
+    watched: HashMap<String, Watched>,
+}
+
+/// An agent on another daemon.
+struct Watched {
+    agent: String,
+    server: String,
+    /// The task that watches it, which ends with this. There is none before the lookout is there.
+    _task: JoinSet<()>,
 }
 
 /// What the names of the rows begin with that show letters from agents or about them.
@@ -255,6 +311,7 @@ impl Desk {
             match input {
                 Input::Update(update) => self.hear(&update),
                 Input::Told(id) => self.follows.told(&self.sights, &id),
+                Input::Saw(id, event) => self.follows.saw(&self.sights, &id, event),
                 Input::Call(call) => call(&mut self),
                 Input::Stop => return,
             }
@@ -307,7 +364,6 @@ impl Desk {
         let writers: Vec<_> = writers.collect();
         let worked = departure.worked;
         self.follows.gone(&self.sights, gone, worked, &writers);
-        // The desk only knows what the agent follows on this computer.
         let subscriptions = &self.storage.subscriptions;
         if let Err(error) = subscriptions.remove_follower(&departure.agent) {
             tracing::error!(%error, "what a former agent follows was not forgotten");
@@ -437,7 +493,14 @@ impl Desk {
                 let subscriptions = &self.storage.subscriptions;
                 let saved = match step {
                     Step::Note { id, last } => subscriptions.note(&id, &last, &now()),
-                    Step::Forget { id } => subscriptions.remove(&id),
+                    Step::Forget { id } => {
+                        self.watched.remove(&id);
+                        subscriptions.remove(&id)
+                    }
+                    Step::Watch { id, agent, server } => {
+                        self.watch(id, agent, server);
+                        Ok(())
+                    }
                     Step::Tell(notice) => {
                         self.tell(notice);
                         Ok(())
@@ -454,11 +517,30 @@ impl Desk {
         }
     }
 
+    fn watch(&mut self, id: String, agent: String, server: String) {
+        let mut task = JoinSet::new();
+        if let Some(lookout) = &self.lookout {
+            let (inbox, saw) = (self.inbox.clone(), id.clone());
+            let show = move |event| {
+                if let Some(inbox) = inbox.upgrade() {
+                    let _ = inbox.send(Input::Saw(saw.clone(), event));
+                }
+            };
+            task.spawn(lookout.watch(server.clone(), agent.clone(), Box::new(show)));
+        }
+        let watched = Watched {
+            agent,
+            server,
+            _task: task,
+        };
+        self.watched.insert(id, watched);
+    }
+
     fn tell(&self, notice: Notice) {
         let news = notice.news(&self.server);
         let from = From {
             agent: notice.about.clone(),
-            server: Some(self.server.clone()),
+            server: Some(notice.server.as_ref().unwrap_or(&self.server).clone()),
             title: Some(notice.title.clone()),
         };
         let letter = Letter {
@@ -505,7 +587,7 @@ mod tests {
     struct Mailbox {
         fails: Mutex<usize>,
         letters: Mutex<Vec<(String, Letter)>>,
-        counts: Mutex<Vec<(String, usize)>>,
+        counts: Mutex<Vec<(String, Count)>>,
     }
 
     impl Post for Mailbox {
@@ -521,7 +603,7 @@ mod tests {
             std::future::ready(result).boxed()
         }
 
-        fn awaits(&self, agent: String, others: usize) -> BoxFuture<'static, ()> {
+        fn awaits(&self, agent: String, others: Count) -> BoxFuture<'static, ()> {
             self.counts.lock().unwrap().push((agent, others));
             std::future::ready(()).boxed()
         }
@@ -673,11 +755,16 @@ mod tests {
         }
         let saved = scene.storage.subscriptions.all().unwrap();
         assert_eq!(saved[0].last.as_deref(), Some("2"));
-        assert!(scene.followers.unfollow("a".into(), "b".into()).await);
+        assert!(scene.followers.unfollow("a".into(), "b".into(), None).await);
         scene.letters().await;
         let counts = scene.post.counts.lock().unwrap().clone();
-        assert_eq!(counts.last(), Some(&("a".into(), 0)), "{counts:?}");
-        assert!(counts.contains(&("a".into(), 1)), "{counts:?}");
+        assert_eq!(
+            counts.last(),
+            Some(&("a".into(), Count::default())),
+            "{counts:?}"
+        );
+        let one = Count { all: 1, here: 1 };
+        assert!(counts.contains(&("a".into(), one)), "{counts:?}");
         assert!(scene.storage.subscriptions.all().unwrap().is_empty());
     }
 
@@ -762,5 +849,52 @@ mod tests {
         assert_eq!(scene.letters().await, []);
         tokio::time::sleep(RETRY * 4).await;
         assert_eq!(scene.letters().await.len(), 1);
+    }
+
+    /// Notes who is watched.
+    #[derive(Default)]
+    struct Tower(Mutex<Vec<(String, String, Show)>>);
+
+    impl Lookout for Tower {
+        fn watch(&self, server: String, agent: String, show: Show) -> BoxFuture<'static, ()> {
+            self.0.lock().unwrap().push((server, agent, show));
+            std::future::pending().boxed()
+        }
+    }
+
+    #[tokio::test]
+    async fn an_agent_on_another_daemon_is_watched_while_somebody_follows_it() {
+        let a = agent("a");
+        let scene = Scene::new(&[&a]).await;
+        let follow = Follow {
+            follower: "a".into(),
+            followed: "b".into(),
+            server: Some("there".into()),
+            beginning: Beginning {
+                active: true,
+                first: false,
+            },
+            ..Follow::default()
+        };
+        let following = scene.followers.follow(follow).await.unwrap().unwrap();
+        let tower = Arc::new(Tower::default());
+        scene.followers.look_out(Arc::<Tower>::clone(&tower));
+        scene.letters().await;
+        let (server, watched, show) = tower.0.lock().unwrap().remove(0);
+        assert_eq!((&*server, &*watched), ("there", "b"));
+        let far = Count { all: 1, here: 0 };
+        assert_eq!(*scene.post.counts.lock().unwrap(), [("a".into(), far)]);
+        show(FarEvent::Removed);
+        let letters = scene.letters().await;
+        assert_eq!(letters.len(), 1, "{letters:?}");
+        let letter = &letters[0].1;
+        assert_eq!(letter.id, format!("{}:host-removed", following.id));
+        let Some(Sender::Notice(from, _)) = &letter.sender else {
+            panic!("{letter:?}");
+        };
+        assert_eq!(from.server.as_deref(), Some("there"));
+        assert!(scene.storage.subscriptions.all().unwrap().is_empty());
+        let watched = |desk: &mut Desk| desk.watched.len();
+        assert_eq!(scene.followers.call(watched).await, Some(0));
     }
 }

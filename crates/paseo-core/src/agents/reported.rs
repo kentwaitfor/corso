@@ -11,18 +11,35 @@ pub struct Reported {
     /// Only a start after an end begins a new turn.
     ended: bool,
     tools: BTreeSet<String>,
+    /// The agent is on another daemon. What it does and what it writes come in different ways, so
+    /// a message can be here before the use of the tool that sent it.
+    is_far: bool,
+    /// The message is here, but not the use of the tool.
+    lacks_tool: bool,
+    writes: BTreeSet<String>,
 }
 
 impl Reported {
+    pub fn far() -> Self {
+        Self {
+            is_far: true,
+            ..Self::default()
+        }
+    }
+
     /// The agent wrote to its follower.
     pub fn wrote(&mut self) {
         self.told = true;
         self.went_on = false;
+        self.lacks_tool = self.is_far && self.writes.is_empty();
     }
 
     pub fn starts(&mut self) {
         if self.ended {
-            *self = Self::default();
+            *self = Self {
+                is_far: self.is_far,
+                ..Self::default()
+            };
         }
     }
 
@@ -32,6 +49,15 @@ impl Reported {
 
     pub fn uses_tool(&mut self, call: &str, name: &str, running: bool) {
         if writes_to_agents(name) {
+            if running {
+                self.writes.insert(call.into());
+            } else {
+                self.writes.remove(call);
+            }
+            // What came before belongs to the time before the message.
+            if std::mem::take(&mut self.lacks_tool) {
+                self.went_on = false;
+            }
             return;
         }
         let known = if running {
@@ -86,6 +112,22 @@ mod tests {
         assert!(reported.is_enough());
         reported.starts();
         assert!(!reported.is_enough());
+    }
+
+    #[test]
+    fn a_message_can_come_before_the_tool_that_sent_it() {
+        let send = "send_agent_prompt";
+        for (mut reported, is_enough) in [(Reported::far(), true), (Reported::default(), false)] {
+            reported.wrote();
+            reported.uses_tool("1", "Bash", true);
+            reported.uses_tool("2", send, true);
+            assert_eq!(reported.is_enough(), is_enough);
+            // From here on both know when the message was written.
+            reported.wrote();
+            reported.uses_tool("3", "Bash", true);
+            reported.uses_tool("2", send, false);
+            assert!(!reported.is_enough());
+        }
     }
 
     #[test]

@@ -155,11 +155,27 @@ impl Visit {
     }
 
     /// The same for something that takes as long as it takes.
-    pub async fn ask_patiently(&mut self, mut request: Value) -> Result<Value, Setback> {
+    pub async fn ask_patiently(&mut self, request: Value) -> Result<Value, Setback> {
+        let id = self.request(request)?;
+        loop {
+            let mut message = self.hear().await?;
+            if message["payload"]["requestId"] == *id {
+                return answer(&mut message);
+            }
+        }
+    }
+
+    /// Sends a request. The answer has the same `requestId` as this returns.
+    pub fn request(&mut self, mut request: Value) -> Result<String, Setback> {
         let id = Uuid::new_v4().to_string();
         request["requestId"] = id.as_str().into();
         let request = json!({ "type": "session", "message": request });
         self.speaker.say(Passed::Text(request.to_string()))?;
+        Ok(id)
+    }
+
+    /// The next thing that the other daemon says.
+    pub async fn hear(&mut self) -> Result<Value, Setback> {
         loop {
             let (passed, receipt) = self.listener.next().await.map_err(|fault| Setback {
                 text: fault.message,
@@ -167,18 +183,19 @@ impl Visit {
                 is_unknown: true,
             })?;
             receipt.give();
-            let Some(mut message) = message(&passed) else {
-                continue;
-            };
-            if message["payload"]["requestId"] != *id {
-                continue;
+            if let Some(message) = message(&passed) {
+                return Ok(message);
             }
-            let payload = message["payload"].take();
-            return match message["type"] == "rpc_error" {
-                true => Err(refusal(&payload)),
-                false => Ok(payload),
-            };
         }
+    }
+}
+
+/// What an answer carries.
+pub fn answer(message: &mut Value) -> Result<Value, Setback> {
+    let payload = message["payload"].take();
+    match message["type"] == "rpc_error" {
+        true => Err(refusal(&payload)),
+        false => Ok(payload),
     }
 }
 
