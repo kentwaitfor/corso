@@ -25,7 +25,7 @@ pub mod host_looks;
 mod host_requests;
 mod hosts;
 mod import_requests;
-mod journal;
+pub mod journal;
 mod keeping_requests;
 mod label_requests;
 mod lanes;
