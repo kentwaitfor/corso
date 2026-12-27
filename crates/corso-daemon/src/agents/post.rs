@@ -46,9 +46,12 @@ impl Post for Weak<Agents> {
     }
 }
 
-impl Audience for Weak<Agents> {
+/// Those who hear of a watched pull request.
+pub struct AgentAudience(pub Weak<Agents>);
+
+impl Audience for AgentAudience {
     fn is_active(&self, agent: String) -> BoxFuture<'static, bool> {
-        let agents = self.upgrade();
+        let agents = self.0.upgrade();
         async move {
             let Some(agents) = agents else { return false };
             let agent = agents.get(&agent).await;
@@ -58,7 +61,7 @@ impl Audience for Weak<Agents> {
     }
 
     fn send(&self, to: String, letter: Letter) -> BoxFuture<'static, Result<(), String>> {
-        let agents = self.upgrade();
+        let agents = self.0.upgrade();
         async move {
             let agents = agents.ok_or("The daemon ends")?;
             let Letter { id, sender, text } = letter;
@@ -73,7 +76,7 @@ impl Audience for Weak<Agents> {
         agent: String,
         urls: HashSet<String>,
     ) -> BoxFuture<'static, Option<String>> {
-        let agents = self.upgrade();
+        let agents = self.0.upgrade();
         async move {
             let live = agents?.find(&agent).await.ok()?;
             let waiting = live.state.lock().await.waiting();
@@ -97,7 +100,7 @@ impl Audience for Weak<Agents> {
     }
 
     fn show(&self, agent: String, all: Vec<Going>) -> BoxFuture<'static, ()> {
-        let agents = self.upgrade();
+        let agents = self.0.upgrade();
         async move {
             let Some(agents) = agents else { return };
             // It may be deleted by now.
@@ -111,7 +114,7 @@ impl Audience for Weak<Agents> {
 
 impl schedules::Audience for Weak<Agents> {
     fn is_active(&self, agent: String) -> BoxFuture<'static, bool> {
-        Audience::is_active(self, agent)
+        Audience::is_active(&AgentAudience(self.clone()), agent)
     }
 
     fn show(&self, agent: String, all: Vec<Going>) -> BoxFuture<'static, ()> {

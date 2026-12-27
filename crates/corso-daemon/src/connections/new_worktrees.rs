@@ -59,7 +59,7 @@ pub async fn make(
             }
             let there = there(workspaces, hosts, &folder, host).await?;
             let offered = hosts.offered(&there, number).await;
-            let mut offered = offered.map_err(NotMade::from)?;
+            let mut offered = offered.map_err(|error| NotMade::Host(error.to_string()))?;
             let head = head.map(|head| head.trim().to_owned());
             if let Some(head) = head.filter(|head| !head.is_empty()) {
                 offered.head = head;

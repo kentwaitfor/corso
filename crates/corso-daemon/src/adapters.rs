@@ -9,6 +9,7 @@ pub mod claude;
 pub mod codex;
 pub mod configured;
 pub mod equipped;
+pub mod file_errors;
 pub mod files;
 pub mod folder;
 pub mod git;

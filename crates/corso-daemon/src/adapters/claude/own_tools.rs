@@ -6,7 +6,7 @@ use corso_core::agents::{Config, ToolRef, ToolServer};
 use serde_json::{Map, Value, json};
 
 use super::setup::Version;
-use crate::adapters::equipped;
+use crate::providers::TOOL_SERVER;
 
 /// The first version that takes tool servers without having them on its command line, where other
 /// programs could see their keys.
@@ -60,7 +60,7 @@ pub fn add<'a>(
     }
     let servers = config.tool_servers.iter().flatten();
     let (own, others): (Vec<_>, Vec<_>) =
-        servers.partition(|(name, _)| has_own && *name == equipped::NAME);
+        servers.partition(|(name, _)| has_own && *name == TOOL_SERVER);
     let old = version.filter(|version| *version < SINCE && !others.is_empty());
     let mut forms = Map::new();
     if old.is_none() && !others.is_empty() {

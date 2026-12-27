@@ -16,7 +16,7 @@ use corso_core::skills::{CodexCopy, Kind, Selection, Shelf, Status, Step, Sums, 
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::folder::said;
+use super::file_errors::said;
 use copies::{exists, kind_of, remove};
 
 /// Which files in the folder of a skill are Paseo's, each with a sum of its content.

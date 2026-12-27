@@ -12,7 +12,7 @@ use super::shape::Shape::{
     OrNull, Some as OneOrMore, Switch, Text, Trimmed, Whole, With,
 };
 use super::shape::{Mistakes, Shape, field, needed};
-use crate::adapters::{files, folder};
+use crate::adapters::{file_errors, files};
 
 /// The longest time that Node.js can wait, in milliseconds.
 const LONGEST: f64 = 2_147_483_647.0;
@@ -465,7 +465,7 @@ const LOG: Shape = Group(&[
 pub fn open(path: &Path) -> anyhow::Result<Option<Value>> {
     let text = files::read_optional(path);
     let text = text.map_err(|error| {
-        let why = folder::unread(&error, path);
+        let why = file_errors::unread(&error, path);
         anyhow!("[Config] Failed to read {}: {why}", path.display())
     })?;
     let Some(text) = text else { return Ok(None) };

@@ -3,14 +3,12 @@
 use serde_json::{Map, Value};
 
 use super::ID;
-use super::setup::{NORMAL, PLAN, SPEED};
+use super::setup::PLAN;
 use crate::adapters::shapes::Shape::{
     self, Either, Fields, Flag, Named, Needs, OneOf, Text, Texts,
 };
 use crate::providers::ProviderError;
-
-/// The speed's name before there were more than two.
-pub const OLD_SPEED: &str = "fast_mode";
+use crate::providers::speed::SPEED;
 
 const RULE: Shape = OneOf(&["allow", "deny"]);
 
@@ -85,23 +83,6 @@ pub fn check(options: &Map<String, Value>) -> Result<(), ProviderError> {
     OPTIONS.check_all(ID, options)
 }
 
-/// Gives the speed its present name. Older clients and settings only know one other speed.
-pub fn rename_speed(options: &mut Map<String, Value>) -> Result<(), ProviderError> {
-    let Some(fast) = options.shift_remove(OLD_SPEED) else {
-        return Ok(());
-    };
-    let speed = match fast {
-        Value::Null => Value::Null,
-        Value::Bool(fast) => if fast { "fast" } else { NORMAL }.into(),
-        _ => {
-            let why = "Codex fast_mode must be true, false or null";
-            return Err(ProviderError(why.into()));
-        }
-    };
-    options.entry(SPEED).or_insert(speed);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -171,18 +152,5 @@ mod tests {
         for (options, expected) in cases {
             assert_eq!(issues(options), expected);
         }
-    }
-
-    #[test]
-    fn the_old_speed_counts_unless_there_is_a_new_one() {
-        let renamed = |options: Value| {
-            let mut options = options.as_object().cloned().unwrap();
-            rename_speed(&mut options).map(|()| Value::from(options))
-        };
-        let fast = json!({ "service_tier": "fast" });
-        assert_eq!(renamed(json!({ "fast_mode": true })), Ok(fast.clone()));
-        let both = json!({ "fast_mode": false, "service_tier": "fast" });
-        assert_eq!(renamed(both), Ok(fast));
-        assert!(renamed(json!({ "fast_mode": "yes" })).is_err());
     }
 }

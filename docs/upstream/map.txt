@@ -220,7 +220,7 @@ ours  crates/corso-daemon/src/connections/provider_requests.rs
 ours  crates/corso-daemon/src/connections/requests/providers.rs
 ours  crates/corso-daemon/src/installations.rs
 ours  crates/corso-daemon/src/program_updates.rs
-ours  crates/corso-daemon/src/providers.rs
+ours  crates/corso-daemon/src/providers*
 
 ### Claude
 paseo packages/server/src/server/agent/providers/claude/
@@ -503,6 +503,7 @@ ours  crates/corso-daemon/src/connections/outbox/host.rs
 ours  crates/corso-daemon/src/connections/requests/daemon.rs
 ours  crates/corso-daemon/src/connections/server_info.rs
 ours  crates/corso-daemon/src/connections/settings.rs
+ours  crates/corso-daemon/src/adapters/file_errors.rs
 ours  crates/corso-daemon/src/adapters/processes.rs
 ours  crates/corso-daemon/src/clock.rs
 ours  crates/corso-daemon/src/digest.rs

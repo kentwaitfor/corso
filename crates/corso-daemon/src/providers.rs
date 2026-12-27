@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use corso_core::agents::subagents;
 use corso_core::agents::{
-    About, Answer, Block, Catalog, Change, Command, Config, Earlier, Mode, Outcome, Prompt,
-    Request, Saved, Session, Setting, Thinking, Usage, Variables, Work,
+    About, Answer, Block, Capabilities, Catalog, Change, Command, Config, Earlier, Mode, Outcome,
+    Prompt, Request, Saved, Session, Setting, Thinking, Usage, Variables, Work,
 };
 use corso_core::program_updates::{self, Check, Piece};
 use corso_core::timeline::{Cut, Item, Metric};
@@ -16,6 +16,15 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::adapters::http;
+
+pub mod speed;
+
+/// Providers whose settings need more care than the others'.
+pub const CLAUDE: &str = "claude";
+pub const CODEX: &str = "codex";
+
+/// The name that agents know the daemon's tools by.
+pub const TOOL_SERVER: &str = "paseo";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
@@ -104,6 +113,24 @@ pub enum Extent {
     /// The files that the agent changed.
     Files,
     Both,
+}
+
+impl Extent {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Conversation => "conversation",
+            Self::Files => "files",
+            Self::Both => "both",
+        }
+    }
+
+    pub fn is_possible(self, can: Capabilities) -> bool {
+        match self {
+            Self::Conversation => can.rewind_conversation,
+            Self::Files => can.rewind_files,
+            Self::Both => can.rewind_both,
+        }
+    }
 }
 
 /// What the provider did to go back.

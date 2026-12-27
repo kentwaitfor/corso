@@ -15,7 +15,7 @@ use corso_protocol::{
     SessionOutboundMessage as Answer,
 };
 
-use super::actions::{act, finish};
+use super::actions::{Described, act, finish};
 use super::pull_requests::ask_again;
 use super::{Reply, unknown};
 use crate::adapters::git;
@@ -111,7 +111,9 @@ async fn open(
     let folder = daemon.workspaces.absolute(&cwd);
     let base = base.as_deref();
     if title.is_empty() || body.is_empty() {
-        git::need_repository(&cwd).await?;
+        git::need_repository(&cwd)
+            .await
+            .map_err(Described::described)?;
         let written = wording::pull_request(&daemon, &cwd, looks_at.as_deref(), base).await;
         let written = written.map_err(|error| unknown(&error))?;
         if title.is_empty() {
@@ -126,7 +128,9 @@ async fn open(
     let hosts = &daemon.code_hosts;
     let there = hosts.find(&folder, report.as_ref(), &cwd).await;
     let there = there.map_err(|error| unknown(&error))?;
-    let sent = git::send_for_request(&folder, base, daemon.workspaces.all_worktrees()).await?;
+    let sent = git::send_for_request(&folder, base, daemon.workspaces.all_worktrees())
+        .await
+        .map_err(Described::described)?;
     let new = NewRequest {
         title,
         body,

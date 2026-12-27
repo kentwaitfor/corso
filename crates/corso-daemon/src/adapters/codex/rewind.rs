@@ -5,9 +5,11 @@ use corso_core::timeline::Cut;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
-use super::setup::{NORMAL, Version};
+use super::server::refused;
+use super::setup::Version;
 use super::{Talk, history};
 use crate::adapters::child::lock;
+use crate::providers::speed::NORMAL;
 use crate::providers::{Extent, ProviderError, Rewound};
 
 /// From this version on, Codex can no longer take turns off the end of a conversation.
@@ -160,23 +162,41 @@ impl Talk {
         self.instructions.add_to(&mut params);
 
         let too_new = (self.offer.version).is_some_and(|version| version >= NO_ROLLBACK_SINCE);
-        if too_new || history::has_pages(&self.server, &thread).await? {
+        if too_new
+            || history::has_pages(&self.server, &thread)
+                .await
+                .map_err(refused)?
+        {
             let turn = turn.ok_or_else(|| {
                 ProviderError(format!(
                     "Codex could not find the turn containing user message {message}"
                 ))
             })?;
             params["beforeTurnId"] = turn.into();
-            let copy = self.server.ask("thread/fork", params).await?;
+            let copy = self
+                .server
+                .ask("thread/fork", params)
+                .await
+                .map_err(refused)?;
             let conversation = lock(&self.conversation);
             let messages = conversation.messages();
             let cut = messages.cut(target, messages.turn_start(target));
             return Ok((name(&copy)?, cut));
         }
-        let copy = name(&self.server.ask("thread/fork", params).await?)?;
+        let copy = name(
+            &self
+                .server
+                .ask("thread/fork", params)
+                .await
+                .map_err(refused)?,
+        )?;
         let turns = lock(&self.conversation).messages().0.len() - target;
         let shorten = json!({ "threadId": copy, "numTurns": turns });
-        let shortened = self.server.ask("thread/rollback", shorten).await?;
+        let shortened = self
+            .server
+            .ask("thread/rollback", shorten)
+            .await
+            .map_err(refused)?;
         let conversation = lock(&self.conversation);
         let messages = conversation.messages();
         Ok((

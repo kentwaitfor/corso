@@ -5,9 +5,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::ID;
-use super::options::{self, OLD_SPEED};
-use super::server::Server;
+use super::options;
+use super::server::{Server, refused};
 use crate::adapters::child::Refusal;
+use crate::providers::speed::{NORMAL, OLD_SPEED, SPEED, rename_speed};
 use crate::providers::{ProviderError, refuse_fixed_options};
 
 /// The mode of an agent for which nobody chose one. Codex's own settings apply then.
@@ -17,9 +18,7 @@ const REVIEWS_SINCE: Version = Version(0, 115, 0);
 /// The version that takes the Flex speed without naming it among a model's speeds.
 const FLEX_SINCE: Version = Version(0, 156, 0);
 
-pub const SPEED: &str = "service_tier";
 pub const PLAN: &str = "plan_mode";
-pub const NORMAL: &str = "default";
 const PLANNING: &str = "plan";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -171,7 +170,7 @@ pub async fn models(server: &Server) -> Result<Vec<Offered>, ProviderError> {
     let mut models: Vec<Offered> = vec![];
     let mut params = json!({});
     loop {
-        let page = server.ask("model/list", params).await?;
+        let page = server.ask("model/list", params).await.map_err(refused)?;
         let found = page["data"].as_array().into_iter().flatten();
         for model in found {
             match Offered::deserialize(model) {
@@ -413,7 +412,7 @@ impl Offer {
         new: &Map<String, Value>,
     ) -> Result<Option<Change>, ProviderError> {
         let mut own = new.clone();
-        options::rename_speed(&mut own)?;
+        rename_speed(&mut own)?;
         let differs = |name: &&String| {
             let before = options.get(name.as_str()).unwrap_or(&Value::Null);
             ![SPEED, PLAN].contains(&name.as_str()) && *before != own[name.as_str()]
