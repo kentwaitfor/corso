@@ -1,7 +1,7 @@
 //! Answers to requests about the skills that Paseo installs for agent programs.
 
 use corso_core::skills::{Kind, Selection, State, Step, tidy_names};
-use corso_events::Update;
+use corso_events::Event;
 use corso_protocol::{
     AgentSkillOperation, AgentSkillOperationAdd, AgentSkillOperationDelete,
     AgentSkillOperationUpdate, AgentSkillSelection, AgentSkillSelectionAll,
@@ -80,7 +80,7 @@ pub async fn save(
     let (Snapshot { status, selection }, confirmation_required) = match saved {
         Saved::Done { snapshot, is_new } => {
             if is_new {
-                daemon.updates.publish(Update::Settings);
+                daemon.updates.publish(Event::Settings);
             }
             (snapshot, None)
         }
@@ -111,7 +111,7 @@ pub async fn import(
     let selection = from_protocol(request.selection);
     let (imported, selection) = daemon.skills.import(&daemon.settings, selection).await?;
     if imported {
-        daemon.updates.publish(Update::Settings);
+        daemon.updates.publish(Event::Settings);
     }
     Ok(Answer::AgentSkillsImportLegacySelectionResponse(Box::new(
         AgentSkillsImportLegacySelectionResponse {

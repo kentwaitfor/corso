@@ -4,7 +4,7 @@ use corso_core::agents::{
     Agent, Capabilities, Going, Mode, Outcome, Reason, Setting, Status, Usage, Visibility, notices,
 };
 use corso_core::timeline::{Entry, Metric, epoch_for};
-use corso_events::{News, Notice, Stream};
+use corso_events::{ConversationEvent, Notice, Stream};
 use corso_protocol::{
     AgentAttentionRequiredMessage, AgentAttentionRequiredMessagePayload,
     AgentAttentionRequiredMessagePayloadNotification,
@@ -293,7 +293,7 @@ pub fn event(
 ) -> serde_json::Result<Option<SessionOutboundMessage>> {
     let agent_id = news.agent.clone();
     Ok(match &news.news {
-        News::Asked(request) => {
+        ConversationEvent::Asked(request) => {
             let payload = AgentPermissionRequestMessagePayload {
                 subscription_id,
                 agent_id,
@@ -306,7 +306,7 @@ pub fn event(
                 },
             )))
         }
-        News::Answered { request, answer } => {
+        ConversationEvent::Answered { request, answer } => {
             let payload = AgentPermissionResolvedMessagePayload {
                 subscription_id,
                 agent_id,
@@ -334,21 +334,21 @@ pub fn stream(
     let turn_id = news.turn.clone();
     let mut place = (None, None);
     let event = match &news.news {
-        News::Started => {
+        ConversationEvent::Started => {
             AgentStreamEventPayload::TurnStarted(Box::new(AgentStreamEventPayloadTurnStarted {
                 r#type: Default::default(),
                 provider,
                 turn_id,
             }))
         }
-        News::Saved(id) => {
+        ConversationEvent::Saved(id) => {
             AgentStreamEventPayload::ThreadStarted(Box::new(AgentStreamEventPayloadThreadStarted {
                 r#type: Default::default(),
                 session_id: id.clone(),
                 provider,
             }))
         }
-        News::Row {
+        ConversationEvent::Row {
             item,
             seq,
             epoch,
@@ -364,22 +364,24 @@ pub fn stream(
                 turn_metrics: None,
             }))
         }
-        News::Asked(request) => AgentStreamEventPayload::PermissionRequested(Box::new(
-            AgentStreamEventPayloadPermissionRequested {
+        ConversationEvent::Asked(request) => AgentStreamEventPayload::PermissionRequested(
+            Box::new(AgentStreamEventPayloadPermissionRequested {
                 r#type: Default::default(),
                 provider,
                 request: same_form(request)?,
-            },
-        )),
-        News::Answered { request, answer } => AgentStreamEventPayload::PermissionResolved(
-            Box::new(AgentStreamEventPayloadPermissionResolved {
-                r#type: Default::default(),
-                provider,
-                request_id: request.clone(),
-                resolution: same_form(answer)?,
             }),
         ),
-        News::Ended {
+        ConversationEvent::Answered { request, answer } => {
+            AgentStreamEventPayload::PermissionResolved(Box::new(
+                AgentStreamEventPayloadPermissionResolved {
+                    r#type: Default::default(),
+                    provider,
+                    request_id: request.clone(),
+                    resolution: same_form(answer)?,
+                },
+            ))
+        }
+        ConversationEvent::Ended {
             outcome,
             metrics: facts,
             next_turn,

@@ -46,7 +46,7 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
-    use corso_events::Updates;
+    use corso_events::EventBus;
     use corso_storage::Storage;
     use corso_system::files::TestFolder;
     use serde_json::json;
@@ -55,7 +55,7 @@ mod tests {
     use crate::catalogs::{Catalogs, Known, Providers};
 
     async fn start(home: &Path) -> (Agents, Directory) {
-        let updates = Arc::new(Updates::default());
+        let updates = Arc::new(EventBus::default());
         let user_home = home.join("user");
         let workspaces = Directory::load(home, "srv".into(), user_home, Arc::clone(&updates));
         let storage = Storage::open(home).unwrap();

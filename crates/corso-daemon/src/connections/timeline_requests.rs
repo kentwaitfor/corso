@@ -185,7 +185,7 @@ async fn read(
 
 #[cfg(test)]
 mod tests {
-    use corso_events::Updates;
+    use corso_events::EventBus;
     use serde_json::{Value, json};
 
     use super::super::outbox::{Inbox, Outgoing};
@@ -235,7 +235,7 @@ mod tests {
     #[tokio::test]
     async fn a_client_learns_that_a_page_is_too_large() {
         let session = Session::of("c");
-        let (outbox, mut inbox) = Outbox::new(&Updates::default(), session, Form::default());
+        let (outbox, mut inbox) = Outbox::new(&EventBus::default(), session, Form::default());
         let empty = empty(&request());
 
         let (small, entries) = page("hi".into());

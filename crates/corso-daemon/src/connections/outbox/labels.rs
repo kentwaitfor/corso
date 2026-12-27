@@ -1,7 +1,7 @@
 //! News of the labels that workspaces can have.
 
 use corso_core::workspaces::labels::Change;
-use corso_events::LabelNews;
+use corso_events::LabelChange;
 use corso_protocol::{
     DaemonFrame, SessionOutboundMessage, WorkspaceLabelUpdate, WorkspaceLabelUpdatePayload,
     WorkspaceLabelUpdatePayloadRemove, WorkspaceLabelUpdatePayloadUpsert,
@@ -19,7 +19,7 @@ impl Outbox {
         wanted.labels.push((subscription, last));
     }
 
-    pub(super) fn label(&self, news: &LabelNews) -> Vec<DaemonFrame> {
+    pub(super) fn label(&self, news: &LabelChange) -> Vec<DaemonFrame> {
         let wanted = self.wanted();
         let followers = wanted.labels.iter().filter(|(_, last)| *last < news.seq);
         let message = |(id, _): &(String, u64)| {
@@ -31,7 +31,7 @@ impl Outbox {
     }
 }
 
-fn update(news: LabelNews, subscription_id: Option<String>) -> DaemonFrame {
+fn update(news: LabelChange, subscription_id: Option<String>) -> DaemonFrame {
     let generation = news.count;
     let seq = i64::try_from(news.seq).unwrap_or(i64::MAX);
     let payload = match news.change {

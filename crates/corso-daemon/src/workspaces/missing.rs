@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use corso_core::workspaces::{Managed, Workspace};
-use corso_events::Update;
+use corso_events::Event;
 use futures_util::StreamExt;
 use futures_util::stream;
 use tokio::sync::Semaphore;
@@ -126,7 +126,7 @@ impl Directory {
                 tracing::info!(id, "archived a workspace, because its folder is gone");
                 self.setups.forget(id);
                 archived(id);
-                self.publish(Update::Workspace(id.clone()));
+                self.publish(Event::Workspace(id.clone()));
             }
         }
         seen.extend(places);

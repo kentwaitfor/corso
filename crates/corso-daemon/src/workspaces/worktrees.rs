@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use corso_core::git::{Note, Wanted};
 use corso_core::workspaces::{Managed, NewWorktree, Wishes, Workspace, WorkspaceKind};
-use corso_events::Update;
+use corso_events::Event;
 use corso_git as git;
 use corso_git::{Again, Made, NotMade, NotRemoved, Place, Tip};
 use corso_system::files::certain_path;
@@ -326,7 +326,7 @@ impl Directory {
         }
         drop(known);
         for (id, folder) in changed {
-            self.publish(Update::Workspace(id));
+            self.publish(Event::Workspace(id));
             self.read_again(&folder).await;
         }
         Ok(base)
@@ -359,7 +359,7 @@ impl Directory {
         let found = workspaces.find(|one| one.workspace_id == id).cloned();
         drop(known);
         for id in changed {
-            self.publish(Update::Workspace(id));
+            self.publish(Event::Workspace(id));
         }
         Ok(found.filter(|_| is_new))
     }

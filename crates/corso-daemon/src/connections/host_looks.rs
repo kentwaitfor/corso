@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use corso_code_hosts::{Chore, Question, Server};
 use corso_core::pull_requests::{Looks, Outcome};
-use corso_events::Update;
+use corso_events::Event;
 use jiff::Timestamp;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep_until};
@@ -106,7 +106,7 @@ fn listen(daemon: &Arc<Daemon>) {
         let Some(daemon) = followed.upgrade() else {
             return false;
         };
-        if matches!(&**update, Update::Checkout(_)) {
+        if matches!(&**update, Event::Checkout(_)) {
             daemon.code_hosts.wake.notify_one();
         }
         true
@@ -172,10 +172,10 @@ async fn run(daemon: Arc<Daemon>, chore: Chore) {
         Chore::Tell(folder) => {
             let places = daemon.workspaces.places().await;
             for workspace in places.in_folder(&folder) {
-                let update = Update::Workspace(workspace.to_owned());
+                let update = Event::Workspace(workspace.to_owned());
                 daemon.updates.publish(update);
             }
-            daemon.updates.publish(Update::Checkout(folder));
+            daemon.updates.publish(Event::Checkout(folder));
         }
         Chore::Renew(folder) => {
             if let Ok(Some(report)) = daemon.workspaces.repository(&folder).await {

@@ -13,7 +13,9 @@ use corso_core::agents::following::{
 use corso_core::agents::letters::{From, Letter, Sender};
 use corso_core::agents::{Outcome, Status};
 use corso_core::timeline::{Item, ToolStatus};
-use corso_events::{Departure, News, Snapshot, Stream, Update, Updates};
+use corso_events::{
+    ConversationEvent, Departure, Event as DaemonEvent, EventBus, Snapshot, Stream,
+};
 use corso_storage::Storage;
 use corso_system::clock::now;
 use futures_util::future::BoxFuture;
@@ -49,7 +51,7 @@ pub struct Followers {
 }
 
 enum Input {
-    Update(Arc<Update>),
+    Update(Arc<DaemonEvent>),
     /// The notice of this subscription arrived.
     Told(String),
     /// The agent on another daemon that this subscription is for did something.
@@ -78,7 +80,7 @@ impl Followers {
         agents: Vec<Seen>,
         server: String,
         storage: Arc<Storage>,
-        updates: &Updates,
+        updates: &EventBus,
         post: Arc<dyn Post>,
     ) -> rusqlite::Result<Self> {
         let known = storage.subscriptions.all()?;
@@ -199,7 +201,7 @@ pub struct Seen {
     topic: Topic,
     /// The last turn that was only about other agents.
     last: Option<(String, BTreeSet<String>)>,
-    /// Who wrote the messages that wait for it. See [`Update::Queue`].
+    /// Who wrote the messages that wait for it. See [`DaemonEvent::Queue`].
     waiting: Vec<Option<Sender>>,
 }
 
@@ -318,25 +320,25 @@ impl Desk {
         }
     }
 
-    fn hear(&mut self, update: &Update) {
+    fn hear(&mut self, update: &DaemonEvent) {
         match update {
-            Update::Agent(agent) | Update::AsSaved(agent) => self.see(agent),
-            Update::Removed { agent, .. } => drop(self.sights.agents.remove(agent)),
-            Update::Stream(stream) => self.read(stream),
-            Update::Queue { agent, senders } => {
+            DaemonEvent::Agent(agent) | DaemonEvent::AsSaved(agent) => self.see(agent),
+            DaemonEvent::Removed { agent, .. } => drop(self.sights.agents.remove(agent)),
+            DaemonEvent::Stream(stream) => self.read(stream),
+            DaemonEvent::Queue { agent, senders } => {
                 if let Some(seen) = self.sights.agents.get_mut(agent) {
                     seen.waiting.clone_from(senders);
                 }
                 self.follows.queue_changed(&self.sights, agent);
             }
-            Update::Message { agent, sender } => {
+            DaemonEvent::Message { agent, sender } => {
                 let sender = sender.as_ref();
                 self.follows.got_message(&self.sights, agent, sender);
             }
-            Update::Leaves(agent) => self.follows.leaves(agent),
-            Update::Stays(agent) => self.follows.stays(&self.sights, agent),
-            Update::Left(departure) => self.leave(departure),
-            Update::Missed(departure) => self.tell_writers(departure),
+            DaemonEvent::Leaves(agent) => self.follows.leaves(agent),
+            DaemonEvent::Stays(agent) => self.follows.stays(&self.sights, agent),
+            DaemonEvent::Left(departure) => self.leave(departure),
+            DaemonEvent::Missed(departure) => self.tell_writers(departure),
             _ => {}
         }
     }
@@ -410,15 +412,15 @@ impl Desk {
             return;
         };
         let event = match &stream.news {
-            News::Started => {
+            ConversationEvent::Started => {
                 seen.running = true;
                 seen.topic = Topic::default();
                 Event::Started
             }
-            News::Row { item, .. } => return self.read_row(stream, item),
-            News::Asked(request) => Event::Asked(request.clone()),
-            News::Answered { request, .. } => Event::Answered(request.clone()),
-            News::Ended {
+            ConversationEvent::Row { item, .. } => return self.read_row(stream, item),
+            ConversationEvent::Asked(request) => Event::Asked(request.clone()),
+            ConversationEvent::Answered { request, .. } => Event::Answered(request.clone()),
+            ConversationEvent::Ended {
                 outcome, next_turn, ..
             } => {
                 seen.running = false;
@@ -437,7 +439,7 @@ impl Desk {
                     next_turn: *next_turn,
                 })
             }
-            News::Saved(_) => return,
+            ConversationEvent::Saved(_) => return,
         };
         self.follows.happened(&self.sights, &stream.agent, event);
     }
@@ -610,7 +612,7 @@ mod tests {
 
     struct Scene {
         post: Arc<Mailbox>,
-        updates: Updates,
+        updates: EventBus,
         followers: Followers,
         storage: Arc<Storage>,
         _folder: TestFolder,
@@ -620,7 +622,7 @@ mod tests {
         async fn new(agents: &[&Agent]) -> Self {
             let folder = TestFolder::new();
             let storage = Arc::new(Storage::open(&folder.0).unwrap());
-            let (post, updates) = (Arc::new(Mailbox::default()), Updates::default());
+            let (post, updates) = (Arc::new(Mailbox::default()), EventBus::default());
             let seen = agents
                 .iter()
                 .map(|&agent| Seen::new(agent.clone().into(), None, vec![]));
@@ -649,8 +651,8 @@ mod tests {
             self.followers.follow(follow).await.unwrap().unwrap()
         }
 
-        fn news(&self, agent: &Agent, turn: &str, news: News) {
-            self.updates.publish(Update::Stream(Box::new(Stream {
+        fn news(&self, agent: &Agent, turn: &str, news: ConversationEvent) {
+            self.updates.publish(DaemonEvent::Stream(Box::new(Stream {
                 agent: agent.id.clone(),
                 provider: "p".into(),
                 turn: Some(turn.into()),
@@ -664,7 +666,7 @@ mod tests {
             self.news(
                 agent,
                 turn,
-                News::Row {
+                ConversationEvent::Row {
                     item,
                     seq,
                     epoch,
@@ -676,11 +678,12 @@ mod tests {
         /// Runs a turn as a live agent does. `begin` is what the turn is about.
         fn turn(&self, agent: &mut Agent, turn: &str, begin: Item) {
             let shows = |agent: &Agent| {
-                self.updates.publish(Update::Agent(agent.clone().into()));
+                self.updates
+                    .publish(DaemonEvent::Agent(agent.clone().into()));
             };
             agent.start(turn.into(), "now").unwrap();
             shows(agent);
-            self.news(agent, turn, News::Started);
+            self.news(agent, turn, ConversationEvent::Started);
             self.row(agent, turn, begin);
             for text in ["wrong", turn, " done"] {
                 // The words of one message come in pieces.
@@ -694,7 +697,7 @@ mod tests {
             };
             assert!(agent.end(turn, &outcome, "now"));
             shows(agent);
-            let ended = News::Ended {
+            let ended = ConversationEvent::Ended {
                 outcome,
                 metrics: vec![],
                 next_turn: false,
@@ -784,11 +787,11 @@ mod tests {
         assert_eq!(scene.letters().await, []);
         assert!(b.works_on(vec![], "now", String::new));
         // As a live agent tells it.
-        scene.updates.publish(Update::Background {
+        scene.updates.publish(DaemonEvent::Background {
             agent: "b".into(),
             items: vec![],
         });
-        scene.updates.publish(Update::Agent(b.into()));
+        scene.updates.publish(DaemonEvent::Agent(b.into()));
         let letters = scene.letters().await;
         assert_eq!(letters.len(), 1, "{letters:?}");
         assert!(letters[0].1.text.contains("1 done"));
@@ -809,7 +812,7 @@ mod tests {
         scene.turn(&mut b, "1", asked());
         assert_eq!(scene.letters().await, []);
         assert!(b.has_errands(Errands::Watches, vec![]));
-        scene.updates.publish(Update::Agent(b.into()));
+        scene.updates.publish(DaemonEvent::Agent(b.into()));
         assert_eq!(scene.letters().await.len(), 1);
     }
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 use corso_core::project_config;
 use corso_core::workspaces::Workspace;
 use corso_core::workspaces::setup::{Setup, Stage, Stream};
-use corso_events::{SetupNews, Update, Updates};
+use corso_events::{Event, EventBus, SetupProgress};
 use corso_git as git;
 use corso_git::UnreadNote;
 use corso_system::shell::{self, Heard};
@@ -33,7 +33,7 @@ const TELLING: Duration = Duration::from_secs(1);
 
 /// How far the setup of each workspace came since the daemon started.
 pub struct Setups {
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     known: Mutex<Known>,
 }
 
@@ -41,7 +41,7 @@ pub struct Setups {
 struct Known {
     count: u64,
     /// By workspace.
-    news: HashMap<String, SetupNews>,
+    news: HashMap<String, SetupProgress>,
     runs: HashMap<String, Run>,
 }
 
@@ -72,7 +72,7 @@ impl Turn {
 }
 
 impl Setups {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self {
             updates,
             known: Mutex::default(),
@@ -84,7 +84,7 @@ impl Setups {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn of(&self, workspace: &str) -> Option<SetupNews> {
+    pub fn of(&self, workspace: &str) -> Option<SetupProgress> {
         self.known().news.get(workspace).cloned()
     }
 
@@ -101,7 +101,7 @@ impl Setups {
         let (news, before) = {
             let mut known = self.known();
             known.count += 1;
-            let news = SetupNews {
+            let news = SetupProgress {
                 workspace: workspace.to_owned(),
                 number: known.count,
                 setup: Arc::new(setup.clone()),
@@ -110,10 +110,9 @@ impl Setups {
             (news, before)
         };
         if before.and_then(|before| before.setup.summary()) != setup.summary() {
-            self.updates
-                .publish(Update::Workspace(workspace.to_owned()));
+            self.updates.publish(Event::Workspace(workspace.to_owned()));
         }
-        self.updates.publish(Update::Setup(Box::new(news)));
+        self.updates.publish(Event::Setup(Box::new(news)));
     }
 
     /// The workspace was put away.
@@ -222,7 +221,7 @@ pub async fn run(tools: Tools<'_>, workspace: &Workspace, turn: Turn) {
         work.show();
     }
     let id = workspace.workspace_id.clone();
-    tools.setups.updates.publish(Update::Workspace(id));
+    tools.setups.updates.publish(Event::Workspace(id));
 }
 
 impl Work<'_> {

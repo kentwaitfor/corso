@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::project_config::{Checked, check};
-use corso_events::{Update, Updates};
+use corso_events::{Event, EventBus};
 use corso_git::folders::project_files::{self, Print, ReadError, Revision, WriteError};
 use corso_system::files;
 use indexmap::IndexMap;
@@ -66,7 +66,7 @@ pub enum NotSaved {
 }
 
 struct Shared {
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     /// By folder, the one that was used last at the end.
     known: Mutex<IndexMap<String, Version>>,
 }
@@ -97,7 +97,7 @@ impl Shared {
             before
         };
         if before.map_or(is_new, |before| !before.is_like(version)) {
-            self.updates.publish(Update::ProjectConfig(root.to_owned()));
+            self.updates.publish(Event::ProjectConfig(root.to_owned()));
         }
     }
 
@@ -157,7 +157,7 @@ impl Shared {
 }
 
 impl ProjectConfigs {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self {
             shared: Arc::new(Shared {
                 updates,
@@ -297,14 +297,14 @@ mod tests {
     struct Setup {
         folder: TestFolder,
         configs: ProjectConfigs,
-        heard: tokio::sync::mpsc::UnboundedReceiver<Update>,
+        heard: tokio::sync::mpsc::UnboundedReceiver<Event>,
     }
 
     impl Setup {
         fn new() -> Self {
-            let updates = Arc::new(Updates::default());
+            let updates = Arc::new(EventBus::default());
             let (sender, heard) = tokio::sync::mpsc::unbounded_channel();
-            updates.listen(move |update| sender.send(Update::clone(update)).is_ok());
+            updates.listen(move |update| sender.send(Event::clone(update)).is_ok());
             Self {
                 folder: TestFolder::new(),
                 configs: ProjectConfigs::new(updates),
@@ -323,7 +323,7 @@ mod tests {
         fn is_told(&mut self) -> bool {
             let told = self.heard.try_recv();
             if let Ok(update) = &told {
-                assert_eq!(*update, Update::ProjectConfig(self.root()));
+                assert_eq!(*update, Event::ProjectConfig(self.root()));
             }
             told.is_ok()
         }

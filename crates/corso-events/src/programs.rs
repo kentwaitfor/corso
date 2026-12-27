@@ -4,7 +4,7 @@ use corso_core::program_updates::{Operation, Piece};
 
 /// What clients hear that follow the updates of a provider.
 #[derive(Debug, Clone, PartialEq)]
-pub struct UpdateNews {
+pub struct ProgramUpdateProgress {
     pub provider: String,
     /// Later news have a higher number.
     pub number: u64,

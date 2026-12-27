@@ -19,9 +19,10 @@ use corso_core::agents::{
     RequestKind, Session, Status, Visibility, notices, patch,
 };
 use corso_core::timeline::{Difference, Entry, Grouping, Item, Metric, ToolStatus};
-use corso_events::{Departure, News, Notice, Snapshot, Stream, Update, Updates};
+use corso_events::{ConversationEvent, Departure, Event, EventBus, Notice, Snapshot, Stream};
 use corso_providers::{
-    Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
+    Changed, Event as ProviderEvent, Handle, Opened, Opening, Past, Provider, ProviderError, Row,
+    Unanswered, What,
 };
 use corso_storage::uploads::Words;
 use corso_storage::{Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage};
@@ -146,7 +147,7 @@ pub struct State {
     pub(super) storage: Arc<Storage>,
     /// The agent as it has to be saved. `None` after the daemon closed it.
     saves: Option<watch::Sender<Save>>,
-    pub(super) updates: Arc<Updates>,
+    pub(super) updates: Arc<EventBus>,
 }
 
 /// A turn that the provider has not taken yet.
@@ -222,7 +223,7 @@ impl Live {
         history: Option<Conversation>,
         catalogs: Arc<Catalogs>,
         storage: Arc<Storage>,
-        updates: Arc<Updates>,
+        updates: Arc<EventBus>,
     ) -> Self {
         let first = Save {
             number: 0,
@@ -285,7 +286,11 @@ impl Live {
     }
 
     /// Uses an open conversation until it closes.
-    pub fn connect(self: &Arc<Self>, handle: Arc<dyn Handle>, events: mpsc::Receiver<Event>) {
+    pub fn connect(
+        self: &Arc<Self>,
+        handle: Arc<dyn Handle>,
+        events: mpsc::Receiver<ProviderEvent>,
+    ) {
         *lock(&self.handle) = Some(handle);
         let number = OPENED.fetch_add(1, Ordering::Relaxed);
         self.conversation.store(number, Ordering::Relaxed);
@@ -661,7 +666,7 @@ impl Live {
             state.publish_agent();
             departure.missed = state.waiting();
             state.drop_queue();
-            state.updates.publish(Update::Left(Box::new(departure)));
+            state.updates.publish(Event::Left(Box::new(departure)));
         }
         if matches!(away, Away::WithOther)
             && let Some(follower) = lock(&self.follower).take()
@@ -1231,7 +1236,7 @@ impl Live {
             self.storage.waiting.add(&agent, &saved, before, &now())?;
             let queued = state.queued(&message, haste, can_steer);
             message.answer = Some(queued.clone());
-            state.updates.publish(Update::Message {
+            state.updates.publish(Event::Message {
                 agent,
                 sender: message.sender.clone(),
             });
@@ -1816,7 +1821,7 @@ impl Live {
     /// Takes over what the provider sends until its conversation closes.
     async fn follow(
         self: Arc<Self>,
-        mut events: mpsc::Receiver<Event>,
+        mut events: mpsc::Receiver<ProviderEvent>,
         mut pauses: mpsc::UnboundedReceiver<Pause>,
     ) {
         // What came during a pause.
@@ -1850,7 +1855,7 @@ impl Live {
                 state.started();
                 journal::hears(&state.agent, &event);
             }
-            let Event { turn, what } = event;
+            let ProviderEvent { turn, what } = event;
             // Rows that wait for more of the same are older than this event.
             let quiet = matches!(
                 what,
@@ -1886,7 +1891,7 @@ impl Live {
                         state.unheard = None;
                         journal::turn_started(&state.agent, &turn);
                         state.publish_agent();
-                        state.publish_news(Some(&turn), at, News::Started);
+                        state.publish_news(Some(&turn), at, ConversationEvent::Started);
                     }
                 }
                 What::Mode(mode) => {
@@ -1930,7 +1935,7 @@ impl Live {
                     let id = saved.id.clone();
                     state.agent.saved_as(saved);
                     state.publish_agent();
-                    state.publish_news(Some(&turn), now(), News::Saved(id));
+                    state.publish_news(Some(&turn), now(), ConversationEvent::Saved(id));
                 }
                 What::Remembered(saved) => {
                     let mut state = self.state.lock().await;
@@ -1986,7 +1991,11 @@ impl Live {
                     state.told = Some(request.clone());
                     self.changed.send_replace(());
                     state.publish_agent();
-                    state.publish_news(Some(&turn), at, News::Answered { request, answer });
+                    state.publish_news(
+                        Some(&turn),
+                        at,
+                        ConversationEvent::Answered { request, answer },
+                    );
                 }
             }
         }
@@ -1999,7 +2008,7 @@ impl Live {
         let first = state.agent.requests().is_empty();
         state.agent.ask((*request).clone(), &at);
         state.publish_agent();
-        state.publish_news(Some(turn), at, News::Asked(request));
+        state.publish_news(Some(turn), at, ConversationEvent::Asked(request));
         if first {
             state.publish_notice(Reason::Permission, turn);
         }
@@ -2078,8 +2087,8 @@ impl Live {
 /// is `None` if the conversation closed.
 async fn hold(
     pause: Pause,
-    events: &mut mpsc::Receiver<Event>,
-    held: &mut VecDeque<Option<Event>>,
+    events: &mut mpsc::Receiver<ProviderEvent>,
+    held: &mut VecDeque<Option<ProviderEvent>>,
 ) {
     let (mut goes_on, quiet) = oneshot::channel();
     if pause.send(quiet).is_err() {
@@ -2275,7 +2284,7 @@ impl State {
 
     /// Tells that the agent is about to go. The result becomes complete when it is gone.
     pub fn leaves(&self, end: End, by: Option<&str>) -> Departure {
-        self.updates.publish(Update::Leaves(self.agent.id.clone()));
+        self.updates.publish(Event::Leaves(self.agent.id.clone()));
         Departure {
             agent: self.agent.id.clone(),
             title: self.agent.title.clone(),
@@ -2405,7 +2414,7 @@ impl State {
             // Clients still get the row, so the user sees it until the daemon stops.
             tracing::error!(%error, agent, "a row was not saved");
         }
-        let news = News::Row {
+        let news = ConversationEvent::Row {
             item,
             seq,
             epoch: history.epoch.clone(),
@@ -2492,7 +2501,7 @@ impl State {
         };
         if let Some(why) = too_late {
             for request in self.agent.withdraw_requests() {
-                let news = News::Answered {
+                let news = ConversationEvent::Answered {
                     request: request.id,
                     answer: Answer::too_late(why),
                 };
@@ -2528,7 +2537,7 @@ impl State {
         if !next_turn {
             self.publish_agent();
         }
-        let news = News::Ended {
+        let news = ConversationEvent::Ended {
             outcome,
             metrics,
             next_turn,
@@ -2584,7 +2593,7 @@ impl State {
         });
         let message = message.flatten();
         let request = self.agent.requests().last();
-        self.updates.publish(Update::Notice(Box::new(Notice {
+        self.updates.publish(Event::Notice(Box::new(Notice {
             agent: self.agent.id.clone(),
             workspace,
             reason,
@@ -2695,7 +2704,7 @@ impl State {
     pub fn tell_of_opening(&self, provider: &dyn Provider) {
         if provider.tells_of_opening() {
             let id = self.agent.session.id.clone();
-            self.publish_news(None, now(), News::Saved(id));
+            self.publish_news(None, now(), ConversationEvent::Saved(id));
         }
     }
 
@@ -2705,7 +2714,7 @@ impl State {
             journal::turn_runs(&self.agent, &turn);
             journal::turn_started(&self.agent, &turn);
             self.publish_agent();
-            self.publish_news(Some(&turn), at, News::Started);
+            self.publish_news(Some(&turn), at, ConversationEvent::Started);
             self.publish_agent();
         }
     }
@@ -2713,10 +2722,10 @@ impl State {
     /// Tells clients about the agent and saves it. Changes that come fast are saved together. While
     /// a turn starts, they wait for what becomes of it.
     pub fn publish_agent(&self) {
-        self.publish_in(Update::Agent);
+        self.publish_in(Event::Agent);
     }
 
-    fn publish_in(&self, form: fn(Snapshot) -> Update) {
+    fn publish_in(&self, form: fn(Snapshot) -> Event) {
         // Nothing that an agent does after its end counts.
         let Some(saves) = &self.saves else { return };
         if self.starting.is_some() {
@@ -2733,10 +2742,10 @@ impl State {
         let items = self.agent.background().unwrap_or_default();
         let items = items.into_iter().cloned().collect();
         let agent = self.agent.id.clone();
-        self.updates.publish(Update::Background { agent, items });
+        self.updates.publish(Event::Background { agent, items });
         self.publish_in(match self.agent.status() {
-            Status::Closed => Update::AsSaved,
-            _ => Update::Agent,
+            Status::Closed => Event::AsSaved,
+            _ => Event::Agent,
         });
     }
 
@@ -2749,14 +2758,14 @@ impl State {
     fn publish_queue(&self) {
         let held = self.queue.is_held();
         let waiting = self.queue.iter().filter(|_| !held);
-        self.updates.publish(Update::Queue {
+        self.updates.publish(Event::Queue {
             agent: self.agent.id.clone(),
             senders: waiting.map(|message| message.sender.clone()).collect(),
         });
     }
 
-    fn publish_news(&self, turn: Option<&str>, at: String, news: News) {
-        self.updates.publish(Update::Stream(Box::new(Stream {
+    fn publish_news(&self, turn: Option<&str>, at: String, news: ConversationEvent) {
+        self.updates.publish(Event::Stream(Box::new(Stream {
             agent: self.agent.id.clone(),
             provider: self.agent.provider.clone(),
             turn: turn.filter(|turn| !turn.is_empty()).map(str::to_owned),

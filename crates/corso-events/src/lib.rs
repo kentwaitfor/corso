@@ -8,7 +8,7 @@ use corso_protocol::CreationSnapshot;
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
-use self::programs::UpdateNews;
+use self::programs::ProgramUpdateProgress;
 
 mod agents;
 mod conversations;
@@ -19,16 +19,16 @@ mod setups;
 mod snapshot;
 mod terminals;
 
-pub use agents::{Departure, Notice, SubagentNews, SubagentUpdate};
-pub use conversations::{News, Retired, Stream};
-pub use labels::LabelNews;
+pub use agents::{Departure, Notice, SubagentEvent, SubagentUpdate};
+pub use conversations::{ConversationEvent, Retired, Stream};
+pub use labels::LabelChange;
 pub use offers::{Entry, Folder, Offer, Offered};
-pub use setups::SetupNews;
+pub use setups::SetupProgress;
 pub use snapshot::{Snapshot, Version};
 pub use terminals::TerminalNotice;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Update {
+pub enum Event {
     Agent(Snapshot),
     /// The same in the form of a saved agent, whose conversation is not open.
     AsSaved(Snapshot),
@@ -65,7 +65,7 @@ pub enum Update {
         workspaces: Vec<String>,
     },
     /// A label is new, not as before, or gone.
-    Label(Box<LabelNews>),
+    Label(Box<LabelChange>),
     /// The messages that wait for the agent are not as before.
     Queue {
         agent: String,
@@ -101,9 +101,9 @@ pub enum Update {
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.
-    Setup(Box<SetupNews>),
+    Setup(Box<SetupProgress>),
     /// The update of a provider's program came further.
-    Program(Box<UpdateNews>),
+    Program(Box<ProgramUpdateProgress>),
     /// The terminals in this folder are not as before.
     Terminals {
         cwd: String,
@@ -145,21 +145,21 @@ impl PartialEq for Mark {
 }
 
 /// Takes an update without waiting. `false` means that it takes no more.
-type Listener = Box<dyn Fn(&Arc<Update>) -> bool + Send>;
+type Listener = Box<dyn Fn(&Arc<Event>) -> bool + Send>;
 
 #[derive(Default)]
-pub struct Updates {
+pub struct EventBus {
     listeners: Mutex<Vec<Listener>>,
     /// Told when a client may look at another workspace.
     pub looks: Arc<Notify>,
 }
 
-impl Updates {
-    pub fn listen(&self, listener: impl Fn(&Arc<Update>) -> bool + Send + 'static) {
+impl EventBus {
+    pub fn listen(&self, listener: impl Fn(&Arc<Event>) -> bool + Send + 'static) {
         self.lock().push(Box::new(listener));
     }
 
-    pub fn publish(&self, update: Update) {
+    pub fn publish(&self, update: Event) {
         let update = Arc::new(update);
         self.lock().retain(|listener| listener(&update));
     }
@@ -167,7 +167,7 @@ impl Updates {
     /// Waits until every connection has told its client what was published before.
     pub async fn told(&self) {
         let (held, mut all) = mpsc::channel(1);
-        self.publish(Update::Mark(Mark { _held: held }));
+        self.publish(Event::Mark(Mark { _held: held }));
         // Nobody sends anything, so this ends when the last one drops its mark.
         let _ = all.recv().await;
     }
@@ -188,11 +188,11 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn told_waits_for_the_slowest_connection() {
-        let updates = Updates::default();
+        let updates = EventBus::default();
         updates.told().await;
         let (queue, mut waiting) = mpsc::unbounded_channel();
         updates.listen(move |update| queue.send(Arc::clone(update)).is_ok());
-        updates.publish(Update::Settings);
+        updates.publish(Event::Settings);
         let told = updates.told();
         tokio::pin!(told);
         let soon = Duration::from_secs(1);

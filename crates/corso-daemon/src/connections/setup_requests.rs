@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use corso_core::workspaces::Workspace;
 use corso_core::workspaces::setup::{Command, Setup, Stage};
-use corso_events::SetupNews;
+use corso_events::SetupProgress;
 use corso_protocol::{
     SessionOutboundMessage as Answer, WorkspaceSetupProgressMessage,
     WorkspaceSetupProgressMessagePayload, WorkspaceSetupProgressMessagePayloadBlockedSource,
@@ -202,7 +202,7 @@ fn command(
 }
 
 /// The news about a setup for each of these subscriptions. Old clients have one without a name.
-pub fn progress(news: &SetupNews, form: Form, followers: Vec<Option<String>>) -> Vec<Answer> {
+pub fn progress(news: &SetupProgress, form: Form, followers: Vec<Option<String>>) -> Vec<Answer> {
     if followers.is_empty() {
         return vec![];
     }

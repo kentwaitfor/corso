@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use corso_core::git::Lines;
 use corso_core::workspaces::{Checkout, Managed, Workspace, WorkspaceKind};
-use corso_events::{Update, Updates};
+use corso_events::{Event, EventBus};
 use corso_git as git;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -35,14 +35,14 @@ pub(super) struct Repositories {
     looks: StdMutex<HashMap<(Looker, String), Instant>>,
     /// How many things that somebody follows are in these folders.
     followed: Arc<StdMutex<HashMap<(Looker, String), usize>>>,
-    pub(super) updates: Arc<Updates>,
+    pub(super) updates: Arc<EventBus>,
 }
 
 /// Somebody looks at a folder until this is dropped.
 pub struct Looking {
     at: (Looker, String),
     followed: Arc<StdMutex<HashMap<(Looker, String), usize>>>,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
 }
 
 impl Drop for Looking {
@@ -65,7 +65,7 @@ struct Seen {
 }
 
 impl Repositories {
-    pub(super) fn new(updates: Arc<Updates>) -> Self {
+    pub(super) fn new(updates: Arc<EventBus>) -> Self {
         Self {
             seen: StdMutex::default(),
             turns: AtomicU64::default(),
@@ -92,9 +92,9 @@ impl Repositories {
             }
             seen.insert(folder.to_owned(), Seen { turn, state, lines });
         }
-        self.updates.publish(Update::Checkout(folder.to_owned()));
+        self.updates.publish(Event::Checkout(folder.to_owned()));
         for id in workspaces {
-            self.updates.publish(Update::Workspace(id.clone()));
+            self.updates.publish(Event::Workspace(id.clone()));
         }
         Reading::New
     }
@@ -113,7 +113,7 @@ impl Repositories {
     /// There is no repository any more.
     pub(super) fn forget(&self, folder: &str) {
         locked(&self.seen).remove(folder);
-        self.updates.publish(Update::Checkout(folder.to_owned()));
+        self.updates.publish(Event::Checkout(folder.to_owned()));
     }
 
     fn state(&self, folder: &str) -> Option<git::Report> {

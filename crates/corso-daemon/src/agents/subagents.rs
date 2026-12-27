@@ -7,7 +7,7 @@ use corso_core::agents::subagents::{
 };
 use corso_core::agents::{Agent, Visibility};
 use corso_core::timeline::Part;
-use corso_events::{SubagentNews, SubagentUpdate, Update};
+use corso_events::{Event, SubagentEvent, SubagentUpdate};
 use corso_storage::{Conversation, Storage};
 use corso_system::clock::now;
 use uuid::Uuid;
@@ -72,7 +72,7 @@ impl State {
                     self.subagents.working.remove(&id);
                     self.subagents.histories.remove(&id);
                 }
-                SubagentNews::Described(Box::new(about))
+                SubagentEvent::Described(Box::new(about))
             }
             Change::Item { item, at, .. } => {
                 let mut history = match self.subagents.histories.remove(&id) {
@@ -93,7 +93,7 @@ impl State {
                     self.subagents.histories.insert(id.clone(), history);
                 }
                 let provider = provider.clone();
-                SubagentNews::Row {
+                SubagentEvent::Row {
                     provider,
                     item,
                     at,
@@ -117,7 +117,7 @@ impl State {
     pub fn drop_subagent(&mut self, id: String) {
         self.subagents.working.remove(&id);
         self.subagents.histories.remove(&id);
-        self.publish_subagent(id, SubagentNews::Removed);
+        self.publish_subagent(id, SubagentEvent::Removed);
     }
 
     /// The provider's conversation closed, and its helpers with it. The others keep what was last
@@ -133,13 +133,13 @@ impl State {
         }
     }
 
-    pub(super) fn publish_subagent(&mut self, id: String, news: SubagentNews) {
+    pub(super) fn publish_subagent(&mut self, id: String, news: SubagentEvent) {
         self.agent.subagents_work_since = self.subagents.working.values().max().cloned();
         if self.agent.visibility == Visibility::Internal {
             return;
         }
         self.updates
-            .publish(Update::Subagent(Box::new(SubagentUpdate {
+            .publish(Event::Subagent(Box::new(SubagentUpdate {
                 agent: self.agent.id.clone(),
                 workspace: self.agent.workspace_id.clone(),
                 id,
@@ -155,7 +155,7 @@ pub fn keep_subagents(
     agent: &Agent,
     provider: &str,
     past: Vec<Change>,
-) -> rusqlite::Result<Vec<(String, SubagentNews)>> {
+) -> rusqlite::Result<Vec<(String, SubagentEvent)>> {
     let store = &storage.subagents;
     let mut all = vec![];
     let known = store.children(&agent.id)?;
@@ -177,7 +177,7 @@ pub fn keep_subagents(
             Change::Described(description) => {
                 let change = |known| description.onto(known, &agent.id, provider, &now());
                 if let Some(about) = store.describe(&agent.id, &id, &epoch(), change)? {
-                    all.push((id, SubagentNews::Described(Box::new(about))));
+                    all.push((id, SubagentEvent::Described(Box::new(about))));
                 }
             }
             Change::Item { item, at, .. } => {
@@ -189,7 +189,7 @@ pub fn keep_subagents(
                 let rows = vec![(item.clone(), at.clone())];
                 if store.add(&agent.id, &id, history, provider, rows)? {
                     let provider = provider.into();
-                    let news = SubagentNews::Row {
+                    let news = SubagentEvent::Row {
                         provider,
                         item,
                         at,
@@ -202,7 +202,7 @@ pub fn keep_subagents(
             Change::Removed { .. } => {
                 histories.remove(&id);
                 if store.remove(&agent.id, &id)? {
-                    all.push((id, SubagentNews::Removed));
+                    all.push((id, SubagentEvent::Removed));
                 }
             }
         }
@@ -236,7 +236,7 @@ impl Agents {
             (archived.changed.clone(), archived)
         })?;
         for about in &archived.changed {
-            let news = SubagentNews::Described(Box::new(about.clone()));
+            let news = SubagentEvent::Described(Box::new(about.clone()));
             state.publish_subagent(about.id.clone(), news);
         }
         Ok(archived)

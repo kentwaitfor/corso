@@ -10,7 +10,7 @@ use corso_code_hosts::CodeHosts;
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::{Agent, Plan, Visibility, title_from};
 use corso_core::workspaces::{Wishes, Workspace};
-use corso_events::{Update, Updates};
+use corso_events::{Event, EventBus};
 use corso_protocol::{
     CreationSnapshot, CreationSnapshotFailedStage, CreationSnapshotKind, CreationSnapshotPhase,
 };
@@ -34,7 +34,7 @@ pub struct Creations {
     folder: PathBuf,
     /// One lock for each creation that somebody works on.
     running: Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
 }
 
 /// What is asked for: a workspace, an agent, or both. `key` stays the same when a client asks
@@ -223,7 +223,7 @@ pub type Tell<'a> =
     dyn Fn(CreationSnapshot) -> futures_util::future::BoxFuture<'a, ()> + Send + Sync + 'a;
 
 impl Creations {
-    pub fn new(folder: PathBuf, updates: Arc<Updates>) -> Self {
+    pub fn new(folder: PathBuf, updates: Arc<EventBus>) -> Self {
         Self {
             folder,
             running: Mutex::default(),
@@ -396,7 +396,7 @@ impl Creations {
     fn publish(&self, identity: &str, record: &Record) -> io::Result<()> {
         self.write(identity, record)?;
         let at = Box::new(record.snapshot.clone());
-        self.updates.publish(Update::Creation(at));
+        self.updates.publish(Event::Creation(at));
         Ok(())
     }
 

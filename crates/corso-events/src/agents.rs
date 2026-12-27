@@ -44,11 +44,11 @@ pub struct SubagentUpdate {
     pub agent: String,
     pub workspace: Option<String>,
     pub id: String,
-    pub news: SubagentNews,
+    pub news: SubagentEvent,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum SubagentNews {
+pub enum SubagentEvent {
     Described(Box<Subagent>),
     /// Something that it said or did.
     Row {

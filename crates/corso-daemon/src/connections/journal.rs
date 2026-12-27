@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use corso_core::agents::Agent;
-use corso_events::{Update, Updates};
+use corso_events::{Event, EventBus};
 use corso_protocol::{
     CreateAgentRequestMessageConfig, FetchWorkspacesRequestMessage, FetchWorkspacesResponseMessage,
     OpenProjectResponseMessage, ProjectAddResponse, ProjectConfigRpcError as Wrong,
@@ -518,7 +518,7 @@ pub fn has_workspaces(session: &Session, answer: &FetchWorkspacesResponseMessage
 }
 
 /// Follows what all agents do, whether or not a client looks at them.
-pub fn follow(updates: &Updates, sessions: Sessions) {
+pub fn follow(updates: &EventBus, sessions: Sessions) {
     updates.listen(move |update| {
         if tracing::enabled!(tracing::Level::TRACE) {
             told(update, &sessions);
@@ -528,9 +528,9 @@ pub fn follow(updates: &Updates, sessions: Sessions) {
 }
 
 /// Each client gets a line of its own. As in Paseo, that is before anybody looks at what it wants.
-fn told(update: &Update, sessions: &Sessions) {
+fn told(update: &Event, sessions: &Sessions) {
     match update {
-        Update::Agent(agent) | Update::AsSaved(agent) => {
+        Event::Agent(agent) | Event::AsSaved(agent) => {
             agent_log::shows(agent);
             for session in sessions.all() {
                 say!(
@@ -545,7 +545,7 @@ fn told(update: &Update, sessions: &Sessions) {
                 );
             }
         }
-        Update::Stream(news) => {
+        Event::Stream(news) => {
             let Ok(told) = describe_agent::stream(news, None, true) else {
                 return;
             };

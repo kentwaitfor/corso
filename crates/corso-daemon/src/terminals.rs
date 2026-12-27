@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use corso_core::agents::Standing;
 use corso_core::suggestions::holds;
-use corso_events::{TerminalNotice, Update, Updates};
+use corso_events::{Event as DaemonEvent, EventBus, TerminalNotice};
 use corso_screen::{InputModes, Palette, Size};
 use corso_terminals::{
     Activity, Attention, Cut, Environment, Id, Lines, Listed, News, Opened, Reported,
@@ -174,7 +174,7 @@ impl Terminals {
         launch: Launch,
         start: Start,
         reports: Option<String>,
-        updates: Arc<Updates>,
+        updates: Arc<EventBus>,
     ) -> Self {
         let hub = Arc::<Hub>::default();
         let hearing = Arc::clone(&hub);
@@ -591,7 +591,7 @@ fn find<'a>(known: &'a mut Known, id: &Id) -> Option<&'a mut Entry> {
 
 impl Hub {
     /// Returns what clients hear about it.
-    fn hear(&self, known: &mut Known, member: &Arc<Member>, heard: Heard) -> Vec<Update> {
+    fn hear(&self, known: &mut Known, member: &Arc<Member>, heard: Heard) -> Vec<DaemonEvent> {
         match heard {
             Heard::News(News::Opened {
                 terminal: opened,
@@ -613,7 +613,7 @@ impl Hub {
                     has_written,
                     member: Arc::clone(member),
                 });
-                vec![Update::Terminals { cwd }]
+                vec![DaemonEvent::Terminals { cwd }]
             }
             Heard::News(News::Exited(id, exit)) => {
                 self.forget(known, &id, exit.code.map(i64::from))
@@ -632,7 +632,12 @@ impl Hub {
     }
 
     /// A terminal that was there before the daemon, or before its connection broke.
-    fn take_over(&self, known: &mut Known, member: &Arc<Member>, one: OfWorker) -> Vec<Update> {
+    fn take_over(
+        &self,
+        known: &mut Known,
+        member: &Arc<Member>,
+        one: OfWorker,
+    ) -> Vec<DaemonEvent> {
         let Listed {
             terminal,
             title,
@@ -669,9 +674,9 @@ impl Hub {
             });
             None
         };
-        let mut updates = vec![Update::Terminals { cwd }];
+        let mut updates = vec![DaemonEvent::Terminals { cwd }];
         if before != after {
-            updates.push(Update::Workspace(workspace));
+            updates.push(DaemonEvent::Workspace(workspace));
         }
         updates
     }
@@ -681,7 +686,7 @@ impl Hub {
         known: &mut Known,
         member: &Arc<Member>,
         stay: &HashSet<&Id>,
-    ) -> Vec<Update> {
+    ) -> Vec<DaemonEvent> {
         let own = known.values().flatten();
         let own = own.filter(|one| Arc::ptr_eq(&one.member, member));
         let own = own.map(|one| one.shown.opened.id.clone());
@@ -690,14 +695,14 @@ impl Hub {
         gone.collect()
     }
 
-    fn forget(&self, known: &mut Known, id: &Id, code: Option<i64>) -> Vec<Update> {
+    fn forget(&self, known: &mut Known, id: &Id, code: Option<i64>) -> Vec<DaemonEvent> {
         lock(&self.tokens).remove(id);
         let Some(shown) = find(known, id).map(|entry| entry.shown.clone()) else {
             return vec![];
         };
         let mut updates = vec![];
         if shown.activity.and_then(standing).is_some() {
-            updates.push(Update::Workspace(shown.opened.workspace));
+            updates.push(DaemonEvent::Workspace(shown.opened.workspace));
         }
         let cwd = shown.opened.cwd;
         let entries = known.entry(cwd.clone()).or_default();
@@ -712,13 +717,13 @@ impl Hub {
         if entries.is_empty() {
             known.shift_remove(&cwd);
         }
-        updates.push(Update::Terminals { cwd });
+        updates.push(DaemonEvent::Terminals { cwd });
         updates
     }
 }
 
 /// Something about a terminal that stays.
-fn change(known: &mut Known, news: News) -> Vec<Update> {
+fn change(known: &mut Known, news: News) -> Vec<DaemonEvent> {
     match news {
         News::Output {
             terminal,
@@ -744,7 +749,7 @@ fn change(known: &mut Known, news: News) -> Vec<Update> {
             };
             entry.shown.title = title;
             let cwd = entry.shown.opened.cwd.clone();
-            vec![Update::Terminals { cwd }]
+            vec![DaemonEvent::Terminals { cwd }]
         }
         News::Activity {
             terminal,
@@ -758,15 +763,15 @@ fn change(known: &mut Known, news: News) -> Vec<Update> {
             let opened = entry.shown.opened.clone();
             let mut updates = vec![];
             if let Some(Working::No(Some(reason))) = now.map(|now| now.working) {
-                updates.push(Update::TerminalNotice(Box::new(TerminalNotice {
+                updates.push(DaemonEvent::TerminalNotice(Box::new(TerminalNotice {
                     terminal: opened.clone(),
                     reason,
                     told: OnceLock::new(),
                 })));
             }
-            updates.push(Update::Terminals { cwd: opened.cwd });
+            updates.push(DaemonEvent::Terminals { cwd: opened.cwd });
             if before.and_then(standing) != now.and_then(standing) {
-                updates.push(Update::Workspace(opened.workspace));
+                updates.push(DaemonEvent::Workspace(opened.workspace));
             }
             updates
         }

@@ -8,7 +8,7 @@ use corso_core::workspaces::{
     Checkout, CreateError, Folder, Managed, Resident, Surroundings, Wishes, Workspace,
     WorkspaceKind, Workspaces,
 };
-use corso_events::Update;
+use corso_events::Event;
 use corso_git as git;
 use indexmap::IndexMap;
 
@@ -80,7 +80,7 @@ impl Directory {
         let expects_agent = wishes.expects_agent;
         let id = make(wishes)?;
         if expects_agent {
-            self.publish(Update::Expects(id.clone()));
+            self.publish(Event::Expects(id.clone()));
         }
         Ok(id)
     }
@@ -178,14 +178,14 @@ impl Directory {
         let back_since = since.filter(|_| entry.workspace.archived_at.is_none());
         if back_since.is_some() {
             // Its agents come first. Then `is_back` tells the rest.
-            updates.publish(Update::Returns(id.clone()));
+            updates.publish(Event::Returns(id.clone()));
         }
         drop(known);
         self.read_again(&entry.workspace.cwd).await;
         for project in projects {
-            updates.publish(Update::Project(project));
+            updates.publish(Event::Project(project));
         }
-        updates.publish(Update::Workspace(id));
+        updates.publish(Event::Workspace(id));
         // Of what Git said before, the answer has only the changed lines, like Paseo's. Lists and updates have the rest.
         Ok(Entry {
             git: None,
@@ -229,7 +229,7 @@ impl Directory {
         workspace.updated_at = at.into();
         self.save(&mut known, next)?;
         drop(known);
-        self.publish(Update::Workspace(id.into()));
+        self.publish(Event::Workspace(id.into()));
         Ok(Some(result))
     }
 
@@ -278,7 +278,7 @@ impl Directory {
             self.save(&mut known, next)?;
             self.setups.forget(id);
             drop(known);
-            self.publish(Update::Workspace(id.into()));
+            self.publish(Event::Workspace(id.into()));
         }
         Ok(())
     }
@@ -319,13 +319,13 @@ impl Directory {
 
     /// Clients hear nothing of a workspace from now on, because its agents come back first.
     pub fn returns(&self, id: &str) {
-        self.publish(Update::Returns(id.to_owned()));
+        self.publish(Event::Returns(id.to_owned()));
     }
 
     /// The agents of a workspace that came back are back too.
     pub fn is_back(&self, id: &str) {
-        self.publish(Update::Returned(id.to_owned()));
-        self.publish(Update::Workspace(id.to_owned()));
+        self.publish(Event::Returned(id.to_owned()));
+        self.publish(Event::Workspace(id.to_owned()));
     }
 
     /// Shows to clients that these workspaces are being put away, since `at`, or no longer.
@@ -342,7 +342,7 @@ impl Directory {
             }
         }
         for id in ids {
-            self.publish(Update::Workspace(id.clone()));
+            self.publish(Event::Workspace(id.clone()));
         }
     }
 
@@ -358,9 +358,9 @@ impl Directory {
         }
         drop(known);
         if was_known {
-            self.publish(Update::Project(id.into()));
+            self.publish(Event::Project(id.into()));
         }
-        self.publish(Update::ProjectRemoved {
+        self.publish(Event::ProjectRemoved {
             project: id.into(),
             workspaces,
         });
@@ -403,7 +403,7 @@ impl Directory {
         Ok(())
     }
 
-    pub(super) fn publish(&self, update: Update) {
+    pub(super) fn publish(&self, update: Event) {
         self.repositories.updates.publish(update);
     }
 

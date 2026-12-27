@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::program_updates::{Outcome, Piece, ProgramUpdate};
-use corso_events::programs::{Told, UpdateNews};
-use corso_events::{Update, Updates};
+use corso_events::programs::{ProgramUpdateProgress, Told};
+use corso_events::{Event, EventBus};
 use corso_providers::Provider;
 use corso_system::clock::now;
 use tokio::sync::watch;
@@ -19,7 +19,7 @@ pub enum Started {
 }
 
 pub struct ProgramUpdates {
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     known: Mutex<Known>,
     is_stopping: watch::Sender<bool>,
     /// How many updaters run.
@@ -35,7 +35,7 @@ struct Known {
 }
 
 impl ProgramUpdates {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self {
             updates,
             known: Mutex::default(),
@@ -52,11 +52,12 @@ impl ProgramUpdates {
     /// Whoever holds what is known tells the news in order.
     fn tell(&self, known: &mut Known, provider: &str, what: Told) {
         known.count += 1;
-        self.updates.publish(Update::Program(Box::new(UpdateNews {
-            provider: provider.into(),
-            number: known.count,
-            what,
-        })));
+        self.updates
+            .publish(Event::Program(Box::new(ProgramUpdateProgress {
+                provider: provider.into(),
+                number: known.count,
+                what,
+            })));
     }
 
     /// The last update, and the number of the last news.

@@ -2,7 +2,7 @@
 
 use corso_core::workspaces::Workspaces;
 use corso_core::workspaces::labels::{Change, Color, Journal, Label, LabelError, News};
-use corso_events::{LabelNews, Update};
+use corso_events::{Event, LabelChange};
 use corso_storage::registry::Unsaved;
 use corso_system::clock::now;
 
@@ -122,11 +122,11 @@ impl Directory {
         }
         drop(known);
         for id in changed {
-            self.publish(Update::Workspace(id));
+            self.publish(Event::Workspace(id));
         }
         if let Some(change) = change {
             let seq = labels.journal.add(change.clone());
-            self.publish(Update::Label(Box::new(LabelNews {
+            self.publish(Event::Label(Box::new(LabelChange {
                 count: labels.journal.count.clone(),
                 seq,
                 change,

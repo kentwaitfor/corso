@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::extract::ws::CloseFrame;
-use corso_events::{Update, Updates};
+use corso_events::{Event, EventBus};
 use corso_protocol::{HelloClientInfo, WSClientType};
 use corso_system::log_values::{Json, Shared};
 use tokio::sync::watch;
@@ -186,7 +186,7 @@ struct Known {
     /// How many connections have not said who they are.
     pending: AtomicUsize,
     load: Load,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     /// Whether news is on its way already.
     telling: Mutex<bool>,
 }
@@ -320,7 +320,7 @@ impl Deref for Connection {
 }
 
 impl Sessions {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self(Arc::new(Known {
             all: Mutex::default(),
             pending: AtomicUsize::default(),
@@ -449,7 +449,7 @@ impl Sessions {
         runtime.spawn(async move {
             tokio::time::sleep(TOGETHER).await;
             *lock(&known.telling) = false;
-            known.updates.publish(Update::Clients);
+            known.updates.publish(Event::Clients);
         });
     }
 
@@ -616,7 +616,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_client_may_come_back_before_it_is_forgotten() {
-        let updates = Arc::new(Updates::default());
+        let updates = Arc::new(EventBus::default());
         let news = Arc::new(AtomicUsize::new(0));
         let heard = Arc::clone(&news);
         updates.listen(move |_| {

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use corso_config::{LISTEN, PASSWORD, Settings};
-use corso_events::Update;
+use corso_events::Event;
 use corso_git as git;
 use corso_protocol::{
     DaemonConfigReloadRequest, DaemonConfigReloadResponse, DaemonConfigReloadResponsePayload,
@@ -111,7 +111,7 @@ pub async fn reload(
         if is_set {
             daemon.sessions.cut_off(None);
         }
-        daemon.updates.publish(Update::Password);
+        daemon.updates.publish(Event::Password);
         reloaded.applied.push(PASSWORD.into());
     }
     reloaded.applied.sort();
@@ -142,7 +142,7 @@ async fn follow(daemon: &Arc<Daemon>) -> anyhow::Result<()> {
     let make = || (daemon.providers)(&daemon.settings);
     daemon.agents.replace_providers(make).await?;
     Relay::follow(daemon)?;
-    daemon.updates.publish(Update::Settings);
+    daemon.updates.publish(Event::Settings);
     Ok(())
 }
 

@@ -6,7 +6,7 @@ use corso_core::workspaces::setup::Setup;
 
 /// A setup as clients hear about it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SetupNews {
+pub struct SetupProgress {
     pub workspace: String,
     /// Later news have a higher number.
     pub number: u64,

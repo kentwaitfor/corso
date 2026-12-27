@@ -190,7 +190,7 @@ fn locked(
 mod tests {
     use std::time::Duration;
 
-    use corso_events::Updates;
+    use corso_events::EventBus;
     use corso_git::test_helpers::commands;
     use corso_system::files::TestFolder;
 
@@ -207,7 +207,7 @@ mod tests {
         commands(&path("other"), &[commit]).await;
         commands(&path("own"), &[commit, "remote add origin ../other"]).await;
         let home = base.0.join("home");
-        let updates = Arc::new(Updates::default());
+        let updates = Arc::new(EventBus::default());
         let workspaces = Directory::load(&home, "s".into(), home.clone(), updates).unwrap();
         let shared = git::shared_folder(&path("own")).await.unwrap();
         let there = shared.join("refs/remotes/origin/main");

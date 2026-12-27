@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use crate::catalogs::{Catalogs, LIMIT};
 use crate::program_updates::{ProgramUpdates, Started, cannot_update};
 use corso_core::program_updates::{Check, Outcome, ProgramUpdate};
-use corso_events::{Offered, Updates};
+use corso_events::{EventBus, Offered};
 use corso_providers::{Installation, Pages, Provider};
 
 /// How long a provider may look for its program.
@@ -122,7 +122,7 @@ pub struct Installations {
 }
 
 impl Installations {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self {
             looks: Looks::default(),
             checks: Looks::default(),

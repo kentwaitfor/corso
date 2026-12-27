@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::agents::Catalog;
-use corso_events::{Entry, Folder, Offer, Offered, Update, Updates};
+use corso_events::{Entry, Event, EventBus, Folder, Offer, Offered};
 use corso_providers::Provider;
 use corso_storage::catalog_file::{CatalogFile, Saved};
 use corso_system::launch::environment;
@@ -138,7 +138,7 @@ pub struct Catalogs {
     state: Mutex<State>,
     /// Where a provider is asked if there is no folder.
     home: String,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     /// The providers are not as before.
     replaced: Notify,
     /// For providers that are slow to ask.
@@ -146,7 +146,7 @@ pub struct Catalogs {
 }
 
 impl Catalogs {
-    pub fn new(known: Known, home: String, updates: Arc<Updates>) -> Self {
+    pub fn new(known: Known, home: String, updates: Arc<EventBus>) -> Self {
         let mut state = State {
             known,
             places: HashMap::new(),
@@ -546,7 +546,7 @@ impl Catalogs {
                 place.told.clone_from(&entries);
                 let cwd = folder.clone();
                 let offer = Box::new(Offer { cwd, entries });
-                self.updates.publish(Update::Providers(offer));
+                self.updates.publish(Event::Providers(offer));
             }
         }
     }
@@ -752,9 +752,9 @@ mod tests {
     impl Test {
         fn new(counting: Counting) -> Self {
             let (sender, news) = mpsc::unbounded_channel();
-            let updates = Updates::default();
+            let updates = EventBus::default();
             updates.listen(move |update| {
-                if let Update::Providers(offer) = &**update {
+                if let Event::Providers(offer) = &**update {
                     let _ = sender.send(offer.cwd.clone());
                 }
                 true

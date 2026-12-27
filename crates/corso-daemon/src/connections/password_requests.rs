@@ -1,7 +1,7 @@
 //! Sets the password that clients need.
 
 use corso_config::passwords::NotChanged;
-use corso_events::Update;
+use corso_events::Event;
 use corso_protocol::{
     DaemonAuthPasswordSetRequest, DaemonAuthPasswordSetResponse,
     DaemonAuthPasswordSetResponsePayload, SessionOutboundMessage,
@@ -32,7 +32,7 @@ pub async fn change(
         false => 0,
     };
     if changed {
-        daemon.updates.publish(Update::Password);
+        daemon.updates.publish(Event::Password);
     }
     Ok(SessionOutboundMessage::DaemonAuthPasswordSetResponse(
         Box::new(DaemonAuthPasswordSetResponse {

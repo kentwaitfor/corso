@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corso_core::workspaces::{Checkout, Folder, ProjectKind, Surroundings, WorkspaceKind};
-use corso_events::Update;
+use corso_events::Event;
 use corso_git::{Arrivals, Mark};
 use futures_util::StreamExt;
 use futures_util::stream;
@@ -35,7 +35,7 @@ impl Directory {
         self.repositories.updates.listen(move |update| {
             if matches!(
                 **update,
-                Update::Project(_) | Update::Workspace(_) | Update::ProjectRemoved { .. }
+                Event::Project(_) | Event::Workspace(_) | Event::ProjectRemoved { .. }
             ) {
                 news.notify_one();
             }
@@ -184,10 +184,10 @@ impl Directory {
         self.save(&mut known, next)?;
         drop(known);
         for project in projects {
-            self.publish(Update::Project(project));
+            self.publish(Event::Project(project));
         }
         for workspace in workspaces {
-            self.publish(Update::Workspace(workspace));
+            self.publish(Event::Workspace(workspace));
         }
         match checkout {
             Checkout::None if has_other_kind => self.repositories.forget(path),
@@ -224,7 +224,7 @@ fn changed(marks: &mut HashMap<String, Mark>, roots: &HashMap<String, bool>) -> 
 
 #[cfg(test)]
 mod tests {
-    use corso_events::Updates;
+    use corso_events::EventBus;
     use corso_git::test_helpers::commands;
     use corso_system::files::TestFolder;
 
@@ -252,10 +252,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_repository_that_comes_or_goes_changes_the_project_and_its_workspace() {
         let base = TestFolder::new();
-        let updates = Arc::new(Updates::default());
+        let updates = Arc::new(EventBus::default());
         let (sender, mut heard) = tokio::sync::mpsc::unbounded_channel();
         updates.listen(move |update| {
-            if let Update::Checkout(folder) = &**update {
+            if let Event::Checkout(folder) = &**update {
                 let _ = sender.send(folder.clone());
             }
             true

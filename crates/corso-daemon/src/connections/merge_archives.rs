@@ -6,7 +6,7 @@ use std::sync::Arc;
 use corso_core::git::Upstream;
 use corso_core::pull_requests::{Merges, PullRequest};
 use corso_core::workspaces::Workspace;
-use corso_events::Update;
+use corso_events::Event;
 use corso_git as git;
 use corso_git::Report;
 use tokio::sync::mpsc;
@@ -75,7 +75,7 @@ pub async fn keep(daemon: Arc<Daemon>) {
 fn listen(daemon: &Daemon) -> mpsc::UnboundedReceiver<String> {
     let (tell, news) = mpsc::unbounded_channel();
     daemon.updates.listen(move |update| match &**update {
-        Update::Checkout(folder) => tell.send(folder.clone()).is_ok(),
+        Event::Checkout(folder) => tell.send(folder.clone()).is_ok(),
         _ => !tell.is_closed(),
     });
     news

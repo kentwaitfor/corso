@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use corso_core::agents::{Reason, notices};
 use corso_core::pushes::{Kind, Message};
-use corso_events::{Notice, TerminalNotice, Told, Update};
+use corso_events::{Event, Notice, TerminalNotice, Told};
 use corso_terminals::Attention;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -15,7 +15,7 @@ use super::Daemon;
 pub fn follow(daemon: Arc<Daemon>) {
     let (queue, mut waiting) = mpsc::unbounded_channel();
     daemon.updates.listen(move |update| match &**update {
-        Update::Notice(_) | Update::TerminalNotice(_) => queue.send(Arc::clone(update)).is_ok(),
+        Event::Notice(_) | Event::TerminalNotice(_) => queue.send(Arc::clone(update)).is_ok(),
         _ => !queue.is_closed(),
     });
     tokio::spawn(async move {
@@ -30,13 +30,13 @@ pub fn follow(daemon: Arc<Daemon>) {
 }
 
 /// `None` if the user is at a client, or if this is no notice.
-async fn for_phones(update: &Update, daemon: &Daemon) -> Option<(Message, Kind)> {
+async fn for_phones(update: &Event, daemon: &Daemon) -> Option<(Message, Kind)> {
     let server = &daemon.identity.server_id;
     match update {
-        Update::Notice(notice) => {
+        Event::Notice(notice) => {
             (daemon.screens.told(notice) == Told::Phones).then(|| about_agent(notice, server))
         }
-        Update::TerminalNotice(notice) => {
+        Event::TerminalNotice(notice) => {
             let places = daemon.workspaces.places().await;
             let told = daemon.screens.told_of_terminal(notice, &places);
             (told == Told::Phones).then(|| about_terminal(notice, server))

@@ -1,6 +1,6 @@
 //! News about what was put away, for clients that keep a copy of it.
 
-use corso_events::Update;
+use corso_events::Event;
 use corso_protocol::DaemonFrame;
 
 use super::Outbox;
@@ -24,7 +24,7 @@ impl Outbox {
         });
     }
 
-    pub(super) async fn archived(&self, update: &Update, daemon: &Daemon) -> Vec<DaemonFrame> {
+    pub(super) async fn archived(&self, update: &Event, daemon: &Daemon) -> Vec<DaemonFrame> {
         let followed: Vec<_> = {
             let wanted = self.wanted();
             let heads = wanted.heads.iter();

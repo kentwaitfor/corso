@@ -8,7 +8,7 @@ use corso_core::agents::following::Count;
 use corso_core::agents::letters::{Letter, Sender};
 use corso_core::agents::news::End;
 use corso_core::agents::{Errands, Going};
-use corso_events::Update;
+use corso_events::Event;
 use corso_storage::uploads::Words;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
@@ -138,7 +138,7 @@ impl Agents {
     pub fn end_heartbeats(&self, schedules: &Arc<Schedules>) {
         let (gone, mut all) = mpsc::unbounded_channel();
         self.updates.listen(move |update| match &**update {
-            Update::Left(departure) if departure.end == End::Archived => {
+            Event::Left(departure) if departure.end == End::Archived => {
                 gone.send(departure.agent.clone()).is_ok()
             }
             _ => true,
@@ -155,7 +155,7 @@ impl Agents {
     pub fn forget_watches(&self, watches: &Arc<Watches>) {
         let (gone, mut all) = mpsc::unbounded_channel();
         self.updates.listen(move |update| match &**update {
-            Update::Left(departure) => gone.send(departure.agent.clone()).is_ok(),
+            Event::Left(departure) => gone.send(departure.agent.clone()).is_ok(),
             _ => true,
         });
         let watches = Arc::clone(watches);

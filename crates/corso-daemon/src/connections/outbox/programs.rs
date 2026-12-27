@@ -1,6 +1,6 @@
 //! How far the updates of providers' programs came.
 
-use corso_events::programs::UpdateNews;
+use corso_events::programs::ProgramUpdateProgress;
 use corso_protocol::DaemonFrame;
 
 use super::Outbox;
@@ -24,7 +24,7 @@ impl Outbox {
         });
     }
 
-    pub(super) fn program(&self, news: &UpdateNews) -> Vec<DaemonFrame> {
+    pub(super) fn program(&self, news: &ProgramUpdateProgress) -> Vec<DaemonFrame> {
         let wanted = self.wanted();
         let followers = wanted.programs.iter();
         let followers =

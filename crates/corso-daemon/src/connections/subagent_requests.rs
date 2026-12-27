@@ -2,7 +2,7 @@
 
 use corso_core::agents::subagents::Selection;
 use corso_core::timeline::{Entry, Part};
-use corso_events::{SubagentNews, SubagentUpdate};
+use corso_events::{SubagentEvent, SubagentUpdate};
 use corso_protocol::{
     AgentTimelineCursor, ProviderSubagentListRequestMessage, ProviderSubagentListResponseMessage,
     ProviderSubagentListResponseMessagePayload, ProviderSubagentTimelineRequestMessage,
@@ -217,14 +217,14 @@ pub fn update(
     let parent_agent_id = update.agent.clone();
     let subagent_id = update.id.clone();
     let payload = match &update.news {
-        SubagentNews::Described(about) if form.archive || about.archived_at.is_none() => {
+        SubagentEvent::Described(about) if form.archive || about.archived_at.is_none() => {
             News::Upsert(Box::new(ProviderSubagentUpdateMessagePayloadUpsert {
                 subscription_id,
                 kind: Default::default(),
                 subagent: same_form(about)?,
             }))
         }
-        SubagentNews::Described(_) | SubagentNews::Removed => {
+        SubagentEvent::Described(_) | SubagentEvent::Removed => {
             News::Remove(Box::new(ProviderSubagentUpdateMessagePayloadRemove {
                 subscription_id,
                 kind: Default::default(),
@@ -232,8 +232,8 @@ pub fn update(
                 subagent_id,
             }))
         }
-        SubagentNews::Row { .. } if !form.conversations => return Ok(None),
-        SubagentNews::Row {
+        SubagentEvent::Row { .. } if !form.conversations => return Ok(None),
+        SubagentEvent::Row {
             provider,
             item,
             at,

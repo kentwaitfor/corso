@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use corso_core::git::reaches_out;
 use corso_core::timeline::{Item, ToolStatus};
-use corso_events::{News, Update};
+use corso_events::{ConversationEvent, Event};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 
@@ -19,7 +19,7 @@ const QUIET: Duration = Duration::from_secs(1);
 pub async fn follow(daemon: Arc<Daemon>) {
     let (sender, mut agents) = mpsc::unbounded_channel();
     daemon.updates.listen(move |update| match &**update {
-        Update::Stream(stream) if is_about_a_remote(&stream.news) => {
+        Event::Stream(stream) if is_about_a_remote(&stream.news) => {
             sender.send(stream.agent.clone()).is_ok()
         }
         _ => true,
@@ -48,8 +48,8 @@ pub async fn follow(daemon: Arc<Daemon>) {
     }
 }
 
-fn is_about_a_remote(news: &News) -> bool {
-    let News::Row {
+fn is_about_a_remote(news: &ConversationEvent) -> bool {
+    let ConversationEvent::Row {
         item: Item::ToolCall(call),
         ..
     } = news

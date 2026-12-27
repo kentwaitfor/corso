@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use corso_core::agents::news::End;
 use corso_core::agents::{Agent, Status, Visibility};
-use corso_events::{Departure, Update};
+use corso_events::{Departure, Event};
 use corso_storage::WaitingMessage;
 use corso_storage::uploads::Content;
 use uuid::Uuid;
@@ -63,7 +63,7 @@ impl Agents {
 
     fn tell_of_strays(&self) {
         for stray in std::mem::take(&mut *lock(&self.strays)) {
-            self.updates.publish(Update::Missed(Box::new(stray)));
+            self.updates.publish(Event::Missed(Box::new(stray)));
         }
     }
 
