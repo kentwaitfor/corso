@@ -96,7 +96,7 @@ const server = createServer((request, response) => {
   response.end(file ? readFileSync(path.join(folder, request.url)) : "<!doctype html>");
 });
 try {
-  run("cargo", "build", "--locked", "-p", "paseo-network", "--example", "kept-in-browser", "--target", WEB);
+  run("cargo", "build", "--locked", "-p", "corso-network", "--example", "kept-in-browser", "--target", WEB);
   const targets = path.resolve(process.env.CARGO_TARGET_DIR ?? path.join(clients, "target"));
   const program = path.join(targets, WEB, "debug/examples/kept-in-browser.wasm");
   run("wasm-bindgen", "--target", "web", "--no-typescript", "--out-name", "kept", "--out-dir", folder, program);

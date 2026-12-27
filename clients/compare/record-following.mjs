@@ -1,6 +1,6 @@
 // Opens, hides and closes random chats in the original app, while agents work and the connection
 // comes and goes, and writes down what it asked for and what it then showed. The Rust client has to
-// do the same: see paseo-client/tests/connection/chats.rs.
+// do the same: see corso-client/tests/connection/chats.rs.
 //
 //   node record-following.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1] [--disk]
 //

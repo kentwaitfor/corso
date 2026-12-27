@@ -1,5 +1,5 @@
 // Adds made-up projects with the parts of the original app that decide what "Add project" shows, and writes down what
-// they say after each step. The Rust client has to say the same: see paseo-workspaces/tests/adding.rs.
+// they say after each step. The Rust client has to say the same: see corso-workspaces/tests/adding.rs.
 //
 //   node record-adding.mjs <Paseo's source, at the version of the port> <file> [--stories 60] [--seed 1]
 

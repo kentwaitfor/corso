@@ -31,7 +31,7 @@ export class LocalRelay {
   /** `port` is for a relay that comes back at the same place. */
   static async start(port = 0): Promise<LocalRelay> {
     if (!existsSync(WRANGLER)) throw new Error("The relay is not installed. Run this first: npm --prefix parity/relay ci");
-    const folder = await mkdtemp(path.join(await realpath(tmpdir()), "paseo-relay-"));
+    const folder = await mkdtemp(path.join(await realpath(tmpdir()), "corso-relay-"));
     const home = path.join(folder, "home");
     await mkdir(home);
     // It writes next to its settings.

@@ -84,7 +84,7 @@ const ownPort = "127.0.0.1:0";
 async function newFixture(own: boolean) {
   const root = await mkdtemp(path.join(tmpdir(), "paseo lifecycle "));
   const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PASEO_"))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PASEO|CORSO)_/.test(key))),
     HOME: root,
     USERPROFILE: root,
   };

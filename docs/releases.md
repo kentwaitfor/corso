@@ -19,7 +19,7 @@ The port's version mirrors the Paseo version it matches, with a suffix for the p
   `0.22.4-alpha.1`, `0.22.4-alpha.2`, `0.22.4-alpha.10`, `0.22.4-beta.1`, `0.22.4-rc.1`, `0.22.4`, `0.22.5-alpha.1`.
 - The version doesn't show whether an update breaks something. The changelog says so, under "Breaking".
 
-Write the project's name with the version, as in "paseo-rust-gpui 0.22.4-alpha.1", so that nobody takes it for Paseo's.
+Write the project's name with the version, as in "Corso 0.22.4-alpha.1", so that nobody takes it for Paseo's.
 
 ## Pull requests
 

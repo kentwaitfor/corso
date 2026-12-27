@@ -1,5 +1,5 @@
 // Lets the original desktop app ask made-up shells for their variables, and writes down how it asks and what it makes of
-// the answers. No shell starts. The Rust client has to do the same: see paseo-shell-environment/tests/original.rs.
+// the answers. No shell starts. The Rust client has to do the same: see corso-shell-environment/tests/original.rs.
 //
 //   node record-login-shell.mjs <Paseo's source, at the version of the port> <file> [--stories 120] [--seed 1]
 

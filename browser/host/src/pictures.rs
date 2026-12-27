@@ -5,8 +5,8 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
+use corso_browser_link::{Buffer, PageId, PixelArea};
 use memmap2::MmapMut;
-use paseo_browser_link::{Buffer, PageId, PixelArea};
 
 /// One is shown, one is on its way, and one is free to draw in.
 const COUNT: u8 = 3;

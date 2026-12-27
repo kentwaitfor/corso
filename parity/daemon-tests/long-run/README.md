@@ -4,9 +4,9 @@ It works a daemon hard for about an hour and looks for what a short test cannot 
 and what clients see wrongly. It is not part of the usual checks, because it takes long and its numbers need a person.
 
 ```bash
-cargo build --release -p paseo-daemon
+cargo build --release -p corso-daemon
 cd parity/daemon-tests
-nice node sandbox.mjs "$(which node)" long-run/run.ts --daemon ../../target/release/paseo-daemon --out /tmp/long-run-ours
+nice node sandbox.mjs "$(which node)" long-run/run.ts --daemon ../../target/release/corso-daemon --out /tmp/long-run-ours
 nice node sandbox.mjs "$(which node)" long-run/run.ts --out /tmp/long-run-original
 ```
 

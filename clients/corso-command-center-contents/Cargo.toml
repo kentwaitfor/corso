@@ -1,0 +1,22 @@
+[package]
+name = "corso-command-center-contents"
+description = "What the hosts put into the command center of the clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corso-archive = { path = "../corso-archive" }
+corso-client = { path = "../corso-client" }
+corso-command-center = { path = "../corso-command-center" }
+corso-command-center-entries = { path = "../corso-command-center-entries" }
+corso-command-center-view = { path = "../corso-command-center-view" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-text-match = { path = "../corso-text-match" }
+corso-workspaces = { path = "../corso-workspaces" }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

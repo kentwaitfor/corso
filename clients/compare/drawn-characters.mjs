@@ -1,7 +1,7 @@
 // Writes down how xterm.js draws the characters that it doesn't take from a font, such as lines
-// and blocks, for paseo-terminal/src/drawn.rs. The npm package @xterm/addon-webgl holds the source.
+// and blocks, for corso-terminal/src/drawn.rs. The npm package @xterm/addon-webgl holds the source.
 //
-//   node drawn-characters.mjs <folder of @xterm/addon-webgl 0.20.0-beta.329> > ../paseo-terminal/src/drawn-characters.txt
+//   node drawn-characters.mjs <folder of @xterm/addon-webgl 0.20.0-beta.329> > ../corso-terminal/src/drawn-characters.txt
 //
 // One line is one character: its code, then its parts. A part starts with a letter for its kind and
 // may end with the area to which it is clipped. A number written as a:b:c is a + b * x + c * y,

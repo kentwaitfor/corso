@@ -16,7 +16,7 @@ const INSTALLED = path.join(HERE, "..", "node_modules", "@getpaseo");
 const USAGE = `Usage: npm test -- [--phase <number>] [--daemon <program>] [--original] [--paseo <folder>] [--workers <number>] [name...]
 
   --phase <number>     the phase whose tests run. 3 if nothing is said
-  --daemon <program>   the daemon to test. Without it: target/debug/paseo-daemon
+  --daemon <program>   the daemon to test. Without it: target/debug/corso-daemon
   --original           only run the original, as a check of the tests themselves
   --paseo <folder>     a copy of Paseo's source that prepare.ts made elsewhere
   --workers <number>   how many test files run at a time. 3 if nothing is said
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   if (!existsSync(path.join(paseo, "packages", "app", "dist", "index.html"))) {
     throw new Error(`There is no built Paseo in ${paseo}. Run this first: npm run prepare-paseo`);
   }
-  const daemon = path.resolve(values.daemon ?? path.join(REPOSITORY, "target", "debug", "paseo-daemon"));
+  const daemon = path.resolve(values.daemon ?? path.join(REPOSITORY, "target", "debug", "corso-daemon"));
   if (!values.original && !existsSync(daemon)) throw new Error(`There is no daemon at ${daemon}`);
   const phase = Number(values.phase);
   const names = positionals.length > 0 ? positionals : filesOf(phase);

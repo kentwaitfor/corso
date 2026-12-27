@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread::{panicking, sleep, spawn};
 use std::time::{Duration, Instant};
 
-use paseo_browser_link::{
+use corso_browser_link::{
     Ask, Buffer, Memory, PageAsk, PageId, PageTell, ScriptId, Tell, View, receive, send,
 };
 use serde_json::Value;
@@ -63,8 +63,8 @@ pub struct Program {
 
 #[cfg(target_os = "macos")]
 struct Surfaces {
-    inbox: paseo_browser_surfaces::Inbox,
-    of_pages: Vec<(PageId, u32, Vec<paseo_browser_surfaces::Surface>)>,
+    inbox: corso_browser_surfaces::Inbox,
+    of_pages: Vec<(PageId, u32, Vec<corso_browser_surfaces::Surface>)>,
 }
 
 #[derive(Clone)]
@@ -98,7 +98,7 @@ impl Program {
     /// On a Mac it gives surfaces, as in the app.
     #[cfg(target_os = "macos")]
     pub fn start_from(path: &Path, options: &[&str]) -> Self {
-        let inbox = paseo_browser_surfaces::Inbox::open().unwrap();
+        let inbox = corso_browser_surfaces::Inbox::open().unwrap();
         let name = inbox.name().to_owned();
         Self::start_plain(path, &[&["--surfaces-to", &name], options].concat(), inbox)
     }
@@ -111,7 +111,7 @@ impl Program {
     pub fn start_plain(
         path: &Path,
         options: &[&str],
-        #[cfg(target_os = "macos")] inbox: paseo_browser_surfaces::Inbox,
+        #[cfg(target_os = "macos")] inbox: corso_browser_surfaces::Inbox,
     ) -> Self {
         let data = folder();
         let log = File::create(data.join("log")).unwrap();
@@ -238,7 +238,7 @@ impl Program {
                 let set = last.map_or(0, |(_, set, _)| set + 1);
                 let surfaces = (0..count).map(|index| {
                     let buffer = Buffer { set, index };
-                    let label = paseo_browser_surfaces::Label { page, buffer };
+                    let label = corso_browser_surfaces::Label { page, buffer };
                     self.surfaces
                         .inbox
                         .take(label, self.child.id(), LONG)

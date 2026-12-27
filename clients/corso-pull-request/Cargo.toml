@@ -1,0 +1,13 @@
+[package]
+name = "corso-pull-request"
+description = "What there is to see of the pull request of a workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corso-git-actions = { path = "../corso-git-actions" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

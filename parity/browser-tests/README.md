@@ -11,7 +11,7 @@ You need Node 22.18 or later, git, and about 6 GB for Paseo's source and package
 ```sh
 (cd .. && npm ci)                          # the original daemon and the `paseo` command
 npm run prepare-paseo                      # once: gets Paseo's source, and builds its web app
-cargo build --locked -p paseo-daemon --manifest-path ../../Cargo.toml
+cargo build --locked -p corso-daemon --manifest-path ../../Cargo.toml
 npm test                                   # the files that decide phase 3, on both daemons
 npm test -- sidebar-help composer-focus    # only these files
 npm test -- --phase 2                      # the files of another phase

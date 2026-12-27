@@ -1,7 +1,7 @@
-// Writes down what Paseo makes of its themes, for the tests of paseo-ui. Its app is in no package,
+// Writes down what Paseo makes of its themes, for the tests of corso-ui. Its app is in no package,
 // so this needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node themes.mjs <clone> > ../paseo-ui/tests/original-themes.json
+//   node themes.mjs <clone> > ../corso-ui/tests/original-themes.json
 
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";

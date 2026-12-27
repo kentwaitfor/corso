@@ -1,4 +1,4 @@
-// Draws the same screens with xterm.js, set up as in Paseo's app, and with paseo-terminal-view, and
+// Draws the same screens with xterm.js, set up as in Paseo's app, and with corso-terminal-view, and
 // says how much they differ. Needs `npm ci` in parity. No window opens.
 //
 //   node terminal-pictures.mjs <folder of @xterm/addon-webgl 0.20.0-beta.329> <folder for the pictures>
@@ -11,7 +11,7 @@ import path from "node:path";
 const [webgl, folder] = process.argv.slice(2).map((name) => path.resolve(name));
 const require = createRequire(new URL("../../parity/package.json", import.meta.url));
 const { chromium } = require("playwright");
-const themes = JSON.parse(readFileSync(new URL("../paseo-ui/tests/original-themes.json", import.meta.url)));
+const themes = JSON.parse(readFileSync(new URL("../corso-ui/tests/original-themes.json", import.meta.url)));
 const E = "\x1b[";
 const HIDE = `${E}?25l`;
 const FONT = "Liberation Mono";
@@ -65,7 +65,7 @@ try {
     await scaled.close();
   }
   writeFileSync(path.join(folder, "screens.json"), JSON.stringify(drawn));
-  const example = ["run", "-q", "-p", "paseo-terminal-view", "--example", "terminal-pictures", "--", folder];
+  const example = ["run", "-q", "-p", "corso-terminal-view", "--example", "terminal-pictures", "--", folder];
   const { status } = spawnSync("cargo", example, { cwd: path.join(import.meta.dirname, ".."), stdio: "inherit" });
   if (status !== 0) throw new Error("The Rust side failed.");
   const page = await browser.newPage();
