@@ -10,13 +10,13 @@ use corso_protocol::{
     DiagnosticsRequest, DiagnosticsResponse, DiagnosticsResponsePayload,
     SessionOutboundMessage as Answer,
 };
+use corso_system::machine;
 use jiff::{SignedDuration, Timestamp};
 
 use super::Daemon;
 use super::outbox::Outbox;
 use super::server_info::PASEO_VERSION;
 use super::watching;
-use crate::adapters::machine;
 
 const LOG_LINES: usize = 80;
 const LOG_BYTES: u64 = 64 * 1024;
@@ -365,8 +365,9 @@ fn end(text: &str, start: usize, stop: impl Fn(char) -> bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn secrets_are_taken_out() {

@@ -6,10 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use corso_core::workspaces::Workspaces;
+use corso_system::files;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-
-use super::files;
 
 mod labels;
 

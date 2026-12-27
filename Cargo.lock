@@ -337,8 +337,8 @@ dependencies = [
  "corso-protocol",
  "corso-relay",
  "corso-screen",
+ "corso-system",
  "corso-terminals",
- "crypto_box",
  "flate2",
  "futures-util",
  "hyper",
@@ -356,13 +356,11 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
- "tokio-rustls",
  "tokio-tungstenite",
  "tracing",
  "tracing-subscriber",
  "url",
  "uuid",
- "webpki-roots",
 ]
 
 [[package]]
@@ -402,6 +400,35 @@ dependencies = [
  "rio-vt",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "corso-system"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-relay",
+ "crypto_box",
+ "futures-util",
+ "hyper",
+ "image",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "uuid",
+ "webpki-roots",
 ]
 
 [[package]]

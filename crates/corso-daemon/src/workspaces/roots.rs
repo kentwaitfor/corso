@@ -224,8 +224,9 @@ fn changed(marks: &mut HashMap<String, Mark>, roots: &HashMap<String, bool>) -> 
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
     use crate::updates::Updates;
 

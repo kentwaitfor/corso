@@ -8,12 +8,12 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use corso_core::access::Refusal;
 use corso_core::machines::{Code, Machine, MachineId, MachineKey, Machines, Mark, Reason};
 use corso_relay::MachineKeys;
+use corso_system::machine_file::MachineFile;
 use jiff::Timestamp;
 use thiserror::Error;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::adapters::machine_file::MachineFile;
 use crate::passwords::Passwords;
 
 /// What a daemon shows when it comes.
@@ -260,8 +260,9 @@ impl KnownMachines {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::config::Password;
 
     fn shown(name: &str) -> Shown {

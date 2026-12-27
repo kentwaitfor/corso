@@ -546,8 +546,9 @@ fn is_binary(path: &Path) -> std::io::Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     fn sides(from: From, to: To) -> Sides {

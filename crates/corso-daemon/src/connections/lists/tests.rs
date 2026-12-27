@@ -4,13 +4,13 @@ use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
 use corso_protocol::SessionInboundMessage as Request;
 use corso_relay::MachineKeys;
+use corso_system::files::TestFolder;
+use corso_system::identity::PublicKey;
+use corso_system::machine_file::MachineFile;
 use serde_json::{Map, Value, json};
 
 use super::*;
 use crate::adapters::agent_hooks::AgentHooks;
-use crate::adapters::files::TestFolder;
-use crate::adapters::identity::PublicKey;
-use crate::adapters::machine_file::MachineFile;
 use crate::adapters::mock::Mock;
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;

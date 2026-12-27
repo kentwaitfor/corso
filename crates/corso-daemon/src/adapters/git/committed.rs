@@ -14,9 +14,10 @@ pub async fn committed(folder: &str, name: &str) -> Result<Option<String>, Failu
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::super::tests::commands;
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[tokio::test]
     async fn reads_the_last_commit_and_not_the_folder() {

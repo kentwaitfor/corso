@@ -268,7 +268,7 @@ impl Drop for Place<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use corso_system::files::TestFolder;
     use serde_json::Value;
 
     #[tokio::test]

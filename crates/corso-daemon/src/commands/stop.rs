@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_system::lock_file::Instance;
+use corso_system::processes::{ProcessId, kill_tree};
 use rustix::io::Errno;
 use rustix::process::{Signal, kill_process};
 use serde_json::{Map, json};
@@ -12,8 +14,6 @@ use super::client::{Client, REPLACED};
 use super::failure::Failure;
 use super::options::How;
 use super::{Outcome, PAUSE};
-use crate::adapters::lock_file::Instance;
-use crate::adapters::processes::{ProcessId, kill_tree};
 use crate::lifecycle::TerminalFate;
 use crate::terminal_worker::{GRACE, reap};
 

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
-use crate::adapters::starting::output_of;
+use crate::starting::output_of;
 
 const PROBE_LIMIT: Duration = Duration::from_millis(1_500);
 

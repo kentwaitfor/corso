@@ -287,8 +287,9 @@ fn copy(from: &Path, to: &Path, file: &str) -> Result<bool, NotIncluded> {
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     struct Test(TestFolder);

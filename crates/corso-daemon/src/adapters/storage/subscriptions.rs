@@ -104,8 +104,9 @@ fn following(row: &Row) -> rusqlite::Result<Following> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn an_agent_follows_another_one_only_once() {

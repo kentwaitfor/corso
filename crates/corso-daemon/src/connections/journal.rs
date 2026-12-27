@@ -10,6 +10,7 @@ use corso_protocol::{
     OpenProjectResponseMessage, ProjectAddResponse, ProjectConfigRpcError as Wrong,
     SessionInboundMessage as Request,
 };
+use corso_system::log_values::Json;
 use serde::Serialize;
 use serde_json::json;
 use tracing::field::debug;
@@ -17,7 +18,6 @@ use tracing::field::debug;
 use super::describe_agent;
 use super::sessions::{SESSION, Session, Sessions};
 use crate::agents::{AgentError, journal as agent_log};
-use crate::log_values::Json;
 use crate::updates::{Update, Updates};
 
 /// How much of a message to an agent the log shows, in letters as JavaScript counts them.

@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use corso_system::child::lock;
+use corso_system::files::write_private;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::super::child::lock;
-use super::super::files::write_private;
 use crate::providers::ProviderError;
 
 /// The plugin for OpenCode 1.
@@ -187,8 +187,9 @@ pub fn with_plugin(content: Option<&str>, folder: &Path) -> Result<String, Provi
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn installing_changes_nothing_else_and_can_be_done_again() {

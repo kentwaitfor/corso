@@ -478,13 +478,13 @@ async fn aside<T: Send + 'static>(
 mod tests {
     use std::fs;
 
+    use corso_system::files::TestFolder;
     use serde_json::{Value, json};
 
     use super::super::lists::tests::daemon;
     use super::super::outbox::{Inbox, Outgoing};
     use super::super::provider_requests::Form;
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::connections::sessions::Session;
 
     async fn next(inbox: &mut Inbox) -> Value {

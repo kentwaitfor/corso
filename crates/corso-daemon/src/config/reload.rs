@@ -294,8 +294,9 @@ fn note_different(before: &Value, after: &Value, path: String, paths: &mut Vec<S
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::{self, TestFolder};
+
     use super::*;
-    use crate::adapters::files::{self, TestFolder};
     use crate::config::{Config, Proxies, Settings, file};
 
     struct Test {

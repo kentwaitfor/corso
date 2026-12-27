@@ -294,13 +294,13 @@ fn lock(members: &Mutex<Members>) -> MutexGuard<'_, Members> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
     use tokio::sync::mpsc;
 
     use super::super::launch_inside;
     use super::super::link::{Link, PATIENCE};
     use super::super::member::Heard;
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// Takes over what is there, and passes on each list of terminals.
     async fn start(home: &Path) -> (Workers, mpsc::UnboundedReceiver<usize>) {

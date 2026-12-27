@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::extract::ws::CloseFrame;
 use corso_protocol::{HelloClientInfo, WSClientType};
+use corso_system::log_values::{Json, Shared};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -15,7 +16,6 @@ use super::describe::Standings;
 use super::guard::Peer;
 use super::load::{Counters, Load};
 use super::rights::Rights;
-use crate::log_values::{Json, Shared};
 use crate::updates::{Update, Updates};
 
 /// A client that lost its connection stays in the list for this long. It often comes back.

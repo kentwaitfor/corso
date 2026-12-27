@@ -5,6 +5,8 @@ use std::collections::{HashSet, VecDeque};
 use corso_core::agents::Earlier;
 use corso_core::agents::subagents::Change;
 use corso_core::timeline::{Item, ToolCall, ToolStatus};
+use corso_system::child::Refusal;
+use corso_system::files::same_folder;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
@@ -17,8 +19,6 @@ use super::rewind::Messages;
 use super::server::Server;
 use super::subagents::{self, Maker, Subagents};
 use super::texts::{Texts, compaction};
-use crate::adapters::child::Refusal;
-use crate::adapters::files::same_folder;
 use crate::adapters::pictures::{self, Album};
 use crate::providers::{Row, Search};
 

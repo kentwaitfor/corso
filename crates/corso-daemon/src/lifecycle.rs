@@ -5,10 +5,9 @@
 
 use std::io::{BufRead, Write};
 
+use corso_system::lock_file::Endpoints;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
-
-use crate::adapters::lock_file::Endpoints;
 
 /// What happens to the terminals when the worker ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

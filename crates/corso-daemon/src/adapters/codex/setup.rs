@@ -1,13 +1,13 @@
 //! What Codex offers to choose from, and what each choice means in its own words.
 
 use corso_core::agents::{Catalog, Change, Choice, Mode, Model, Setting, Thinking, patch};
+use corso_system::child::Refusal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::ID;
 use super::options;
 use super::server::{Server, refused};
-use crate::adapters::child::Refusal;
 use crate::providers::speed::{NORMAL, OLD_SPEED, SPEED, rename_speed};
 use crate::providers::{ProviderError, refuse_fixed_options};
 

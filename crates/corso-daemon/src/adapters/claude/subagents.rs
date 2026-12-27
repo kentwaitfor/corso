@@ -731,8 +731,9 @@ pub fn said(id: &str, item: Item) -> What {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// Helpers next to the calls of the conversation itself.
     struct Scene(Subagents, Tools);

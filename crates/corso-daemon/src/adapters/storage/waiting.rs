@@ -324,9 +324,9 @@ fn make_place(sql: &Transaction, agent: &str, before: &str) -> rusqlite::Result<
 #[cfg(test)]
 mod tests {
     use corso_core::agents::letters::From;
+    use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn messages_keep_their_order_and_what_happened_to_them() {

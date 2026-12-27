@@ -1,12 +1,12 @@
 use std::sync::{Mutex as Shared, MutexGuard};
 
 use corso_core::watches::{Activity, ActivityKind, Check, CheckState};
+use corso_system::files::TestFolder;
 use futures_util::FutureExt;
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
 use super::*;
-use crate::adapters::files::TestFolder;
 
 const URL: &str = "https://github.com/owner/repo/pull/42";
 const GITLAB: &str = "https://gitlab.com/org/app/-/merge_requests/9";

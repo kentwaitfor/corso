@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use corso_core::program_updates::{Outcome, Piece, Voice};
+use corso_system::launch::{How, Launch};
+use corso_system::starting::Start;
 use rustix::process::{Pid, Signal, kill_process};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
-use super::launch::{How, Launch};
-use crate::adapters::starting::Start;
 use crate::providers::{ProviderError, Report, Stop};
 
 /// The most that is read at once, as in Node.
@@ -202,7 +202,7 @@ mod tests {
 
     #[tokio::test]
     async fn asks_it_to_end_when_the_daemon_stops() {
-        let folder = crate::adapters::files::TestFolder::new();
+        let folder = corso_system::files::TestFolder::new();
         let note = folder.0.join("note");
         let (ready, note) = (folder.0.join("ready"), note.display().to_string());
         let script = format!(

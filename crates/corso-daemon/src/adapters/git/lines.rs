@@ -57,8 +57,9 @@ fn lines_in(file: &Path) -> io::Result<u64> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::report;
     use crate::adapters::git::tests::commands as run;
 

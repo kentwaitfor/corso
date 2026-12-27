@@ -13,7 +13,7 @@ use tokio::time::Instant;
 
 use super::child::ProcessGroup;
 use super::launch;
-use crate::adapters::starting::Start;
+use crate::starting::Start;
 
 /// How long a command has to end by itself after it was asked to.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -133,7 +133,7 @@ impl Running {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     async fn all(line: &str, folder: &TestFolder) -> (String, String, Option<i32>) {
         let variables = [("NAME".to_owned(), "value".to_owned())].into();

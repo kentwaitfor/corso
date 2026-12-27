@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use corso_core::agents::Catalog;
+use corso_system::files::{private_folder, read_optional, write_private};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
-
-use super::files::{private_folder, read_optional, write_private};
 
 const VERSION: u32 = 3;
 
@@ -98,8 +97,9 @@ impl CatalogFile {
 mod tests {
     use std::fs;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[tokio::test]
     async fn a_list_outlives_the_daemon() {

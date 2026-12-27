@@ -10,7 +10,6 @@ use corso_core::workspaces::setup::Stage;
 use corso_core::workspaces::{CreateError, Project, Workspace, Workspaces};
 use tokio::sync::Mutex;
 
-use crate::adapters::files::real_path;
 use crate::adapters::git;
 use crate::adapters::registry::Registry;
 use crate::setups::Setups;
@@ -28,6 +27,7 @@ mod repositories;
 mod roots;
 mod worktrees;
 
+use corso_system::files::real_path;
 pub use fetching::Kept;
 pub use filter::{Filter, Query, facts};
 use labels::Labels;
@@ -198,10 +198,10 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use corso_core::workspaces::Wishes;
+    use corso_system::files::TestFolder;
+    use corso_system::starting::Start;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::starting::Start;
     use crate::updates::Update;
 
     fn load(base: &TestFolder) -> (Directory, tokio::sync::mpsc::UnboundedReceiver<Update>) {

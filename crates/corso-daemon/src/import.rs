@@ -14,9 +14,9 @@ use std::process::ExitCode;
 use anyhow::{Context, bail, ensure};
 use corso_core::workspaces::Workspaces;
 use corso_core::workspaces::labels::Label;
+use corso_system::files::{private_folder, same_file};
+use corso_system::lock_file::LockFile;
 
-use crate::adapters::files::{private_folder, same_file};
-use crate::adapters::lock_file::LockFile;
 use crate::adapters::registry::Registry;
 use crate::adapters::storage::{Moved, Records, Storage};
 use crate::config::Places;
@@ -320,10 +320,10 @@ fn count_records(folder: &Path) -> io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use corso_core::timeline::{Entry, Item};
+    use corso_system::files::TestFolder;
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// A made-up data folder with one chat, whose first message has a picture.
     fn home(folder: &TestFolder, name: &str, agent: &str, status: &str) -> PathBuf {

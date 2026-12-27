@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_system::http::{Api, Failure};
 use hyper::Method;
 use serde_json::{Map, Value, json};
 use tokio::time::timeout;
 
 use super::bridge::{Bound, Bridge, Scope, Tools};
 use super::{catalog, wire};
-use crate::adapters::http::{Api, Failure};
 use crate::providers::ProviderError;
 
 const UNBIND_LIMIT: Duration = Duration::from_secs(2);

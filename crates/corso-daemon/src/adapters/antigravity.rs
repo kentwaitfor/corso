@@ -13,6 +13,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use corso_core::agents::{About, Capabilities, Catalog, Earlier, Session};
+use corso_system::child::Refusal;
+use corso_system::launch::{How, Launch};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
@@ -22,9 +24,7 @@ use self::subagents::Subagents;
 use self::talk::{Start, Talk};
 use super::acp::server::{Errors, Incoming, Refused, Server};
 use super::acp::{Can, servers};
-use super::child::Refusal;
 use super::installed::Report;
-use super::launch::{How, Launch};
 use super::program::{End, for_agent};
 use crate::providers::{
     Installation, Opened, Opening, Pages, Past, Provider, ProviderError, Row, Search, What,

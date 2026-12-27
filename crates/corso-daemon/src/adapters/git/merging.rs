@@ -135,8 +135,9 @@ async fn checked_out_in(folder: &str, branch: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::{commands, none};
 
     /// `side` is checked out and has a file of its own. `main` has another one.

@@ -36,6 +36,8 @@ use corso_core::agents::{
     Prompt, Session, Setting, written,
 };
 use corso_core::program_updates::{self, Check};
+use corso_system::launch::Launch;
+use corso_system::starting::output_of;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard, mpsc};
@@ -51,12 +53,10 @@ use self::replay::Replayed;
 use self::requests::Ask;
 use self::setup::Version;
 use super::installed::{self, Printed};
-use super::launch::Launch;
 use super::pictures::Album;
 use super::program::{for_agent, installed};
 use super::releases::Releases;
 use super::updater;
-use crate::adapters::starting::output_of;
 use crate::providers::{
     CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
     Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,

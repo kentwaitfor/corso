@@ -2,9 +2,9 @@
 //! manager of agents, so that a search in one log also finds the line in the other.
 
 use corso_core::agents::{Agent, Block, Outcome, Prompt};
+use corso_system::log_values::{Json, Shared};
 use serde_json::Value;
 
-use crate::log_values::{Json, Shared};
 use crate::providers::Event;
 
 const MODULE: &str = "agent";

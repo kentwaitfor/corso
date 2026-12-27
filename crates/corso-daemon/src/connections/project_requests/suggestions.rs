@@ -10,12 +10,12 @@ use corso_protocol::{
     ProjectSuggestionsResponsePayload, ProjectSuggestionsResponsePayloadProviderErrorsItem,
     SessionOutboundMessage as Answer,
 };
+use corso_system::files::real_path;
 use futures_util::StreamExt;
 use futures_util::stream;
 use indexmap::IndexMap;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::adapters::files::real_path;
 use crate::adapters::git;
 use crate::connections::Daemon;
 use crate::connections::import_requests::is_title_question;

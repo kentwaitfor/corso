@@ -1,9 +1,9 @@
 //! What the log says about a conversation with a provider. The words and the names are those of
 //! Paseo, so that a search in one log also finds the line in the other.
 
+use corso_system::log_values::Shared;
 use serde_json::{Value, json};
 
-use crate::log_values::Shared;
 use crate::providers::Event;
 
 /// The part of Paseo that such lines come from.

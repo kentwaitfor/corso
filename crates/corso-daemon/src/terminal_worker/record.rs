@@ -5,13 +5,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use corso_system::files;
+use corso_system::lock_file::{boot_id, started_since_boot};
+use corso_system::processes::ProcessId;
 use corso_terminals::Id;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-use crate::adapters::files;
-use crate::adapters::lock_file::{boot_id, started_since_boot};
-use crate::adapters::processes::ProcessId;
 
 /// Comes before the record's name in the arguments of a worker, so that no other process is taken
 /// for it.
@@ -266,8 +265,9 @@ pub fn remove(path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 pub mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     pub fn record(home: &Path, id: &str, pid: ProcessId) -> Record {
         let id = RecordId::try_from(id.to_owned()).unwrap();

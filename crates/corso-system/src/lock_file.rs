@@ -323,7 +323,7 @@ pub fn started_since_boot(started_at: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     fn saved(folder: &TestFolder) -> Value {
         let text = fs::read_to_string(folder.0.join("paseo.pid")).unwrap();

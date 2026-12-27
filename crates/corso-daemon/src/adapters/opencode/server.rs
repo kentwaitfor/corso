@@ -8,6 +8,12 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use corso_system::child::ProcessGroup;
+use corso_system::http::Api;
+use corso_system::launch::Launch;
+use corso_system::leftovers::{Noted, Started};
+use corso_system::processes::ProcessId;
+use corso_system::starting::Start;
 use futures_util::future::BoxFuture;
 use rustix::process::{Signal, kill_process_group};
 use serde_json::Value;
@@ -15,17 +21,11 @@ use tokio::io::AsyncReadExt;
 use tokio::process::ChildStdout;
 use tokio::sync::watch;
 
-use super::super::child::ProcessGroup;
-use super::super::launch::Launch;
-use super::super::leftovers::{Noted, Started};
 use super::bridge::Bridge;
 use super::link::{Link, reads_from};
 use super::plugin;
 use super::service::{BRIDGE_ADDRESS, Place, Surroundings, is_compatible};
-use crate::adapters::http::Api;
-use crate::adapters::processes::ProcessId;
 use crate::adapters::program::installed;
-use crate::adapters::starting::Start;
 use crate::providers::ProviderError;
 
 const START_LIMIT: Duration = Duration::from_secs(30);
@@ -331,8 +331,9 @@ fn port(printed: &str) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn the_address_counts_when_its_line_is_complete() {

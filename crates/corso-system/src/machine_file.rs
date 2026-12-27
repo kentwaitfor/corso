@@ -141,7 +141,7 @@ mod tests {
     use corso_core::machines::Reason;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777

@@ -4,12 +4,12 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use corso_core::agents::Outcome;
+use corso_system::child::lock;
+use corso_system::log_values::Json;
 use serde_json::{Map, Value, json};
 
 use super::{ID, models};
-use crate::adapters::child::lock;
 use crate::adapters::journal::{Journal, MODULE};
-use crate::log_values::Json;
 use crate::providers::{Event, What};
 
 /// Who began what Claude works on. The names are Paseo's.

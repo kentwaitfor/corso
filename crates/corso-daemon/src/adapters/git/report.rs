@@ -240,8 +240,9 @@ fn below(root: &str, folder: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands as run;
 
     /// A repository with a branch `side`, one commit after `main`, on a remote.

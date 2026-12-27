@@ -224,8 +224,9 @@ fn bus_among(
 mod tests {
     use std::fs;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::git;
     use crate::adapters::git::tests::commands;
 

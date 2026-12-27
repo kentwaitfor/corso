@@ -8,15 +8,15 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use corso_system::child::{ProcessGroup, Refusal, Replies, lock};
+use corso_system::launch::{How, Launch};
+use corso_system::starting::Start;
 use rustix::process::Pid;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
 
-use super::child::{ProcessGroup, Refusal, Replies, lock};
-use super::launch::{How, Launch};
-use crate::adapters::starting::Start;
 use crate::providers::{Opening, ProviderError};
 
 /// How to start the program for one agent. What it starts can find out where it belongs.

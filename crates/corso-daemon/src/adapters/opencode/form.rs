@@ -7,9 +7,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Mutex;
 
+use corso_system::child::lock;
 use serde_json::{Map, Value, json};
-
-use super::super::child::lock;
 
 /// The names of the specification itself.
 const SPECIFICATION: [&str; 2] = [

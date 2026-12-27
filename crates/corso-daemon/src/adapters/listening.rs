@@ -9,10 +9,9 @@ use std::str::FromStr;
 
 use anyhow::{Context, bail};
 use axum::serve::{ListenerExt, TapIo};
+use corso_system::owner_socket;
 use indexmap::IndexSet;
 use tokio::net::{TcpListener, TcpStream, UnixListener};
-
-use super::owner_socket;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Address {
@@ -202,8 +201,9 @@ impl fmt::Display for Address {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn an_address_can_be_a_port_a_host_with_a_port_or_a_file() {

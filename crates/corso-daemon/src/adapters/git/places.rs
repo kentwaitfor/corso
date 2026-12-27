@@ -202,8 +202,9 @@ fn main_worktree(list: &str, common: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     /// Makes every file old enough to count on its time.

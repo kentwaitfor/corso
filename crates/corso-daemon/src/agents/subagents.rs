@@ -7,12 +7,12 @@ use corso_core::agents::subagents::{
 };
 use corso_core::agents::{Agent, Visibility};
 use corso_core::timeline::Part;
+use corso_system::clock::now;
 use uuid::Uuid;
 
 use super::live::State;
 use super::{AgentError, Agents, Page};
 use crate::adapters::storage::{Conversation, Storage};
-use crate::clock::now;
 use crate::updates::{SubagentNews, SubagentUpdate, Update};
 
 /// What an open conversation knows about its helpers.

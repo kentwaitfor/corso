@@ -203,10 +203,10 @@ fn replace(
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn now(root: &str) -> Result<Value, ReadError> {
         read(root, look(root).unwrap())

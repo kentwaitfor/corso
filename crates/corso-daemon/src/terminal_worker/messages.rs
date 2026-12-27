@@ -7,13 +7,12 @@
 use std::time::Duration;
 
 use corso_screen::{Palette, Size};
+use corso_system::processes::ProcessId;
 use corso_terminals::{
     Cut, Id, Lines, Listed, News, Opened, PaletteForm, Reported, Request as Opening, SizeForm,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-use crate::adapters::processes::ProcessId;
 
 /// What changes when a message changes. Paseo's own workers have higher numbers, so the two never
 /// use each other's.

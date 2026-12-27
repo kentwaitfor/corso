@@ -9,6 +9,9 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use corso_system::files;
+use corso_system::lock_file::boot_id;
+use corso_system::processes::{Inspected, ProcessId, inspect};
 use corso_terminals::{CannotStart, Host, Id, News, Opened, Request as Opening, Starter};
 use futures_util::future::join_all;
 use sha2::{Digest, Sha256};
@@ -25,9 +28,6 @@ use super::messages::{
 };
 use super::record::{self, Record, RecordId, TerminalProgram, folder, path_of};
 use super::{frames, socket};
-use crate::adapters::files;
-use crate::adapters::lock_file::boot_id;
-use crate::adapters::processes::{Inspected, ProcessId, inspect};
 
 /// How long a new worker waits for the daemon that started it.
 const FIRST_DAEMON: Duration = Duration::from_secs(30);

@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use corso_core::agents::Mode;
+use corso_system::launch::Launch;
 use serde_json::Value;
 
 use super::PROGRAM;
 use crate::adapters::installed::{self, Failure};
-use crate::adapters::launch::Launch;
 use crate::providers::ProviderError;
 
 /// Older ones keep models from programs that use this protocol.

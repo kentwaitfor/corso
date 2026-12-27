@@ -447,8 +447,9 @@ fn as_on_disk(shown: &str, real: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     async fn find(folder: &str, typed: &str, area: Area) -> Vec<String> {
         let asked = Asked {

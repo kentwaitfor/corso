@@ -6,12 +6,12 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use corso_system::files;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::record::{self, folder};
-use crate::adapters::files;
 
 /// Is written last. A folder without it is half a copy.
 const MARK: &str = "paseo-terminal-worker-runtime.json";
@@ -124,11 +124,12 @@ fn remove_all(place: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+    use corso_system::processes::ProcessId;
+
     use super::super::record::tests::record;
     use super::super::record::{path_of, write};
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::processes::ProcessId;
 
     #[test]
     fn a_program_keeps_its_name() {

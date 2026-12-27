@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use corso_core::schedules::{Schedule, ScheduleId};
 use corso_protocol::StoredSchedule;
+use corso_system::files::{private_folder, read_optional, write_private};
 
 use super::form::{shown, stored};
-use crate::adapters::files::{private_folder, read_optional, write_private};
 
 pub struct Files {
     folder: PathBuf,

@@ -66,8 +66,9 @@ impl Comparison {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::diffs::{From, To};
     use crate::adapters::git::tests::commands;
 

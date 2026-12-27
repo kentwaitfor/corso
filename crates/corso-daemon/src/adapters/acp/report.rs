@@ -5,6 +5,7 @@ use std::fmt::Display;
 use std::future::Future;
 use std::time::Duration;
 
+use corso_system::launch::Launch;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::Instant;
@@ -13,7 +14,6 @@ use super::offer::Offer;
 use super::server::{Errors, Incoming, Server};
 use super::{Acp, abilities, leave, opened};
 use crate::adapters::installed::{Report, shortened};
-use crate::adapters::launch::Launch;
 use crate::providers::ProviderError;
 
 /// How long each step may take.

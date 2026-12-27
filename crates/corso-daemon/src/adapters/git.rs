@@ -221,7 +221,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn a_branch_needs_a_commit_and_stays_during_a_rebase() {
-        let folder = crate::adapters::files::TestFolder::new();
+        let folder = corso_system::files::TestFolder::new();
         let path = folder.0.to_str().unwrap();
         let branch = || async {
             match checkout(path, none()).await.unwrap() {

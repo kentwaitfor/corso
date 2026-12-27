@@ -9,12 +9,12 @@ use corso_core::pull_requests::{
 };
 use corso_core::remotes::{HostKind, ProjectPath, Repository};
 use corso_core::tickets::{Kind, Ticket};
+use corso_system::launch::Launch;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
 
 use super::host_program::{HostProgram, opened, says_any};
-use super::launch::Launch;
 use super::patience::Patience;
 use crate::code_hosts::{
     AskedCheck, CodeHost, Failure, Opened, Place, SearchRules, Tool, Watching,

@@ -6,10 +6,10 @@ use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use corso_system::http::Api;
 use serde::Deserialize;
 use url::{Host, Url};
 
-use crate::adapters::http::Api;
 use crate::providers::ProviderError;
 
 const ADDRESS: &str = "PASEO_OPENCODE_SERVER_URL";
@@ -210,10 +210,10 @@ mod tests {
     use axum::Router;
     use axum::http::HeaderMap;
     use axum::routing::get;
+    use corso_system::files::TestFolder;
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn around(settings: &[(&str, &str)]) -> Surroundings {
         let settings = settings.iter();

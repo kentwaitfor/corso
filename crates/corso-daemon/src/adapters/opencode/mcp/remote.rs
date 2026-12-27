@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use corso_core::agents::RemoteServer;
+use corso_system::child::lock;
+use corso_system::http::{Api, Events, Failure, Unusable, collect, is_kind};
 use futures_util::future::BoxFuture;
 use hyper::header::{ACCEPT, HeaderMap, HeaderValue};
 use hyper::{Method, StatusCode};
@@ -12,9 +14,7 @@ use serde_json::Value;
 use tokio::time::timeout;
 use url::{Position, Url};
 
-use super::super::super::child::lock;
 use super::{Heard, Problem, Way, canceled, hear, notice, request};
-use crate::adapters::http::{Api, Events, Failure, Unusable, collect, is_kind};
 
 const SESSION: &str = "mcp-session-id";
 const VERSION: &str = "mcp-protocol-version";

@@ -7,6 +7,7 @@ use corso_core::remotes::{ProjectPath, plain_host, plain_part};
 use corso_core::watches::{
     Activity, ActivityKind, Check, CheckState, Snapshot, State, Status as Standing,
 };
+use corso_system::response::Response;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use jiff::Timestamp;
@@ -17,7 +18,6 @@ use url::Url;
 
 use super::{Failure, GitLab};
 use crate::adapters::host_program::{says_any, web_address};
-use crate::adapters::response::Response;
 use crate::code_hosts::{AskedRequest, Pace, Pause, Watching};
 
 const CLOUD: &str = "gitlab.com";

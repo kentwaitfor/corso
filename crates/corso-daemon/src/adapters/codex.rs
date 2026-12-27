@@ -37,6 +37,10 @@ use corso_core::agents::{
 };
 use corso_core::names::by_language;
 use corso_core::program_updates::{self, Check};
+use corso_system::child::{Refusal, lock};
+use corso_system::launch::Launch;
+use corso_system::log_values::Json;
+use corso_system::starting::output_of;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
@@ -54,16 +58,12 @@ use self::questions::{QUESTIONS, Questions, Resolution};
 use self::server::{Incoming, Server, TURN_LIMIT, refused};
 use self::setup::{Defaults, Offer, Preset, Version, some_choice};
 use self::skills::Skill;
-use super::child::{Refusal, lock};
 use super::installed;
 use super::journal::{self, Journal};
-use super::launch::Launch;
 use super::pictures::Album;
 use super::program::for_agent;
 use super::releases::Releases;
 use super::updater;
-use crate::adapters::starting::output_of;
-use crate::log_values::Json;
 use crate::providers::speed::rename_speed;
 use crate::providers::{
     CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
