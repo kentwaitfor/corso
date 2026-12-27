@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use corso_git::folders::folder::is_secret;
 use corso_protocol::{
     ProjectIconGetRequest, ProjectIconGetResponse, ProjectIconGetResponsePayload,
     ProjectIconRequest, ProjectIconResponse, ProjectIconResponsePayload,
@@ -11,7 +12,6 @@ use corso_protocol::{
     ProjectIconSetResponsePayload, ProjectIconSource, SessionOutboundMessage as Answer,
 };
 
-use crate::adapters::folder::is_secret;
 use crate::connections::Daemon;
 use crate::connections::outbox::Outbox;
 

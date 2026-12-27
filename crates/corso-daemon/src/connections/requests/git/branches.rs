@@ -4,6 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corso_core::git::{Maker, NewName, Search, Stash};
+use corso_git as git;
+use corso_git::{Failure, Found, Source};
 use corso_protocol::{
     BranchSuggestionsRequest, BranchSuggestionsResponse, BranchSuggestionsResponsePayload,
     BranchSuggestionsResponsePayloadBranchDetailsItem as Detail, CheckoutRefreshRequest,
@@ -20,7 +22,6 @@ use corso_protocol::{
 
 use super::actions::{act, describe};
 use super::{Reply, unknown};
-use crate::adapters::git::{self, Failure, Found, Source};
 use crate::connections::Daemon;
 use crate::workspaces::Looker;
 

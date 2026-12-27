@@ -10,7 +10,6 @@ use corso_core::workspaces::setup::Stage;
 use corso_core::workspaces::{CreateError, Project, Workspace, Workspaces};
 use tokio::sync::Mutex;
 
-use crate::adapters::git;
 use crate::adapters::registry::Registry;
 use crate::setups::Setups;
 use crate::updates::Updates;
@@ -27,6 +26,7 @@ mod repositories;
 mod roots;
 mod worktrees;
 
+use corso_git as git;
 use corso_system::files::real_path;
 pub use fetching::Kept;
 pub use filter::{Filter, Query, facts};

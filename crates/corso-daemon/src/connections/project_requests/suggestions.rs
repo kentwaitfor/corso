@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use corso_core::agents::Earlier;
 use corso_core::workspaces::Checkout;
+use corso_git as git;
 use corso_protocol::{
     ProjectSuggestion, ProjectSuggestionsRequest, ProjectSuggestionsResponse,
     ProjectSuggestionsResponsePayload, ProjectSuggestionsResponsePayloadProviderErrorsItem,
@@ -16,7 +17,6 @@ use futures_util::stream;
 use indexmap::IndexMap;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::adapters::git;
 use crate::connections::Daemon;
 use crate::connections::import_requests::is_title_question;
 

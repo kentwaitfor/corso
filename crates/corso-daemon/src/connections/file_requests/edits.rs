@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use corso_git::folders::folder;
+use corso_git::folders::folder::edit::{self, Before, Version, Written};
 use corso_protocol::{
     FileEntryCreateRequest, FileEntryCreateRequestKind, FileEntryCreateResponse,
     FileEntryCreateResponsePayload, FileEntryDeleteRequest, FileEntryDeleteResponse,
@@ -14,8 +16,6 @@ use corso_protocol::{
 };
 
 use super::{Places, Refusal, aside};
-use crate::adapters::folder;
-use crate::adapters::folder::edit::{self, Before, Version, Written};
 use crate::adapters::icons::from_base64;
 use crate::connections::Daemon;
 use crate::connections::outbox::Outbox;

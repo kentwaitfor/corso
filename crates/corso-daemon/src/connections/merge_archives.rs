@@ -6,13 +6,14 @@ use std::sync::Arc;
 use corso_core::git::Upstream;
 use corso_core::pull_requests::{Merges, PullRequest};
 use corso_core::workspaces::Workspace;
+use corso_git as git;
+use corso_git::Report;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use super::Daemon;
 use super::lanes::Ended;
 use super::workspace_requests::{By, Put, Warn, put_away, summary};
-use crate::adapters::git::{self, Report};
 use crate::updates::Update;
 
 /// Runs until the daemon ends.

@@ -3,11 +3,11 @@
 use corso_core::pull_requests::{PullRequest, Search};
 use corso_core::remotes::Repository;
 use corso_core::tickets::Kind;
+use corso_git as git;
 
 use super::reading::{Found, Listed, RepositoryView, Viewed};
 use super::tickets::list;
 use super::{Failure, Gitea, Manner, Of, Place, path_of};
-use crate::adapters::git;
 
 /// How many pull requests come at once.
 const PAGE: usize = 50;

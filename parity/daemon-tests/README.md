@@ -16,7 +16,7 @@ Node 22.19 or later is needed. `parity` has the original daemon and its client, 
 (cd .. && npm ci)
 npm ci
 (cd ../relay && npm ci)                   # only for the tests of the relay
-(cd ../../crates/corso-daemon/claude-helper && npm ci)
+(cd ../../crates/corso-claude/claude-helper && npm ci)
 cargo build --locked -p corso-daemon --manifest-path ../../Cargo.toml
 npm test                                  # both daemons, and a list of what fails on each
 npm test -- agent-basics                  # only the files with this in their path
@@ -141,10 +141,10 @@ To start a daemon, use `Daemon` in [`../src/daemon.ts`](../src/daemon.ts), or `W
 
 ```sh
 cd parity && npm ci
-(cd ../crates/corso-daemon/claude-helper && npm ci)
+(cd ../crates/corso-claude/claude-helper && npm ci)
 (cd .. && cargo build -p corso-daemon)
 cd daemon-tests
-claude=$(ls ../../crates/corso-daemon/claude-helper/node_modules/@anthropic-ai/claude-agent-sdk-*/claude)
+claude=$(ls ../../crates/corso-claude/claude-helper/node_modules/@anthropic-ai/claude-agent-sdk-*/claude)
 node sandbox.mjs "$(which node)" try.mjs claude "$claude"                                      # the original daemon
 node sandbox.mjs "$(which node)" try.mjs claude "$claude" ../../target/debug/corso-daemon      # the Rust daemon
 ```

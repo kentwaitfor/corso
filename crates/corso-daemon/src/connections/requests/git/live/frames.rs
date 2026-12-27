@@ -1,10 +1,9 @@
 //! Changed lines as bytes. The numbers and names here are the ones that Paseo's apps know.
 
 use corso_core::git::{Change, Entry, Hunk, LineKind, Span};
+use corso_git::diffs::Runs;
+use corso_git::live_diffs::{Begin, End, Lines};
 use corso_protocol::{DiffError, DiffErrorCode};
-
-use crate::adapters::git::diffs::Runs;
-use crate::live_diffs::{Begin, End, Lines};
 
 const BEGIN: u8 = 0x40;
 const LINES: u8 = 0x41;
@@ -216,10 +215,10 @@ mod tests {
     use std::sync::Arc;
 
     use corso_core::git::Line;
+    use corso_git::diffs::{Body, Places, Run};
     use corso_highlight::Style;
 
     use super::*;
-    use crate::adapters::git::diffs::{Body, Places, Run};
 
     fn lines(text: &str) -> Lines {
         let line = |kind, text: &str| Line {
