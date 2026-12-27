@@ -684,11 +684,11 @@ pub mod tests {
     /// Much more than a daemon may be behind.
     const LOT: usize = 8 * 1024 * 1024;
 
-    /// A daemon with a terminal that writes a lot.
+    /// A daemon with a terminal that writes a lot, all of it after the daemon knows the terminal.
     async fn flooded(home: &Path) -> Link {
         let record = launch_inside(home)().await.unwrap();
         let mut link = Link::open(&record, PATIENCE).await.unwrap();
-        let script = format!("head -c {LOT} /dev/zero | tr '\\0' x");
+        let script = format!("read line; head -c {LOT} /dev/zero | tr '\\0' x");
         let terminal = Opening {
             id: Id::new("t"),
             cwd: "/".into(),
@@ -705,10 +705,26 @@ pub mod tests {
             terminal: Box::new(terminal),
             token: "token".into(),
         };
-        let number = Number(1);
+        ask(&mut link, 1, request).await;
+        loop {
+            match frames::read::<Said>(&mut link.from).await.unwrap() {
+                Some(Said::Reply(_, reply)) => break assert!(reply.is_ok(), "{reply:?}"),
+                Some(Said::News(_)) => {}
+                None => panic!("the worker is gone"),
+            }
+        }
+        let request = Request::Input {
+            terminal: Id::new("t"),
+            text: "\r".into(),
+        };
+        ask(&mut link, 2, request).await;
+        link
+    }
+
+    async fn ask(link: &mut Link, number: u64, request: Request) {
+        let number = Number(number);
         let asked = frames::frame(&Asked { number, request }).unwrap();
         link.to.write_all(&asked).await.unwrap();
-        link
     }
 
     /// Returns how much a daemon gets until the connection or the terminal ends, and whether it was
@@ -717,7 +733,9 @@ pub mod tests {
         let mut length = 0;
         while let Ok(Some(said)) = frames::read::<Said>(&mut link.from).await {
             match said {
-                Said::News(News::Output { text, .. }) => length += text.len(),
+                Said::News(News::Output { text, .. }) => {
+                    length += text.matches('x').count();
+                }
                 Said::News(News::Exited(..)) => return (length, true),
                 _ => {}
             }
@@ -732,8 +750,7 @@ pub mod tests {
         tokio::time::sleep(LONGEST_WAIT / 2).await;
         let (length, has_ended) = drain(&mut link).await;
         assert!(has_ended, "the daemon was cut off after {length}");
-        // What the terminal writes before it is announced is only on its screen.
-        assert!(length > LOT / 2, "{length}");
+        assert_eq!(length, LOT);
     }
 
     #[tokio::test(flavor = "multi_thread")]
