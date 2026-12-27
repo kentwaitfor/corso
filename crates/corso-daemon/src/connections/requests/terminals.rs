@@ -18,7 +18,7 @@ use corso_terminals::Id;
 
 use super::{Reply, failed, not_done};
 use crate::connections::outbox::{NoSlot, Outbox};
-use crate::connections::terminal_streams::{Received, Slot, show, size};
+use crate::connections::terminal_streams::{Received, Slot, prepare, show, size};
 use crate::connections::{Daemon, lists};
 use crate::terminal_worker::Newer;
 use crate::terminals::{Intent, Shown, Wish};
@@ -231,12 +231,20 @@ async fn subscribe(daemon: &Arc<Daemon>, request: SubscribeTerminalRequest, outb
         let terminals = &daemon.terminals;
         terminals.resize(&id, size, Intent::Claim, outbox.id);
     }
+    let watched = watched.map(|(watched, seat)| {
+        let (slot, subscription) = (seat.slot, seat.subscription.clone());
+        (
+            prepare(daemon, outbox, seat, asked, watched),
+            slot,
+            subscription,
+        )
+    });
     let payload = match &watched {
-        Ok((_, seat)) => SubscribeTerminalResponsePayload::Option(Box::new(
+        Ok((_, slot, subscription)) => SubscribeTerminalResponsePayload::Option(Box::new(
             SubscribeTerminalResponsePayloadOption {
                 terminal_id: request.terminal_id,
-                slot: seat.slot.0.into(),
-                subscription_id: seat.subscription.clone(),
+                slot: slot.0.into(),
+                subscription_id: subscription.clone(),
                 error: (),
                 request_id: request.request_id,
             },
@@ -255,8 +263,8 @@ async fn subscribe(daemon: &Arc<Daemon>, request: SubscribeTerminalRequest, outb
     };
     let response = SessionOutboundMessage::SubscribeTerminalResponse(Box::new(response));
     outbox.send(response).await;
-    if let Ok((watched, seat)) = watched {
-        show(daemon, outbox, seat, request.restore.as_ref(), watched);
+    if let Ok((ready, ..)) = watched {
+        show(ready);
     }
 }
 

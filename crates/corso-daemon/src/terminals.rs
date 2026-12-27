@@ -412,12 +412,21 @@ impl Terminals {
     }
 
     /// The screen, with at most this many lines of the history. `None` if the terminal is gone.
-    pub async fn cut(&self, id: &Id, history: Option<usize>) -> Result<Option<Cut>, Unanswered> {
-        let request = |terminal| Request::Cut { terminal, history };
-        Ok(match self.ask(id, request).await? {
-            Some(Reply::Cut(cut)) => cut,
-            _ => None,
-        })
+    ///
+    /// What is typed after this returns comes after the cut, also if nobody waits for it yet.
+    pub fn cut(
+        &self,
+        id: &Id,
+        history: Option<usize>,
+    ) -> impl Future<Output = Result<Option<Cut>, Unanswered>> + Send + use<> {
+        let request = move |terminal| Request::Cut { terminal, history };
+        let reply = self.ask(id, request);
+        async {
+            Ok(match reply.await? {
+                Some(Reply::Cut(cut)) => cut,
+                _ => None,
+            })
+        }
     }
 
     /// What a client gets from now on, and what brings its keyboard up to date.
@@ -534,14 +543,18 @@ impl Terminals {
         member.is_some()
     }
 
-    async fn ask(
+    fn ask<R: FnOnce(Id) -> Request>(
         &self,
         id: &Id,
-        request: impl FnOnce(Id) -> Request,
-    ) -> Result<Option<Reply>, Unanswered> {
-        match self.member_of(id) {
-            Some(member) => Ok(Some(member.ask(request(id.clone())).await?)),
-            None => Ok(None),
+        request: R,
+    ) -> impl Future<Output = Result<Option<Reply>, Unanswered>> + Send + use<R> {
+        let member = self.member_of(id);
+        let reply = member.map(|member| member.ask(request(id.clone())));
+        async {
+            Ok(match reply {
+                Some(reply) => Some(reply.await?),
+                None => None,
+            })
         }
     }
 

@@ -388,6 +388,38 @@ async fn a_client_that_leaves_gets_nothing_more() {
     assert!(other.is_quiet().await);
 }
 
+/// Else the answer could be on the first screen, and a client that waits for output would wait forever.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_client_types_first_is_answered_after_the_first_screen() {
+    let place = Place::new().await;
+    let mut client = place.client("c", new_form());
+    let script = "read line; echo \"<$line>\"; read line";
+    let terminal = place.run(&mut client, script).await;
+    let id = Id::new(terminal["id"].as_str().unwrap());
+    let terminals = &place.daemon.terminals;
+    let watched = terminals.watch(&id, "c").unwrap();
+    let seat = client.outbox.follow_terminal(id.clone()).ok().unwrap();
+    let ready = prepare(&place.daemon, &client.outbox, seat, None, watched);
+    terminals.input(&id, "one\r");
+    let mut other = place.client("other", new_form());
+    while !other
+        .lines(&terminal)
+        .await
+        .iter()
+        .any(|line| line == "<one>")
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    show(ready);
+    loop {
+        match client.next().await {
+            Got::Frame(1, _, text) if text.contains("<one>") => break,
+            Got::Frame(5..=8, _, text) => assert!(!text.contains("<one>"), "{text:?}"),
+            _ => {}
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_that_is_behind_gets_the_screen_instead() {
     let place = Place::new().await;
