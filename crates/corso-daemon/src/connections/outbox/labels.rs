@@ -1,6 +1,7 @@
 //! News of the labels that workspaces can have.
 
 use corso_core::workspaces::labels::Change;
+use corso_events::LabelNews;
 use corso_protocol::{
     DaemonFrame, SessionOutboundMessage, WorkspaceLabelUpdate, WorkspaceLabelUpdatePayload,
     WorkspaceLabelUpdatePayloadRemove, WorkspaceLabelUpdatePayloadUpsert,
@@ -9,7 +10,6 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::label_requests::describe;
 use crate::connections::server_info::session;
-use crate::updates::LabelNews;
 
 impl Outbox {
     /// `last` is the last change that the client has.

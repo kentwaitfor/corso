@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use corso_core::git::reaches_out;
 use corso_core::timeline::{Item, ToolStatus};
+use corso_events::{News, Update};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 
 use super::Daemon;
-use crate::updates::{News, Update};
 
 /// An agent often runs several such commands, one right after another.
 const QUIET: Duration = Duration::from_secs(1);

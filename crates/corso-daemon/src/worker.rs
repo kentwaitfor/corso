@@ -11,6 +11,7 @@ use corso_code_hosts::watches::Watches;
 use corso_config::listening::{Address, Listener, without_delay};
 use corso_config::passwords::Passwords;
 use corso_config::{Config, Settings, catalog_limit};
+use corso_events::Updates;
 use corso_git as git;
 use corso_opencode as opencode;
 use corso_storage::Storage;
@@ -47,7 +48,6 @@ use crate::scripts::Scripts;
 use crate::skills::Skills;
 use crate::terminal_worker;
 use crate::terminals::{self, Terminals};
-use crate::updates::Updates;
 use crate::workspaces::Directory;
 
 /// How long the end may take. The supervisor is about to use force then.

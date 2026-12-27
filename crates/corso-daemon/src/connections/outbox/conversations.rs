@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use corso_core::agents::Going;
 use corso_core::timeline::epoch_for;
+use corso_events::{News, Retired, Stream, SubagentNews, SubagentUpdate};
 use corso_protocol::{
     AgentBackgroundWorkUpdateMessage, AgentBackgroundWorkUpdateMessagePayload,
     AgentTimelineReplacementMessage, AgentTimelineReplacementMessagePayload,
@@ -14,7 +15,6 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_agent, subagent_requests};
-use crate::updates::{News, Retired, Stream, SubagentNews, SubagentUpdate};
 
 pub struct WantedQueue {
     pub(super) subscription: String,

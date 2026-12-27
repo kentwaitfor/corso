@@ -9,13 +9,13 @@ use std::sync::Arc;
 use corso_core::agents::Status;
 use corso_core::agents::subagents::started_by;
 use corso_core::timeline::{Cut, Intent, Item, Verdict};
+use corso_events::{Retired, Update};
 use corso_providers::{Extent, Handle, Rewound};
 use thiserror::Error;
 use uuid::Uuid;
 
 use super::{Live, Opens};
 use crate::agents::AgentError;
-use crate::updates::{Retired, Update};
 
 #[derive(Debug, Clone, Error)]
 pub enum RewindError {

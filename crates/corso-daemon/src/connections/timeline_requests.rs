@@ -185,6 +185,7 @@ async fn read(
 
 #[cfg(test)]
 mod tests {
+    use corso_events::Updates;
     use serde_json::{Value, json};
 
     use super::super::outbox::{Inbox, Outgoing};
@@ -192,7 +193,6 @@ mod tests {
     use super::super::sessions::Session;
     use super::super::wire;
     use super::*;
-    use crate::updates::Updates;
 
     fn request() -> FetchAgentTimelineRequestMessage {
         serde_json::from_value(json!({

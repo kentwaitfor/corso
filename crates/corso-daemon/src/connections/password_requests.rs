@@ -1,6 +1,7 @@
 //! Sets the password that clients need.
 
 use corso_config::passwords::NotChanged;
+use corso_events::Update;
 use corso_protocol::{
     DaemonAuthPasswordSetRequest, DaemonAuthPasswordSetResponse,
     DaemonAuthPasswordSetResponsePayload, SessionOutboundMessage,
@@ -8,7 +9,6 @@ use corso_protocol::{
 
 use super::Daemon;
 use super::outbox::Outbox;
-use crate::updates::Update;
 
 /// Everybody who came over a network has to come back with the new password, except whoever set it.
 pub async fn change(

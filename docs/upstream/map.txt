@@ -43,7 +43,7 @@ ours  crates/corso-config/src/proxies.rs
 ours  crates/corso-core/src/access.rs
 ours  crates/corso-core/src/copies.rs
 ours  crates/corso-daemon/src/connections*
-ours  crates/corso-daemon/src/updates*
+ours  crates/corso-events/
 ours  crates/corso-system/src/http.rs
 ours  crates/corso-system/src/https.rs
 ours  crates/corso-system/src/owner_socket.rs
@@ -145,7 +145,7 @@ ours  crates/corso-daemon/src/connections/pieces.rs
 ours  crates/corso-daemon/src/connections/rows.rs
 ours  crates/corso-daemon/src/connections/timeline_requests.rs
 ours  crates/corso-daemon/src/connections/written.rs
-ours  crates/corso-daemon/src/updates/conversations.rs
+ours  crates/corso-events/src/conversations.rs
 
 ### Tools that agents use
 paseo packages/server/src/server/agent/agent-caller-policy*
@@ -421,7 +421,7 @@ ours  crates/corso-daemon/src/connections/requests/terminals.rs
 ours  crates/corso-daemon/src/connections/terminal_*
 ours  crates/corso-daemon/src/terminal_worker*
 ours  crates/corso-daemon/src/terminals*
-ours  crates/corso-daemon/src/updates/terminals.rs
+ours  crates/corso-events/src/terminals.rs
 ours  crates/corso-screen/
 ours  crates/corso-terminals/
 

@@ -11,7 +11,6 @@ use corso_core::workspaces::{CreateError, Project, Workspace, Workspaces};
 use tokio::sync::Mutex;
 
 use crate::setups::Setups;
-use crate::updates::Updates;
 
 mod changes;
 mod fetching;
@@ -25,6 +24,7 @@ mod repositories;
 mod roots;
 mod worktrees;
 
+use corso_events::Updates;
 use corso_git as git;
 use corso_storage::registry::Registry;
 use corso_system::files::real_path;
@@ -198,11 +198,11 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use corso_core::workspaces::Wishes;
+    use corso_events::Update;
     use corso_system::files::TestFolder;
     use corso_system::starting::Start;
 
     use super::*;
-    use crate::updates::Update;
 
     fn load(base: &TestFolder) -> (Directory, tokio::sync::mpsc::UnboundedReceiver<Update>) {
         let updates = Arc::new(Updates::default());

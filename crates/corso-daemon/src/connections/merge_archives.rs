@@ -6,6 +6,7 @@ use std::sync::Arc;
 use corso_core::git::Upstream;
 use corso_core::pull_requests::{Merges, PullRequest};
 use corso_core::workspaces::Workspace;
+use corso_events::Update;
 use corso_git as git;
 use corso_git::Report;
 use tokio::sync::mpsc;
@@ -14,7 +15,6 @@ use tokio::task::JoinSet;
 use super::Daemon;
 use super::lanes::Ended;
 use super::workspace_requests::{By, Put, Warn, put_away, summary};
-use crate::updates::Update;
 
 /// Runs until the daemon ends.
 pub async fn keep(daemon: Arc<Daemon>) {

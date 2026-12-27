@@ -8,13 +8,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use corso_core::workspaces::{Managed, Workspace};
+use corso_events::Update;
 use futures_util::StreamExt;
 use futures_util::stream;
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use super::{Directory, real_path};
-use crate::updates::Update;
 
 /// Folders that are looked at together. Each one keeps its place until the system answers, so that a disk that
 /// hangs never costs more threads than this.

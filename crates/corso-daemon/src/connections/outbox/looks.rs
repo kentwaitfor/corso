@@ -66,10 +66,11 @@ impl Outbox {
 mod tests {
     use std::collections::HashMap;
 
+    use corso_events::Updates;
+
     use super::*;
     use crate::connections::provider_requests::Form;
     use crate::connections::sessions::Session;
-    use crate::updates::Updates;
     use crate::workspaces::Filter;
 
     #[test]

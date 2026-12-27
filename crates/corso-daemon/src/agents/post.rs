@@ -8,6 +8,7 @@ use corso_core::agents::following::Count;
 use corso_core::agents::letters::{Letter, Sender};
 use corso_core::agents::news::End;
 use corso_core::agents::{Errands, Going};
+use corso_events::Update;
 use corso_storage::uploads::Words;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
@@ -16,7 +17,6 @@ use tokio::sync::mpsc;
 use super::{AgentError, Agents, Message, When};
 use crate::followers::{Followers, Post};
 use crate::schedules::{self, Schedules};
-use crate::updates::Update;
 
 /// Weak, because the task that sends the letters must not keep the agents.
 impl Post for Weak<Agents> {

@@ -19,6 +19,7 @@ use corso_core::agents::{
     RequestKind, Session, Status, Visibility, notices, patch,
 };
 use corso_core::timeline::{Difference, Entry, Grouping, Item, Metric, ToolStatus};
+use corso_events::{Departure, News, Notice, Snapshot, Stream, Update, Updates};
 use corso_providers::{
     Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
 };
@@ -41,7 +42,6 @@ use super::{
 };
 use crate::catalogs::Catalogs;
 use crate::followers::Seen;
-use crate::updates::{Departure, News, Notice, Snapshot, Stream, Update, Updates};
 
 pub use rewind::RewindError;
 pub use switch::SwitchError;

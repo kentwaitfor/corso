@@ -1,11 +1,11 @@
 //! How far the setup of a new worktree came.
 
+use corso_events::SetupNews;
 use corso_protocol::{DaemonFrame, SessionEventSubscription as Event};
 
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::setup_requests;
-use crate::updates::SetupNews;
 
 /// The setup of one workspace that a client follows.
 pub struct WantedSetup {

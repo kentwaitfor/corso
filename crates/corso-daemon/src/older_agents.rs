@@ -46,13 +46,13 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use corso_events::Updates;
     use corso_storage::Storage;
     use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
     use crate::catalogs::{Catalogs, Known, Providers};
-    use crate::updates::Updates;
 
     async fn start(home: &Path) -> (Agents, Directory) {
         let updates = Arc::new(Updates::default());

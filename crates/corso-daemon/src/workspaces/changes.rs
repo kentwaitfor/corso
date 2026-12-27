@@ -8,11 +8,11 @@ use corso_core::workspaces::{
     Checkout, CreateError, Folder, Managed, Resident, Surroundings, Wishes, Workspace,
     WorkspaceKind, Workspaces,
 };
+use corso_events::Update;
 use corso_git as git;
 use indexmap::IndexMap;
 
 use super::{Directory, Entry, OpenError, real_path};
-use crate::updates::Update;
 
 impl Directory {
     pub async fn open(&self, asked: &str) -> Result<Entry, OpenError> {

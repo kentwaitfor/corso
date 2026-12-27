@@ -13,13 +13,12 @@ use corso_core::agents::following::{
 use corso_core::agents::letters::{From, Letter, Sender};
 use corso_core::agents::{Outcome, Status};
 use corso_core::timeline::{Item, ToolStatus};
+use corso_events::{Departure, News, Snapshot, Stream, Update, Updates};
 use corso_storage::Storage;
 use corso_system::clock::now;
 use futures_util::future::BoxFuture;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
-
-use crate::updates::{Departure, News, Snapshot, Stream, Update, Updates};
 
 /// The wait before something is tried again, and the longest one after many tries.
 pub const RETRY: Duration = Duration::from_secs(1);

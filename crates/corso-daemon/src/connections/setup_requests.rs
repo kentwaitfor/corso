@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use corso_core::workspaces::Workspace;
 use corso_core::workspaces::setup::{Command, Setup, Stage};
+use corso_events::SetupNews;
 use corso_protocol::{
     SessionOutboundMessage as Answer, WorkspaceSetupProgressMessage,
     WorkspaceSetupProgressMessagePayload, WorkspaceSetupProgressMessagePayloadBlockedSource,
@@ -24,7 +25,6 @@ use super::creations::Prepare;
 use super::outbox::Outbox;
 use super::provider_requests::Form;
 use crate::setups::{self, Tools};
-use crate::updates::SetupNews;
 
 /// What clients hear that do not know that a setup can wait for the user.
 const BLOCKED: &str = "Workspace setup is blocked pending approval of code from a fork pull request. \

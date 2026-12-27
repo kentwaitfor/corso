@@ -9,6 +9,7 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use corso_core::agents::Standing;
 use corso_core::suggestions::holds;
+use corso_events::{TerminalNotice, Update, Updates};
 use corso_screen::{InputModes, Palette, Size};
 use corso_terminals::{
     Activity, Attention, Cut, Environment, Id, Lines, Listed, News, Opened, Reported,
@@ -23,7 +24,6 @@ use crate::terminal_worker::{
     Hear, Heard, Known as OfWorker, Launch, Member, Newer, NoWorker, ReapError, Reply, Request,
     Unanswered, Workers,
 };
-use crate::updates::{TerminalNotice, Update, Updates};
 
 mod places;
 

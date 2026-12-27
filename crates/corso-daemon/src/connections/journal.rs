@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use corso_core::agents::Agent;
+use corso_events::{Update, Updates};
 use corso_protocol::{
     CreateAgentRequestMessageConfig, FetchWorkspacesRequestMessage, FetchWorkspacesResponseMessage,
     OpenProjectResponseMessage, ProjectAddResponse, ProjectConfigRpcError as Wrong,
@@ -18,7 +19,6 @@ use tracing::field::debug;
 use super::describe_agent;
 use super::sessions::{SESSION, Session, Sessions};
 use crate::agents::{AgentError, journal as agent_log};
-use crate::updates::{Update, Updates};
 
 /// How much of a message to an agent the log shows, in letters as JavaScript counts them.
 const START_OF_TEXT: usize = 80;

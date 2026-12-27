@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use corso_core::agents::{Reach, Visibility};
 use corso_core::copies::Tracked;
+use corso_events::{Snapshot, Version};
 use corso_protocol::{
     FetchAgentsRequestMessage, FetchAgentsRequestMessageScope, FetchAgentsRequestMessageSync,
     FetchAgentsResponseMessage, FetchAgentsResponseMessagePayload,
@@ -14,7 +15,6 @@ use super::{Agent, Lists, number};
 use crate::connections::agent_requests::ListError;
 use crate::connections::outbox::{Outbox, WantedAgents};
 use crate::connections::{Daemon, agent_requests, subscription_id};
-use crate::updates::{Snapshot, Version};
 
 /// How many of the last states of all agents are remembered, for connections that are behind the others.
 const RECENT: usize = 64;

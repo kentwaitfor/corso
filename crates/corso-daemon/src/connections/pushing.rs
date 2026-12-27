@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use corso_core::agents::{Reason, notices};
 use corso_core::pushes::{Kind, Message};
+use corso_events::{Notice, TerminalNotice, Told, Update};
 use corso_terminals::Attention;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::Daemon;
-use crate::updates::{Notice, TerminalNotice, Told, Update};
 
 /// Runs until the daemon ends.
 pub fn follow(daemon: Arc<Daemon>) {

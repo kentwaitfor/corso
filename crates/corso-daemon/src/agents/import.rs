@@ -6,6 +6,7 @@ use std::sync::Arc;
 use corso_core::agents::letters::shown;
 use corso_core::agents::{Config, Earlier, Session, Visibility, title_from};
 use corso_core::timeline::Item;
+use corso_events::Snapshot;
 use corso_providers::{Past, Row, Search};
 use corso_system::digest::text_digest;
 use corso_system::files::same_folder;
@@ -17,7 +18,6 @@ use uuid::Uuid;
 use super::live::{Away, Live};
 use super::subagents::keep_subagents;
 use super::{Agent, AgentError, Agents, Plan, check_folder};
-use crate::updates::Snapshot;
 
 /// How many conversations to look at for a search.
 const SEARCHED: usize = 500;

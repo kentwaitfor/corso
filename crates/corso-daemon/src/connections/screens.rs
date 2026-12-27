@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::agents::notices::{self, Presence, Recipient, Subject};
+use corso_events::{Notice, TerminalNotice, Told};
 use uuid::Uuid;
 
 use super::outbox::{Looks, Outbox};
 use crate::terminals::Places;
-use crate::updates::{Notice, TerminalNotice, Told};
 
 #[derive(Default)]
 pub struct Screens {

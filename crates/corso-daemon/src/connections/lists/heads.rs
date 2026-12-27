@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use corso_core::agents::Visibility;
 use corso_core::copies::{Tracked, Update as Changes, Whole};
+use corso_events::Update;
 use corso_protocol::{
     ArchiveHeadMeta, ArchivedAgentHeadItem, ArchivedAgentHeadSyncRequestMessage,
     ArchivedAgentHeadSyncResponseMessage, ArchivedAgentHeadSyncResponseMessagePayload,
@@ -25,7 +26,6 @@ use uuid::Uuid;
 use super::{Lists, number};
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, archives, subscription_id};
-use crate::updates::Update;
 
 /// How many workspaces, how many in the background, and how many agents of a workspace there are.
 const LIMIT: usize = 100;

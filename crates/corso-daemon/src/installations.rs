@@ -11,8 +11,8 @@ use tokio::time::Instant;
 
 use crate::catalogs::{Catalogs, LIMIT};
 use crate::program_updates::{ProgramUpdates, Started, cannot_update};
-use crate::updates::{Offered, Updates};
 use corso_core::program_updates::{Check, Outcome, ProgramUpdate};
+use corso_events::{Offered, Updates};
 use corso_providers::{Installation, Pages, Provider};
 
 /// How long a provider may look for its program.

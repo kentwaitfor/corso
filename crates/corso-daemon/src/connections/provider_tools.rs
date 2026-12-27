@@ -1,6 +1,7 @@
 //! Shows agents what they can make other agents with.
 
 use corso_core::agents::Config;
+use corso_events::{Entry, Offered};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -8,7 +9,6 @@ use super::tool_requests::{Tools, read};
 use super::{describe_agent, provider_requests};
 use crate::agent_tools::Outcome;
 use crate::agent_tools::creation::split;
-use crate::updates::{Entry, Offered};
 
 #[derive(Deserialize)]
 struct Wanted {

@@ -17,6 +17,7 @@ use std::time::Duration;
 use corso_core::hosts::{
     Actor, Added, Change, Host, HostError, HostId, HostKey, Hosts, NewHost, Trouble,
 };
+use corso_events::{Update, Updates};
 use corso_protocol::{
     DaemonPermission, HostDirectory, HostDirectorySelf, HostSummary, HostSummaryError,
     HostSummarySource, HostSummaryStatus as Status,
@@ -32,7 +33,6 @@ use uuid::Uuid;
 
 use self::budget::Budget;
 use self::link::{Card, Info, Link, meet};
-use crate::updates::{Update, Updates};
 
 pub use calls::{Calls, closed};
 pub use channels::{Channels, End};

@@ -4,13 +4,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::program_updates::{Outcome, Piece, ProgramUpdate};
+use corso_events::programs::{Told, UpdateNews};
+use corso_events::{Update, Updates};
 use corso_providers::Provider;
 use corso_system::clock::now;
 use tokio::sync::watch;
 use uuid::Uuid;
-
-use crate::updates::programs::{Told, UpdateNews};
-use crate::updates::{Update, Updates};
 
 /// What came of the wish to update a program.
 pub enum Started {

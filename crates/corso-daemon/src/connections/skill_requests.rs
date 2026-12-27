@@ -1,6 +1,7 @@
 //! Answers to requests about the skills that Paseo installs for agent programs.
 
 use corso_core::skills::{Kind, Selection, State, Step, tidy_names};
+use corso_events::Update;
 use corso_protocol::{
     AgentSkillOperation, AgentSkillOperationAdd, AgentSkillOperationDelete,
     AgentSkillOperationUpdate, AgentSkillSelection, AgentSkillSelectionAll,
@@ -16,7 +17,6 @@ use corso_protocol::{
 
 use super::Daemon;
 use crate::skills::{NotDone, Saved, Snapshot};
-use crate::updates::Update;
 
 /// The three answers that only differ in their names.
 macro_rules! snapshot_answer {

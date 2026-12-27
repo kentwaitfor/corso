@@ -26,7 +26,6 @@ mod skills;
 mod supervisor;
 mod terminal_worker;
 mod terminals;
-mod updates;
 mod worker;
 mod workspaces;
 

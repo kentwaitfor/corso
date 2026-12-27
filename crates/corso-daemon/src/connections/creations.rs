@@ -10,6 +10,7 @@ use corso_code_hosts::CodeHosts;
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::{Agent, Plan, Visibility, title_from};
 use corso_core::workspaces::{Wishes, Workspace};
+use corso_events::{Update, Updates};
 use corso_protocol::{
     CreationSnapshot, CreationSnapshotFailedStage, CreationSnapshotKind, CreationSnapshotPhase,
 };
@@ -27,7 +28,6 @@ use super::retiring::Retiring;
 use super::{describe, describe_agent};
 use crate::agents::{AgentError, Agents, When, modernize};
 use crate::scripts::Scripts;
-use crate::updates::{Update, Updates};
 use crate::workspaces::{Directory, OpenError, resolved};
 
 pub struct Creations {

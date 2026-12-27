@@ -4,6 +4,7 @@ use corso_core::agents::{
     Agent, Capabilities, Going, Mode, Outcome, Reason, Setting, Status, Usage, Visibility, notices,
 };
 use corso_core::timeline::{Entry, Metric, epoch_for};
+use corso_events::{News, Notice, Stream};
 use corso_protocol::{
     AgentAttentionRequiredMessage, AgentAttentionRequiredMessagePayload,
     AgentAttentionRequiredMessagePayloadNotification,
@@ -29,8 +30,6 @@ use corso_protocol::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-
-use crate::updates::{News, Notice, Stream};
 
 /// What goes on in the background, for a client.
 pub fn background<'a>(items: impl IntoIterator<Item = &'a Going>) -> Vec<AgentBackgroundWorkItem> {

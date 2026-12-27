@@ -1,5 +1,6 @@
 //! News about the daemon itself, its settings and its clients.
 
+use corso_events::Offer;
 use corso_protocol::{
     ActivityLogMessage, ActivityLogPayload, ActivityLogPayloadType, DaemonClientsChanged,
     DaemonClientsChangedPayload, DaemonFrame, DaemonSessionSummary, HostsChanged,
@@ -10,7 +11,6 @@ use uuid::Uuid;
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_client, provider_requests, server_info, settings};
-use crate::updates::Offer;
 
 impl Outbox {
     /// Tells a client that asked for it about an error, beside the answer to its request.

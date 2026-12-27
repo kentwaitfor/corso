@@ -1,6 +1,7 @@
 //! Requests about updates of the providers' programs.
 
 use corso_core::program_updates::{Check, Operation, Outcome, Piece, ProgramUpdate, Voice};
+use corso_events::programs::{Told, UpdateNews};
 use corso_protocol::{
     ProviderInstallationCheckUpdatesRequestMessage,
     ProviderInstallationCheckUpdatesResponseMessage,
@@ -23,7 +24,6 @@ use uuid::Uuid;
 use super::Daemon;
 use super::outbox::Outbox;
 use super::setup_requests::NeedsNewer;
-use crate::updates::programs::{Told, UpdateNews};
 
 /// Whether there is a newer version. This asks online.
 pub async fn check(

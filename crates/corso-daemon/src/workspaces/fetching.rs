@@ -190,11 +190,11 @@ fn locked(
 mod tests {
     use std::time::Duration;
 
+    use corso_events::Updates;
     use corso_git::test_helpers::commands;
     use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::updates::Updates;
 
     const LONG: Duration = Duration::from_secs(20);
 

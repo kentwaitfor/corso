@@ -1,12 +1,12 @@
 //! News about what was put away, for clients that keep a copy of it.
 
+use corso_events::Update;
 use corso_protocol::DaemonFrame;
 
 use super::Outbox;
 use crate::connections::Daemon;
 use crate::connections::lists::HeadOf;
 use crate::connections::server_info::session;
-use crate::updates::Update;
 
 pub struct WantedHead {
     pub(super) subscription: String,

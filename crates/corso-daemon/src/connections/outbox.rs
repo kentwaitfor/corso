@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::ws::Message;
 use corso_core::agents::notices::Presence;
+use corso_events::{Snapshot, Update, Updates};
 use corso_protocol::{
     CreationSnapshotKind, DaemonFrame, SessionEventSubscription as Event, SessionOutboundMessage,
     encode,
@@ -23,7 +24,6 @@ use super::server_info::session;
 use super::sessions::Session;
 use super::written::Written;
 use super::{Daemon, projectless, wire};
-use crate::updates::{Snapshot, Update, Updates};
 use crate::workspaces::Directory;
 
 mod agents;

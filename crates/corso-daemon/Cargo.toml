@@ -21,6 +21,7 @@ corso-code-hosts = { path = "../corso-code-hosts" }
 corso-codex = { path = "../corso-codex" }
 corso-config = { path = "../corso-config" }
 corso-core = { path = "../corso-core" }
+corso-events = { path = "../corso-events" }
 corso-git = { path = "../corso-git" }
 corso-mock-provider = { path = "../corso-mock-provider" }
 corso-opencode = { path = "../corso-opencode" }
@@ -47,8 +48,8 @@ url = "2.5.9"
 uuid = { version = "1.30.0", features = ["v4"] }
 
 [dev-dependencies]
-corso-config = { path = "../corso-config", features = ["test-helpers"] }
 bcrypt = "0.19.3"
+corso-config = { path = "../corso-config", features = ["test-helpers"] }
 corso-git = { path = "../corso-git", features = ["test-helpers"] }
 corso-highlight = { path = "../corso-highlight" }
 corso-system = { path = "../corso-system", features = ["test-helpers"] }

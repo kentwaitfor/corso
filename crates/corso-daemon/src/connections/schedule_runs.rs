@@ -9,6 +9,7 @@ use corso_core::git::Wanted;
 use corso_core::schedules::{Isolation, NewAgent};
 use corso_core::timeline::told;
 use corso_core::workspaces::Wishes;
+use corso_events::{News, Update, Updates};
 use corso_storage::uploads::Words;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
@@ -23,7 +24,6 @@ use super::workspace_requests::{By, Put, Warn, put_away, summary};
 use super::{Daemon, naming, setup_requests};
 use crate::agents::{Agents, When, turn_failure};
 use crate::schedules::{Newcomer, Place, Runner, Trouble};
-use crate::updates::{News, Update, Updates};
 
 /// Weak, because the task that looks for due schedules must not keep the daemon.
 struct Runs(Weak<Daemon>);

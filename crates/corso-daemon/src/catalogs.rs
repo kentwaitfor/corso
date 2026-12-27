@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::agents::Catalog;
+use corso_events::{Entry, Folder, Offer, Offered, Update, Updates};
 use corso_providers::Provider;
 use corso_storage::catalog_file::{CatalogFile, Saved};
 use corso_system::launch::environment;
@@ -16,8 +17,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::Instant;
-
-use crate::updates::{Entry, Folder, Offer, Offered, Update, Updates};
 
 /// How long a provider may take to say what it offers, if the user chose nothing else.
 pub const LIMIT: Duration = Duration::from_secs(120);

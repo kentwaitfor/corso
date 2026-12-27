@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
+use corso_events::{News, Update, Updates};
 use tokio::sync::mpsc;
 
 use super::Daemon;
 use super::lanes::Ended;
 use super::outbox::Outbox;
 use super::workspace_requests::{By, Put, Warn, put_away, summary};
-use crate::updates::{News, Update, Updates};
 
 /// How a new agent ends.
 pub struct Retiring {
@@ -116,9 +116,9 @@ async fn put_unwanted_away(daemon: &Arc<Daemon>, workspace: &str, agent: Option<
 #[cfg(test)]
 mod tests {
     use corso_core::agents::Outcome;
+    use corso_events::Stream;
 
     use super::*;
-    use crate::updates::Stream;
 
     fn tell(updates: &Updates, agent: &str, news: News) {
         updates.publish(Update::Stream(Box::new(Stream {

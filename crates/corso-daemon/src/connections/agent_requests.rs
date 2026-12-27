@@ -13,6 +13,7 @@ use corso_core::agents::{
 use corso_core::search::{Closeness, Search};
 use corso_core::timeline::{End, Finder, Item, items_until, retell};
 use corso_core::workspaces::{Project, Wishes, Workspace};
+use corso_events::Snapshot;
 use corso_protocol::{
     AgentActiveTurnBehavior, AgentAttachment, AgentAttachmentText,
     AgentBackgroundWorkListRequestMessage, AgentBackgroundWorkListResponseMessage,
@@ -73,7 +74,6 @@ use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
 use crate::agents::{AgentError, SwitchError, When, failure};
 use crate::terminal_worker::Newer;
-use crate::updates::Snapshot;
 use crate::workspaces::Entry;
 
 /// Entries in a page when the client does not say.

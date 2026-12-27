@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use corso_core::agents::news::End;
 use corso_core::agents::{Agent, Visibility, is_full_id, named, patch};
+use corso_events::{Snapshot, Update};
 use futures_util::future::join_all;
 use serde_json::{Map, Value};
 
 use super::live::{Away, Live, Refreshed, lock};
 use super::{AgentError, Agents, in_background, now_after};
-use crate::updates::{Snapshot, Update};
 
 impl Agents {
     /// The id of the agent that somebody means by an id, the start of one, or a title.

@@ -2,6 +2,7 @@
 
 use corso_core::agents::subagents::Selection;
 use corso_core::timeline::{Entry, Part};
+use corso_events::{SubagentNews, SubagentUpdate};
 use corso_protocol::{
     AgentTimelineCursor, ProviderSubagentListRequestMessage, ProviderSubagentListResponseMessage,
     ProviderSubagentListResponseMessagePayload, ProviderSubagentTimelineRequestMessage,
@@ -25,7 +26,6 @@ use super::Daemon;
 use super::describe_agent::same_form;
 use super::provider_requests::SubagentForm;
 use crate::agents::SubagentReading;
-use crate::updates::{SubagentNews, SubagentUpdate};
 
 /// Entries in a page when the client does not say.
 const PAGE: usize = 200;

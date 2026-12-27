@@ -11,6 +11,7 @@ use std::time::Duration;
 use corso_core::project_config;
 use corso_core::workspaces::Workspace;
 use corso_core::workspaces::setup::{Setup, Stage, Stream};
+use corso_events::{SetupNews, Update, Updates};
 use corso_git as git;
 use corso_git::UnreadNote;
 use corso_system::shell::{self, Heard};
@@ -22,7 +23,6 @@ use uuid::Uuid;
 
 use crate::project_configs::ProjectConfigs;
 use crate::terminals::{FIRST_OUTPUT, Failed, Terminals, Wish};
-use crate::updates::{SetupNews, Update, Updates};
 
 /// How long clients wait for more output after some. Node.js reads what a busy command wrote about this often, so
 /// Paseo's clients get as many messages. Reading is much faster here, and each message has all of the output again:

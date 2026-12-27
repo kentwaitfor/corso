@@ -30,6 +30,7 @@ use corso_core::agents::{
     Target, ToolPolicy, Visibility, is_full_id, parent_in,
 };
 use corso_core::timeline::{Entry, Item, Part, Retirement};
+use corso_events::{Departure, Offered, Snapshot, Update, Updates};
 use corso_providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use corso_storage::uploads::{Content, UploadError, Uploads, Words};
 use corso_storage::{Conversation, Listed, Moving, Storage, digest};
@@ -45,7 +46,6 @@ pub use self::live::failure as turn_failure;
 use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
 use crate::catalogs::{Catalogs, Known, Providers};
-use crate::updates::{Departure, Offered, Snapshot, Update, Updates};
 pub use asking::Question;
 pub use idling::stop_idle;
 pub use import::Resumption;
@@ -1674,7 +1674,7 @@ mod tests {
         let (sender, news) = std::sync::mpsc::channel();
         agents.updates.listen(move |update| {
             if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Asked(request) = &stream.news
+                && let corso_events::News::Asked(request) = &stream.news
             {
                 sender.send(request.id.clone()).unwrap();
             }
@@ -2373,7 +2373,7 @@ mod tests {
         let (sender, mut ends) = mpsc::unbounded_channel();
         agents.updates.listen(move |update| {
             if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Ended { next_turn, .. } = &stream.news
+                && let corso_events::News::Ended { next_turn, .. } = &stream.news
             {
                 sender.send(*next_turn).unwrap();
             }
@@ -2724,7 +2724,7 @@ mod tests {
         let (sender, rows) = std::sync::mpsc::channel();
         agents.updates.listen(move |update| {
             if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Row { item, .. } = &stream.news
+                && let corso_events::News::Row { item, .. } = &stream.news
                 && let Item::AssistantMessage { text, .. } = item
             {
                 sender.send(text.clone()).unwrap();

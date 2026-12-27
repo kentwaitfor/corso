@@ -10,6 +10,7 @@ use corso_core::scripts::{
     Work, configured, of_service, show, tell_apart,
 };
 use corso_core::workspaces::Workspace;
+use corso_events::{Update, Updates};
 use corso_system::service_ports::{self, NoPort, Place};
 use corso_terminals::{Environment, Id};
 use futures_util::future::join_all;
@@ -18,7 +19,6 @@ use uuid::Uuid;
 
 use crate::project_configs::ProjectConfigs;
 use crate::terminals::{FIRST_OUTPUT, Failed, Happened, Terminals, Wish};
-use crate::updates::{Update, Updates};
 
 /// How often somebody looks whether the services listen.
 const LOOK: Duration = Duration::from_secs(3);
