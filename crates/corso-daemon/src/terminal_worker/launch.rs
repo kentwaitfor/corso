@@ -19,7 +19,6 @@ use tracing_subscriber::util::SubscriberInitExt;
 use super::record::{MARKER, Record, RecordId, folder, path_of, read};
 use super::runtime;
 use super::serve::{Setup, serve};
-use crate::STARTER;
 use crate::adapters::files;
 use crate::adapters::log_lines::LogLines;
 use crate::adapters::processes::ProcessId;
@@ -28,6 +27,8 @@ use crate::config::LogFormat;
 
 /// The first option when this program becomes the launcher.
 pub const LAUNCHER: &str = "terminal-worker-launcher";
+/// The first option when this program becomes the one that runs in a terminal.
+pub const STARTER: &str = "terminal-starter";
 
 const LIMIT: Duration = Duration::from_secs(20);
 /// How long the launcher waits for the worker.

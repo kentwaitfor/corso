@@ -8,7 +8,7 @@ use corso_core::remotes::Source;
 use tokio::fs;
 
 use super::command::{Call, Failure};
-use crate::adapters::folder::said;
+use crate::adapters::file_errors::said;
 
 const LIMIT: Duration = Duration::from_secs(5 * 60);
 /// Paseo's name for a folder with a clone that is not whole yet.

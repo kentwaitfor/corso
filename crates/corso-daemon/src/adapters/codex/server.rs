@@ -72,7 +72,7 @@ impl Server {
                     tracing::warn!(why, attempt, "Codex cannot open its database yet");
                     attempt += 1;
                 }
-                started => return Ok(started?),
+                started => return started.map_err(refused),
             }
         }
     }
@@ -161,15 +161,14 @@ impl Server {
     }
 }
 
-impl From<Refusal> for ProviderError {
-    fn from(refusal: Refusal) -> Self {
-        Self(match refusal {
-            Refusal::Refused { message, .. } => message,
-            Refusal::Ended => "Codex app-server client is closed".into(),
-            Refusal::Lost(why) => why,
-            Refusal::TimedOut => "Codex did not answer in time".into(),
-        })
-    }
+/// Why Codex did not do what it was asked, for people.
+pub fn refused(refusal: Refusal) -> ProviderError {
+    ProviderError(match refusal {
+        Refusal::Refused { message, .. } => message,
+        Refusal::Ended => "Codex app-server client is closed".into(),
+        Refusal::Lost(why) => why,
+        Refusal::TimedOut => "Codex did not answer in time".into(),
+    })
 }
 
 /// Whoever holds the lane of a home folder may start a server there.

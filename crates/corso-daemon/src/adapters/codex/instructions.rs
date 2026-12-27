@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use super::UNKNOWN_METHOD;
-use super::server::Server;
+use super::server::{Server, refused};
 use super::setup::Version;
 use crate::adapters::child::Refusal;
 use crate::providers::ProviderError;
@@ -81,7 +81,7 @@ impl Instructions {
                 code: UNKNOWN_METHOD,
                 ..
             }) => Err(ProviderError(TOO_OLD.into())),
-            Err(error) => Err(error.into()),
+            Err(error) => Err(refused(error)),
         }
     }
 

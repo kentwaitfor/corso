@@ -10,7 +10,7 @@ mod idling;
 mod import;
 mod keeping;
 mod live;
-mod post;
+pub mod post;
 mod restart;
 mod subagents;
 

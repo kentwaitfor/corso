@@ -45,11 +45,10 @@ use self::conversation::{Conversation, Response};
 pub use self::endpoint::Endpoint;
 use self::history::{Told, Used};
 use self::instructions::Instructions;
-pub use self::options::rename_speed;
 use self::plans::Plan;
 use self::prompts::Typed;
 use self::questions::{QUESTIONS, Questions, Resolution};
-use self::server::{Incoming, Server, TURN_LIMIT};
+use self::server::{Incoming, Server, TURN_LIMIT, refused};
 use self::setup::{Defaults, Offer, Preset, Version, some_choice};
 use self::skills::Skill;
 use super::child::{Refusal, lock};
@@ -59,12 +58,13 @@ use super::program::for_agent;
 use super::releases::Releases;
 use super::updater;
 use crate::adapters::starting::output_of;
+use crate::providers::speed::rename_speed;
 use crate::providers::{
-    Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past, Provider,
-    ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER, Updater, What,
+    CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
+    Provider, ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER, Updater, What,
 };
 
-pub const ID: &str = "codex";
+pub const ID: &str = CODEX;
 
 /// How long Codex may take to list its models, as in Paseo.
 const CATALOG_LIMIT: Duration = Duration::from_secs(120);
@@ -130,7 +130,7 @@ impl Provider for Codex {
     fn catalog<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
         Box::pin(async {
             let listed = tokio::time::timeout(CATALOG_LIMIT, self.list()).await;
-            listed.unwrap_or_else(|_| Err(Refusal::TimedOut.into()))
+            listed.unwrap_or_else(|_| Err(refused(Refusal::TimedOut)))
         })
     }
 
@@ -193,7 +193,7 @@ impl Provider for Codex {
             };
             let listed = history::list(&server, &search, self.endpoint.as_deref()).await;
             server.close().await;
-            Ok(Some(listed?))
+            Ok(Some(listed.map_err(refused)?))
         })
     }
 
@@ -212,7 +212,10 @@ impl Provider for Codex {
                     let mut config = Map::new();
                     endpoint.add_to(&mut config);
                     params["config"] = config.into();
-                    endpoint.resume(&server, session, &mut params).await?;
+                    endpoint
+                        .resume(&server, session, &mut params)
+                        .await
+                        .map_err(refused)?;
                 }
                 let used = Used::from(&resume(&server, session, params).await?);
                 let chosen = Defaults {
@@ -221,7 +224,9 @@ impl Provider for Codex {
                 };
                 let models = setup::models(&server).await?;
                 let chosen = chosen.filled(&server, &models).await;
-                let told = history::read(&server, session, cwd).await?;
+                let told = history::read(&server, session, cwd)
+                    .await
+                    .map_err(refused)?;
                 let metadata = json!({ "provider": ID, "cwd": cwd });
                 Ok(Some(Past {
                     title: used.name,
@@ -253,7 +258,7 @@ impl Provider for Codex {
             server.close().await;
             let Told {
                 rows, subagents, ..
-            } = told?;
+            } = told.map_err(refused)?;
             Ok(Past {
                 rows,
                 subagents,
@@ -273,7 +278,7 @@ impl Provider for Codex {
             };
             let done = archive(&server, &session.id, away).await;
             server.close().await;
-            Ok(done?)
+            done.map_err(refused)
         })
     }
 }
@@ -284,7 +289,7 @@ fn missing() -> ProviderError {
 
 /// The options under their present names, if Codex has them all.
 fn checked(mut options: Map<String, Value>) -> Result<Map<String, Value>, ProviderError> {
-    options::rename_speed(&mut options)?;
+    rename_speed(&mut options)?;
     options::check(&options)?;
     Ok(options)
 }
@@ -597,13 +602,16 @@ async fn resume(server: &Server, thread: &str, params: Value) -> Result<Value, P
     let resumed = match resumed {
         Err(Refusal::Refused { message, .. }) if message.starts_with(&archived) => {
             let unarchive = json!({ "threadId": thread });
-            server.ask("thread/unarchive", unarchive).await?;
+            server
+                .ask("thread/unarchive", unarchive)
+                .await
+                .map_err(refused)?;
             server.ask("thread/resume", params).await
         }
         other => other,
     };
     resumed.map_err(|error| {
-        let error = ProviderError::from(error);
+        let error = refused(error);
         ProviderError(format!("Failed to resume Codex thread {thread}: {error}"))
     })
 }
@@ -625,7 +633,7 @@ async fn new_thread(
     }
     instructions.add_to(&mut params);
     turn.configure(&mut params);
-    let started = server.ask("thread/start", params).await?;
+    let started = server.ask("thread/start", params).await.map_err(refused)?;
     let id = started["thread"]["id"].as_str();
     id.map(str::to_owned)
         .ok_or_else(|| ProviderError("Codex did not name the new conversation".into()))
@@ -732,7 +740,11 @@ impl Talk {
     /// Makes sure that the server has the conversation in memory. It forgets one that nobody used
     /// for a while.
     async fn load(&self) -> Result<(), ProviderError> {
-        let loaded = self.server.ask("thread/loaded/list", json!({})).await?;
+        let loaded = self
+            .server
+            .ask("thread/loaded/list", json!({}))
+            .await
+            .map_err(refused)?;
         let mut loaded = loaded["data"].as_array().into_iter().flatten();
         let thread = self.thread();
         if loaded.any(|other| *other == *thread) {
@@ -746,7 +758,10 @@ impl Talk {
             turn.endpoint.clone()
         };
         if let Some(endpoint) = endpoint {
-            endpoint.resume(&self.server, &thread, &mut params).await?;
+            endpoint
+                .resume(&self.server, &thread, &mut params)
+                .await
+                .map_err(refused)?;
         }
         resume(&self.server, &thread, params).await.map(drop)
     }
@@ -757,7 +772,9 @@ impl Talk {
     async fn look_back(&self) -> Result<Vec<Row>, ProviderError> {
         let mut unread = self.unread.lock().await;
         if *unread {
-            let told = history::read(&self.server, &self.thread(), &self.cwd).await?;
+            let told = history::read(&self.server, &self.thread(), &self.cwd)
+                .await
+                .map_err(refused)?;
             lock(&self.conversation).remember(told.messages, told.known);
             *unread = false;
             return Ok(told.rows);
@@ -828,7 +845,7 @@ impl Talk {
             Ok(started) => started,
             Err(error) => {
                 lock(&self.conversation).abandon(turn);
-                return Err(error.into());
+                return Err(refused(error));
             }
         };
         let native = started["turn"]["id"].as_str().unwrap_or_default();
@@ -938,7 +955,7 @@ impl Talk {
         if asked.is_err() {
             lock(&self.conversation).compacts(false);
         }
-        Ok(asked.map(drop)?)
+        asked.map(drop).map_err(refused)
     }
 
     async fn set_goal(&self, goal: &asides::Goal) -> Result<(), ProviderError> {
@@ -948,7 +965,11 @@ impl Talk {
         self.load().await?;
         // Codex works towards a goal in turns of its own.
         self.look_back().await?;
-        Ok(self.server.ask(method, params).await.map(drop)?)
+        self.server
+            .ask(method, params)
+            .await
+            .map(drop)
+            .map_err(refused)
     }
 
     async fn halt(&self, turn: &str, native: &str) -> Result<(), ProviderError> {
@@ -967,7 +988,7 @@ impl Talk {
             Err(Refusal::Refused { message, .. }) if message == "no active turn to interrupt" => {}
             // The turn ended with the program.
             Err(Refusal::Ended | Refusal::Lost(_)) => return Ok(()),
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(refused(error)),
         }
         self.end_processes(processes).await;
         Ok(())
@@ -1055,7 +1076,7 @@ impl Talk {
         lock(&self.conversation).not_added(prompt);
         match not_taken(&refusal) {
             true => Ok(false),
-            false => Err(refusal.into()),
+            false => Err(refused(refusal)),
         }
     }
 
@@ -1109,7 +1130,7 @@ impl Talk {
             return Err(ProviderError(format!("No pending request {request}")));
         };
         self.publish(events).await;
-        self.server.answer(&id, reply)?;
+        self.server.answer(&id, reply).map_err(refused)?;
         Ok(None)
     }
 

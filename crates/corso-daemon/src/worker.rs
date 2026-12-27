@@ -1,7 +1,7 @@
 //! The process that does the work: it opens the data folder, listens, and ends in good order.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -22,9 +22,11 @@ use crate::adapters::skills::SkillFolders;
 use crate::adapters::storage::Storage;
 use crate::adapters::{configured, git, identity, machine, opencode};
 use crate::agents::Agents;
+use crate::agents::post::AgentAudience;
 use crate::catalogs::{self, Catalogs, Known};
 use crate::code_hosts::CodeHosts;
 use crate::config::{Config, Settings, catalog_limit};
+use crate::connections::far_watch::RemoteLookout;
 use crate::connections::{
     self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
     Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
@@ -139,12 +141,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let prompt = config.settings.resume_prompt();
     let active = workspaces.active().await;
     let code_hosts = Arc::new(CodeHosts::default());
-    let audience = Arc::new(Arc::downgrade(&agents));
-    let schedules = Schedules::load(&config.home, Arc::<Weak<Agents>>::clone(&audience)).await?;
+    let schedules = Schedules::load(&config.home, Arc::new(Arc::downgrade(&agents))).await?;
     agents.end_heartbeats(&schedules);
     // Before the followers, for whom an agent that watches something is not done.
     let sources = Arc::<CodeHosts>::clone(&code_hosts);
-    let watches = Watches::start(&config.home, sources, audience).await;
+    let watches = Watches::start(
+        &config.home,
+        sources,
+        Arc::new(AgentAudience(Arc::downgrade(&agents))),
+    )
+    .await;
     agents.forget_watches(&watches);
     // Before anything happens to the agents, so that their followers miss nothing.
     let followers = agents.tell_followers(server_id.clone()).await?;
@@ -228,7 +234,9 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     // It can be another one since the last time.
     daemon.machines.follow(&daemon.passwords);
     daemon.hosts.start();
-    daemon.followers.look_out(Arc::new(Arc::downgrade(&daemon)));
+    daemon
+        .followers
+        .look_out(Arc::new(RemoteLookout(Arc::downgrade(&daemon))));
     connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);

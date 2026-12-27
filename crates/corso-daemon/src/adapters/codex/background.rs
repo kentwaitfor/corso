@@ -11,7 +11,7 @@ use tokio::sync::watch;
 
 use super::Talk;
 use super::conversation::text;
-use super::server::Server;
+use super::server::{Server, refused};
 use crate::adapters::child::{Refusal, lock};
 use crate::providers::{Event, ProviderError, What};
 
@@ -115,7 +115,10 @@ impl Background {
         };
         let params = json!({ "threadId": thread, "processId": process });
         let method = "thread/backgroundTerminals/terminate";
-        let ended = server.ask_within(ANSWER_LIMIT, method, params).await?;
+        let ended = server
+            .ask_within(ANSWER_LIMIT, method, params)
+            .await
+            .map_err(refused)?;
         if ended["terminated"] != true {
             return error("was not terminated");
         }
@@ -154,7 +157,7 @@ impl Background {
 pub async fn rests(server: &Server, thread: &str) -> Result<bool, ProviderError> {
     let unclear = || ProviderError("Codex did not say what runs in the background".into());
     let answer = server.ask_within(ANSWER_LIMIT, "thread/loaded/list", json!({}));
-    let mut answer = answer.await?;
+    let mut answer = answer.await.map_err(refused)?;
     let loaded: Vec<String> =
         serde_json::from_value(answer["data"].take()).map_err(|_| unclear())?;
     let others = loaded.iter().map(String::as_str);
@@ -166,7 +169,10 @@ pub async fn rests(server: &Server, thread: &str) -> Result<bool, ProviderError>
         }
         let params = json!({ "threadId": thread });
         let method = "thread/backgroundTerminals/list";
-        let page = server.ask_within(ANSWER_LIMIT, method, params).await?;
+        let page = server
+            .ask_within(ANSWER_LIMIT, method, params)
+            .await
+            .map_err(refused)?;
         let terminals = page["data"].as_array().ok_or_else(unclear)?;
         match page.get("nextCursor") {
             Some(Value::Null) if terminals.is_empty() => {}
