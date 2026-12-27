@@ -1,7 +1,6 @@
 //! Shows a terminal to a client: first its screen, then what its program writes.
 
 use std::collections::VecDeque;
-use std::pin::pin;
 use std::sync::Arc;
 
 use corso_protocol::{
@@ -9,12 +8,14 @@ use corso_protocol::{
     SubscribeTerminalRequestRestoreMode as Mode, TerminalStreamExit, TerminalStreamExitPayload,
 };
 use corso_screen::Saved;
-use corso_terminals::{Id, Revision};
+use corso_terminals::{Cut, Id, Revision};
+use futures_util::future::BoxFuture;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::Daemon;
 use super::outbox::Outbox;
+use crate::terminal_worker::Unanswered;
 use crate::terminals::Event;
 
 mod frames;
@@ -84,12 +85,24 @@ pub struct Seat {
     pub left: oneshot::Receiver<()>,
 }
 
+/// A stream whose client does not hear of it yet.
+pub struct Ready {
+    stream: Stream,
+    preamble: String,
+    subscription: Option<String>,
+    left: oneshot::Receiver<()>,
+}
+
+type Asking = BoxFuture<'static, Result<Option<Cut>, Unanswered>>;
+
 struct Stream {
     daemon: Arc<Daemon>,
     outbox: Outbox,
     slot: Slot,
     terminal: Id,
     restore: Restore,
+    /// The first screen, if it was asked for already.
+    first: Option<Asking>,
     events: mpsc::UnboundedReceiver<Event>,
     /// What came while the screen was on its way.
     later: VecDeque<Event>,
@@ -100,31 +113,54 @@ struct Stream {
     since_screen: usize,
 }
 
-/// Shows the terminal until it ends or the client leaves.
-pub fn show(
+/// Asks for the first screen. The client must not know of the stream before that: what it types then comes after the
+/// screen, so it gets the answer as output.
+pub fn prepare(
     daemon: &Arc<Daemon>,
     outbox: &Outbox,
     seat: Seat,
     asked: Option<&Asked>,
     (events, preamble): (mpsc::UnboundedReceiver<Event>, String),
-) {
-    let mut stream = Stream {
+) -> Ready {
+    let restore = Restore::new(asked, outbox.form.replays);
+    let first: Option<Asking> = match restore.first {
+        First::Screen(history) => Some(Box::pin(daemon.terminals.cut(&seat.terminal, history))),
+        First::Nothing => None,
+    };
+    let stream = Stream {
         daemon: Arc::clone(daemon),
         outbox: outbox.clone(),
         slot: seat.slot,
         terminal: seat.terminal,
-        restore: Restore::new(asked, outbox.form.replays),
+        restore,
+        first,
         events,
         later: VecDeque::new(),
         shown: Revision::default(),
         gather: Gather::default(),
         since_screen: 0,
     };
-    let outbox = outbox.clone();
+    Ready {
+        stream,
+        preamble,
+        subscription: seat.subscription,
+        left: seat.left,
+    }
+}
+
+/// Shows the terminal until it ends or the client leaves.
+pub fn show(ready: Ready) {
+    let Ready {
+        mut stream,
+        preamble,
+        subscription,
+        left,
+    } = ready;
+    let outbox = stream.outbox.clone();
     tokio::spawn(async move {
         let error = tokio::select! {
             biased;
-            _ = seat.left => return,
+            _ = left => return,
             () = outbox.gone() => return,
             ended = stream.run(&preamble) => ended.err(),
         };
@@ -135,7 +171,7 @@ pub fn show(
         let message = TerminalStreamExit {
             r#type: Default::default(),
             payload: TerminalStreamExitPayload {
-                subscription_id: seat.subscription,
+                subscription_id: subscription,
                 terminal_id: stream.terminal.to_string(),
                 error,
             },
@@ -208,9 +244,10 @@ impl Stream {
         instead_of: Vec<u8>,
     ) -> Result<(), String> {
         loop {
-            let daemon = Arc::clone(&self.daemon);
-            let terminal = self.terminal.clone();
-            let mut cut = pin!(daemon.terminals.cut(&terminal, history));
+            let mut cut = match self.first.take() {
+                Some(first) => first,
+                None => Box::pin(self.daemon.terminals.cut(&self.terminal, history)),
+            };
             let cut = loop {
                 tokio::select! {
                     biased;
