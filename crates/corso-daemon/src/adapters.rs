@@ -4,8 +4,6 @@ pub mod agent_hooks;
 pub mod catalog_file;
 pub mod configured;
 pub mod equipped;
-pub mod folder;
-pub mod git;
 pub mod gitea;
 pub mod github;
 pub mod gitlab;
@@ -17,16 +15,9 @@ pub mod log_file;
 pub mod log_lines;
 mod patience;
 pub mod phones;
-pub mod project_files;
 pub mod registry;
 pub mod relay_socket;
 pub mod skills;
 pub mod ssh;
 pub mod storage;
-pub mod suggest;
 pub mod uploads;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "following Git and files needs it next")
-)]
-pub mod watching;

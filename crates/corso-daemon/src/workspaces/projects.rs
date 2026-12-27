@@ -5,11 +5,12 @@ use std::path::Path;
 
 use corso_core::remotes::Source;
 use corso_core::workspaces::{Folder, Project, Surroundings};
+use corso_git as git;
+use corso_git::NotCloned;
 use corso_system::file_errors::said;
 use tokio::fs;
 
 use super::{Directory, OpenError, real_path};
-use crate::adapters::git::{self, NotCloned};
 use crate::updates::Update;
 
 /// Why there is no new folder for a project.

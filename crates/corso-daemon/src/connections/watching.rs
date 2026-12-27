@@ -12,13 +12,13 @@ use corso_core::agents::{Agent, Standing, Status, Visibility};
 use corso_core::git::{Followed, Urgency};
 use corso_core::workspaces::WorkspaceKind;
 use corso_core::workspaces::watching::{Plan, Shown};
+use corso_git as git;
 use tokio::sync::Semaphore;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::Daemon;
 use super::outbox::{Looks, Outbox};
-use crate::adapters::git;
 use crate::updates::Update;
 use crate::workspaces::{Entry, Filter, Kept, Reading};
 

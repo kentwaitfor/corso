@@ -9,11 +9,11 @@ use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use corso_git::folders::folder;
 use tokio::io::{AsyncReadExt, Take};
 use tokio::time::Instant;
 
 use super::{Daemon, guard};
-use crate::adapters::folder;
 
 /// How long a token is good for.
 const LIFE: Duration = Duration::from_secs(60);

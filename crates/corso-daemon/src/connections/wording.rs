@@ -2,10 +2,10 @@
 
 use corso_core::asking::ask_again;
 use corso_core::git::wording::{self, Changes, PullRequestText, Style};
+use corso_git::diffs::{self, From, Sides, To, Unread, whole};
 
 use super::Daemon;
 use super::naming::{helpers_in, instructions, looks_at_one_in, own_instructions};
-use crate::adapters::git::diffs::{self, From, Sides, To, Unread, whole};
 use crate::agents::Question;
 
 /// A message for a commit of everything that changed. `looks_at` is the agent on the user's screen.

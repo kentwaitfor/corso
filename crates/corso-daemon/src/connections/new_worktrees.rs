@@ -3,8 +3,9 @@
 use corso_core::git::{NewName, Urgency, Wanted};
 use corso_core::remotes::HostKind;
 use corso_core::workspaces::Wishes;
+use corso_git as git;
+use corso_git::NotMade;
 
-use crate::adapters::git::{self, NotMade};
 use crate::code_hosts::{CodeHosts, There};
 use crate::workspaces::{Directory, Entry, OpenError, Source};
 

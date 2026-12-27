@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use corso_core::pull_requests::{Access, Outcome, PullRequest};
 use corso_core::remotes::{Address, HostKind};
+use corso_git::Report;
 use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::{CodeHosts, Failure, Question, Said, Server, Wanted, locked};
-use crate::adapters::git::Report;
 
 impl CodeHosts {
     /// From now on, only these folders get regular looks.

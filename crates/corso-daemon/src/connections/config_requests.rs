@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corso_core::project_config::{check, setup};
+use corso_git as git;
+use corso_git::folders::project_files::Revision;
 use corso_protocol::{
     PaseoConfigRaw, PaseoConfigRevision, ProjectConfigRpcError as Wrong,
     ProjectConfigRpcErrorInvalidProjectConfig, ProjectConfigRpcErrorProjectNotFound,
@@ -23,8 +25,6 @@ use serde_json::Value;
 use super::Daemon;
 use super::journal::{Config, project_config};
 use super::sessions::Session;
-use crate::adapters::git;
-use crate::adapters::project_files::Revision;
 use crate::project_configs::{Edited, NotSaved};
 use crate::workspaces::resolved;
 

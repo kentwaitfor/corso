@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_git as git;
 use corso_protocol::{
     CheckoutCommitRequest, CheckoutCommitResponse, CheckoutCommitResponsePayload,
     SessionInboundMessage as Request, SessionOutboundMessage as Answer,
@@ -9,7 +10,6 @@ use corso_protocol::{
 
 use super::Reply;
 use super::actions::act;
-use crate::adapters::git;
 use crate::connections::agent_requests::on_screen;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, wording};
