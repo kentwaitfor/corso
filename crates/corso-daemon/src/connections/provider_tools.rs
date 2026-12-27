@@ -8,7 +8,7 @@ use super::tool_requests::{Tools, read};
 use super::{describe_agent, provider_requests};
 use crate::agent_tools::Outcome;
 use crate::agent_tools::creation::split;
-use crate::catalogs::{Entry, Offered};
+use crate::updates::{Entry, Offered};
 
 #[derive(Deserialize)]
 struct Wanted {

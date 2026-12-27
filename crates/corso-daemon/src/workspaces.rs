@@ -31,7 +31,7 @@ mod worktrees;
 pub use fetching::Kept;
 pub use filter::{Filter, Query, facts};
 use labels::Labels;
-pub use labels::{LabelNews, LabelsError};
+pub use labels::LabelsError;
 pub use managed::Cleared;
 use repositories::Repositories;
 pub use repositories::{Looker, Reading};

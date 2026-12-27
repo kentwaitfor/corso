@@ -16,9 +16,9 @@ use corso_protocol::{
 };
 
 use crate::adapters::git;
-use crate::agents::Snapshot;
 use crate::code_hosts::{CodeHosts, Web};
 use crate::terminals::Shown;
+use crate::updates::Snapshot;
 use crate::workspaces::{Entry, folder_name};
 
 mod hosted;

@@ -8,18 +8,23 @@ use corso_protocol::CreationSnapshot;
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
-use crate::agents::Snapshot;
-use crate::catalogs::Offer;
-use crate::program_updates::UpdateNews;
-use crate::setups::SetupNews;
-use crate::workspaces::LabelNews;
+use self::programs::UpdateNews;
 
 mod agents;
 mod conversations;
+mod labels;
+mod offers;
+pub mod programs;
+mod setups;
+mod snapshot;
 mod terminals;
 
 pub use agents::{Departure, Notice, SubagentNews, SubagentUpdate};
 pub use conversations::{News, Retired, Stream};
+pub use labels::LabelNews;
+pub use offers::{Entry, Folder, Offer, Offered};
+pub use setups::SetupNews;
+pub use snapshot::Snapshot;
 pub use terminals::TerminalNotice;
 
 #[derive(Debug, Clone, PartialEq)]

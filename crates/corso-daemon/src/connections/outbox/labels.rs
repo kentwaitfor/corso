@@ -9,7 +9,7 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::label_requests::describe;
 use crate::connections::server_info::session;
-use crate::workspaces::LabelNews;
+use crate::updates::LabelNews;
 
 impl Outbox {
     /// `last` is the last change that the client has.

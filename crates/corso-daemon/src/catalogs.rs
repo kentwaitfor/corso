@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use corso_core::agents::{About, Catalog};
+use corso_core::agents::Catalog;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ use tokio::time::Instant;
 use crate::adapters::catalog_file::{CatalogFile, Saved};
 use crate::adapters::launch::environment;
 use crate::providers::Provider;
-use crate::updates::{Update, Updates};
+use crate::updates::{Entry, Folder, Offer, Offered, Update, Updates};
 
 /// How long a provider may take to say what it offers, if the user chose nothing else.
 pub const LIMIT: Duration = Duration::from_secs(120);
@@ -32,9 +32,6 @@ const LOOK: Duration = Duration::from_secs(1);
 
 /// Every provider with its id. The user's own come last.
 pub type Providers = IndexMap<String, Arc<dyn Provider>>;
-
-/// `None` stands for what belongs to no folder.
-type Folder = Option<String>;
 
 /// The providers as the settings make them.
 pub struct Known {
@@ -85,43 +82,6 @@ impl Known {
         let hash = hash.finalize();
         hash.iter().map(|byte| format!("{byte:02x}")).collect()
     }
-}
-
-/// What is known of a provider's offer.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Offered {
-    /// It was not asked yet, or has not answered.
-    Loading,
-    /// It is not installed, or switched off.
-    Missing,
-    Broken(String),
-    Ready {
-        catalog: Arc<Catalog>,
-        at: String,
-    },
-}
-
-impl Offered {
-    fn is_like(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Ready { catalog, .. }, Self::Ready { catalog: other, .. }) => catalog == other,
-            _ => self == other,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Entry {
-    pub provider: String,
-    pub about: About,
-    pub offered: Offered,
-}
-
-/// The offers of all providers in a folder.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Offer {
-    pub cwd: Folder,
-    pub entries: Vec<Entry>,
 }
 
 /// Why a provider is asked although it may have answered before. The second reason is the
@@ -701,7 +661,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use corso_core::agents::Model;
+    use corso_core::agents::{About, Model};
     use futures_util::future::BoxFuture;
     use serde_json::json;
     use tokio::sync::mpsc;

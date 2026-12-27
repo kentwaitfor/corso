@@ -5,7 +5,7 @@ use corso_protocol::{DaemonFrame, SessionEventSubscription as Event};
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::setup_requests;
-use crate::setups::SetupNews;
+use crate::updates::SetupNews;
 
 /// The setup of one workspace that a client follows.
 pub struct WantedSetup {

@@ -13,10 +13,11 @@ use uuid::Uuid;
 
 use super::live::{Away, Live};
 use super::subagents::keep_subagents;
-use super::{Agent, AgentError, Agents, Plan, Snapshot, check_folder};
+use super::{Agent, AgentError, Agents, Plan, check_folder};
 use crate::adapters::files::same_folder;
 use crate::digest::text_digest;
 use crate::providers::{Past, Row, Search};
+use crate::updates::Snapshot;
 
 /// How many conversations to look at for a search.
 const SEARCHED: usize = 500;
