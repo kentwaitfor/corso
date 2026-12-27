@@ -17,6 +17,8 @@ hyper = { version = "1.13.1", default-features = false, features = ["client", "h
 indexmap = "2.15.0"
 jiff = "1.1.1"
 notify = "9.0.1"
+corso-claude = { path = "../corso-claude" }
+corso-codex = { path = "../corso-codex" }
 corso-core = { path = "../corso-core" }
 corso-highlight = { path = "../corso-highlight" }
 corso-mock-provider = { path = "../corso-mock-provider" }

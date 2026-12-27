@@ -667,7 +667,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::claude::replay;
+    use crate::replay;
 
     /// A saved conversation with the files of its helpers.
     struct Conversation(TestFolder);

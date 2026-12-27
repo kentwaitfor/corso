@@ -176,7 +176,7 @@ function* npmPackages(modules) {
 export const isClaudeCode = (name) => /^@anthropic-ai\/claude-(code|agent-sdk-)/.test(name);
 
 async function addHelper(folder) {
-  const source = path.join(ROOT, "crates/corso-daemon/claude-helper");
+  const source = path.join(ROOT, "crates/corso-claude/claude-helper");
   await mkdir(folder, { recursive: true });
   for (const file of readdirSync(source).filter((name) => name !== "node_modules")) {
     await copyFile(path.join(source, file), path.join(folder, file));
