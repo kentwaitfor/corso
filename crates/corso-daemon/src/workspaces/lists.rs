@@ -4,9 +4,9 @@ use std::collections::HashSet;
 use std::sync::PoisonError;
 
 use corso_core::workspaces::{Project, Resident, Workspace, Workspaces};
+use corso_terminal_host::terminals::{Place, Places};
 
 use super::{Directory, Entry, Filter};
-use crate::terminals::{Place, Places};
 
 impl Directory {
     /// Workspaces that pass the filter, the newest first.

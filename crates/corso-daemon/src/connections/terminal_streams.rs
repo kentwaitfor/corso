@@ -15,12 +15,12 @@ use tokio::time::Instant;
 
 use super::Daemon;
 use super::outbox::Outbox;
-use crate::terminal_worker::Unanswered;
-use crate::terminals::Event;
 
 mod frames;
 mod gather;
 
+use corso_terminal_host::Unanswered;
+use corso_terminal_host::terminals::Event;
 pub use frames::{Frame, Received, Slot, read, size};
 use gather::Gather;
 

@@ -8,12 +8,12 @@ use corso_protocol::{
     TerminalActivity, TerminalActivityAttentionReason as Reason, TerminalActivityState as State,
     TerminalsChanged, TerminalsChangedPayload, TerminalsChangedPayloadTerminalsItem,
 };
+use corso_terminal_host::terminals::Shown;
 use corso_terminals::{Activity, Attention, Working};
 
 use crate::connections::Daemon;
 use crate::connections::agent_requests::ListError;
 use crate::connections::outbox::{Outbox, TerminalFilter, WantedTerminals};
-use crate::terminals::Shown;
 
 pub async fn answer(
     daemon: &Daemon,

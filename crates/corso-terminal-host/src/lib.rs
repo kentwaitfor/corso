@@ -16,6 +16,7 @@ mod record;
 mod runtime;
 mod serve;
 mod socket;
+pub mod terminals;
 mod workers;
 
 pub use launch::{LAUNCHER, Launch, STARTER, launch, run_launcher, run_worker};
@@ -23,6 +24,6 @@ pub use member::{Hear, Heard, Member, Unanswered};
 pub use messages::{Known, Reply, Request};
 pub use reaper::{GRACE, NotConfirmed, ReapError, reap, retry, unconfirmed};
 pub use record::MARKER;
-#[cfg(test)]
-pub use serve::tests::launch_inside;
+#[cfg(any(test, feature = "test-helpers"))]
+pub use serve::test_helpers::launch_inside;
 pub use workers::{Newer, NoWorker, Workers};

@@ -419,10 +419,10 @@ ours  crates/corso-daemon/src/connections/lists/terminals.rs
 ours  crates/corso-daemon/src/connections/outbox/terminals.rs
 ours  crates/corso-daemon/src/connections/requests/terminals.rs
 ours  crates/corso-daemon/src/connections/terminal_*
-ours  crates/corso-daemon/src/terminal_worker*
-ours  crates/corso-daemon/src/terminals*
 ours  crates/corso-events/src/terminals.rs
 ours  crates/corso-screen/
+ours  crates/corso-terminal-host/
+ours  crates/corso-terminal-host/src/terminals*
 ours  crates/corso-terminals/
 
 ### Files, search and uploads

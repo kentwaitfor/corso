@@ -8,13 +8,13 @@ use corso_protocol::{
 };
 
 use corso_events::{Notice, TerminalNotice, Told};
+use corso_terminal_host::terminals::Places;
 use corso_terminals::{Attention, Opened};
 
 use super::{Outbox, Wanted, WantedTerminals};
 use crate::connections::provider_requests::Old;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_agent};
-use crate::terminals::Places;
 
 impl Outbox {
     /// Notes what the client says about its user.

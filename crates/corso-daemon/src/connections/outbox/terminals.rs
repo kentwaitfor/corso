@@ -6,6 +6,7 @@ use corso_protocol::{
     DaemonFrame, ScriptStatusUpdateMessage, ScriptStatusUpdateMessagePayload,
     SessionEventSubscription as Event, SessionOutboundMessage,
 };
+use corso_terminal_host::terminals::is_within;
 use corso_terminals::Id;
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -14,7 +15,6 @@ use super::{Outbox, Outgoing, Waiting};
 use crate::connections::server_info::session;
 use crate::connections::terminal_streams::{Frame, Seat, Slot};
 use crate::connections::{Daemon, describe, lists};
-use crate::terminals::is_within;
 
 /// A list of terminals that the client follows.
 #[derive(Debug, Clone)]

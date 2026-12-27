@@ -20,7 +20,7 @@ use indexmap::IndexMap;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::terminal_worker::{
+use crate::{
     Hear, Heard, Known as OfWorker, Launch, Member, Newer, NoWorker, ReapError, Reply, Request,
     Unanswered, Workers,
 };

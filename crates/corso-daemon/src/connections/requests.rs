@@ -9,6 +9,7 @@ use corso_protocol::{
     SessionEventsSetSubscriptionResponse, SessionEventsSetSubscriptionResponsePayload,
     SessionInboundMessage as Request, SessionOutboundMessage,
 };
+use corso_terminal_host::Newer;
 use serde_json::{Map, Value};
 
 use super::agent_requests::ListError;
@@ -18,7 +19,6 @@ use super::outbox::Outbox;
 use super::server_info::{PASEO_VERSION, session, status};
 use super::{Daemon, host_requests, subscription_id};
 use crate::agents::AgentError;
-use crate::terminal_worker::Newer;
 
 mod agents;
 mod daemon;

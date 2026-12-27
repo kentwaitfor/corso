@@ -13,10 +13,10 @@ use corso_protocol::{
     PongMessagePayload, SessionOutboundMessage, StatusMessage, StatusMessagePayload,
     WSSessionOutbound,
 };
+use corso_terminal_host::{ReapError, unconfirmed};
 use serde_json::{Map, Value, json};
 
 use crate::installations::Presence;
-use crate::terminal_worker::{ReapError, unconfirmed};
 
 use super::Daemon;
 use super::more_addresses::State as Known;

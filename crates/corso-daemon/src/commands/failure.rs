@@ -1,11 +1,11 @@
 //! Why a command failed. Programs read the code, which is one of Paseo's.
 
 use corso_system::lock_file::LockError;
+use corso_terminal_host::{NotConfirmed, ReapError};
 use serde_json::{Map, Value, json};
 
 use super::options::Format;
 use super::pretty;
-use crate::terminal_worker::{NotConfirmed, ReapError};
 
 /// For everything that has no code of its own.
 const UNKNOWN: &str = "UNKNOWN_ERROR";
