@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use paseo_core::access::{AttemptPace, Refusal};
+use paseo_core::machines::Mark;
 use tokio::sync::{Semaphore, watch};
 
 use crate::config::{Password, Settings, SettingsError};
@@ -70,11 +71,24 @@ pub struct Passwords {
 }
 
 impl Passwords {
+    #[cfg(test)]
     pub fn new(password: Password) -> anyhow::Result<Self> {
+        Self::after(password, &None)
+    }
+
+    /// `former` is the mark from before the restart. A password that is still the same keeps it.
+    pub fn after(password: Password, former: &Mark) -> anyhow::Result<Self> {
         let from_environment = matches!(password, Password::Environment(_));
         let hash = match password {
             Password::None => None,
-            Password::Environment(text) => Some(bcrypt::hash(text, COST)?),
+            Password::Environment(text) => {
+                let same = former.as_ref();
+                let same = same.filter(|hash| bcrypt::verify(&text, hash).unwrap_or(false));
+                Some(match same {
+                    Some(hash) => hash.clone(),
+                    None => bcrypt::hash(text, COST)?,
+                })
+            }
             Password::Saved(hash) => Some(hash),
         };
         Ok(Self {
@@ -90,6 +104,11 @@ impl Passwords {
 
     pub fn is_set(&self) -> bool {
         self.hash().is_some()
+    }
+
+    /// What tells this password from another one.
+    pub fn mark(&self) -> Mark {
+        self.hash()
     }
 
     pub fn set_by_environment(&self) -> bool {
@@ -351,6 +370,18 @@ mod tests {
         let passwords = Passwords::new(Password::Environment("p".into())).unwrap();
         let changed = passwords.change(None, None, ("s", true), &settings).await;
         assert!(matches!(changed, Err(NotChanged::Environment)));
+    }
+
+    #[test]
+    fn a_password_of_the_environment_keeps_its_mark() {
+        let after = |text: &str, former| {
+            let password = Password::Environment(text.into());
+            Passwords::after(password, former).unwrap().mark()
+        };
+        let first = Some(bcrypt::hash("p", 4).unwrap());
+        assert_eq!(after("p", &first), first);
+        assert_ne!(after("q", &first), first);
+        assert_ne!(after("p", &Some("broken".into())), first);
     }
 
     #[test]

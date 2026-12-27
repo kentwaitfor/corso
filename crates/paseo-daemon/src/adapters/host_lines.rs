@@ -6,10 +6,12 @@ use std::task::{Context, Poll, ready};
 
 use axum::Error;
 use axum::extract::ws::{CloseFrame, Message};
+use axum::http::{HeaderMap, HeaderValue};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use paseo_core::hosts::{Place, Target};
 use tokio::net::UnixStream;
 use tokio_tungstenite::client_async_with_config;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{self, protocol};
 
 use super::relay_socket::{RelaySocket, Transport, limits, stream_to};
@@ -17,9 +19,22 @@ use super::relay_socket::{RelaySocket, Transport, limits, stream_to};
 /// A WebSocket that this daemon opened, in the same form as one that it was asked for.
 pub struct HostSocket(RelaySocket);
 
+/// The header by which two of these daemons tell each other that both can show keys, and its value.
+pub const KEYS: (&str, &str) = ("paseo-keys", "1");
+
+/// A connection, and whether the other side can show a key.
+pub struct Dialed {
+    pub socket: HostSocket,
+    pub has_keys: bool,
+}
+
+pub fn has_keys(headers: &HeaderMap) -> bool {
+    headers.get(KEYS.0).is_some_and(|value| value == KEYS.1)
+}
+
 /// `largest` is the largest message that may come in, in bytes. No error names the address, because a password can
 /// be in it.
-pub async fn dial(target: &Target, home: &Path, largest: usize) -> anyhow::Result<HostSocket> {
+pub async fn dial(target: &Target, home: &Path, largest: usize) -> anyhow::Result<Dialed> {
     let (stream, address): (Box<dyn Transport>, &str) = match &target.place {
         Place::Web(url) => (stream_to(url).await?, url.as_str()),
         Place::Socket(path) => {
@@ -32,9 +47,16 @@ pub async fn dial(target: &Target, home: &Path, largest: usize) -> anyhow::Resul
         }
         Place::Ssh(_) => anyhow::bail!("this daemon cannot connect over SSH yet"),
     };
-    let opened = client_async_with_config(address, stream, Some(limits(largest)));
-    let (socket, _) = opened.await?;
-    Ok(HostSocket(socket))
+    let mut request = address.into_client_request()?;
+    let (name, value) = KEYS;
+    let headers = request.headers_mut();
+    headers.insert(name, HeaderValue::from_static(value));
+    let opened = client_async_with_config(request, stream, Some(limits(largest)));
+    let (socket, answer) = opened.await?;
+    Ok(Dialed {
+        socket: HostSocket(socket),
+        has_keys: has_keys(answer.headers()),
+    })
 }
 
 impl Stream for HostSocket {

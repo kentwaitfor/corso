@@ -6,14 +6,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::extract::ws::Message;
+use futures_util::future::Either;
 use futures_util::{SinkExt, StreamExt};
-use paseo_core::hosts::{Target, Trouble};
+use paseo_core::hosts::{HostKey, Target, Trouble};
 use paseo_protocol::{
     ClientFrame, DaemonPermission, HostsLinkAck, HostsLinkOpenRequest,
     HostsLinkOpenResponsePayload, HostsRouteCloseRequest, HostsRouteClosedPayload,
     HostsRouteFramePayload, HostsRouteFrameRequest, RpcErrorMessagePayload, SessionInboundMessage,
     WSSessionInbound, encode,
 };
+use paseo_relay::MachineKeys;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -23,7 +25,8 @@ use uuid::Uuid;
 use super::Fault;
 use super::budget::{Budget, Share};
 use super::frames::{self, Passed};
-use crate::adapters::host_lines::{HostSocket, dial};
+use super::keyed::{self, Sealed};
+use crate::adapters::host_lines::{Dialed, HostSocket, dial};
 use crate::connections::server_info::PASEO_VERSION;
 use crate::connections::wire::{self, Incoming, Wire};
 
@@ -40,7 +43,11 @@ const HELD: usize = 128 * 1024 * 1024;
 pub struct Card {
     pub client: String,
     pub label: String,
+    pub keys: MachineKeys,
 }
+
+/// A connection in the open or an encrypted one.
+type Line = Either<HostSocket, Sealed<HostSocket>>;
 
 /// What the other daemon says about itself.
 #[derive(Debug, Clone)]
@@ -56,18 +63,35 @@ pub struct Info {
 /// A connection whose other side said who it is.
 pub struct Met {
     pub info: Info,
-    socket: HostSocket,
+    /// The key that the other side showed. `None` if it cannot show one.
+    pub key: Option<HostKey>,
+    socket: Line,
 }
 
-/// Connects and says hello.
-pub async fn meet(target: &Target, home: &Path, card: &Card) -> Result<Met, Trouble> {
+/// Connects and says hello. Once the `key` of the other daemon is known, no other one will do.
+pub async fn meet(
+    target: &Target,
+    key: Option<&HostKey>,
+    home: &Path,
+    card: &Card,
+) -> Result<Met, Trouble> {
     let met = tokio::time::timeout(GREETING, async {
         let dialed = dial(target, home, wire::LARGEST).await;
-        let mut socket = dialed.map_err(|error| {
+        let Dialed { socket, has_keys } = dialed.map_err(|error| {
             tracing::debug!("cannot reach a host: {error:#}");
             Trouble::Unreachable
         })?;
-        let hello = Message::Text(hello(target, card).to_string().into());
+        let (mut socket, key, password): (Line, _, _) = match (has_keys, key) {
+            (true, key) => {
+                let called = keyed::call(socket, &card.keys, key, &card.label, target).await;
+                let (socket, key) = called?;
+                (Either::Right(socket), Some(key), None)
+            }
+            (false, Some(_)) => return Err(Trouble::OtherDaemon),
+            (false, None) => (Either::Left(socket), None, target.password.as_deref()),
+        };
+        let hello = hello(target, card, password).to_string();
+        let hello = Message::Text(hello.into());
         socket.send(hello).await.map_err(|_| Trouble::Unreachable)?;
         let mut incoming = Incoming::new(Wire::of_daemon(true, true));
         while let Some(Ok(message)) = socket.next().await {
@@ -79,7 +103,7 @@ pub async fn meet(target: &Target, home: &Path, card: &Card) -> Result<Met, Trou
                             // This side did not offer it.
                             info.wire = info.wire.uncompressed();
                         }
-                        return Ok(Met { info, socket });
+                        return Ok(Met { info, key, socket });
                     }
                 }
                 Some(Message::Close(frame)) => {
@@ -104,7 +128,7 @@ fn ended(reason: Option<&str>) -> Trouble {
     }
 }
 
-fn hello(target: &Target, card: &Card) -> Value {
+fn hello(target: &Target, card: &Card, password: Option<&str>) -> Value {
     let (platform, system) = match cfg!(target_os = "macos") {
         true => ("macos", "macOS"),
         false => ("linux", "Linux"),
@@ -134,7 +158,7 @@ fn hello(target: &Target, card: &Card) -> Value {
         "hostLink": true,
         "capabilities": able,
     });
-    if let Some(password) = &target.password {
+    if let Some(password) = password {
         hello["auth"] = json!({ "kind": "password", "password": password });
     }
     hello
@@ -206,7 +230,7 @@ struct Queued {
 
 /// The end of a link that does the work.
 pub struct Work {
-    socket: HostSocket,
+    socket: Line,
     wire: Wire,
     queue: mpsc::UnboundedReceiver<Queued>,
 }
@@ -528,12 +552,13 @@ mod tests {
         let card = Card {
             client: "c".into(),
             label: "l".into(),
+            keys: MachineKeys::make(rand::fill),
         };
-        let hello = |address| hello(&Target::read(address).unwrap(), &card);
-        let far = hello("tcp://b:1?password=p");
+        let hello = |address, password| hello(&Target::read(address).unwrap(), &card, password);
+        let far = hello("tcp://b:1?password=p", Some("p"));
         assert_eq!(far["auth"], json!({ "kind": "password", "password": "p" }));
         assert_eq!(far["capabilities"]["frame_codecs"], json!(["deflate-raw"]));
-        let near = hello("tcp://127.0.0.1:1");
+        let near = hello("tcp://127.0.0.1:1", None);
         assert!(near.get("auth").is_none());
         assert!(near["capabilities"].get("frame_codecs").is_none());
     }

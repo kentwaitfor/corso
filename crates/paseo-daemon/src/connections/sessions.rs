@@ -31,6 +31,8 @@ pub enum Proof {
     Header,
     /// The password was in the first message.
     Hello,
+    /// It is a daemon that showed its key.
+    Key,
     /// The daemon has no password.
     None,
 }

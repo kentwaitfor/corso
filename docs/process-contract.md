@@ -173,11 +173,12 @@ Found from `PASEO_HOME`, or `~/.paseo`. It is private to the user.
 | `plugins/`, `plugin-settings/`, `cache/`, `runtime/` | Plugins, provider catalog, helper processes |
 | `terminal-worker/`, `terminal-worker.log` | Terminal workers, with their secrets |
 | `hosts.json`, `push-tokens.json` | Connected hosts and notification tokens |
+| `machine-key.json`, `machines.json` | Only in the port: its own key for other daemons, and the machines that may connect with theirs |
 | `daemon.log` | The log. It rotates |
 
 Clients may never read `local-credential*`, `daemon-keypair.json*`, `hub-relationship*`,
-`hub-credentials.json*`, `hosts.json*` or `terminal-worker/`, not even as the owner. Other files outside the
-"read back" row need owner rights.
+`hub-credentials.json*`, `hosts.json*` or `terminal-worker/`, not even as the owner. In the port the same holds for
+`machine-key.json*` and `machines.json*`. Other files outside the "read back" row need owner rights.
 
 The log is one JSON object on each line, at level `info`. `PASEO_LOG_FORMAT` and `log.file.path` change that.
 Authorization and WebSocket protocol headers are blanked. A failed start writes a fatal line there and to

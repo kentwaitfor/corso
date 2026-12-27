@@ -161,7 +161,7 @@ fn tcp(address: &str) -> Option<Target> {
     }
     let scheme = if secure == Some(true) { "wss" } else { "ws" };
     let place = Place::Web(Url::parse(&format!("{scheme}://{endpoint}/ws")).ok()?);
-    Some(secrets.target(place, format!("tcp://{endpoint}")))
+    secrets.target(place, format!("tcp://{endpoint}"))
 }
 
 fn web(address: &str) -> Option<Target> {
@@ -189,7 +189,7 @@ fn web(address: &str) -> Option<Target> {
             url.query_pairs_mut().clear().extend_pairs(others);
         }
     }
-    Some(secrets.target(Place::Web(url), description))
+    secrets.target(Place::Web(url), description)
 }
 
 fn ssh(address: &str) -> Option<Target> {
@@ -229,7 +229,7 @@ fn ssh(address: &str) -> Option<Target> {
         port,
         daemon_port,
     };
-    Some(secrets.target(Place::Ssh(place), description))
+    secrets.target(Place::Ssh(place), description)
 }
 
 /// `ssh` would take a name with a dash in front for an option.
@@ -297,15 +297,21 @@ impl Secrets {
         true
     }
 
-    fn target(self, place: Place, description: String) -> Target {
+    /// `None` if the address does not say whose code it is, because then anybody could get it.
+    fn target(self, place: Place, description: String) -> Option<Target> {
         let given = |value: Option<String>| value.filter(|value| !value.is_empty());
-        Target {
+        let has_key = self.key.is_some();
+        let key = given(self.key);
+        if key.is_none() && (has_key || given(self.code.clone()).is_some()) {
+            return None;
+        }
+        Some(Target {
             place,
             description,
             password: given(self.password),
-            key: given(self.key),
+            key,
             code: given(self.code),
-        }
+        })
     }
 }
 
@@ -446,11 +452,30 @@ mod tests {
     }
 
     #[test]
+    fn a_code_is_only_for_the_daemon_with_the_key() {
+        for start in ["tcp://b:1?", "ws://b/x?a=1&", "ssh://b?"] {
+            for wrong in ["daemonCode=c", "daemonCode=c&daemonKey=", "daemonKey="] {
+                let address = format!("{start}{wrong}");
+                assert_eq!(
+                    Target::read(&address),
+                    Err(TargetError::Invalid),
+                    "{address}"
+                );
+            }
+            assert!(Target::read(&format!("{start}daemonKey=k&daemonCode=c")).is_ok());
+            assert!(Target::read(&format!("{start}daemonCode=")).is_ok());
+        }
+    }
+
+    #[test]
     fn secrets_are_kept_apart() {
         for (address, bare) in [
             ("tcp://b:1?password=p&ssl=true", "tcp://b:1?ssl=true"),
             ("ws://b/x?a=1&pass%77ord=p&daemonKey=k", "ws://b/x?a=1"),
-            ("ssh://b?daemonPort=2&daemonCode=c", "ssh://b?daemonPort=2"),
+            (
+                "ssh://b?daemonPort=2&daemonKey=k&daemonCode=c",
+                "ssh://b?daemonPort=2",
+            ),
             ("tcp://b:1?password=p", "tcp://b:1"),
             ("b:1", "b:1"),
         ] {

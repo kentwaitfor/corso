@@ -18,10 +18,21 @@ pub enum Name {
     Stop,
     Restart,
     Status,
+    Invite,
+    Machines,
+    Forget,
 }
 
 impl Name {
-    const ALL: [Self; 4] = [Self::Start, Self::Status, Self::Stop, Self::Restart];
+    const ALL: [Self; 7] = [
+        Self::Start,
+        Self::Status,
+        Self::Stop,
+        Self::Restart,
+        Self::Invite,
+        Self::Machines,
+        Self::Forget,
+    ];
 
     pub fn find(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|name| name.as_str() == text)
@@ -33,6 +44,9 @@ impl Name {
             Self::Stop => "stop",
             Self::Restart => "restart",
             Self::Status => "status",
+            Self::Invite => "invite",
+            Self::Machines => "machines",
+            Self::Forget => "forget",
         }
     }
 
@@ -42,6 +56,11 @@ impl Name {
             Self::Stop => "Stop the daemon",
             Self::Restart => "Restart the daemon's worker and keep its supervisor",
             Self::Status => "Show the daemon and its address",
+            Self::Invite => {
+                "Show an address with which one other machine can connect to this daemon"
+            }
+            Self::Machines => "List the machines that can connect with a key of their own",
+            Self::Forget => "Take away the access of a machine",
         }
     }
 
@@ -50,7 +69,23 @@ impl Name {
             Self::Start => &FOR_START,
             Self::Stop => &FOR_STOP,
             Self::Restart => &FOR_RESTART,
-            Self::Status => &[],
+            Self::Status | Self::Invite | Self::Machines | Self::Forget => &[],
+        }
+    }
+
+    /// What the command needs besides options.
+    fn wants(self) -> Option<&'static str> {
+        match self {
+            Self::Forget => Some("machine"),
+            _ => None,
+        }
+    }
+
+    /// The command with everything that can follow.
+    fn usage(self) -> String {
+        match self.wants() {
+            Some(what) => format!("{} [options] <{what}>", self.as_str()),
+            None => format!("{} [options]", self.as_str()),
         }
     }
 }
@@ -204,6 +239,11 @@ pub enum Order {
         terminals: TerminalFate,
     },
     Status,
+    Invite,
+    Machines,
+    Forget {
+        id: String,
+    },
 }
 
 #[derive(Debug)]
@@ -225,13 +265,16 @@ pub enum Wrong {
 }
 
 /// The options as they were typed, with their values.
-struct Given(Vec<(&'static str, Option<String>)>);
+struct Given {
+    options: Vec<(&'static str, Option<String>)>,
+    word: Option<String>,
+}
 
 impl Given {
     fn read(name: Name, arguments: impl Iterator<Item = OsString>) -> Result<Self, Wrong> {
         let removed: &[_] = match name {
             Name::Start | Name::Restart => &REMOVED,
-            Name::Stop | Name::Status => &[],
+            _ => &[],
         };
         let known = |text: &str| {
             let mut all = FOR_ALL.iter().chain(&SILENT).chain(name.own_options());
@@ -242,11 +285,11 @@ impl Given {
             Some((one.0, one.1.then_some("<value>")))
         };
         let mut given = vec![];
-        let mut others = 0;
+        let mut words = vec![];
         let mut arguments = arguments.map(|text| text.to_string_lossy().into_owned());
         while let Some(text) = arguments.next() {
             if !text.starts_with('-') || text == "-" {
-                others += 1;
+                words.push(text);
                 continue;
             }
             let (option, joined) = match text.split_once('=') {
@@ -264,22 +307,36 @@ impl Given {
                 _ => return Err(Wrong::Usage(format!("unknown option '{text}'"))),
             }
         }
-        if others > 0 && !given.iter().any(|(name, _)| *name == "--help") {
+        let expected = usize::from(name.wants().is_some());
+        if given.iter().any(|(name, _)| *name == "--help") {
+            words.clear();
+        } else if words.len() > expected {
+            let ending = if expected == 1 { "" } else { "s" };
             return Err(Wrong::Usage(format!(
-                "too many arguments for '{}'. Expected 0 arguments but got {others}.",
-                name.as_str()
+                "too many arguments for '{}'. Expected {expected} argument{ending} but got {}.",
+                name.as_str(),
+                words.len()
             )));
+        } else if let Some(what) = name.wants().filter(|_| words.is_empty()) {
+            return Err(Wrong::Usage(format!("missing required argument '{what}'")));
         }
-        Ok(Self(given))
+        Ok(Self {
+            options: given,
+            word: words.pop(),
+        })
     }
 
     fn has(&self, name: &str) -> bool {
-        self.0.iter().any(|(given, _)| *given == name)
+        self.options.iter().any(|(given, _)| *given == name)
     }
 
     /// The last one counts.
     fn value(&self, name: &str) -> Option<&str> {
-        let mut same = self.0.iter().rev().filter(|(given, _)| *given == name);
+        let mut same = self
+            .options
+            .iter()
+            .rev()
+            .filter(|(given, _)| *given == name);
         same.next()?.1.as_deref()
     }
 
@@ -328,7 +385,7 @@ impl Given {
                 let message = format!("{option} requires a non-empty value.");
                 return Err(Failure::new("TARGET_INVALID", message));
             }
-            let mut all = self.0.iter().filter(|(given, _)| *given == option);
+            let mut all = self.options.iter().filter(|(given, _)| *given == option);
             let first = all.next();
             if all.any(|other| Some(other) != first) {
                 let message = format!("Conflicting duplicate {option} selectors.");
@@ -385,6 +442,11 @@ impl Given {
                 },
             },
             Name::Status => Order::Status,
+            Name::Invite => Order::Invite,
+            Name::Machines => Order::Machines,
+            Name::Forget => Order::Forget {
+                id: self.word.clone().unwrap_or_default(),
+            },
         })
     }
 
@@ -441,15 +503,15 @@ pub fn help(name: Name) -> String {
     let options = FOR_ALL.iter().chain(name.own_options());
     let options = options.map(|one| (one.term(), one.about));
     format!(
-        "Usage: paseo-daemon {} [options]\n\n{}\n\nOptions:\n{}",
-        name.as_str(),
+        "Usage: paseo-daemon {}\n\n{}\n\nOptions:\n{}",
+        name.usage(),
         name.about(),
         columns(options)
     )
 }
 
 pub fn overview() -> String {
-    let commands = Name::ALL.map(|name| (format!("{} [options]", name.as_str()), name.about()));
+    let commands = Name::ALL.map(|name| (name.usage(), name.about()));
     let import = (
         "import [options]".to_owned(),
         "Copy projects and chats from Paseo",
@@ -545,5 +607,11 @@ mod tests {
         assert_eq!(told(Name::Stop, "--timeout"), missing);
         let many = "too many arguments for 'stop'. Expected 0 arguments but got 2.";
         assert_eq!(told(Name::Stop, "a b"), many);
+        let missing = "missing required argument 'machine'";
+        assert_eq!(told(Name::Forget, "--json"), missing);
+        let many = "too many arguments for 'forget'. Expected 1 argument but got 2.";
+        assert_eq!(told(Name::Forget, "a b"), many);
+        let id = "mch_1".into();
+        assert_eq!(order(Name::Forget, "mch_1"), Order::Forget { id });
     }
 }

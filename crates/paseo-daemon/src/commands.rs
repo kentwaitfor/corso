@@ -1,11 +1,13 @@
 //! `paseo-daemon start`, `stop`, `restart` and `status`: what `paseo daemon` does with a daemon on this computer, in the
-//! same words and with the same exit codes.
+//! same words and with the same exit codes. `invite`, `machines` and `forget` are about daemons on other machines that
+//! use this one.
 //!
 //! They find the daemon by the lock file of its data folder, so each of them also works with a daemon that the other
 //! program started.
 
 mod client;
 mod failure;
+mod machines;
 mod options;
 mod restart;
 mod start;
@@ -81,6 +83,9 @@ async fn follow(home: &Path, order: Order) -> Result<Outcome, Failure> {
         Order::Stop { limit, how } => stop::stop(home, limit, how).await,
         Order::Restart { limit, terminals } => restart::restart(home, limit, terminals).await,
         Order::Status => status::status(home).await,
+        Order::Invite => machines::invite(home).await,
+        Order::Machines => machines::list(home).await,
+        Order::Forget { id } => machines::forget(home, &id).await,
     }
 }
 

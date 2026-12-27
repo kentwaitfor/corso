@@ -29,6 +29,7 @@ pub mod lock_file;
 pub mod log_file;
 pub mod log_lines;
 pub mod machine;
+pub mod machine_file;
 pub mod mock;
 pub mod omp;
 pub mod opencode;

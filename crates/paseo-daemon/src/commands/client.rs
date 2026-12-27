@@ -9,7 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, UnixStream};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::failure::Failure;
 use super::{PAUSE, quoted};
@@ -18,6 +18,7 @@ use crate::adapters::listening::Address;
 use crate::adapters::lock_file::Instance;
 use crate::config::log_of;
 use crate::connections::PASEO_VERSION;
+use crate::connections::machine_door::{self, Answer, Question};
 use crate::lifecycle::TerminalFate;
 
 pub const LOST: &str = "DAEMON_CONNECTION_LOST";
@@ -157,6 +158,50 @@ impl Client {
     }
 }
 
+/// Asks something that only the user's own socket answers.
+pub async fn ask_owner(
+    home: &Path,
+    question: &Question,
+    limit: Duration,
+) -> Result<Answer, Failure> {
+    let Some(daemon) = Instance::running(home)? else {
+        return Err(not_running(home));
+    };
+    let (_, owner) = wait_until_ready(home, &daemon, limit).await?;
+    let unable = || {
+        let message =
+            "This daemon does not know other machines by keys. Restart it after an update.";
+        Failure::new("UNSUPPORTED", message)
+    };
+    let address = owner.ok_or_else(unable)?.parse()?;
+    let asked = async {
+        let stream = reach(address).await?;
+        let url = format!("ws://localhost{}", machine_door::PATH);
+        let opened = tokio_tungstenite::client_async(url, stream).await;
+        let (mut socket, _) = opened.map_err(|error| match error {
+            Error::Http(_) => unable(),
+            error => Failure::new(UNREACHABLE, error.to_string()),
+        })?;
+        let question = serde_json::to_string(question).map_err(Failure::unknown)?;
+        let sent = socket.send(Message::text(question)).await;
+        sent.map_err(|error| Failure::new(LOST, error.to_string()))?;
+        let answer = next(&mut socket).await?;
+        let _ = socket.close(None).await;
+        serde_json::from_value(answer).map_err(Failure::unknown)
+    };
+    let late = |_| Err(Failure::new(TOO_LATE, "The daemon did not answer in time"));
+    timeout(limit, asked).await.unwrap_or_else(late)
+}
+
+fn not_running(home: &Path) -> Failure {
+    let message = format!(
+        "Daemon is not running for {}. Start with: paseo-daemon start --home {}",
+        home.display(),
+        quoted(home)
+    );
+    Failure::new(NOT_RUNNING, message)
+}
+
 /// Where it listens for everybody, and where only for the user.
 async fn wait_until_ready(
     home: &Path,
@@ -166,12 +211,7 @@ async fn wait_until_ready(
     let deadline = Instant::now() + limit;
     loop {
         let Some(now) = Instance::running(home)? else {
-            let message = format!(
-                "Daemon is not running for {}. Start with: paseo-daemon start --home {}",
-                home.display(),
-                quoted(home)
-            );
-            return Err(Failure::new(NOT_RUNNING, message));
+            return Err(not_running(home));
         };
         if !now.is_same(daemon) {
             let (home, pid) = (home.display(), now.pid());
@@ -242,14 +282,18 @@ fn hello(client_id: String, password: Option<String>) -> Value {
     hello
 }
 
-async fn open(address: Address, hello: Value) -> Result<Client, Failure> {
+async fn reach(address: Address) -> Result<Box<dyn Transport>, Failure> {
     let failed = |error: std::io::Error| Failure::new(UNREACHABLE, error.to_string());
-    let stream: Box<dyn Transport> = match address {
+    Ok(match address {
         Address::Network { host, port } => {
             Box::new(TcpStream::connect((&*host, port)).await.map_err(failed)?)
         }
         Address::Socket(path) => Box::new(UnixStream::connect(path).await.map_err(failed)?),
-    };
+    })
+}
+
+async fn open(address: Address, hello: Value) -> Result<Client, Failure> {
+    let stream = reach(address).await?;
     let opened = tokio_tungstenite::client_async("ws://localhost/ws", stream).await;
     let (socket, _) = opened.map_err(|error| Failure::new(UNREACHABLE, error.to_string()))?;
     let mut client = Client {
