@@ -3,6 +3,7 @@
 use std::fmt::{Debug, Write as _};
 use std::io::Write as _;
 
+use corso_system::log_values::{self, Shared};
 use jiff::ZonedDateTime;
 use serde_json::{Map, Value, json};
 use tracing::field::{Field, Visit};
@@ -10,10 +11,17 @@ use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
 use crate::config::LogFormat;
-use crate::log_values::{self, Shared};
 
 /// The mark of what ends the daemon. The log always has it.
 pub const FATAL: &str = "fatal";
+
+/// The crates that the daemon is made of. Their modules have the names that they had when it was one crate.
+const PARTS: [&str; 4] = [
+    "corso_daemon",
+    "corso_mock_provider",
+    "corso_providers",
+    "corso_system",
+];
 
 /// Paseo leaves these out wherever a request could bring them.
 const HIDDEN: [&str; 2] = ["authorization", "sec-websocket-protocol"];
@@ -97,8 +105,10 @@ fn module(target: &str) -> Option<String> {
     if target == FATAL {
         return None;
     }
-    let own = target.strip_prefix("corso_daemon::");
-    let last = own.and_then(|own| own.rsplit("::").next());
+    let last = match target.split_once("::") {
+        Some((part, path)) if PARTS.contains(&part) => path.rsplit("::").next(),
+        _ => None,
+    };
     Some(last.map_or_else(|| target.into(), |last| last.replace('_', "-")))
 }
 
@@ -244,7 +254,9 @@ fn about(module: Option<String>, mut fields: Map<String, Value>) -> Map<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::log_values::Json;
+    use corso_system::log_values::Json;
+    use std::fs;
+    use std::path::Path;
     use std::sync::{Arc, Mutex};
     use tracing_subscriber::layer::SubscriberExt;
 
@@ -354,8 +366,32 @@ mod tests {
     fn a_line_says_who_wrote_it() {
         let named = |target| module(target).unwrap_or_default();
         assert_eq!(named("corso_daemon::adapters::codex"), "codex");
+        assert_eq!(named("corso_system::leftovers"), "leftovers");
         assert_eq!(named("hyper::client"), "hyper::client");
         assert_eq!(named("corso_daemon"), "corso_daemon");
         assert_eq!(named(FATAL), "");
+    }
+
+    #[test]
+    fn every_part_of_the_daemon_is_known() {
+        // These are no parts of it. Their lines keep the whole name, as those of any library.
+        let others = [
+            "core",
+            "highlight",
+            "protocol",
+            "relay",
+            "screen",
+            "terminals",
+        ];
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut found: Vec<_> = fs::read_dir(crates)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .filter(|entry| entry.path().join("Cargo.toml").exists())
+            .map(|entry| entry.file_name().into_string().unwrap().replace('-', "_"))
+            .filter(|name| !others.iter().any(|other| *name == format!("corso_{other}")))
+            .collect();
+        found.sort();
+        assert_eq!(found, PARTS);
     }
 }

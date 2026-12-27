@@ -272,8 +272,9 @@ pub async fn take_back(folder: &str, index: i64) -> Result<(), NotDone> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     /// Has `main`, and `side` only on `origin`.

@@ -1,10 +1,10 @@
 //! The pictures of Codex: those that a tool gave back, that Codex made, and that it looked at.
 
 use corso_core::timeline::{ToolCall, ToolStatus};
+use corso_providers::pictures::{self, Album, Picture, taken};
 use serde_json::{Value, json};
 
 use super::conversation::text;
-use crate::adapters::pictures::{self, Album, Picture, taken};
 
 /// Keeps the pictures of a finished item, and notes in it how they are shown.
 pub async fn keep(album: &Album, item: &mut Value) {
@@ -124,9 +124,9 @@ pub fn failed(item: &Value) -> Option<ToolCall> {
 #[cfg(test)]
 mod tests {
     use corso_core::timeline::Item;
+    use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// The texts of the messages that show an item's pictures.
     async fn shown(home: &TestFolder, mut item: Value) -> Vec<String> {

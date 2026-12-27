@@ -2,9 +2,9 @@ use std::fs::Permissions;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use corso_core::skills::State;
+use corso_system::files::TestFolder;
 
 use super::*;
-use crate::adapters::files::TestFolder;
 
 const KIT: [&str; 3] = ["paseo", "paseo-advisor", "paseo-help"];
 

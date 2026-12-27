@@ -10,10 +10,9 @@ use corso_core::agents::{
     Variables, Visibility,
 };
 use corso_core::timeline::Metric;
+use corso_system::files;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-
-use crate::adapters::files;
 
 pub struct Records {
     folder: PathBuf,
@@ -581,9 +580,9 @@ mod tests {
     use std::fs;
 
     use corso_core::agents::{Change, Outcome, Status};
+    use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn agent() -> Agent {
         let plan = Plan {

@@ -8,17 +8,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use corso_providers::ProviderError;
+use corso_providers::program::{Language, Line, Program, installed};
+use corso_system::child::{ProcessGroup, Refusal, lock};
+use corso_system::files;
+use corso_system::launch::{self, Launch};
+use corso_system::starting::output_of;
 use rustix::process::Pid;
 use serde_json::{Map, Value, json};
 use tokio::process::Command;
 use tokio::sync::mpsc;
-
-use crate::adapters::child::{ProcessGroup, Refusal, lock};
-use crate::adapters::files;
-use crate::adapters::launch::{self, Launch};
-use crate::adapters::program::{Language, Line, Program, installed};
-use crate::adapters::starting::output_of;
-use crate::providers::ProviderError;
 
 const HELPER: &str = "claude-helper";
 /// Claude Code reads the project and starts its MCP servers before it answers.
@@ -390,17 +389,11 @@ impl Helper {
     }
 
     /// Stops the turn, and takes back the messages that Claude has not read. `false` if Claude may still begin a message that was sent before.
-    pub async fn interrupt(&self, unread: &[String]) -> bool {
+    pub async fn interrupt(&self, unread: &[String]) -> Result<bool, ProviderError> {
         let unread = json!({ "unread": unread });
-        match self.ask(INTERRUPT_LIMIT, "interrupt", unread).await {
-            Ok(receipt) => receipt["still_queued"]
-                .as_array()
-                .is_none_or(|queued| queued.is_empty()),
-            Err(error) => {
-                tracing::warn!(%error, "Claude did not stop");
-                false
-            }
-        }
+        let receipt = self.ask(INTERRUPT_LIMIT, "interrupt", unread).await?;
+        let queued = receipt["still_queued"].as_array();
+        Ok(queued.is_none_or(|queued| queued.is_empty()))
     }
 
     /// Nobody hears of the conversation any more. `false` if it was closed already.
@@ -512,8 +505,9 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn a_package_has_the_helper_beside_the_daemon_or_in_the_resources_of_an_app() {

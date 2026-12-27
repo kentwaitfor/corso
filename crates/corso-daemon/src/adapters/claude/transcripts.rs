@@ -9,12 +9,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 use corso_core::agents::Earlier;
+use corso_providers::{ProviderError, Search};
 use serde_json::Value;
 use uuid::Uuid;
 
 use super::background::tag;
 use super::text::is_noise;
-use crate::providers::{ProviderError, Search};
 
 /// Files to read at the same time.
 const READERS: usize = 4;
@@ -336,10 +336,10 @@ fn preview(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn save(config: &Path, cwd: &str, name: &str, records: &[Value]) -> PathBuf {
         let folder = folder(config, cwd);

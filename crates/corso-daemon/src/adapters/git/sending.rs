@@ -145,8 +145,9 @@ async fn mark(folder: &str, sent: &Place, remote: &str) -> Result<bool, Failure>
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     /// Two copies of a repository. Changes go from one to the other through `there`.

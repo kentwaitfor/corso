@@ -8,13 +8,13 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use corso_system::files;
+use corso_system::processes::ProcessId;
 use rustix::process::getuid;
 use sha2::{Digest, Sha256};
 use tokio::net::UnixListener;
 
 use super::record::{RecordId, folder, remove};
-use crate::adapters::files;
-use crate::adapters::processes::ProcessId;
 
 /// How long the path of a socket can be.
 const LONGEST: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
@@ -129,8 +129,9 @@ fn prepare(candidate: &Candidate) -> io::Result<()> {
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[tokio::test]
     async fn a_worker_listens_in_the_first_folder_that_nobody_else_can_open() {

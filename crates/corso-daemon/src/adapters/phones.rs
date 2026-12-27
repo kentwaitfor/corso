@@ -3,14 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use corso_core::pushes::{Message, Phone, Phones, Preferences, from_address};
+use corso_system::files;
+use corso_system::http::Api;
 use futures_util::future::join_all;
 use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
-
-use super::files;
-use super::http::Api;
 
 /// The service that Paseo's app uses. It passes messages on to Apple and Google.
 const SERVICE: &str = "https://exp.host/--/api/v2/push/send";
@@ -159,10 +158,10 @@ mod tests {
 
     use axum::http::StatusCode;
     use axum::{Json, Router, routing::post};
+    use corso_system::files::TestFolder;
     use tokio::net::TcpListener;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn phones_are_kept_as_paseo_does() {

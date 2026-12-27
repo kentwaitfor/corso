@@ -662,12 +662,12 @@ fn run_in(content: &Value) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use corso_providers::pictures::Album;
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
     use crate::adapters::claude::replay;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::pictures::Album;
 
     /// A saved conversation with the files of its helpers.
     struct Conversation(TestFolder);

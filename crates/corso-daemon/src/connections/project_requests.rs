@@ -7,11 +7,11 @@ use corso_protocol::{
     ProjectCreateDirectoryResponse, ProjectCreateDirectoryResponsePayload, ProjectRenameRequest,
     ProjectRenameResponse, ProjectRenameResponsePayload, SessionOutboundMessage as Answer,
 };
+use corso_system::clock::now;
 
 use super::Daemon;
 use super::journal;
 use super::outbox::Outbox;
-use crate::clock::now;
 use crate::workspaces::OpenError;
 
 mod cloning;

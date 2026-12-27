@@ -12,6 +12,7 @@ use corso_core::workspaces::{Wishes, Workspace};
 use corso_protocol::{
     CreationSnapshot, CreationSnapshotFailedStage, CreationSnapshotKind, CreationSnapshotPhase,
 };
+use corso_system::files;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -21,7 +22,6 @@ use super::naming::Namer;
 use super::new_worktrees::{self, Wish};
 use super::retiring::Retiring;
 use super::{describe, describe_agent};
-use crate::adapters::files;
 use crate::adapters::storage::digest;
 use crate::adapters::uploads::{Content, Words};
 use crate::agents::{AgentError, Agents, When, modernize};
@@ -919,12 +919,13 @@ fn wanted<'a>(
 
 #[cfg(test)]
 mod tests {
+    use corso_mock_provider::Mock;
+    use corso_providers::Provider;
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::mock::Mock;
     use crate::adapters::storage::Storage;
     use crate::catalogs::{Catalogs, Known, Providers};
-    use crate::providers::Provider;
     use crate::workspaces::Filter;
 
     fn agent(id: &str, cwd: &str, text: Option<&str>) -> NewAgent {

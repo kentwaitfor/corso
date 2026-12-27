@@ -11,12 +11,11 @@ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use base64::prelude::BASE64_STANDARD;
 use corso_core::agents::{Picture, Prompt};
 use corso_core::pictures::{self, Fit};
+use corso_system::files::{private_folder, write_private};
+use corso_system::shrink::shrink;
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
 use uuid::Uuid;
-
-use super::files::{private_folder, write_private};
-use super::shrink::shrink;
 
 /// The largest picture that is read, in bytes.
 const LARGEST: u64 = 50 * 1024 * 1024;
@@ -387,8 +386,9 @@ fn plain_name(asked: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx\
                        0gAAAABJRU5ErkJggg==";

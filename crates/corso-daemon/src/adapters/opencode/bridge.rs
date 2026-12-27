@@ -13,15 +13,15 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use corso_core::agents::{ToolServer, ToolServers};
 use corso_core::timeline::McpTool;
+use corso_providers::ProviderError;
+use corso_system::child::lock;
+use corso_system::http::Api;
 use hyper::Method;
 use serde_json::{Map, Value, json};
 use tokio::task::AbortHandle;
 
-use super::super::child::lock;
 use super::mcp::{CALL_LIMIT, Client, Problem, Tool};
 use super::options::server_tool;
-use crate::adapters::http::Api;
-use crate::providers::ProviderError;
 
 /// The server of the daemon's own tools. The plugin gives them this name, too.
 const OWN: &str = "paseo";
@@ -454,10 +454,10 @@ fn in_words(found: &Value) -> String {
 mod tests {
     use axum::Json;
     use corso_core::agents::RemoteServer;
+    use corso_system::http::collect;
     use url::Url;
 
     use super::*;
-    use crate::adapters::http::collect;
 
     /// A tool server whose tools say what they were given.
     async fn server(tool: &'static str) -> ToolServer {

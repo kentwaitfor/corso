@@ -3,9 +3,8 @@
 use std::net::IpAddr;
 
 use axum::http::{HeaderMap, HeaderName, header};
+use corso_system::log_values::Shared;
 use uuid::Uuid;
-
-use crate::log_values::Shared;
 
 /// A connection that came to this daemon's own address.
 pub fn direct(address: Option<IpAddr>, headers: &HeaderMap) -> Shared {

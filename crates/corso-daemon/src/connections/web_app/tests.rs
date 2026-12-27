@@ -1,8 +1,8 @@
 use axum::body::to_bytes;
 use axum::http::HeaderName;
+use corso_system::files::TestFolder;
 
 use super::*;
-use crate::adapters::files::TestFolder;
 use crate::config::Proxies;
 
 const PAGE: &str = "<!DOCTYPE html><html><head></head><body>app</body></html>";

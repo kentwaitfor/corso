@@ -10,6 +10,9 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use corso_system::files;
+use corso_system::processes::ProcessId;
+use corso_system::starting::{Start, output_of};
 use corso_terminals::Starter;
 use futures_util::future::BoxFuture;
 use tracing::level_filters::LevelFilter;
@@ -19,10 +22,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use super::record::{MARKER, Record, RecordId, folder, path_of, read};
 use super::runtime;
 use super::serve::{Setup, serve};
-use crate::adapters::files;
 use crate::adapters::log_lines::LogLines;
-use crate::adapters::processes::ProcessId;
-use crate::adapters::starting::{Start, output_of};
 use crate::config::LogFormat;
 
 /// The first option when this program becomes the launcher.

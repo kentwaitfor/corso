@@ -2,15 +2,15 @@
 //! on in the copy. Files stay as they are: Codex cannot take them back.
 
 use corso_core::timeline::Cut;
+use corso_providers::speed::NORMAL;
+use corso_providers::{Extent, ProviderError, Rewound};
+use corso_system::child::lock;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use super::server::refused;
 use super::setup::Version;
 use super::{Talk, history};
-use crate::adapters::child::lock;
-use crate::providers::speed::NORMAL;
-use crate::providers::{Extent, ProviderError, Rewound};
 
 /// From this version on, Codex can no longer take turns off the end of a conversation.
 const NO_ROLLBACK_SINCE: Version = Version(0, 156, 0);

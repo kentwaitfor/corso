@@ -6,14 +6,14 @@ use std::sync::{Mutex, Weak};
 use std::time::Duration;
 
 use corso_core::agents::Work;
+use corso_providers::{Event, ProviderError, What};
+use corso_system::child::{Refusal, lock};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::Talk;
 use super::conversation::text;
 use super::server::{Server, refused};
-use crate::adapters::child::{Refusal, lock};
-use crate::providers::{Event, ProviderError, What};
 
 /// How soon Codex is asked again while something runs, or after it could not say.
 const AGAIN: Duration = Duration::from_secs(5);
@@ -260,8 +260,9 @@ pub async fn watch(talk: Weak<Talk>, mut changed: watch::Receiver<()>) {
 mod tests {
     use std::collections::BTreeMap;
 
+    use corso_system::launch::Launch;
+
     use super::*;
-    use crate::adapters::launch::Launch;
 
     /// A Codex with the threads "own" and "other". `$1` is what it says about the commands of the
     /// other one.

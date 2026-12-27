@@ -8,9 +8,9 @@ use corso_protocol::{
     DaemonGetPairingOfferResponsePayload, SessionOutboundMessage,
 };
 use corso_relay::{Offer, Relay};
+use corso_system::identity::PublicKey;
 
 use super::{Daemon, settings};
-use crate::adapters::identity::PublicKey;
 use crate::config::RelayPlace;
 
 /// What a link says about this daemon, besides its id.

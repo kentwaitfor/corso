@@ -5,6 +5,9 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use corso_system::child::{ProcessGroup, lock};
+use corso_system::launch::{How, Launch};
+use corso_system::starting::Start;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -14,9 +17,6 @@ use uuid::Uuid;
 
 use super::server::Refused;
 use super::tools::{Commands, Printed};
-use crate::adapters::child::{ProcessGroup, lock};
-use crate::adapters::launch::{How, Launch};
-use crate::adapters::starting::Start;
 
 /// How long a command has to end by itself.
 const END_LIMIT: Duration = Duration::from_secs(2);

@@ -8,6 +8,8 @@ use corso_core::agents::{
     Setting, Thinking, Usage,
 };
 use corso_core::timeline::{Item, Task, ToolStatus};
+use corso_providers::{Event, ProviderError, What, own_names};
+use corso_system::child::Refusal;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
@@ -18,8 +20,6 @@ use super::{ID, failure};
 use crate::adapters::acp::form::{self, Form};
 use crate::adapters::acp::offer::{MODEL, Offer, THINKING};
 use crate::adapters::acp::requests::chosen;
-use crate::adapters::child::Refusal;
-use crate::providers::{Event, ProviderError, What, own_names};
 
 /// How long after its last words a turn is over that went on in the background.
 const SETTLED: Duration = Duration::from_millis(500);

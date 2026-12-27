@@ -1,9 +1,8 @@
 //! The form that an answer must have. Codex is stricter than JSON Schema: an object must name all
 //! of its fields, and must have every one of them.
 
+use corso_providers::ProviderError;
 use serde_json::{Map, Value};
-
-use crate::providers::ProviderError;
 
 /// Keywords whose value gives names to schemas.
 const NAMED: [&str; 5] = [

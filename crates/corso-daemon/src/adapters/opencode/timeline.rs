@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use corso_core::timeline::Item;
+use corso_providers::pictures::{self, Album};
 use indexmap::IndexMap;
 use serde_json::json;
 
@@ -12,7 +13,6 @@ use super::bridge::Tools;
 use super::details;
 use super::history::is_settled;
 use super::wire::{Assistant, Kind, Message, Part, Progress, ToolUse};
-use crate::adapters::pictures::{self, Album};
 
 /// The user's own name for a message, in what Paseo adds to it.
 pub const CLIENT_ID: &str = "paseoClientMessageId";

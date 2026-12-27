@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use corso_core::agents::{Answer, Change, Config, Mode, Outcome, Prompt, Session};
 use corso_core::timeline::{Item, ToolStatus};
+use corso_providers::{Event, What};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::providers::{Event, What};
 
 /// The program. `$1` is a script that says what else it does with a line. `answer` answers the
 /// line's request, and `update` tells something about the conversation.

@@ -5,12 +5,12 @@
 use std::collections::{HashMap, HashSet};
 
 use corso_core::agents::Work;
+use corso_providers::ProviderError;
 use serde_json::Value;
 use tokio::sync::oneshot;
 
 use super::setup::Version;
 use super::subagents::{HELPER, WORKFLOW};
-use crate::providers::ProviderError;
 
 /// The first version that tells everything about it.
 const TELLS_ALL: Version = Version(2, 1, 292);

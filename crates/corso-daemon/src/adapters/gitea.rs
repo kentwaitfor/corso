@@ -16,9 +16,6 @@ use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 
 use super::host_program::{HostProgram, opened, says_any};
-use super::kept::Kept;
-use super::launch::Launch;
-use super::response::{self, Response};
 use crate::code_hosts::{AskedCheck, CodeHost, Failure, Opened, Place, Tool, Watching};
 
 mod checks;
@@ -30,6 +27,9 @@ mod tickets;
 mod watching;
 mod writing;
 
+use corso_system::kept::Kept;
+use corso_system::launch::Launch;
+use corso_system::response::{self, Response};
 use logins::login_for;
 use reading::RepositoryView;
 

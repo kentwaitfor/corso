@@ -628,11 +628,11 @@ fn hex(bytes: [u8; 4]) -> String {
 #[cfg(test)]
 mod tests {
     use corso_core::schedules::{Cadence, RunStatus};
+    use corso_system::files::TestFolder;
     use futures_util::FutureExt;
     use tokio::sync::Notify;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     const AGENT: &str = "00000000-0000-4000-8000-000000000001";
 

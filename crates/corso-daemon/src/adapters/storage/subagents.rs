@@ -173,9 +173,9 @@ fn child(row: &Row) -> rusqlite::Result<(i64, Child)> {
 #[cfg(test)]
 mod tests {
     use corso_core::agents::subagents::{Description, Selection, Status, archive};
+    use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn open(folder: &TestFolder) -> Subagents {
         let database = Database::open(&folder.0.join("paseo.db")).unwrap();

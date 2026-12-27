@@ -315,10 +315,11 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
 
+    use corso_system::files::TestFolder;
+
     use super::super::Precision;
     use super::super::together::Together;
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// How many folders are watched after the first look, and whether that was a success.
     fn first_look(base: &TestFolder, ignored: &[&str], limit: usize) -> (usize, bool) {

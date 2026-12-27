@@ -190,8 +190,9 @@ fn locked(
 mod tests {
     use std::time::Duration;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
     use crate::updates::Updates;
 

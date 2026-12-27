@@ -105,8 +105,9 @@ async fn log(folder: &str, from: &str, most: Option<usize>) -> Result<Vec<Commit
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::{commands, none};
 
     #[tokio::test]

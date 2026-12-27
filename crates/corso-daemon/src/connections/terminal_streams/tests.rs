@@ -2,12 +2,12 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use corso_protocol::SessionInboundMessage as Request;
+use corso_system::files::TestFolder;
 use corso_terminals::Reported;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::adapters::files::TestFolder;
 use crate::connections::lists::tests::daemon;
 use crate::connections::outbox::{Inbox, Outgoing, Waiting};
 use crate::connections::provider_requests::{Form, Old};

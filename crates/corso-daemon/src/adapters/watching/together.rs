@@ -183,8 +183,9 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
     use std::time::Duration;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn identity(folder: &Path) -> Identity {
         let about = fs::metadata(folder).unwrap();

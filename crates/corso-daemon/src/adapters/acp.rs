@@ -14,6 +14,12 @@ pub mod tools;
 use corso_core::agents::{
     About, Capabilities, Catalog, Config, Saved, Session, Setting, ToolServer, ToolServers,
 };
+use corso_providers::installed;
+use corso_providers::journal::Journal;
+use corso_providers::program::for_agent;
+use corso_providers::shapes::Shape::{self, Fields, Flag};
+use corso_providers::{Opened, Opening, Provider, ProviderError};
+use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -23,11 +29,6 @@ use self::conversation::{Conversation, Current};
 use self::offer::Offer;
 use self::server::{Errors, Incoming, Refused, Server, failed};
 use self::talk::{Start, Talk, read_file, write_file};
-use super::installed;
-use super::launch::Launch;
-use super::program::for_agent;
-use super::shapes::Shape::{self, Fields, Flag};
-use crate::providers::{Opened, Opening, Provider, ProviderError};
 
 /// What providers of this kind extend in the settings.
 pub const ID: &str = "acp";
@@ -224,6 +225,7 @@ impl Acp {
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.launch, &opening);
         let Opening {
+            agent,
             cwd,
             config,
             title,
@@ -254,6 +256,7 @@ impl Acp {
         let accepts = options.get(ACCEPT) == Some(&true.into());
         let names = tool_servers.keys().cloned().collect();
         let start = Start {
+            journal: Journal::new("acp", &self.id, &agent),
             server,
             can,
             conversation: Conversation::new(names, accepts, wanted.clone()),
@@ -272,7 +275,7 @@ impl Acp {
             talk.configure(&wanted, resume.is_some()).await
         };
         if let Err(error) = opened.await {
-            crate::providers::Handle::close(&*talk).await;
+            corso_providers::Handle::close(&*talk).await;
             return Err(error);
         }
 

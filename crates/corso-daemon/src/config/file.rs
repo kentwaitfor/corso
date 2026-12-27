@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use anyhow::{Context, anyhow, ensure};
+use corso_system::{file_errors, files};
 use serde_json::{Map, Value};
 
 use super::providers::{self, BUILT_IN};
@@ -12,7 +13,6 @@ use super::shape::Shape::{
     OrNull, Some as OneOrMore, Switch, Text, Trimmed, Whole, With,
 };
 use super::shape::{Mistakes, Shape, field, needed};
-use crate::adapters::{file_errors, files};
 
 /// The longest time that Node.js can wait, in milliseconds.
 const LONGEST: f64 = 2_147_483_647.0;

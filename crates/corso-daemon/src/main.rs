@@ -4,30 +4,24 @@
 //! that has the programs of all terminals and outlives both.
 
 mod adapters;
-mod agent_keys;
 mod agent_tools;
 mod agents;
 mod catalogs;
-mod clock;
 mod code_hosts;
 mod commands;
 mod config;
 mod connections;
-mod digest;
 mod followers;
 mod icons;
 mod import;
 mod installations;
 mod lifecycle;
 mod live_diffs;
-mod log_values;
 mod machines;
 mod older_agents;
-mod open_files;
 mod passwords;
 mod program_updates;
 mod project_configs;
-mod providers;
 mod pushes;
 mod schedules;
 mod scripts;
@@ -99,7 +93,7 @@ fn write_log(style: LogStyle) {
 }
 
 fn main() -> ExitCode {
-    open_files::allow_many();
+    corso_system::open_files::allow_many();
     let mut arguments = std::env::args_os().skip(1);
     let first = arguments.next();
     let first = first.as_deref().and_then(OsStr::to_str);

@@ -50,6 +50,7 @@ use corso_protocol::{
     WorkspaceCreateRequestSourceWorktreeAction as WorktreeAction, WorkspaceCreateResponse,
     WorkspaceCreateResponsePayload, WorkspaceCreationUpdate, WorkspaceCreationUpdatePayload,
 };
+use corso_providers::Extent;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -71,7 +72,6 @@ use super::sessions::Session;
 use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
 use crate::agents::{AgentError, SwitchError, When, failure};
-use crate::providers::Extent;
 use crate::terminal_worker::Newer;
 use crate::updates::Snapshot;
 use crate::workspaces::Entry;

@@ -216,8 +216,9 @@ impl<'a> Owner<'a> {
 mod tests {
     use std::time::SystemTime;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// More than any system gives to a process.
     const NOBODY: &str = "2147483646";

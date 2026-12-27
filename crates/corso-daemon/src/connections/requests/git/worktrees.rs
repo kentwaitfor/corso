@@ -15,9 +15,9 @@ use corso_protocol::{
     WorkspaceBaseBranchSetResponse, WorkspaceBaseBranchSetResponsePayload,
     WorkspaceCreateRequestSourceWorktree, WorkspaceCreateRequestSourceWorktreeAction as Action,
 };
+use corso_system::clock::now;
 
 use super::unknown;
-use crate::clock::now;
 use crate::connections::new_worktrees::{self, Goal, Place, Wish};
 use crate::connections::{Daemon, agent_requests, describe, naming, setup_requests};
 

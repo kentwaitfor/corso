@@ -7,6 +7,7 @@ use std::io::Read;
 
 use corso_core::agents::subagents::{Change, Description, Status};
 use corso_core::timeline::{Item, ToolCall};
+use corso_providers::What;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -14,7 +15,6 @@ use super::details::{Call, Progress};
 use super::models;
 use super::saved_subagents::Restored;
 use super::tools::{self, Tools};
-use crate::providers::What;
 
 pub const HELPER: &str = "local_agent";
 pub const WORKFLOW: &str = "local_workflow";
@@ -731,8 +731,9 @@ pub fn said(id: &str, item: Item) -> What {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// Helpers next to the calls of the conversation itself.
     struct Scene(Subagents, Tools);

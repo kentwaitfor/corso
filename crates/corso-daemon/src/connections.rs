@@ -113,7 +113,6 @@ use self::rights::Rights;
 use self::wire::{Incoming, Malformed, Wire};
 use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::host_lines;
-use crate::agent_keys::AgentKeys;
 use crate::agents::Agents;
 use crate::catalogs::Known;
 use crate::code_hosts::CodeHosts;
@@ -123,7 +122,6 @@ use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Stopping, TerminalFate, begun};
 use crate::live_diffs::LiveDiffs;
-use crate::log_values::Shared;
 use crate::machines::{KnownMachines, Stay};
 use crate::passwords::{Cut, Passwords};
 use crate::pushes::Pushes;
@@ -142,6 +140,8 @@ pub use downloads::Downloads;
 /// The turns of workspaces that are put away or brought back.
 pub type Lanes = lanes::Lanes<workspace_requests::Put>;
 
+use corso_providers::agent_keys::AgentKeys;
+use corso_system::log_values::Shared;
 pub use guard::Peer;
 use host_requests::Ways;
 pub use hosts::ConnectedHosts;

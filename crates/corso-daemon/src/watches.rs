@@ -12,6 +12,8 @@ use corso_core::agents::letters::{Letter, Sender};
 use corso_core::agents::{Going, Watch};
 use corso_core::remotes::HostKind;
 use corso_core::watches::{self, Saved, Snapshot, State, Status, Watched, Watcher};
+use corso_system::clock::now;
+use corso_system::files::{read_optional, write_private};
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use jiff::Timestamp;
@@ -20,8 +22,6 @@ use tokio::sync::{Mutex, Notify, oneshot};
 use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
 
-use crate::adapters::files::{read_optional, write_private};
-use crate::clock::now;
 use crate::code_hosts::{AskedRequest, Failure, Pace, Pause};
 
 /// The first look waits a moment, so that one question can be about several pull requests.

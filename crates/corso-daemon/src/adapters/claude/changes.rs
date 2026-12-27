@@ -2,11 +2,11 @@
 //! others only when it starts.
 
 use corso_core::agents::{Change, Config, patch};
+use corso_providers::{ProviderError, refuse_fixed_options};
 use serde_json::{Map, Value, json};
 
 use super::setup::{self, FAST, Version};
 use super::{ID, models};
-use crate::providers::{ProviderError, refuse_fixed_options};
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Effect {
@@ -14,7 +14,7 @@ pub struct Effect {
     pub flags: Map<String, Value>,
     /// Claude Code has to start again before the next message.
     pub restart: bool,
-    /// See [`crate::providers::Changed::besides`].
+    /// See [`corso_providers::Changed::besides`].
     pub besides: Vec<Change>,
 }
 

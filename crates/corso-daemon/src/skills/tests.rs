@@ -2,10 +2,10 @@ use std::fs;
 use std::path::Path;
 
 use corso_core::skills::State;
+use corso_system::files::TestFolder;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::adapters::files::TestFolder;
 
 fn custom(names: &[&str]) -> Selection {
     Selection::read(&json!({ "mode": "custom", "skills": names }))

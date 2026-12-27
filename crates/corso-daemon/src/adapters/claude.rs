@@ -10,6 +10,7 @@ mod details;
 mod going;
 mod helper;
 mod instructions;
+mod journal;
 mod models;
 mod options;
 mod own_tools;
@@ -28,13 +29,24 @@ mod usage;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use corso_core::agents::{
     About, Answer, Block, Capabilities, Catalog, Change, Command, Config, Earlier, Mode, Picture,
     Prompt, Session, Setting, written,
 };
 use corso_core::program_updates::{self, Check};
+use corso_providers::installed::{self, Printed};
+use corso_providers::pictures::Album;
+use corso_providers::program::{for_agent, installed};
+use corso_providers::releases::Releases;
+use corso_providers::updater;
+use corso_providers::{
+    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
+    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
+};
+use corso_system::launch::Launch;
+use corso_system::starting::output_of;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard, mpsc};
@@ -45,20 +57,10 @@ use self::conversation::{Conversation, Start, written_by_user};
 pub use self::helper::SharedHelper;
 use self::helper::{Helper, Incoming, Unopened};
 use self::instructions::Instructions;
+use self::journal::Claudes;
 use self::replay::Replayed;
 use self::requests::Ask;
 use self::setup::Version;
-use super::installed::{self, Printed};
-use super::launch::Launch;
-use super::pictures::Album;
-use super::program::{for_agent, installed};
-use super::releases::Releases;
-use super::updater;
-use crate::adapters::starting::output_of;
-use crate::providers::{
-    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
-    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
-};
 
 /// How long Claude Code has to stop something in the background.
 const WORK_STOP_LIMIT: Duration = Duration::from_secs(15);
@@ -338,6 +340,7 @@ impl Claude {
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.launch, &opening);
         let Opening {
+            agent,
             cwd,
             config,
             resume,
@@ -425,6 +428,7 @@ impl Claude {
         let (events, received) = mpsc::channel(256);
         let talk = Arc::new_cyclic(|own| Talk {
             own: own.clone(),
+            journal: Claudes::new(&agent, conversation.session().map(str::to_owned)),
             cwd,
             passing,
             has_own_tools,
@@ -470,6 +474,7 @@ async fn in_files<T: Send + 'static>(
 /// after it ended.
 struct Talk {
     own: Weak<Talk>,
+    journal: Claudes,
     cwd: String,
     /// Claude Code does not save the conversation.
     passing: bool,
@@ -525,7 +530,13 @@ async fn listen(talk: Weak<Talk>, number: u64, mut incoming: mpsc::UnboundedRece
         let conversation = &mut state.conversation;
         let events = match message {
             Incoming::Message(message) => {
+                talk.journal.hears(conversation.turn(), &message);
+                if conversation.awaits_end_of_stopped() {
+                    talk.journal.ends_late(&message);
+                }
                 let events = conversation.message(&message);
+                let (session, turn) = (conversation.session(), conversation.turn());
+                talk.journal.understands(session, turn, &message);
                 over = conversation.is_missing();
                 events
             }
@@ -628,6 +639,7 @@ impl Talk {
     /// Call this only while the state is locked.
     async fn publish(&self, events: Vec<Event>) {
         for event in events {
+            self.journal.tells(&event);
             // Nobody listens any more if the agent closed.
             drop(self.events.send(event).await);
         }
@@ -719,6 +731,7 @@ impl Talk {
                 options[name] = session.into();
             }
         }
+        self.journal.starts(&options, self.launch.environment.len());
         let opened = self.shared.open(&self.launch, &options, &flags).await;
         let (helper, incoming) = match opened {
             Ok(opened) => opened,
@@ -759,6 +772,7 @@ impl Talk {
             let events = state.conversation.begin(turn);
             state.conversation.asks(&id);
             self.publish(events).await;
+            self.journal.is_asked();
         }
         let given = async {
             self.renew().await;
@@ -789,6 +803,7 @@ impl Talk {
         let mut state = self.state.lock().await;
         if given.is_err() {
             state.conversation.abandon(turn);
+            self.journal.is_abandoned();
         }
         self.sent(state, lane).await;
         given
@@ -826,9 +841,17 @@ impl Talk {
             (state.helper.clone(), state.conversation.taken_back())
         };
         let Some(helper) = helper else {
+            self.journal.has_nothing_to_stop();
             return;
         };
-        if helper.interrupt(&unread).await {
+        self.journal.interrupts(None);
+        let asked = Instant::now();
+        let stopped = helper.interrupt(&unread).await;
+        match &stopped {
+            Ok(_) => self.journal.interrupts(Some(asked.elapsed())),
+            Err(error) => tracing::warn!(%error, "Claude did not stop"),
+        }
+        if stopped.unwrap_or(false) {
             self.state.lock().await.conversation.forgot_messages();
             return;
         }
@@ -1079,10 +1102,17 @@ impl Handle for Talk {
 
     fn close(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {
-            let helper = self.state.lock().await.helper.take();
+            let helper = {
+                let mut state = self.state.lock().await;
+                let helper = state.helper.take();
+                self.journal
+                    .closes(state.conversation.turn(), helper.is_some());
+                helper
+            };
             if let Some(helper) = helper {
                 helper.close().await;
             }
+            self.journal.is_closed();
         })
     }
 }

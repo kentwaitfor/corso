@@ -3,14 +3,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_providers::program::{Language, Line, Program};
+use corso_system::child::Refusal;
+use corso_system::launch::command;
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
-use super::super::super::child::Refusal;
-use super::super::super::launch::command;
 use super::sse::{problem, refused};
 use super::{Heard, Problem, Way, canceled, hear, notice, request};
-use crate::adapters::program::{Language, Line, Program};
 
 const END_LIMIT: Duration = Duration::from_secs(2);
 /// The limits are with those who ask.

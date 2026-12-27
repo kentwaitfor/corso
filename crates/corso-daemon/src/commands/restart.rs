@@ -3,13 +3,13 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_system::lock_file::Instance;
 use serde_json::{Map, Value, json};
 use tokio::time::{Instant, sleep};
 
 use super::client::{Client, LOST, NOT_READY, NOT_RUNNING, REPLACED, TOO_LATE, UNREACHABLE};
 use super::failure::Failure;
 use super::{Outcome, PAUSE};
-use crate::adapters::lock_file::Instance;
 use crate::lifecycle::TerminalFate;
 use crate::terminal_worker::retry;
 

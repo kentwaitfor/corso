@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any};
 use axum::{Extension, Router};
 use corso_core::access::Refusal;
+use corso_system::log_values::Json;
 use futures_util::StreamExt;
 use futures_util::stream::{once, unfold};
 use serde_json::{Map, Value, json};
@@ -26,7 +27,6 @@ use super::guard::{self, Peer, bearer};
 use super::terminal_reports;
 use super::tool_requests::Tools;
 use crate::agent_tools::{Body, Reply, Rules, Switches, answer, refuse};
-use crate::log_values::Json;
 
 pub const PATH: &str = "/_internal/mcp/agents";
 /// The longest request that Paseo reads here.

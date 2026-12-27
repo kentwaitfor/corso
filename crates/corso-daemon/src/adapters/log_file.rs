@@ -131,8 +131,9 @@ fn private() -> OpenOptions {
 mod tests {
     use std::num::NonZeroU32;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn a_full_log_starts_again_and_keeps_the_last_ones() {

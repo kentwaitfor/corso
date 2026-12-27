@@ -3,12 +3,12 @@
 use std::time::Duration;
 
 use corso_core::agents::{Catalog, Command, CommandKind, Mode, Model, Thinking};
+use corso_providers::ProviderError;
+use corso_system::http::{Api, Failure};
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, timeout_at};
 
 use super::wire::{self, Answer, ModelRef};
-use crate::adapters::http::{Api, Failure};
-use crate::providers::ProviderError;
 
 /// A model's usual way of thinking. OpenCode wants to hear nothing then.
 pub const USUAL: &str = "default";

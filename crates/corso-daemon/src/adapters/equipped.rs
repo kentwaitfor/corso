@@ -8,16 +8,16 @@ use corso_core::agents::{
     Session, Setting, ToolServer,
 };
 use corso_core::timeline::Item;
-use futures_util::future::BoxFuture;
-use serde_json::{Map, Value};
-
-use crate::agent_keys::{AgentKey, AgentKeys, Holder};
-use crate::agent_tools::{Rules, Switches};
-use crate::catalogs::Providers;
-use crate::providers::{
+use corso_providers::agent_keys::{AgentKey, AgentKeys, Holder};
+use corso_providers::{
     Changed, Checker, Extent, Handle, Installation, Levels, Opened, Opening, Pages, Past, Provider,
     ProviderError, Rewound, Search, TOOL_SERVER, Updater,
 };
+use futures_util::future::BoxFuture;
+use serde_json::{Map, Value};
+
+use crate::agent_tools::{Rules, Switches};
+use crate::catalogs::Providers;
 
 /// Where the tools are, and the secrets for them.
 #[derive(Clone)]

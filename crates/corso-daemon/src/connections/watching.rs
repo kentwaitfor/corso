@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::pin::pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::agents::{Agent, Standing, Status, Visibility};
@@ -55,37 +55,56 @@ impl Drop for Watcher {
     }
 }
 
+/// Folders to read again although what is known about them looks complete.
+type Outdated = HashMap<String, Why>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Why {
+    /// Nobody watches it any more. Something may have happened there just before.
+    Left,
+    /// An agent worked there, and nobody watched. This also counts for whoever connects later.
+    Worked,
+}
+
 /// Runs until the daemon ends.
 pub async fn keep(daemon: Arc<Daemon>) {
     let looks = Arc::clone(&daemon.updates.looks);
-    listen(&daemon);
+    let worked = listen(&daemon);
     let reads = Arc::new(Semaphore::new(READS));
     let mut watchers: HashMap<String, Watcher> = HashMap::new();
     let mut waiting = VecDeque::new();
-    let mut reading: JoinSet<(String, Reading)> = JoinSet::new();
+    let mut reading: JoinSet<(String, Option<Why>, Reading)> = JoinSet::new();
     let mut failed: HashMap<String, (usize, Instant)> = HashMap::new();
-    let mut left: HashSet<String> = HashSet::new();
+    let mut outdated = Outdated::new();
     let mut again = pin!(sleep(Duration::ZERO));
     loop {
         tokio::select! {
             () = looks.notified() => sleep(TOGETHER).await,
             () = &mut again => {}
             Some(done) = reading.join_next() => {
-                if let Ok((folder, result)) = done {
+                if let Ok((folder, why, result)) = done {
                     if result == Reading::Failed {
                         let times = failed.get(&folder).map_or(0, |(times, _)| *times);
                         let wait = RETRIES[times.min(RETRIES.len() - 1)];
+                        if let Some(why) = why {
+                            outdated.entry(folder.clone()).or_insert(why);
+                        }
                         failed.insert(folder, (times + 1, Instant::now() + wait));
                     } else {
-                        left.remove(&folder);
                         failed.remove(&folder);
                     }
                 }
-                read_next(&daemon, &mut reading, &mut waiting, &left);
+                read_next(&daemon, &mut reading, &mut waiting, &mut outdated);
                 continue;
             }
         }
-        let (plan, existing) = plan(&daemon, &left).await;
+        for folder in std::mem::take(&mut *locked(&worked)) {
+            // One that is watched now is read after every change, and once more when that ends.
+            if watchers.get(&folder).is_none_or(|one| one.until.is_some()) {
+                outdated.insert(folder, Why::Worked);
+            }
+        }
+        let (plan, existing) = plan(&daemon, &outdated).await;
         let now = Instant::now();
         for folder in &plan.watch {
             let watcher = watchers.entry(folder.clone()).or_insert_with(|| {
@@ -98,9 +117,12 @@ pub async fn keep(daemon: Arc<Daemon>) {
             });
             watcher.until = None;
         }
-        left.retain(|folder| plan.read.contains(folder));
+        outdated.retain(|folder, why| {
+            let waits = *why == Why::Worked && existing.contains(folder);
+            plan.read.contains(folder) || (waits && !plan.watch.contains(folder))
+        });
         for folder in let_go(&mut watchers, &plan.watch, &existing, now) {
-            left.insert(folder);
+            outdated.entry(folder).or_insert(Why::Left);
             looks.notify_one();
         }
         let asked = plan.ask.iter().chain(watchers.keys());
@@ -110,7 +132,7 @@ pub async fn keep(daemon: Arc<Daemon>) {
             failed.get(folder).is_none_or(|(_, at)| *at <= now) && !watchers.contains_key(folder)
         };
         waiting = plan.read.into_iter().filter(may).collect();
-        read_next(&daemon, &mut reading, &mut waiting, &left);
+        read_next(&daemon, &mut reading, &mut waiting, &mut outdated);
 
         let looks = daemon.workspaces.looks().into_values();
         let ends = watchers.values().filter_map(|watcher| watcher.until);
@@ -147,12 +169,35 @@ fn let_go(
     left
 }
 
-/// Wakes the plan when an agent does something else, or a workspace is not as before.
-fn listen(daemon: &Daemon) {
+/// Wakes the plan when an agent does something else, or a workspace is not as before. Returns where to find the folders
+/// in which an agent ended its work.
+fn listen(daemon: &Arc<Daemon>) -> Arc<Mutex<Vec<String>>> {
+    let worked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let ended = Arc::clone(&worked);
+    let running: Mutex<HashMap<String, String>> = Mutex::default();
+    let directory = Arc::downgrade(daemon);
     let looks = Arc::clone(&daemon.updates.looks);
     let seen: Mutex<HashMap<String, (Option<String>, Standing)>> = Mutex::default();
     daemon.updates.listen(move |update| {
-        let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let folder = match &**update {
+            Update::Agent(agent) | Update::AsSaved(agent)
+                if agent.visibility == Visibility::Internal =>
+            {
+                None
+            }
+            Update::Agent(agent) | Update::AsSaved(agent) if agent.status() == Status::Running => {
+                locked(&running).insert(agent.id.clone(), agent.cwd.clone());
+                None
+            }
+            Update::Agent(agent) | Update::AsSaved(agent) => locked(&running).remove(&agent.id),
+            Update::Removed { agent, .. } => locked(&running).remove(agent),
+            _ => None,
+        };
+        if let (Some(folder), Some(daemon)) = (folder, directory.upgrade()) {
+            locked(&ended).push(daemon.workspaces.absolute(&folder));
+            looks.notify_one();
+        }
+        let mut seen = locked(&seen);
         let is_news = match &**update {
             Update::Agent(agent) | Update::AsSaved(agent) => {
                 let now = (agent.workspace_id.clone(), agent.standing());
@@ -167,23 +212,29 @@ fn listen(daemon: &Daemon) {
         }
         true
     });
+    worked
+}
+
+fn locked<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn read_next(
     daemon: &Arc<Daemon>,
-    reading: &mut JoinSet<(String, Reading)>,
+    reading: &mut JoinSet<(String, Option<Why>, Reading)>,
     waiting: &mut VecDeque<String>,
-    left: &HashSet<String>,
+    outdated: &mut Outdated,
 ) {
     while reading.len() < FIRST_READS
         && let Some(folder) = waiting.pop_front()
     {
         let daemon = Arc::clone(daemon);
-        let is_left = left.contains(&folder);
+        // An agent can end its work while this reads, and then it is outdated again.
+        let why = outdated.remove(&folder);
         reading.spawn(async move {
-            let read = read_once(&daemon, &folder, is_left);
+            let read = read_once(&daemon, &folder, why.is_some());
             let result = git::with_urgency(Urgency::Background, read).await;
-            (folder, result)
+            (folder, why, result)
         });
     }
 }
@@ -218,16 +269,15 @@ fn is_settled(daemon: &Daemon, folder: &str) -> bool {
     report.is_some_and(|report| daemon.code_hosts.is_settled(folder, &report))
 }
 
-/// Also returns the folders of all workspaces that there are. `left` are the folders that nobody watches any
-/// more. Something may have happened there just before.
-async fn plan(daemon: &Daemon, left: &HashSet<String>) -> (Plan, HashSet<String>) {
+/// Also returns the folders of all workspaces that there are.
+async fn plan(daemon: &Daemon, outdated: &Outdated) -> (Plan, HashSet<String>) {
     let looks = daemon.screens.looks();
     let entries = everything(daemon).await;
     let folders = entries.iter().map(|entry| entry.workspace.cwd.as_str());
     daemon.workspaces.forget_others(&folders.clone().collect());
     let existing = folders.map(str::to_owned).collect();
     let recent = daemon.workspaces.looks().into_keys().collect();
-    let plan = planned(daemon, &entries, &looks, &recent, left).await;
+    let plan = planned(daemon, &entries, &looks, &recent, outdated).await;
     (plan, existing)
 }
 
@@ -237,7 +287,7 @@ pub async fn observed(daemon: &Daemon, client: &Outbox) -> (usize, usize) {
     client.add_looks(&mut looks);
     let recent = daemon.workspaces.looks_of(client.looker());
     let entries = everything(daemon).await;
-    let plan = planned(daemon, &entries, &looks, &recent, &HashSet::new()).await;
+    let plan = planned(daemon, &entries, &looks, &recent, &Outdated::new()).await;
     (plan.watch.len(), plan.ask.len())
 }
 
@@ -255,7 +305,7 @@ async fn planned(
     entries: &[Entry],
     looks: &Looks,
     recent: &HashSet<String>,
-    left: &HashSet<String>,
+    outdated: &Outdated,
 ) -> Plan {
     if looks.is_empty() {
         return Plan::default();
@@ -307,7 +357,7 @@ async fn planned(
             active_at: last.unwrap_or(&workspace.updated_at),
             // Only a list has room for what Git and the code host say.
             is_read: !looks.shown.contains(id)
-                || (is_settled(daemon, folder) && !left.contains(folder)),
+                || (is_settled(daemon, folder) && !outdated.contains_key(folder)),
             has_pull_request: daemon.code_hosts.has_open_one(folder),
         })
     });
@@ -418,9 +468,10 @@ async fn read(daemon: &Daemon, folder: &str, reads: &Semaphore) -> Reading {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+    use corso_system::starting::Start;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::starting::Start;
     use crate::connections::lists::tests::daemon;
     use crate::connections::outbox::Outbox;
     use crate::connections::provider_requests::Form;

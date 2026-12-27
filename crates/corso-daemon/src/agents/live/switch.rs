@@ -9,6 +9,8 @@ use std::sync::Arc;
 use corso_core::agents::mailbox::Haste;
 use corso_core::agents::{Block, Change, Config, Former, Prompt, Saved, Session, Target};
 use corso_core::timeline::{Handover, Item, hand_over};
+use corso_providers::{Opened, Opening, Provider};
+use corso_system::clock::now;
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 use uuid::Uuid;
@@ -16,8 +18,6 @@ use uuid::Uuid;
 use super::{Given, Live, Place, State};
 use crate::adapters::storage::{Conversation, Moving};
 use crate::agents::{AgentError, Message, Queued, When, check_enabled, prepare};
-use crate::clock::now;
-use crate::providers::{Opened, Opening, Provider};
 use crate::updates::{News, Offered};
 
 #[derive(Debug, Clone, Error)]

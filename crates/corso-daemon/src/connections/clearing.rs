@@ -6,12 +6,12 @@ use std::time::Instant;
 
 use corso_core::project_config::{teardown, teardown_limit};
 use corso_core::workspaces::Workspace;
+use corso_system::files::real_path;
+use corso_system::project_command::{self, End};
 
 use super::Daemon;
 use super::lanes::Cancel;
-use crate::adapters::files::real_path;
 use crate::adapters::git::{self, Loss, NotRemoved};
-use crate::adapters::project_command::{self, End};
 use crate::workspaces::{Cleared, Own, own};
 
 /// What would be lost with a workspace.

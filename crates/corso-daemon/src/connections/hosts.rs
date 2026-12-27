@@ -22,6 +22,7 @@ use corso_protocol::{
     HostSummarySource, HostSummaryStatus as Status,
 };
 use corso_relay::MachineKeys;
+use corso_system::host_file::HostFile;
 use jiff::Timestamp;
 use thiserror::Error;
 use tokio::sync::Semaphore;
@@ -31,7 +32,6 @@ use uuid::Uuid;
 
 use self::budget::Budget;
 use self::link::{Card, Info, Link, meet};
-use crate::adapters::host_file::HostFile;
 use crate::updates::{Update, Updates};
 
 pub use calls::{Calls, closed};
@@ -550,8 +550,9 @@ fn summary(host: &Host, line: Option<&Line>) -> HostSummary {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn new(connection: &str) -> NewHost {
         NewHost {

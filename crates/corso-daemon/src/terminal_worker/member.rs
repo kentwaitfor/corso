@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use corso_system::processes::ProcessId;
 use corso_terminals::{Id, News};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -18,7 +19,6 @@ use super::messages::{Asked, Known, Number, Reply, Request, Said};
 use super::owner::{self, Worker};
 use super::reaper::reap;
 use super::record::{Record, path_of};
-use crate::adapters::processes::ProcessId;
 
 /// How long a worker may take for a request.
 const LIMIT: Duration = Duration::from_secs(10);

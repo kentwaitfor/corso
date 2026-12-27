@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 
 use corso_core::agents::{Answer, Block, Change, Command, Outcome, Prompt, Saved, written};
 use corso_core::timeline::Item;
+use corso_providers::journal::Journal;
+use corso_providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
+use corso_system::child::{Refusal, lock};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -16,8 +19,6 @@ use super::conversation::{Conversation, Happened};
 use super::offer::{MODE, MODEL, THINKING, names};
 use super::server::{INVALID_PARAMS, Incoming, Refused, Server, disconnected, failed};
 use super::{ACCEPT, Can, ID, check, settings};
-use crate::adapters::child::{Refusal, lock};
-use crate::providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
 
 /// How long the agent may take to stop a turn before it is ended by force.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
@@ -31,6 +32,7 @@ const COMMANDS_PAUSE: Duration = Duration::from_millis(600);
 type Waiting = (u64, oneshot::Sender<Result<(), Refusal>>);
 
 pub struct Talk {
+    journal: Journal,
     server: Server,
     can: Can,
     conversation: Mutex<Conversation>,
@@ -52,6 +54,7 @@ pub struct Talk {
 
 /// What a conversation is opened with.
 pub struct Start {
+    pub journal: Journal,
     pub server: Server,
     pub can: Can,
     pub conversation: Conversation,
@@ -68,6 +71,7 @@ impl Talk {
     ) -> (Arc<Self>, mpsc::Receiver<Event>) {
         let (sender, events) = mpsc::channel(256);
         let talk = Arc::new(Self {
+            journal: start.journal,
             server: start.server,
             can: start.can,
             conversation: Mutex::new(start.conversation),
@@ -280,7 +284,9 @@ impl Talk {
         let Some(events) = self.events.upgrade() else {
             return;
         };
+        let session = self.look(|conversation| conversation.session().to_owned());
         for event in happened.events {
+            self.journal.tells(Some(&session), &event);
             if events.send(event).await.is_err() {
                 return;
             }
@@ -327,14 +333,34 @@ impl Talk {
         self.server.answer(&id, answer);
     }
 
+    /// Notes news of the agent. What the daemon makes of it follows as events.
+    fn hears(&self, params: &Value) {
+        let named = params["sessionId"].as_str();
+        let raw = || json!({ "rawEvent": params });
+        self.journal.details("raw_event", named, None, raw);
+        let conversation = lock(&self.conversation);
+        if named == Some(conversation.session()) {
+            self.journal
+                .details("parsed_event", named, conversation.turn(), raw);
+        }
+    }
+
     fn take_in(self: &Arc<Self>, message: Incoming) {
         match message {
             Incoming::Request { id, method, params } => self.serve(id, method, params),
             Incoming::Notice { method, params } if method == "session/update" => {
+                self.hears(&params);
                 let commands = self.runner.printed();
                 lock(&self.conversation).update(params, &commands);
             }
-            Incoming::Notice { method, .. } => {
+            Incoming::Notice { method, params } => {
+                let session = params["sessionId"].as_str();
+                self.journal.details(
+                    "extension_notification",
+                    session,
+                    None,
+                    || json!({ "method": method, "rawEvent": params }),
+                );
                 tracing::debug!(method, "an ACP agent said something unknown");
             }
             Incoming::Finished {
