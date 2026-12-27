@@ -97,16 +97,31 @@ pub fn retell(items: &[Item], title: Option<&str>, folder: &str) -> String {
 /// What the agent did lately, as text: the last `limit` entries, or all of them with 0.
 pub fn activity<S: Shelf>(history: &History<S>, limit: usize) -> Result<String, S::Error> {
     let total = history.len();
-    let shown = if limit == 0 { total } else { limit.min(total) };
+    let shown = shown(total, limit);
+    let recent = history.latest(shown)?;
+    let recent = told(recent.iter().map(|entry| &entry.item));
+    Ok(format!("{}\n\n{recent}", heading(total, limit)))
+}
+
+/// The same for entries from elsewhere.
+pub fn activity_of(items: &[Item], limit: usize) -> String {
+    let total = items.len();
+    let recent = told(items[total - shown(total, limit)..].iter());
+    format!("{}\n\n{recent}", heading(total, limit))
+}
+
+fn shown(total: usize, limit: usize) -> usize {
+    if limit == 0 { total } else { limit.min(total) }
+}
+
+fn heading(total: usize, limit: usize) -> String {
+    let shown = shown(total, limit);
     let noun = if total == 1 { "activity" } else { "activities" };
-    let head = if shown < total {
+    if shown < total {
         format!("Showing {shown} of {total} {noun} (limited to {limit})")
     } else {
         format!("Showing all {total} {noun}")
-    };
-    let recent = history.latest(shown)?;
-    let recent = told(recent.iter().map(|entry| &entry.item));
-    Ok(format!("{head}\n\n{recent}"))
+    }
 }
 
 /// What an agent did, as text.

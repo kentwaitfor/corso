@@ -36,7 +36,7 @@ use crate::timeline::Metric;
 pub use background::{Errands, Going, Heartbeat, Watch, Work, is_the_daemons};
 pub use catalog::{About, Catalog, Command, CommandKind, Earlier, Model, OwnModel, Thinking};
 pub use change::{Change, patch};
-pub use family::parent_in;
+pub use family::{parent_in, parent_labels};
 pub use helpers::{Helper, Hint, Offer, helpers};
 pub use names::{NoAgent, is_full_id, named};
 pub use permissions::{Action, Answer, Request, RequestKind};

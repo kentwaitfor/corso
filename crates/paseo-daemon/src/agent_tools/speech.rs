@@ -359,7 +359,7 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
                     "isError": true,
                 });
                 if let Some(facts) = facts {
-                    result["structuredContent"] = facts;
+                    result["structuredContent"] = *facts;
                 }
                 result
             }
@@ -368,20 +368,22 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
     let own = toolbox.server();
     let server = given.remove("serverId");
     let server = server.as_ref().and_then(Value::as_str).unwrap_or(own);
-    if server != own {
-        let error = format!("Unknown host {server}");
-        let failure = json!({ "serverId": server, "error": error, "code": "host_unknown" });
-        return Ok(told(failure, true));
-    }
-    Ok(match toolbox.call(&name, given).await {
+    let done = match server == own {
+        true => toolbox.call(&name, given).await,
+        false => toolbox.call_on(server, &name, given).await,
+    };
+    Ok(match done {
         Ok(mut found) => {
-            found["serverId"] = own.into();
+            found["serverId"] = server.into();
             told(found, false)
         }
-        Err(Failure { text, code, .. }) => {
-            let mut failure = json!({ "serverId": own, "error": text });
-            if let Some(code) = code {
-                failure["code"] = code.into();
+        Err(failed) => {
+            let mut failure = json!({ "serverId": server, "error": failed.text });
+            if let Some(code) = failed.code {
+                failure["code"] = json!(code);
+            }
+            if failed.is_unknown {
+                failure["outcome"] = "unknown".into();
             }
             told(failure, true)
         }
@@ -456,6 +458,20 @@ mod tests {
                 _ => Err("nobody is here".to_owned().into()),
             };
             std::future::ready(outcome).boxed()
+        }
+
+        fn call_on<'a>(
+            &'a self,
+            server: &'a str,
+            _: &'a str,
+            _: Map<String, Value>,
+        ) -> BoxFuture<'a, Result<Value, Failure>> {
+            let failure = Failure {
+                text: format!("Unknown host {server}"),
+                code: Some("host_unknown".into()),
+                ..Failure::default()
+            };
+            std::future::ready(Err(failure)).boxed()
         }
     }
 

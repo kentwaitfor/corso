@@ -7,8 +7,9 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use paseo_core::agents::{Agent, Reason, Status};
 use paseo_core::search::Closeness;
 use paseo_protocol::{
-    CreationSnapshotWorkspace as Workspace, CreationSnapshotWorkspaceStatus as Standing,
-    FetchAgentsRequestMessageSortItem, FetchAgentsRequestMessageSortItemDirection as AgentWay,
+    AgentSnapshotPayload, AgentStatus, CreationSnapshotWorkspace as Workspace,
+    CreationSnapshotWorkspaceStatus as Standing, FetchAgentsRequestMessageSortItem,
+    FetchAgentsRequestMessageSortItemDirection as AgentWay,
     FetchAgentsRequestMessageSortItemKey as AgentKey, FetchWorkspacesRequestMessageSortItem,
     FetchWorkspacesRequestMessageSortItemDirection as WorkspaceWay,
     FetchWorkspacesRequestMessageSortItemKey as WorkspaceKey,
@@ -227,6 +228,32 @@ impl Rank {
         let newest = times.into_iter().flatten().map(|at| time(at)).max();
         Self {
             group: rank,
+            newest: Reverse(newest.unwrap_or(0)),
+            id: agent.id.clone(),
+        }
+    }
+
+    /// The place of an agent of another daemon that cannot order them itself. With a closeness only that counts, and
+    /// otherwise what the agent needs.
+    pub fn of_far_agent(agent: &AgentSnapshotPayload, closeness: Option<Closeness>) -> Self {
+        let busy = match agent.status {
+            AgentStatus::Running => 0,
+            AgentStatus::Initializing => 1,
+            AgentStatus::Idle => 2,
+            AgentStatus::Error => 3,
+            AgentStatus::Closed => 4,
+        };
+        let needs = u8::from(agent.requires_attention != Some(true));
+        let times = [
+            Some(&agent.updated_at),
+            Some(&agent.created_at),
+            agent.last_user_message_at.as_ref(),
+            agent.archived_at.as_ref().and_then(Option::as_ref),
+            agent.attention_timestamp.as_ref().and_then(Option::as_ref),
+        ];
+        let newest = times.into_iter().flatten().map(|at| time(at)).max();
+        Self {
+            group: closeness.map_or((needs, busy), |closeness| (closeness as u8, 0)),
             newest: Reverse(newest.unwrap_or(0)),
             id: agent.id.clone(),
         }
