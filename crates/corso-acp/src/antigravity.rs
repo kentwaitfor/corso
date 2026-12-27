@@ -1,5 +1,5 @@
 //! Google's Antigravity, whose program `agy` speaks the Agent Client Protocol. Its habits differ
-//! from what [`acp`](super::acp) expects of the user's own programs: it does without the daemon's
+//! from what [`acp`](crate) expects of the user's own programs: it does without the daemon's
 //! files and commands, and a turn can go on after the program said that it is over.
 
 mod conversation;
@@ -27,14 +27,14 @@ use tokio::sync::mpsc;
 use self::conversation::Conversation;
 use self::subagents::Subagents;
 use self::talk::{Start, Talk};
-use super::acp::server::{Errors, Incoming, Refused, Server};
-use super::acp::{Can, servers};
+use super::server::{Errors, Incoming, Refused, Server};
+use super::{Can, servers};
 
 pub const ID: &str = "antigravity";
 /// The program and what makes it speak the protocol.
 pub const PROGRAM: [&str; 2] = ["agy", "acp"];
 
-/// The saved setting of [`acp`](super::acp) that accepts every request.
+/// The saved setting of [`acp`](crate) that accepts every request.
 const ACCEPTS_ALL: &str = "auto_accept";
 
 /// How long the program may take to introduce itself.

@@ -1,8 +1,6 @@
 //! What the daemon needs from the machine it runs on.
 
-pub mod acp;
 pub mod agent_hooks;
-pub mod antigravity;
 pub mod catalog_file;
 pub mod configured;
 pub mod equipped;
@@ -17,7 +15,6 @@ pub mod icons;
 pub mod listening;
 pub mod log_file;
 pub mod log_lines;
-pub mod opencode;
 mod patience;
 pub mod phones;
 pub mod project_files;

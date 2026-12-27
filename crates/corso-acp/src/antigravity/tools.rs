@@ -3,9 +3,7 @@
 use corso_core::timeline::{Item, McpTool, Task, ToolCall, ToolStatus};
 use serde_json::{Value, json};
 
-use crate::adapters::acp::tools::{
-    self as acp, Commands, fields, mcp_tool, parts, some, text, written,
-};
+use crate::tools::{self as acp, Commands, fields, mcp_tool, parts, some, text, written};
 
 /// Paseo's own tool server. It can also appear in a conversation that no longer has it.
 const PASEO: &str = "paseo";
