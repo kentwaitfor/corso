@@ -16,7 +16,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `docs/upstream/paseo-files.txt` | The names of Paseo's files, without what is in them |
 | `crates/corso-daemon/src/adapters/storage/tables` | The statements that make the tables of Paseo's database, copied without changes from its server so that both can open the same file |
 | `crates/corso-daemon/src/adapters/claude` | Written in Rust after Paseo's Claude adapter, with its lists of models and modes |
-| `crates/corso-daemon/src/adapters/codex/rewind.rs`, `crates/corso-daemon/claude-helper/fork.mjs` | Written after the way Paseo rewinds conversations with Codex and Claude |
+| `crates/corso-codex/src/rewind.rs`, `crates/corso-claude/claude-helper/fork.mjs` | Written after the way Paseo rewinds conversations with Codex and Claude |
 | `crates/corso-core/src/program_updates.rs`, `crates/corso-daemon/src/program_updates.rs`, `crates/corso-daemon/src/adapters/releases.rs`, `crates/corso-daemon/src/adapters/updater.rs` | Written in Rust after the way Paseo's server updates the programs of providers, with its texts and addresses |
 | `crates/corso-daemon/src/adapters/acp/form.rs` | Written in Rust after the forms of Paseo's plugin library |
 | `crates/corso-daemon/src/adapters/antigravity/icon.svg` | The icon of Paseo's Antigravity plugin, copied without changes. It shows a mark of Google |

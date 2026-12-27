@@ -4,8 +4,6 @@ pub mod acp;
 pub mod agent_hooks;
 pub mod antigravity;
 pub mod catalog_file;
-pub mod claude;
-pub mod codex;
 pub mod configured;
 pub mod equipped;
 pub mod folder;

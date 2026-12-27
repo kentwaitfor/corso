@@ -16,7 +16,9 @@ use crate::config::LogFormat;
 pub const FATAL: &str = "fatal";
 
 /// The crates that the daemon is made of. Their modules have the names that they had when it was one crate.
-const PARTS: [&str; 4] = [
+const PARTS: [&str; 6] = [
+    "corso_claude",
+    "corso_codex",
     "corso_daemon",
     "corso_mock_provider",
     "corso_providers",
@@ -107,6 +109,10 @@ fn module(target: &str) -> Option<String> {
     }
     let last = match target.split_once("::") {
         Some((part, path)) if PARTS.contains(&part) => path.rsplit("::").next(),
+        // The program itself is no part of the daemon.
+        None if target != "corso_daemon" && PARTS.contains(&target) => {
+            target.strip_prefix("corso_")
+        }
         _ => None,
     };
     Some(last.map_or_else(|| target.into(), |last| last.replace('_', "-")))
@@ -367,6 +373,8 @@ mod tests {
         let named = |target| module(target).unwrap_or_default();
         assert_eq!(named("corso_daemon::adapters::codex"), "codex");
         assert_eq!(named("corso_system::leftovers"), "leftovers");
+        assert_eq!(named("corso_claude::helper"), "helper");
+        assert_eq!(named("corso_claude"), "claude");
         assert_eq!(named("hyper::client"), "hyper::client");
         assert_eq!(named("corso_daemon"), "corso_daemon");
         assert_eq!(named(FATAL), "");

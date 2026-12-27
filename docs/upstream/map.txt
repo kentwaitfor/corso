@@ -226,12 +226,11 @@ ours  crates/corso-system/src/shrink.rs
 
 ### Claude
 paseo packages/server/src/server/agent/providers/claude/
-ours  crates/corso-daemon/claude-helper/
-ours  crates/corso-daemon/src/adapters/claude*
+ours  crates/corso-claude/
 
 ### Codex
 paseo packages/server/src/server/agent/providers/codex*
-ours  crates/corso-daemon/src/adapters/codex*
+ours  crates/corso-codex/
 
 ### OpenCode
 paseo packages/server/src/server/agent/opencode-reasoning*

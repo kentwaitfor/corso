@@ -313,6 +313,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "corso-claude"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "corso-codex"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "corso-core"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -332,6 +369,8 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bcrypt",
+ "corso-claude",
+ "corso-codex",
  "corso-core",
  "corso-highlight",
  "corso-mock-provider",
