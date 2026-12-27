@@ -84,16 +84,16 @@ fn keep_one_full_screen() {
 fn menus() -> [Menu; 4] {
     [
         // macOS shows the name of the app instead.
-        Menu::new("Paseo").items([
-            MenuItem::action("About Paseo", About),
+        Menu::new("Corso").items([
+            MenuItem::action("About Corso", About),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide Paseo", Hide),
+            MenuItem::action("Hide Corso", Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::action("Show All", ShowAll),
             MenuItem::separator(),
-            MenuItem::action("Quit Paseo", Quit),
+            MenuItem::action("Quit Corso", Quit),
         ]),
         Menu::new("Edit").items([
             MenuItem::os_action("Undo", Undo, OsAction::Undo),

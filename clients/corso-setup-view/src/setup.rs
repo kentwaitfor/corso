@@ -252,7 +252,7 @@ impl Filling for FirstSetup {
     const STAYS_BEHIND: bool = true;
 
     fn title(&self) -> SharedString {
-        "Paseo".into()
+        "Corso".into()
     }
 
     fn subtitle(&self, _: Sizing, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {

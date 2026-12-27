@@ -18,7 +18,7 @@ static FILE: OnceLock<PathBuf> = OnceLock::new();
 pub(crate) fn start(folder: &Path) {
     // The first one stays.
     let _ = FILE.set(folder.join("logs/main.log"));
-    write(&format!("Paseo {} starts", env!("CARGO_PKG_VERSION")));
+    write(&format!("Corso {} starts", env!("CARGO_PKG_VERSION")));
 }
 
 pub(crate) fn write(what: &str) {

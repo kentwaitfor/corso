@@ -257,7 +257,15 @@ fn play(story: Story) {
             let shown = shown.clone();
             (shown.title, shown.body, shown.is_silent)
         });
-        assert_eq!(shown.collect::<Vec<_>>(), step.shown);
+        // The app has a name of its own.
+        let theirs = step.shown.into_iter().map(|(title, body, is_silent)| {
+            let title = match title.as_str() {
+                "Paseo notification test" => "Corso notification test".to_owned(),
+                _ => title,
+            };
+            (title, body, is_silent)
+        });
+        assert_eq!(shown.collect::<Vec<_>>(), theirs.collect::<Vec<_>>());
         seen = system.shown.len();
         let opened: Vec<_> = opened.iter().map(written).collect();
         assert_eq!(opened, step.opened);

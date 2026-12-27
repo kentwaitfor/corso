@@ -38,7 +38,7 @@ impl Home {
         let user = user.filter(|user| user.is_absolute());
         let user = user.ok_or(NoHome::NoUser)?;
         let home = match chosen.map(PathBuf::from) {
-            None => user.join(".paseo-rs"),
+            None => usual(&user),
             Some(path) => match path.strip_prefix("~") {
                 Ok(rest) => user.join(rest),
                 Err(_) => std::path::absolute(path).map_err(|_| NoHome::NoUser)?,
@@ -53,6 +53,15 @@ impl Home {
     pub fn path(&self) -> &Path {
         &self.0
     }
+}
+
+/// `~/.corso`, or the folder from before the app was called Corso if only that one is there. The daemon chooses the same.
+fn usual(user: &Path) -> PathBuf {
+    let (own, old) = (user.join(".corso"), user.join(".paseo-rs"));
+    if !own.exists() && old.is_dir() {
+        return old;
+    }
+    own
 }
 
 /// Follows links, also when the last folders are not there yet. In doubt it says yes.

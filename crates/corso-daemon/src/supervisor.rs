@@ -77,7 +77,7 @@ pub async fn run(
     let program = std::env::current_exe().context("cannot find this program")?;
     loop {
         log.note("Spawning worker", json!({ "workerEntry": program }));
-        let worker = match Worker::start(&program, options, &log) {
+        let worker = match Worker::start(&program, home, options, &log) {
             Ok(worker) => worker,
             Err(error) => {
                 end_terminals(home, &log, "supervisor_exit").await;
@@ -140,11 +140,15 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(program: &Path, options: &[String], log: &Log) -> anyhow::Result<Self> {
+    fn start(program: &Path, home: &Path, options: &[String], log: &Log) -> anyhow::Result<Self> {
         let mut child = Command::new(program)
-            .arg0("Paseo Daemon")
+            .arg0("Corso Daemon")
             .arg(WORKER)
             .args(options)
+            // Agents and terminals inherit it, so that Paseo's command finds this daemon there. It knows only its own
+            // variable, and a second one could name another folder.
+            .env_remove("CORSO_HOME")
+            .env("PASEO_HOME", home)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

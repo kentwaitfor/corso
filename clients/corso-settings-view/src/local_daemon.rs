@@ -227,7 +227,7 @@ impl LocalDaemonCard {
                     }
                     Err(NoStart::NotKept) => {
                         say(
-                            "Built-in daemon started, but Paseo could not save the localhost \
+                            "Built-in daemon started, but Corso could not save the localhost \
                             connection. Toggle daemon management off and on again, or add \
                             localhost manually.",
                             cx,
@@ -277,7 +277,7 @@ impl LocalDaemonCard {
                     Ok(()) => {}
                     Err(_) => {
                         say(
-                            "Built-in daemon management was paused, but Paseo could not stop the \
+                            "Built-in daemon management was paused, but Corso could not stop the \
                             daemon.",
                             cx,
                         );
@@ -450,7 +450,7 @@ impl LocalDaemonCard {
         let turn = (!self.is_managing).then(|| Box::new(turn) as _);
         let name = names::MANAGE_DAEMON;
         let control = switch(name, TITLE, is_on, turn, self.sizing, window, cx);
-        let texts = Texts::new(TITLE, "Let Paseo start and stop the built-in daemon");
+        let texts = Texts::new(TITLE, "Let Corso start and stop the built-in daemon");
         let control = (control.into_any_element(), Room::Own);
         row(texts, control, self.sizing, cx.theme(), window)
     }
@@ -466,7 +466,7 @@ impl LocalDaemonCard {
         let turn = Some(Box::new(turn) as _);
         let name = names::KEEP_DAEMON;
         let control = switch(name, TITLE, is_on, turn, self.sizing, window, cx);
-        let texts = Texts::new(TITLE, "Daemon keeps running when you quit Paseo");
+        let texts = Texts::new(TITLE, "Daemon keeps running when you quit Corso");
         let control = (control.into_any_element(), Room::Own);
         row(texts, control, self.sizing, cx.theme(), window)
     }

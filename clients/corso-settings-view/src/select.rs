@@ -216,7 +216,7 @@ impl Answer {
             Self::Place(_, true) | Self::PullRequests(PullRequestPlace::Side) => "On the side",
             Self::PullRequests(PullRequestPlace::Explorer) => "Explorer sidebar",
             Self::ServiceUrls(ServiceUrls::Ask) => "Ask",
-            Self::ServiceUrls(ServiceUrls::InApp) => "In Paseo",
+            Self::ServiceUrls(ServiceUrls::InApp) => "In Corso",
             Self::ServiceUrls(ServiceUrls::External) => "External browser",
             Self::SidebarView => "Default view",
         };

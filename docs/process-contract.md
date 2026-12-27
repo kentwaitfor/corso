@@ -8,7 +8,9 @@ running 0.22.4 daemon. The port matches all of it except the points under "Where
 
 ## Where the port differs
 
-- Data folder `~/.paseo-rs` and address `127.0.0.1:6869`, in place of `~/.paseo` and `127.0.0.1:6767`.
+- Data folder `~/.corso` in place of `~/.paseo`. `CORSO_HOME` names another and wins over `PASEO_HOME`. The daemon passes
+  its folder on as `PASEO_HOME`. [Names](names.md) has the rest. Its processes are called `Corso Supervisor` and `Corso Daemon`.
+- Address `127.0.0.1:6869`, in place of `127.0.0.1:6767`.
 - `corso-daemon start`, `stop`, `restart` and `status` take the place of the same commands of `paseo daemon`, for a
   daemon on this machine only: `--host` and `PASEO_HOST` are refused, and `--format` has no `yaml`. Without a command,
   `corso-daemon` does what `paseo daemon run` does.

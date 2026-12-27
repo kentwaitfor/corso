@@ -74,7 +74,7 @@ fn copy(
     );
     ensure!(
         !same_file(from, &fs::canonicalize(to).unwrap_or_else(|_| to.into())),
-        "Paseo and the port must have different data folders, but both have {}. Set PASEO_HOME to the folder of the port",
+        "Paseo and the port must have different data folders, but both have {}. Set CORSO_HOME to the folder of the port",
         from.display()
     );
     check_stopped(from, "Paseo")?;

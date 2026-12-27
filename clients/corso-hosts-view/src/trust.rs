@@ -31,7 +31,7 @@ impl Trust {
             About::NewHost => NEW.into(),
             About::ChangedConnection { .. } => CHANGED.into(),
             About::KeyChanged { label, .. } => format!(
-                "This link uses the same host ID as “{label}”, but a different encryption key. This happens if you reset Paseo on that machine, or if someone is trying to impersonate your host."
+                "This link uses the same host ID as “{label}”, but a different encryption key. This happens if you reset Corso on that machine, or if someone is trying to impersonate your host."
             )
             .into(),
         }

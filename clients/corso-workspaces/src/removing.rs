@@ -93,7 +93,7 @@ pub fn question_before_removing(
             if !lines.is_empty() {
                 return format!("Remove \"{name}\"?\n\n{lines}");
             }
-            "remove the project from Paseo. Files on disk will not be changed.".into()
+            "remove the project from Corso. Files on disk will not be changed.".into()
         }
         (Some(_), _) => {
             let what = match impact.agents {
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn the_question_counts_what_goes_with_it() {
-        let nothing = "This will remove the project from Paseo. Files on disk will not be changed.";
+        let nothing = "This will remove the project from Corso. Files on disk will not be changed.";
         assert_eq!(asked(impact(0, 0, 0), Some(&[])), nothing);
         assert_eq!(asked(impact(0, 0, 0), None), nothing);
         assert_eq!(

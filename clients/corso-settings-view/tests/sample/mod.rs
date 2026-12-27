@@ -52,7 +52,15 @@ impl Look {
 }
 
 pub fn looks() -> Vec<Look> {
-    serde_json::from_str(include_str!("../original-places.json")).expect("a measurement")
+    let looks = include_str!("../original-places.json");
+    let mut looks: Vec<Look> = serde_json::from_str(looks).expect("a measurement");
+    // The app has a name of its own. The skills for agents are Paseo's and keep theirs.
+    for (text, _) in looks.iter_mut().flat_map(|look| &mut look.texts) {
+        if text != "Paseo skills" {
+            *text = text.replace("Paseo", "Corso");
+        }
+    }
+    looks
 }
 
 /// The daemon with its own settings and the skills.

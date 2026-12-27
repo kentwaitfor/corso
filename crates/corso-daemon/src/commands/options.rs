@@ -149,7 +149,7 @@ const FOR_RESTART: [Known; 2] = [
 const FOR_ALL: [Known; 6] = [
     Known {
         value: Some("<path>"),
-        ..Known::flag("--home", "Data folder of the daemon (default: ~/.paseo-rs)")
+        ..Known::flag("--home", "Data folder of the daemon (default: ~/.corso)")
     },
     Known::flag("--json", "Output in JSON format"),
     Known {
@@ -407,7 +407,7 @@ impl Given {
         }
         let given = self.value("--home");
         let places = Places::find(|name| match (name, given) {
-            ("PASEO_HOME", Some(home)) => Some(home.to_owned()),
+            ("CORSO_HOME", Some(home)) => Some(home.to_owned()),
             _ => variable(name),
         })?;
         // Without a slash at the end.
@@ -582,10 +582,13 @@ mod tests {
             Ok(Asked::Do { home, .. }) => home.to_string_lossy().into_owned(),
             other => panic!("{other:?}"),
         };
-        assert_eq!(home("", &[]), "/home/user/.paseo-rs");
+        assert_eq!(home("", &[]), "/home/user/.corso");
         let set = [("PASEO_HOME", "/a"), ("PASEO_HOST", "x:1")];
         assert_eq!(home("--home /b/", &set), "/b");
         assert_eq!(home("", &set[..1]), "/a");
+        let both = [("CORSO_HOME", "/c"), ("PASEO_HOME", "/a")];
+        assert_eq!(home("", &both), "/c");
+        assert_eq!(home("--home /b", &both), "/b");
         assert_eq!(code(Name::Stop, "", &set), "LOCAL_OPERATION");
         assert!(asked(Name::Start, "", &set).is_ok());
         assert_eq!(code(Name::Stop, "--host x:1", &[]), "LOCAL_OPERATION");

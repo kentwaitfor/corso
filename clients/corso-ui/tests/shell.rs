@@ -66,7 +66,7 @@ fn it_starts_with_the_logo_over_the_whole_window() {
     let heard = driver.heard(&STARTUP_SPLASH).unwrap();
     assert_eq!(
         (&*heard.role, heard.label.as_deref()),
-        ("Image", Some("Paseo"))
+        ("Image", Some("Corso"))
     );
 
     driver.resize(DESKTOP);

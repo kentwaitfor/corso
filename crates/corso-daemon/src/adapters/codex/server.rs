@@ -98,8 +98,8 @@ impl Server {
         // OpenAI asks a client to give its own name. Paseo gives one of Codex's own instead, so
         // that its requests are not counted as Paseo's.
         let client = json!({
-            "name": "paseo_rust",
-            "title": "Paseo Rust",
+            "name": "corso",
+            "title": "Corso",
             "version": env!("CARGO_PKG_VERSION"),
         });
         // Paseo's modes, speeds and background commands are all behind this switch.

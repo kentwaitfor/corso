@@ -150,7 +150,7 @@ impl ScriptForm {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         const LABEL: &str = "Run as a service";
-        const HINT: &str = "Paseo supervises the process and assigns a port via $PASEO_PORT";
+        const HINT: &str = "Corso supervises the process and assigns a port via $PASEO_PORT";
         let is_service = self.script.is_service();
         let turn = cx.listener(move |this, _, _, cx| {
             this.change(|script| script.set_service(!is_service), cx);

@@ -115,8 +115,8 @@ impl Server {
             "protocolVersion": 1,
             "clientCapabilities": capabilities,
             "clientInfo": {
-                "name": "paseo_rust",
-                "title": "Paseo Rust",
+                "name": "corso",
+                "title": "Corso",
                 "version": env!("CARGO_PKG_VERSION"),
             },
         });

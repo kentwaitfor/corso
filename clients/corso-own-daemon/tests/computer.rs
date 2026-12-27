@@ -43,7 +43,7 @@ impl Folder {
     }
 
     fn home(&self) -> PathBuf {
-        self.0.join(".paseo-rs")
+        self.0.join(".corso")
     }
 
     fn computer(&self, script: &str) -> Computer {

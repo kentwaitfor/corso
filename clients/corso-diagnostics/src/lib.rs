@@ -174,7 +174,7 @@ impl Report {
     pub fn new(app: &App) -> Self {
         let mut report = Self::default();
         report.part(
-            "Paseo app diagnostics".into(),
+            "Corso app diagnostics".into(),
             &[
                 ("Collected at", &app.time),
                 ("App version", &app.version),

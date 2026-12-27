@@ -362,7 +362,7 @@ impl Hosts {
         let beside = Beside {
             info: Some((
                 names::info(ROUTES),
-                "Saved routes this device uses to reach this host. Paseo picks the fastest available route.",
+                "Saved routes this device uses to reach this host. Corso picks the fastest available route.",
             )),
             end: Some(add.into_any_element()),
             ..Beside::default()

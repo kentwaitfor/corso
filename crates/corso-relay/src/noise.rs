@@ -13,7 +13,7 @@ const NAME: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
 const MUTUAL: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
 /// Ties the keys to this use of them.
 const PROLOGUE: &[u8] = b"paseo-relay-e2ee/1";
-const MUTUAL_PROLOGUE: &[u8] = b"paseo-rs-daemons/1";
+const MUTUAL_PROLOGUE: &[u8] = b"corso-daemons/1";
 /// What the authentication adds to a message.
 pub const TAG: usize = 16;
 /// The longest message with its tag.

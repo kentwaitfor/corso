@@ -314,7 +314,7 @@ fn too_long(look: &Look) -> Option<Range<f32>> {
         "ACP agent process",
     ];
     // Also in a wide window. The text about all skills moves the whole dialog.
-    let longer = ["Control Paseo", "All skills", "Get notifications"];
+    let longer = ["Control Corso", "All skills", "Get notifications"];
     let is_long = |text: &str| long.iter().any(|long| text.starts_with(long));
     let is_longer = |text: &str| longer.iter().any(|long| text.starts_with(long));
     let is_narrow = look.size[0] < 500.;

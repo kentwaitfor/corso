@@ -118,14 +118,14 @@ async function iosSimulator(host) {
     .map((runtime) => ({ runtime, phone: runtime.supportedDeviceTypes.find(({ name }) => /^iPhone \d+/.test(name)) }));
   const { runtime, phone } = choices.findLast(({ phone }) => phone) ?? {};
   if (!phone) throw new Error("Xcode has no simulator of an iPhone");
-  const device = simctl("create", "Paseo Rust test", phone.identifier, runtime.identifier);
+  const device = simctl("create", "Corso test", phone.identifier, runtime.identifier);
   undo.push(() => simctl("delete", device));
   simctl("boot", device);
   undo.push(() => simctl("shutdown", device));
   simctl("bootstatus", device);
   simctl("ui", device, "appearance", "dark");
   simctl("install", device, bundle);
-  const app = spawn("xcrun", ["simctl", "launch", "--console", device, "io.github.kentwaitfor.paseo-rust-gpui"], {
+  const app = spawn("xcrun", ["simctl", "launch", "--console", device, "io.github.kentwaitfor.corso"], {
     env: { ...process.env, SIMCTL_CHILD_PASEO_LOCAL_DAEMON: host },
     stdio: ["ignore", "pipe", "pipe"],
   });

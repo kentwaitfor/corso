@@ -38,7 +38,7 @@ impl Drop for User {
 fn the_app_has_a_folder_of_its_own() {
     let user = User::new("own");
     let home = Home::find(Some(user.0.clone()), None).expect("a home");
-    assert_eq!(home.path(), user.0.join(".paseo-rs"));
+    assert_eq!(home.path(), user.0.join(".corso"));
     assert_eq!(user.find("~/other"), Ok(user.0.join("other")));
     assert_eq!(user.find("/somewhere"), Ok("/somewhere".into()));
     assert_eq!(
@@ -46,6 +46,12 @@ fn the_app_has_a_folder_of_its_own() {
         Ok(user.0.join(".paseo-2"))
     );
     assert_eq!(Home::find(None, None), Err(NoHome::NoUser));
+
+    let usual = || Home::find(Some(user.0.clone()), None).expect("a home");
+    fs::create_dir(user.0.join(".paseo-rs")).expect("the folder from before the new name");
+    assert_eq!(usual().path(), user.0.join(".paseo-rs"));
+    fs::create_dir(user.0.join(".corso")).expect("a folder");
+    assert_eq!(usual().path(), user.0.join(".corso"));
 }
 
 #[test]
@@ -87,6 +93,7 @@ fn the_daemon_gets_its_folder_and_no_settings_of_a_shell() {
         ("PATH", "/bin"),
         ("OPENAI_API_KEY", "made-up"),
         ("PASEO_HOME", "/elsewhere"),
+        ("CORSO_HOME", "/elsewhere"),
         ("PASEO_LISTEN", "127.0.0.1:1"),
         ("PASEO_PASSWORD", "made-up"),
         ("PASEO_HOST", "elsewhere"),

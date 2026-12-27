@@ -8,7 +8,7 @@ use crate::loader::{SpinnerSize, spinner};
 use crate::names::{Name, Named, QUITTING};
 use crate::theme::Theme;
 
-const TITLE: &str = "Quitting Paseo...";
+const TITLE: &str = "Quitting Corso...";
 const DETAIL: &str = "Stopping the local daemon.";
 
 pub(crate) fn quitting(window: &Window, theme: &Theme) -> impl IntoElement + use<> {

@@ -108,7 +108,7 @@ pub(crate) fn splash(theme: &Theme) -> impl IntoElement {
     moves_window(div())
         .named(STARTUP_SPLASH)
         .role(Role::Image)
-        .aria_label("Paseo")
+        .aria_label("Corso")
         .size_full()
         .flex()
         .items_center()

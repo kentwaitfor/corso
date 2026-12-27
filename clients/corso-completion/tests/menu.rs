@@ -41,7 +41,7 @@ fn the_best_command_is_next_to_the_text() {
         (&exit.pick, exit.sign),
         (&Pick::Own(Own::Exit), Sign::Archive)
     );
-    assert_eq!(exit.tag, Some("Paseo"));
+    assert_eq!(exit.tag, Some("Corso"));
 }
 
 #[test]

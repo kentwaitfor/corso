@@ -88,7 +88,7 @@ impl Inbox {
         let mut number = [0; 8];
         File::open("/dev/urandom")?.read_exact(&mut number)?;
         let name = format!(
-            "io.github.kentwaitfor.paseo-rust-gpui.browser.{:016x}",
+            "io.github.kentwaitfor.corso.browser.{:016x}",
             u64::from_ne_bytes(number)
         );
         let (for_system, mut port) = (name_for_system(&name)?, MACH_PORT_NULL);

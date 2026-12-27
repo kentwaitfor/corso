@@ -77,10 +77,11 @@ fn launch(home: &Path) -> std::io::Result<Child> {
         command.env_remove(name);
     }
     command
-        .arg0("Paseo Supervisor")
+        .arg0("Corso Supervisor")
         .arg(BACKGROUND)
         .env_remove("PASEO_HOST")
         .env_remove("PASEO_DESKTOP_MANAGED")
+        .env_remove("CORSO_HOME")
         .env("PASEO_HOME", home)
         .current_dir(home)
         .stdin(Stdio::null())

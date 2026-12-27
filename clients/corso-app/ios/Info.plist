@@ -7,11 +7,11 @@
 	<key>CFBundleExecutable</key>
 	<string>corso-app</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.kentwaitfor.paseo-rust-gpui</string>
+	<string>io.github.kentwaitfor.corso</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Paseo Rust</string>
+	<string>Corso</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

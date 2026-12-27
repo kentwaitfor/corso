@@ -205,7 +205,7 @@ impl ToolsPage {
     fn tools(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const TITLE: &str = "Enable tools";
         let tools = self.settings.tools;
-        let hint = "Let Paseo and plugins give tools to agents.";
+        let hint = "Let Corso and plugins give tools to agents.";
         let hint = match &self.problem {
             Some(problem) => Hint::Wrong(problem.clone()),
             None if self.changing.is_some() => Hint::Busy(hint.into()),
@@ -277,7 +277,7 @@ const fn texts(group: ToolGroup) -> (&'static str, &'static str) {
         ),
         ToolGroup::Browser => (
             "Browser",
-            "Control Paseo browser tabs, including logged-in state. Enable only for agents you trust.",
+            "Control Corso browser tabs, including logged-in state. Enable only for agents you trust.",
         ),
     }
 }

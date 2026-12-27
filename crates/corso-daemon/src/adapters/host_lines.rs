@@ -20,7 +20,7 @@ use super::relay_socket::{RelaySocket, Transport, limits, stream_to};
 pub struct HostSocket(RelaySocket);
 
 /// The header by which two of these daemons tell each other that both can show keys, and its value.
-pub const KEYS: (&str, &str) = ("paseo-keys", "1");
+pub const KEYS: (&str, &str) = ("corso-keys", "1");
 
 /// A connection, and whether the other side can show a key.
 pub struct Dialed {

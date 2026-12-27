@@ -72,7 +72,7 @@ pub fn environment(
     cli: Option<&Path>,
 ) -> BTreeMap<OsString, OsString> {
     let mut variables: BTreeMap<_, _> = own.into_iter().collect();
-    for name in SETTINGS.iter().chain(&["PASEO_HOST"]) {
+    for name in SETTINGS.iter().chain(&["PASEO_HOST", "CORSO_HOME"]) {
         variables.remove(OsString::from(name).as_os_str());
     }
     let mut set = |name: &str, value: OsString| variables.insert(name.into(), value);

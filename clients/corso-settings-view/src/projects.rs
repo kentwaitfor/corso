@@ -486,7 +486,7 @@ impl ProjectPages {
         let remove = TextButton::new(names::REMOVE_PROJECT, "Remove", Look::Outlined)
             .disabled(true)
             .draw(self.sizing, window, cx);
-        let hint = "Removes this project from Paseo without deleting files on disk";
+        let hint = "Removes this project from Corso without deleting files on disk";
         let theme = cx.theme();
         let row = row(
             ("Remove project".into(), Some(hint.into())),

@@ -111,7 +111,10 @@ fn it_writes_what_the_original_writes() {
         report.server((!info.is_null()).then(|| server(info)).as_ref());
         report.answer("box", &Answer::Daemon(story["text"].as_str().unwrap()));
         let report = report.finish(&secrets(hosts));
-        assert_eq!(report, story["report"].as_str().unwrap(), "story {place}");
+        let theirs = story["report"].as_str().unwrap();
+        // The app has a name of its own.
+        let theirs = theirs.replacen("Paseo app diagnostics", "Corso app diagnostics", 1);
+        assert_eq!(report, theirs, "story {place}");
         count += 1;
     }
     assert_eq!(count, 150);

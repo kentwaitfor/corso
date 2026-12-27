@@ -79,7 +79,7 @@ impl Render for General {
         let title = "Run plugins without asking";
         let name = names::RUN_PLUGINS;
         let plugins = switch(name, title, false, None, self.sizing, window, cx);
-        let hint = "Any connected host can run plugin code inside Paseo and reach your other hosts";
+        let hint = "Any connected host can run plugin code inside Corso and reach your other hosts";
         let plugins = self.row((title, hint), plugins, window, cx);
         let plugins = plugins.named(names::RUN_PLUGINS_ROW);
         let all = [Some(language), setup].into_iter().flatten();

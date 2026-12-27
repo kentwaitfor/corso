@@ -22,17 +22,17 @@ const ADDED: Color = Color::hex(0x4ade80);
 /// The title of a step and what it is about.
 pub(crate) fn heading(step: Step, window: &Window, cx: &App) -> Div {
     let (title, description) = match step {
-        Step::Appearance => ("Welcome to Paseo", "Let's start by picking a look"),
+        Step::Appearance => ("Welcome to Corso", "Let's start by picking a look"),
         Step::Providers => (
             "Your providers",
-            "Paseo runs the agent CLIs already on this computer",
+            "Corso runs the agent CLIs already on this computer",
         ),
         Step::Projects => (
             "Add your projects",
             "Where do you want your agents to work on",
         ),
         Step::Orchestration => (
-            "Let agents use Paseo",
+            "Let agents use Corso",
             "Let your agents create workspaces and talk to other agents",
         ),
     };
@@ -120,7 +120,7 @@ pub(crate) fn tools(
     );
     let texts = (
         "Enable tools".into(),
-        Some("Let Paseo and plugins give tools to agents.".into()),
+        Some("Let Corso and plugins give tools to agents.".into()),
     );
     let own = (own.into_any_element(), Room::Own);
     let theme = cx.theme();

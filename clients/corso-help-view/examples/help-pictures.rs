@@ -133,7 +133,7 @@ fn main() {
 fn failed_start(window: &mut Window, cx: &mut Context<Shell>) -> Shell {
     let mut shell = Shell::new(window, cx);
     let log = Log {
-        path: "/made/up/.paseo-rust/daemon.log".into(),
+        path: "/made/up/.corso/daemon.log".into(),
         text: "The port is taken\n".repeat(20),
     };
     let why = format!(

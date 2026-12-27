@@ -5,7 +5,7 @@ use corso_client::Failure;
 pub fn describe(failure: &Failure) -> String {
     // The daemon may have it, so the user should look before they send it again.
     if matches!(failure, Failure::Lost { sent: true, .. }) {
-        return "Connection lost. Paseo could not confirm that your message was sent.".into();
+        return "Connection lost. Corso could not confirm that your message was sent.".into();
     }
     let why = failure.to_string();
     if why.trim().is_empty() {

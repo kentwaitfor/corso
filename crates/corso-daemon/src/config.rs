@@ -66,15 +66,27 @@ impl Places {
     /// `variable` reads one environment variable.
     pub fn find(variable: impl Fn(&str) -> Option<String>) -> anyhow::Result<Self> {
         let user_home = PathBuf::from(variable("HOME").context("HOME is not set")?);
-        let home = match variable("PASEO_HOME") {
+        // Paseo's own command knows only the second one, so both work.
+        let chosen = variable("CORSO_HOME").or_else(|| variable("PASEO_HOME"));
+        let home = match chosen {
             Some(path) => match path.strip_prefix("~/") {
                 Some(rest) => user_home.join(rest),
                 None => std::path::absolute(path)?,
             },
-            None => user_home.join(".paseo-rs"),
+            None => usual_home(&user_home),
         };
         Ok(Self { user_home, home })
     }
+}
+
+/// `~/.corso`, or the folder from before the port was called Corso if only that one is there. It is not moved, because
+/// chats and worktrees are saved with their full paths.
+fn usual_home(user_home: &Path) -> PathBuf {
+    let (own, old) = (user_home.join(".corso"), user_home.join(".paseo-rs"));
+    if !own.exists() && old.is_dir() {
+        return old;
+    }
+    own
 }
 
 /// What the commands for the user need of the settings, without those of a running daemon.
@@ -383,6 +395,34 @@ mod tests {
         });
         std::fs::remove_dir_all(&home)?;
         config
+    }
+
+    #[test]
+    fn the_folder_has_a_name_of_its_own() {
+        let user = std::env::temp_dir().join(format!("corso-places-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&user).unwrap();
+        let find = |set: &[(&str, &str)]| {
+            let places = Places::find(|name| match name {
+                "HOME" => Some(user.to_str()?.into()),
+                _ => {
+                    let mut set = set.iter();
+                    set.find(|(key, _)| *key == name)
+                        .map(|(_, value)| (*value).into())
+                }
+            });
+            places.unwrap().home
+        };
+        let (own, of_paseo) = (("CORSO_HOME", "~/a"), ("PASEO_HOME", "/b"));
+        assert_eq!(find(&[own, of_paseo]), user.join("a"));
+        assert_eq!(find(&[own]), user.join("a"));
+        assert_eq!(find(&[of_paseo]), PathBuf::from("/b"));
+        assert_eq!(find(&[]), user.join(".corso"));
+        std::fs::create_dir(user.join(".paseo-rs")).unwrap();
+        assert_eq!(find(&[]), user.join(".paseo-rs"));
+        assert_eq!(find(&[of_paseo]), PathBuf::from("/b"));
+        std::fs::create_dir(user.join(".corso")).unwrap();
+        assert_eq!(find(&[]), user.join(".corso"));
+        std::fs::remove_dir_all(&user).unwrap();
     }
 
     #[test]

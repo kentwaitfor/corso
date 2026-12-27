@@ -46,7 +46,7 @@ fn a_try_says_when_nothing_came() {
     board.place = Place::Desktop { plays_sound: false };
     assert_eq!(board.tell(Notice::for_trying()).failure(), None);
     let shown = Shown {
-        title: "Paseo notification test".into(),
+        title: "Corso notification test".into(),
         body: Some("If you can see this, desktop notifications work.".into()),
         is_silent: true,
     };

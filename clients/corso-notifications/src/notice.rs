@@ -27,7 +27,7 @@ impl Notice {
     /// What the button for trying it in the settings shows.
     pub fn for_trying() -> Self {
         Self {
-            title: "Paseo notification test".into(),
+            title: "Corso notification test".into(),
             body: "If you can see this, desktop notifications work.".into(),
             opens: None,
         }

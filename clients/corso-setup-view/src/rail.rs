@@ -32,7 +32,7 @@ pub(crate) fn rail(open: Open, go_to: impl Fn(Step) -> Press, window: &Window, c
                 .truncate()
                 .text_color(theme.colors.foreground)
                 .font_weight(FontWeight::MEDIUM)
-                .child("Paseo"),
+                .child("Corso"),
         );
     let steps = Step::ALL
         .into_iter()

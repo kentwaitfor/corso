@@ -358,7 +358,7 @@ impl ProjectForm {
     }
 
     fn prompts(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let info = "Project-specific instructions injected into the AI prompts Paseo uses to generate metadata - use them to enforce your team's conventions like branch naming, commit style, or PR format";
+        let info = "Project-specific instructions injected into the AI prompts Corso uses to generate metadata - use them to enforce your team's conventions like branch naming, commit style, or PR format";
         let beside = Beside {
             info: Some((names::info_of(&names::PROMPTS), info)),
             ..Beside::default()

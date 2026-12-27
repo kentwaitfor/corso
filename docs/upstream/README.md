@@ -47,8 +47,8 @@ to another part than the rest of `connections/`.
 | Area | Parts |
 | --- | --- |
 | Daemon, Shared, App | Ported, or on the way |
-| Later | [Come in the last phase](https://github.com/kentwaitfor/paseo-rust-gpui/issues/758) |
-| Left out | [Are not ported](https://github.com/kentwaitfor/paseo-rust-gpui/issues/759), or are only about building Paseo |
+| Later | [Come in the last phase](https://github.com/kentwaitfor/corso/issues/758) |
+| Left out | [Are not ported](https://github.com/kentwaitfor/corso/issues/759), or are only about building Paseo |
 | Only ours | Have nothing like them in Paseo |
 
 A part counts as ported once its code is in `main`. So "Usage of accounts" stays under Later until the screens for it are

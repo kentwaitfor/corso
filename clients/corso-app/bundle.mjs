@@ -35,11 +35,11 @@ const release = values.release ? ["--release"] : [];
 run("cargo", ["build", "--locked", "--target", target, "--target-dir", targets, ...release]);
 
 const web = positionals[0] === "web";
-const bundle = path.join(targets, "bundle", profile, web ? "web" : "Paseo.app");
+const bundle = path.join(targets, "bundle", profile, web ? "web" : "Corso.app");
 mkdirSync(bundle, { recursive: true });
 if (web) {
   const program = path.join(built, "corso-app.wasm");
-  run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", "paseo", "--out-dir", bundle, program]);
+  run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", "corso", "--out-dir", bundle, program]);
   copyFileSync(path.join(here, "web/index.html"), path.join(bundle, "index.html"));
 } else {
   copyFileSync(path.join(built, "corso-app"), path.join(bundle, "corso-app"));

@@ -23,7 +23,7 @@ const BLOCKED: [&str; 16] = [
 ];
 
 /// The scheme of links that open this app. Paseo's own would take links away from an installed Paseo.
-pub const SCHEME: &str = "paseo-rs";
+pub const SCHEME: &str = "corso";
 
 /// The agents' instructions come from Paseo and name its scheme, so a text may hold either.
 const PASEO: &str = "paseo";
@@ -221,7 +221,7 @@ mod tests {
             let own = url.replacen(PASEO, SCHEME, 1);
             assert_eq!(place(&own), None, "{own}");
         }
-        let own = "PASEO-RS://H/one/workspace/two/";
+        let own = "CORSO://H/one/workspace/two/";
         assert_eq!(
             place(own),
             Some(Place::Workspace {

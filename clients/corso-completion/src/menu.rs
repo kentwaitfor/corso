@@ -192,7 +192,7 @@ impl From<Command> for Entry {
                 marks,
                 hint: String::new(),
                 description: command.description().into(),
-                tag: Some("Paseo"),
+                tag: Some("Corso"),
             },
             Source::Provider(command) => Self {
                 sign: if command.is_skill {

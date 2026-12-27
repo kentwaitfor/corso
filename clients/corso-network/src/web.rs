@@ -44,7 +44,7 @@ mod native {
     /// How long a server may say nothing.
     const PATIENCE: Duration = Duration::from_secs(30);
     /// Some sites refuse whoever gives no name.
-    const NAME: &str = concat!("Paseo/", env!("CARGO_PKG_VERSION"));
+    const NAME: &str = concat!("Corso/", env!("CARGO_PKG_VERSION"));
 
     /// Loads what is at an address with `http:` or `https:`, on the Tokio runtime around the call.
     /// As for a picture in a browser, it does not matter whether the server calls it an error.

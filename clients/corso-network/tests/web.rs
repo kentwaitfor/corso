@@ -48,7 +48,7 @@ async fn a_file_is_asked_for_without_telling_more_than_needed() {
         lines,
         [
             format!("host: {place}"),
-            format!("user-agent: Paseo/{version}"),
+            format!("user-agent: Corso/{version}"),
             "accept: image/*,*/*;q=0.8".into(),
         ]
     );

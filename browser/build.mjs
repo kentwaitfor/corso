@@ -131,7 +131,7 @@ const HELPERS = ["", " (Alerts)", " (GPU)", " (Plugin)", " (Renderer)"];
 /** The same as `assemble` for a Mac, which finds libraries and helpers only in the folders of an app bundle. */
 async function bundle(cef, folder) {
   const app = path.join(folder, `${PROGRAM}.app`);
-  const identifier = "io.github.kentwaitfor.paseo-rust-gpui.browser-host";
+  const identifier = "io.github.kentwaitfor.corso.browser-host";
   // One that still runs keeps its old files this way.
   await rm(app, { recursive: true, force: true });
   const add = async (place, name, from, id) => {

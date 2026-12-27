@@ -262,7 +262,7 @@ fn window_options(storage: &dyn Storage, cx: &App) -> WindowOptions {
         window_bounds: Some(bounds),
         display_id,
         titlebar: Some(TitlebarOptions {
-            title: Some("Paseo".into()),
+            title: Some("Corso".into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(16.), px(14.))),
         }),

@@ -15,8 +15,8 @@ use crate::Launch;
 const LOCK: &str = "app.lock";
 const SOCKET: &str = "app.sock";
 /// Both sides say it first, so that nobody takes something else for the app.
-const HELLO: &[u8] = b"paseo-rust-app 1\n";
-const HEARD: &[u8] = b"paseo-rust-app heard\n";
+const HELLO: &[u8] = b"corso-app 1\n";
+const HEARD: &[u8] = b"corso-app heard\n";
 /// How long one side waits for the other's words.
 const ANSWER: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(50);

@@ -171,7 +171,7 @@ impl WorkspacesPage {
     fn archive(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         const TITLE: &str = "Archive merged PR workspaces";
         const HINT: &str =
-            "Automatically archive clean Paseo workspaces after their pull request is merged";
+            "Automatically archive clean Corso workspaces after their pull request is merged";
         let is_on = self.archives_merged;
         let turn = cx.listener(move |this, _, _, cx| {
             // Where Paseo runs in a browser, as its desktop app does, a failure is not to see.
@@ -240,8 +240,8 @@ impl WorkspacesPage {
             })),
         });
         let hint = match chosen {
-            Mode::Automatic => "Paseo picks a fast available model",
-            Mode::Manual => "Choose the model Paseo uses",
+            Mode::Automatic => "Corso picks a fast available model",
+            Mode::Manual => "Choose the model Corso uses",
         };
         let modes = close_segments(names::METADATA_MODE, choices, self.sizing, window, cx);
         let texts = ("Model selection".into(), Some(hint.into()));
@@ -250,7 +250,7 @@ impl WorkspacesPage {
     }
 
     fn model_row(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
-        const HINT: &str = "Only this model is used. If it fails, Paseo does not try another model";
+        const HINT: &str = "Only this model is used. If it fails, Corso does not try another model";
         let own = self.model();
         let providers = self.providers.as_deref();
         let mut entries = providers.into_iter().flatten();
@@ -283,7 +283,7 @@ impl WorkspacesPage {
             icon: None,
             info: Some((
                 names::info_of(&names::METADATA),
-                "Choose the model and instructions Paseo uses for workspace titles, branch names, \
+                "Choose the model and instructions Corso uses for workspace titles, branch names, \
                 commit messages, and pull request drafts",
             )),
             end: Some(docs),

@@ -78,7 +78,7 @@ pub(crate) fn welcome(
         .child(
             div()
                 .font_weight(FontWeight::MEDIUM)
-                .child("Welcome to Paseo"),
+                .child("Welcome to Corso"),
         )
         .child(
             div()

@@ -38,8 +38,8 @@ impl Refusal {
                 return known("Incorrect password", description, PASSWORD, true);
             }
             "incompatible_protocol" => {
-                let description = "This host requires a newer version of Paseo.";
-                return known("Update Paseo to connect", description, UPDATE, false);
+                let description = "This host requires a newer version of Corso.";
+                return known("Update Corso to connect", description, UPDATE, false);
             }
             _ => {}
         }
@@ -55,8 +55,8 @@ impl Refusal {
             )
         } else {
             let description =
-                "This host requires a sign-in method this version of Paseo does not support.";
-            ("Update Paseo to connect".into(), Some(description), UPDATE)
+                "This host requires a sign-in method this version of Corso does not support.";
+            ("Update Corso to connect".into(), Some(description), UPDATE)
         };
         Self {
             title,
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(words, Some("Message from box:1: “Go away”"));
 
         let newer = Refusal::new("closed", &["badge".to_owned()], None, "box:1");
-        assert_eq!(newer.title, "Update Paseo to connect");
+        assert_eq!(newer.title, "Update Corso to connect");
         assert!(!newer.wants_password);
         assert!(Refusal::new("closed", &password, None, "box:1").wants_password);
     }

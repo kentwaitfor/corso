@@ -25,7 +25,7 @@ const NEWS: &str = "https://paseo.sh/changelog";
 const COMMUNITY: &str = "https://discord.gg/jz8T2uahpH";
 /// Issues about this app are not Paseo's. Only the version is filled in.
 pub(crate) const ISSUE: &str = concat!(
-    "https://github.com/kentwaitfor/paseo-rust-gpui/issues/new?template=bug.yml&system=",
+    "https://github.com/kentwaitfor/corso/issues/new?template=bug.yml&system=",
     env!("CARGO_PKG_VERSION")
 );
 /// Of the icons in a phone's menu that go with its text.
@@ -226,7 +226,7 @@ impl HelpButton {
         });
         let own = Fact {
             name: names::APP_VERSION,
-            label: "Paseo".into(),
+            label: "Corso".into(),
             value: VERSION.into(),
         };
         let hosts = self.hosts.iter().map(|host| Fact {
