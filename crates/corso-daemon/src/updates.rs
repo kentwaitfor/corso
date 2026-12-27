@@ -24,7 +24,7 @@ pub use conversations::{News, Retired, Stream};
 pub use labels::LabelNews;
 pub use offers::{Entry, Folder, Offer, Offered};
 pub use setups::SetupNews;
-pub use snapshot::Snapshot;
+pub use snapshot::{Snapshot, Version};
 pub use terminals::TerminalNotice;
 
 #[derive(Debug, Clone, PartialEq)]

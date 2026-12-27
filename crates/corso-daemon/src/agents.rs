@@ -960,6 +960,12 @@ impl Agents {
         Ok(self.find(id).await?.state.lock().await.agent.clone().into())
     }
 
+    /// An agent as it is now, if there is one.
+    pub async fn now(&self, id: &str) -> Option<Snapshot> {
+        let live = self.find(id).await.ok()?;
+        Some(live.state.lock().await.agent.clone())
+    }
+
     /// Every agent that is not internal, the last changed first.
     pub async fn all(&self, archived: bool) -> Vec<Snapshot> {
         let mut agents = self.also_internal().await;
