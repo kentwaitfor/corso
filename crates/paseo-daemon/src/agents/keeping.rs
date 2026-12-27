@@ -9,8 +9,8 @@ use paseo_core::agents::news::End;
 use paseo_core::agents::{Agent, Visibility, is_full_id, named, patch};
 use serde_json::{Map, Value};
 
-use super::live::{Away, Live, Refreshed};
-use super::{AgentError, Agents, Snapshot, in_background, now, now_after};
+use super::live::{Away, Live, Refreshed, lock};
+use super::{AgentError, Agents, Snapshot, in_background, now_after};
 use crate::updates::Update;
 
 impl Agents {
@@ -110,12 +110,21 @@ impl Agents {
     /// Ends an agent's work and puts it away, with the agents that only work for it. Returns
     /// since when it is away.
     pub async fn archive(&self, id: &str) -> Result<String, AgentError> {
-        self.archive_at(id, &now(), None, Away::Itself).await
+        self.archive_at(id, &self.archive_time(), None, Away::Itself)
+            .await
     }
 
     /// Like [`Agents::archive`], when another agent does it.
     pub async fn archive_by(&self, id: &str, by: Option<&str>) -> Result<String, AgentError> {
-        self.archive_at(id, &now(), by, Away::Itself).await
+        self.archive_at(id, &self.archive_time(), by, Away::Itself)
+            .await
+    }
+
+    /// Later than any before, because clients list the agent that was archived last first.
+    fn archive_time(&self) -> String {
+        let mut last = lock(&self.last_archive);
+        *last = now_after(&last);
+        last.clone()
     }
 
     /// Archives everything that works in a workspace, internal agents too.
