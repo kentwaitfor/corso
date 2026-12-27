@@ -12,6 +12,7 @@ use super::bridge::Tools;
 use super::details;
 use super::history::is_settled;
 use super::wire::{Assistant, Kind, Message, Part, Progress, ToolUse};
+use crate::adapters::pictures::{self, Album};
 
 /// The user's own name for a message, in what Paseo adds to it.
 pub const CLIENT_ID: &str = "paseoClientMessageId";
@@ -49,6 +50,18 @@ pub struct Picture {
     pub mime: String,
     pub call: String,
     pub index: usize,
+}
+
+impl Picture {
+    /// The message that shows it.
+    pub async fn shown(self, album: &Album) -> Option<Item> {
+        let picture = pictures::Picture {
+            url: Some(self.uri),
+            mime: Some(self.mime),
+            ..pictures::Picture::default()
+        };
+        album.shown(picture, &self.call, self.index).await
+    }
 }
 
 #[derive(Default)]

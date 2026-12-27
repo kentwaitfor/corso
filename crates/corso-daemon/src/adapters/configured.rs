@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use super::codex::Endpoint;
 use super::launch::Launch;
+use super::pictures::Album;
 use super::{acp, antigravity, claude, codex, mock, omp, opencode};
 use crate::config::{ModelSettings, ProviderSettings};
 use crate::providers::{
@@ -105,6 +106,7 @@ impl Configured {
                 disallowed_tools: std::mem::take(&mut settings.disallowed_tools),
                 instructions: instructions.into(),
                 helper: helper.clone(),
+                album: Album::new(home),
             }),
             codex::ID => Box::new(codex::Codex {
                 // As in Paseo, the plain `codex` never gets one.
@@ -114,6 +116,7 @@ impl Configured {
                     .map(Arc::new),
                 launch,
                 instructions: instructions.into(),
+                album: Album::new(home),
             }),
             antigravity::ID if id == base => Box::new(antigravity::Antigravity::new(
                 command,

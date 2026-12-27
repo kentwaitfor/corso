@@ -4,6 +4,9 @@ use corso_core::timeline::{McpTool, ToolCall, ToolStatus};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::images::{self, is_picture};
+use super::sleep;
+
 /// Longer changes are cut in the conversation.
 const DIFF_LIMIT: usize = 12_000;
 
@@ -86,7 +89,13 @@ enum Kind {
     Other,
 }
 
-/// `None` if the item is not a tool call that this daemon shows.
+/// The row for a tool, if this daemon shows it. `goes_on` says that Codex has not finished it, for what does not tell.
+pub fn shown(item: &Value, cwd: &str, goes_on: bool) -> Option<ToolCall> {
+    let other = || sleep::row(item, goes_on).or_else(|| images::failed(item));
+    tool_call(item, cwd).or_else(other)
+}
+
+/// `None` if the item is not a tool call that says itself how it is.
 pub fn tool_call(item: &Value, cwd: &str) -> Option<ToolCall> {
     let id = item["id"].as_str().filter(|id| !id.is_empty())?;
     let error = item.get("error").filter(|error| !error.is_null()).cloned();
@@ -293,7 +302,7 @@ impl Command {
 }
 
 /// Codex runs each command through a shell, such as `/bin/zsh -lc 'ls'`. People asked for `ls`.
-fn without_shell(command: &str) -> &str {
+pub fn without_shell(command: &str) -> &str {
     let command = command.trim();
     let inner = || {
         let (shell, rest) = command.split_once(char::is_whitespace)?;
@@ -371,7 +380,7 @@ impl Search {
 fn without_images(mut result: Value) -> Value {
     let blocks = result.get_mut("content").and_then(Value::as_array_mut);
     for block in blocks.into_iter().flatten() {
-        if block["type"] == "image" && block["data"].is_string() {
+        if is_picture(block) {
             *block = json!({ "type": "text", "text": "[image]" });
         }
     }

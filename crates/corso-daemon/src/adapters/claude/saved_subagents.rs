@@ -228,7 +228,7 @@ impl Saved {
         let mut times: Option<(Option<String>, Option<String>)> = None;
         replay.begins();
         for file in &child.files {
-            records(file, |record| {
+            records(file, |mut record| {
                 if record["isSidechain"] != true || record["agentId"] != child.agent.as_str() {
                     return;
                 }
@@ -249,7 +249,7 @@ impl Saved {
                     }
                 }
                 tail.take(&record);
-                let said = replay.items(&record).into_iter();
+                let said = replay.items(&mut record).into_iter();
                 items.extend(said.map(|item| (item, at.clone())));
             })?;
         }
@@ -360,9 +360,9 @@ impl Saved {
         let result = result_text(&run["result"]);
         let mut said_already = false;
         replay.begins();
-        for (_, record) in work {
+        for (_, mut record) in work {
             let at = time(&record["timestamp"]);
-            for item in replay.items(&record) {
+            for item in replay.items(&mut record) {
                 if let Item::AssistantMessage { text, .. } = &item {
                     said_already |= result.as_deref().map(str::trim) == Some(text.trim());
                 }
@@ -667,6 +667,7 @@ mod tests {
     use super::*;
     use crate::adapters::claude::replay;
     use crate::adapters::files::TestFolder;
+    use crate::adapters::pictures::Album;
 
     /// A saved conversation with the files of its helpers.
     struct Conversation(TestFolder);
@@ -703,7 +704,9 @@ mod tests {
 
         /// What the helpers did, in short.
         fn news(&self) -> Vec<String> {
-            let changes = replay::read(&self.file(), "/w").unwrap().subagents;
+            let changes = replay::read(&self.file(), "/w", &Album::new(Path::new("/w")))
+                .unwrap()
+                .subagents;
             let shown = |change| match change {
                 Change::Item { id, item, .. } => match item {
                     Item::UserMessage { text, .. } => format!("{id} asked {text}"),
@@ -812,7 +815,9 @@ mod tests {
             "d Failed",
         ];
         assert_eq!(one.news(), want);
-        let known = replay::read(&one.file(), "/w").unwrap().helpers;
+        let known = replay::read(&one.file(), "/w", &Album::new(Path::new("/w")))
+            .unwrap()
+            .helpers;
         let known: Vec<_> = known.iter().map(|one| (&*one.task, &*one.id)).collect();
         assert_eq!(known, [("a", "c"), ("b", "d")]);
     }
@@ -910,7 +915,7 @@ mod tests {
             rows,
             subagents: changes,
             ..
-        } = replay::read(&one.file(), "/w").unwrap();
+        } = replay::read(&one.file(), "/w", &Album::new(Path::new("/w"))).unwrap();
         let calls: Vec<_> = rows
             .iter()
             .map(|row| match &row.item {

@@ -17,6 +17,8 @@ use super::requests::{Kind, Pending};
 use super::rewind::Messages;
 use super::subagents::{Subagents, asked};
 use super::texts::Texts;
+use super::typing::Typing;
+use crate::adapters::pictures;
 use crate::providers::{Event, ProviderError, Row, Unanswered, What};
 
 pub struct Conversation {
@@ -44,6 +46,7 @@ pub struct Conversation {
     warnings: HashSet<String>,
     subagents: Subagents,
     compactions: Compactions,
+    typing: Typing,
 }
 
 struct Given {
@@ -120,6 +123,7 @@ impl Conversation {
             messages: Messages::default(),
             warnings: HashSet::new(),
             compactions: Compactions::default(),
+            typing: Typing::default(),
         }
     }
 
@@ -274,6 +278,10 @@ impl Conversation {
                 what: What::Used(usage),
             }];
         }
+        if method == "item/commandExecution/terminalInteraction" {
+            let typed = self.typing.typed(params).map(What::Item);
+            return events(self.current(), typed);
+        }
         if method == "turn/started" {
             return self.turn_started(&params["turn"]);
         }
@@ -293,7 +301,7 @@ impl Conversation {
             // A command that was stopped with its turn ends a moment after it.
             let ended = method == "item/completed" && over.runs(&params["item"]);
             let last = ended.then(|| over.item(&params["item"], false, &self.cwd));
-            return events(&over.id, last.flatten().map(What::Item));
+            return events(&over.id, last.into_iter().flatten().map(What::Item));
         }
         let item = &params["item"];
         let Some(turn) = &mut self.turn else {
@@ -331,6 +339,7 @@ impl Conversation {
                 if started {
                     turn.resumed(&mut out);
                     turn.note_late(item);
+                    out.extend(self.typing.starts(item).into_iter().map(What::Item));
                 } else if let Some(request) = self.questions.receive(item) {
                     self.metadata
                         .insert(QUESTIONS.into(), self.questions.saved());
@@ -342,7 +351,7 @@ impl Conversation {
                     out.extend([What::Remembered(saved), What::Asked(Box::new(request))]);
                 }
                 let shown = turn.item(item, started, &self.cwd);
-                out.extend(shown.map(What::Item));
+                out.extend(shown.into_iter().map(What::Item));
             }
             "turn/plan/updated" if !self.plans_only => {
                 let items = params["plan"].as_array().into_iter().flatten();
@@ -776,16 +785,23 @@ impl Turn {
         id.is_some_and(|id| self.details.contains_key(id) && !self.ended.contains(id))
     }
 
-    fn item(&mut self, item: &Value, started: bool, cwd: &str) -> Option<Item> {
-        let id = item["id"].as_str()?;
+    /// The rows for an item. Its pictures come after it.
+    fn item(&mut self, item: &Value, started: bool, cwd: &str) -> Vec<Item> {
+        let Some(id) = item["id"].as_str() else {
+            return vec![];
+        };
         if !started && let Some(rest) = self.texts.finished(item) {
-            return rest;
+            return rest.into_iter().collect();
         }
-        self.tool(id, item, started, cwd)
+        let mut rows: Vec<_> = self.tool(id, item, started, cwd).into_iter().collect();
+        if !started {
+            rows.extend(pictures::noted(item, id));
+        }
+        rows
     }
 
     fn tool(&mut self, id: &str, item: &Value, started: bool, cwd: &str) -> Option<Item> {
-        let mut call = items::tool_call(item, cwd)?;
+        let mut call = items::shown(item, cwd, started)?;
         if started {
             self.details.insert(id.into(), call.detail.clone());
         } else {

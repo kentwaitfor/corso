@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 
 use super::conversation::text;
 use super::endpoint::Endpoint;
+use super::images;
 use super::items;
 use super::questions;
 use super::rewind::Messages;
@@ -18,6 +19,7 @@ use super::subagents::{self, Maker, Subagents};
 use super::texts::{Texts, compaction};
 use crate::adapters::child::Refusal;
 use crate::adapters::files::same_folder;
+use crate::adapters::pictures::{self, Album};
 use crate::providers::{Row, Search};
 
 /// Codex gives no more items at once.
@@ -42,6 +44,8 @@ struct Entry {
     turn: Value,
     started: Value,
     completed: Value,
+    /// Codex had not finished it.
+    goes_on: bool,
 }
 
 struct Thread {
@@ -137,9 +141,14 @@ pub async fn list(
 }
 
 /// Reads a thread and those of its helpers.
-pub async fn read(server: &Server, thread: &str, cwd: &str) -> Result<Told, Refusal> {
+pub async fn read(
+    server: &Server,
+    thread: &str,
+    cwd: &str,
+    album: &Album,
+) -> Result<Told, Refusal> {
     let mut known = Subagents::new(thread.into(), cwd.into());
-    let mut read = vec![load(server, thread, cwd, false).await?];
+    let mut read = vec![load(server, thread, cwd, false, album).await?];
     let mut seen = HashSet::from([thread.to_owned()]);
     let mut found: Vec<Found> = vec![];
     let mut next: VecDeque<(usize, usize, Option<Maker>)> = VecDeque::new();
@@ -164,7 +173,7 @@ pub async fn read(server: &Server, thread: &str, cwd: &str) -> Result<Told, Refu
             continue;
         }
         let unsettled = by_call && call.status == ToolStatus::Running;
-        let own = match load(server, &id, cwd, unsettled).await {
+        let own = match load(server, &id, cwd, unsettled, album).await {
             Ok(own) => {
                 let status = own.status.filter(|status| {
                     // A helper that works now was asked again after what the agent heard last.
@@ -234,12 +243,13 @@ async fn load(
     thread: &str,
     cwd: &str,
     ask_status: bool,
+    album: &Album,
 ) -> Result<Thread, Refusal> {
     let about = json!({ "threadId": thread, "includeTurns": false });
     let about = server.ask("thread/read", about).await?;
     let about = &about["thread"];
     if about["historyMode"] == "paginated" {
-        let entries = pages(server, thread).await?;
+        let mut entries = pages(server, thread).await?;
         let mut status = status_of(about, &Value::Null);
         if status.is_none() && ask_status {
             let last = json!({
@@ -252,6 +262,7 @@ async fn load(
                 .unwrap_or_default();
             status = status_of(&Value::Null, &last["data"][0]["status"]);
         }
+        keep_pictures(album, &mut entries).await;
         return Ok(told(entries, cwd, status));
     }
     let whole = json!({ "threadId": thread, "includeTurns": true });
@@ -263,7 +274,11 @@ async fn load(
     let status = status_of(whole, &last.unwrap_or_default());
     let entries = turns.into_iter().flat_map(|mut turn| {
         let items = turn["items"].as_array_mut().map(std::mem::take);
-        let entries = items.into_iter().flatten().map(move |item| Entry {
+        let items = items.unwrap_or_default();
+        let last = items.len().saturating_sub(1);
+        let in_turn = turn["completedAt"].is_null();
+        let entries = items.into_iter().enumerate().map(|(at, item)| Entry {
+            goes_on: in_turn && at == last,
             item,
             turn: turn["id"].clone(),
             started: turn["startedAt"].clone(),
@@ -271,7 +286,15 @@ async fn load(
         });
         entries.collect::<Vec<_>>()
     });
-    Ok(told(entries.collect(), cwd, status))
+    let mut entries: Vec<_> = entries.collect();
+    keep_pictures(album, &mut entries).await;
+    Ok(told(entries, cwd, status))
+}
+
+async fn keep_pictures(album: &Album, entries: &mut [Entry]) {
+    for entry in entries {
+        images::keep(album, &mut entry.item).await;
+    }
 }
 
 async fn pages(server: &Server, thread: &str) -> Result<Vec<Entry>, Refusal> {
@@ -286,6 +309,7 @@ async fn pages(server: &Server, thread: &str) -> Result<Vec<Entry>, Refusal> {
         let mut page = server.ask("thread/items/list", params).await?;
         let items = page["data"].as_array_mut().map(std::mem::take);
         entries.extend(items.into_iter().flatten().map(|mut entry| Entry {
+            goes_on: entry["completedAtMs"].is_null(),
             item: entry["item"].take(),
             turn: entry["turnId"].take(),
             started: entry["startedAtMs"].take(),
@@ -329,6 +353,7 @@ fn told(entries: Vec<Entry>, cwd: &str, status: Option<ToolStatus>) -> Thread {
         turn,
         started,
         completed,
+        goes_on,
     } in entries
     {
         for thread in subagents::asked_again(&item) {
@@ -353,7 +378,7 @@ fn told(entries: Vec<Entry>, cwd: &str, status: Option<ToolStatus>) -> Thread {
                 continue;
             }
         }
-        let call = items::tool_call(&item, cwd);
+        let call = items::shown(&item, cwd, goes_on);
         let activity = subagents::activity(&item);
         let ended = match item["kind"].as_str() {
             // Only what the user stopped counts as stopped. All else in a saved thread is over.
@@ -388,7 +413,9 @@ fn told(entries: Vec<Entry>, cwd: &str, status: Option<ToolStatus>) -> Thread {
             }
             _ => texts.finished(&item).flatten(),
         };
-        let Some(row) = row else { continue };
+        let pictures = pictures::noted(&item, item["id"].as_str().unwrap_or_default());
+        let mut shown = row.into_iter().chain(pictures);
+        let Some(row) = shown.next() else { continue };
         if let Item::UserMessage { message_id, .. } = &row {
             messages.add(message_id.as_deref().unwrap_or_default(), turn.as_str());
         }
@@ -406,7 +433,13 @@ fn told(entries: Vec<Entry>, cwd: &str, status: Option<ToolStatus>) -> Thread {
             };
             helpers.insert(thread, helper);
         }
+        let pictures = shown.map(|item| Row {
+            item,
+            at: at.clone(),
+        });
+        let pictures: Vec<_> = pictures.collect();
         rows.push(Row { item: row, at });
+        rows.extend(pictures);
     }
     Thread {
         rows,
@@ -469,6 +502,7 @@ mod tests {
             turn: json!("t"),
             started: json!(1_797_768_000),
             completed: json!(1_797_768_001_500_i64),
+            goes_on: false,
         });
         entries.collect()
     }

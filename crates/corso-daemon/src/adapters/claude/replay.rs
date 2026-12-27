@@ -17,6 +17,7 @@ use super::tasks::Tasks;
 use super::text::is_noise;
 use super::tools::{self, Tools};
 use super::transcripts::{is_own, is_true, records, words};
+use crate::adapters::pictures::{self, Album};
 use crate::providers::Row;
 
 /// What is in a saved conversation.
@@ -43,13 +44,13 @@ impl Replayed {
 }
 
 /// Reads a conversation, and what its helpers did.
-pub fn read(file: &Path, cwd: &str) -> io::Result<Replayed> {
-    let mut replay = Replay::new(cwd);
+pub fn read(file: &Path, cwd: &str, album: &Album) -> io::Result<Replayed> {
+    let mut replay = Replay::new(cwd, album.clone());
     let mut saved = saved_subagents::read(file, &mut replay)?;
     let mut rows = vec![];
     let mut anchors = Anchors::default();
     replay.begins();
-    records(file, |record| {
+    records(file, |mut record| {
         if is_true(&record["isSidechain"]) {
             return;
         }
@@ -59,7 +60,7 @@ pub fn read(file: &Path, cwd: &str) -> io::Result<Replayed> {
                 return;
             }
             if let Some(owner) = saved.makers.get(&call).cloned() {
-                for item in replay.items(&record) {
+                for item in replay.items(&mut record) {
                     saved.say(&owner, item, at.clone());
                 }
                 return;
@@ -67,7 +68,7 @@ pub fn read(file: &Path, cwd: &str) -> io::Result<Replayed> {
         }
         anchors.look(&record);
         let items = replay.tasks.look(&record).into_iter();
-        let said = replay.items(&record).into_iter();
+        let said = replay.items(&mut record).into_iter();
         let items: Vec<_> = items.chain(said.map(|item| named(item, &saved))).collect();
         rows.extend(items.into_iter().map(|item| Row {
             item,
@@ -107,6 +108,7 @@ pub fn time(value: &Value) -> Option<String> {
 
 pub struct Replay {
     tools: Tools,
+    album: Album,
     tasks: Tasks,
     /// Calls with which a helper handed in its report.
     handbacks: HashSet<String>,
@@ -115,9 +117,10 @@ pub struct Replay {
 }
 
 impl Replay {
-    fn new(cwd: &str) -> Self {
+    fn new(cwd: &str, album: Album) -> Self {
         Self {
             tools: Tools::new(cwd.into()),
+            album,
             tasks: Tasks::default(),
             handbacks: HashSet::new(),
             notices: HashMap::new(),
@@ -129,7 +132,9 @@ impl Replay {
         self.notices.clear();
     }
 
-    pub fn items(&mut self, record: &Value) -> Vec<Item> {
+    pub fn items(&mut self, record: &mut Value) -> Vec<Item> {
+        tools::note_pictures(&self.album, record);
+        let record = &*record;
         match record["type"].as_str().unwrap_or_default() {
             "system" => self.system(record),
             "queue-operation" => {
@@ -209,7 +214,9 @@ impl Replay {
             } else {
                 &Value::Null
             };
-            items.extend(self.tool(block, result));
+            let shown = self.tool(block, result);
+            // Paseo looks here for its own links, so it leaves out what only tells of a picture.
+            items.extend(shown.into_iter().filter(|item| !pictures::is_omitted(item)));
         }
         items
     }
@@ -233,33 +240,45 @@ impl Replay {
         if let Some(text) = content.as_str() {
             return answer(text).into_iter().collect();
         }
-        let item = |block: &Value| match block["type"].as_str() {
-            Some("text") => answer(block["text"].as_str()?),
-            Some("thinking") => {
-                let text = block["thinking"].as_str().filter(|text| !text.is_empty())?;
-                Some(Item::Reasoning { text: text.into() })
+        let mut items = vec![];
+        for block in blocks() {
+            match block["type"].as_str() {
+                Some("text") => items.extend(block["text"].as_str().and_then(answer)),
+                Some("thinking") => {
+                    let text = block["thinking"].as_str().filter(|text| !text.is_empty());
+                    items.extend(text.map(|text| Item::Reasoning { text: text.into() }));
+                }
+                Some("tool_use") if block["name"] == HANDBACK => {
+                    let Some(call) = block["id"].as_str() else {
+                        continue;
+                    };
+                    self.handbacks.insert(call.into());
+                    let report = block["input"]["message"].as_str();
+                    let report = report.filter(|report| !report.trim().is_empty());
+                    items.extend(report.and_then(answer));
+                }
+                _ => items.extend(self.tool(block, &Value::Null)),
             }
-            Some("tool_use") if block["name"] == HANDBACK => {
-                self.handbacks.insert(block["id"].as_str()?.into());
-                let report = block["input"]["message"].as_str();
-                answer(report.filter(|report| !report.trim().is_empty())?)
-            }
-            _ => self.tool(block, &Value::Null),
-        };
-        blocks().filter_map(item).collect()
+        }
+        items
     }
 
-    fn tool(&mut self, block: &Value, result: &Value) -> Option<Item> {
+    fn tool(&mut self, block: &Value, result: &Value) -> Vec<Item> {
         if tools::is_call(block) {
-            self.tools.called(block).map(Item::from)
+            self.tools
+                .called(block)
+                .map(Item::from)
+                .into_iter()
+                .collect()
         } else if let Some(call) = block["tool_use_id"].as_str()
             && self.handbacks.remove(call)
         {
-            None
+            vec![]
         } else if tools::is_result(block) {
-            self.tools.finished(block, result).map(Item::from)
+            let call = self.tools.finished(block, result).map(Item::from);
+            call.into_iter().chain(tools::pictures(block)).collect()
         } else {
-            None
+            vec![]
         }
     }
 }
@@ -319,7 +338,16 @@ mod tests {
         let file = test.0.join("one.jsonl");
         let lines: String = records.iter().map(|record| format!("{record}\n")).collect();
         std::fs::write(&file, format!("{lines}{{\"type\":\"user\",\"mess")).unwrap();
-        read(&file, "/work").unwrap().rows
+        read(&file, "/work", &Album::new(&test.0)).unwrap().rows
+    }
+
+    #[test]
+    fn a_record_of_another_form_is_left_out() {
+        let rows = replay(&[
+            json!({ "type": "system", "message": "text" }),
+            json!({ "type": "user", "uuid": "u1", "message": { "content": "Hi" } }),
+        ]);
+        assert_eq!(rows.len(), 1);
     }
 
     #[test]
