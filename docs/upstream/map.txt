@@ -1668,6 +1668,7 @@ ours  SECURITY.md
 ours  THIRD_PARTY_NOTICES.md
 ours  docs/
 ours  scripts/
+ours  licenses/
 
 ### Settings of Cargo
 ours  Cargo.lock
