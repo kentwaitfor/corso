@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use super::agent_requests::ListError;
 use super::lists::{self, List};
+use super::load::Working;
 use super::outbox::Outbox;
 use super::server_info::{PASEO_VERSION, session, status};
 use super::{Daemon, host_requests, subscription_id};
@@ -170,8 +171,13 @@ fn has_request_id(text: &str) -> bool {
 /// Changes what the client hears about. This happens before the next message is read, so a client
 /// may ask to follow an agent and give it work without waiting in between.
 ///
-/// Returns the request if it still has to be answered.
-pub async fn subscribe(request: Request, text: &str, outbox: &Outbox) -> Option<Request> {
+/// Returns the request if it still has to be answered. `working` counts it until that is done.
+pub async fn subscribe(
+    request: Request,
+    text: &str,
+    outbox: &Outbox,
+    working: Working,
+) -> Option<(Request, Working)> {
     let list = match request {
         Request::FetchAgentsRequest(request) => List::Agents(request),
         Request::FetchWorkspacesRequest(request) => List::Workspaces(request),
@@ -217,7 +223,8 @@ pub async fn subscribe(request: Request, text: &str, outbox: &Outbox) -> Option<
             {
                 terminals::NOT_WHOLE
             } else {
-                outbox.list(List::Terminals(request), text.to_owned()).await;
+                let list = List::Terminals(request);
+                outbox.list(list, text.to_owned(), working).await;
                 return None;
             };
             if request.request_id.is_some() {
@@ -232,9 +239,9 @@ pub async fn subscribe(request: Request, text: &str, outbox: &Outbox) -> Option<
             return None;
         }
         Request::UnsubscribeTerminalsRequest(request) => List::LeaveTerminals(request),
-        request => return Some(request),
+        request => return Some((request, working)),
     };
-    outbox.list(list, text.to_owned()).await;
+    outbox.list(list, text.to_owned(), working).await;
     None
 }
 

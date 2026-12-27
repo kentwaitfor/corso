@@ -7,6 +7,7 @@ use corso_core::git::{
 use corso_core::pull_requests::Search;
 use serde_json::Value;
 
+use super::command::Call;
 use super::diffs::named_commit;
 use super::making::is_made;
 use super::notes::{UnreadNote, kept_base};
@@ -59,6 +60,12 @@ pub enum Unreadable {
     Note(UnreadNote),
 }
 
+/// Like [`git`], for what Paseo has in its log too.
+async fn traced(folder: &str, args: &[&str]) -> Option<String> {
+    let printed = Call::new(folder, args).traced().run().await.ok()?;
+    Some(printed.text().trim_end().to_owned())
+}
+
 /// Reads a checkout. `None` if the folder is not in a repository. `all` has the worktrees that Paseo made.
 pub async fn report(folder: &str, all: &Path) -> Result<Option<Report>, Unreadable> {
     let Some(places) = Places::known(folder).await else {
@@ -73,8 +80,8 @@ pub async fn report(folder: &str, all: &Path) -> Result<Option<Report>, Unreadab
         "--untracked-files=normal",
     ];
     let (status, config, refs, main_root) = tokio::join!(
-        git(folder, &status),
-        git(folder, &["config", "--list", "-z"]),
+        traced(folder, &status),
+        traced(folder, &["config", "--list", "-z"]),
         print_refs(folder),
         places.main_root(folder),
     );

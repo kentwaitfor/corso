@@ -9,6 +9,7 @@ use corso_protocol::{
 };
 
 use super::Daemon;
+use super::journal;
 use super::outbox::Outbox;
 use crate::clock::now;
 use crate::workspaces::OpenError;
@@ -32,7 +33,7 @@ pub async fn add(daemon: &Daemon, request: ProjectAddRequest, outbox: &Outbox) -
             (None, Some(error.to_string()), missing.then_some(Some(code)))
         }
     };
-    Answer::ProjectAddResponse(Box::new(ProjectAddResponse {
+    let answer = ProjectAddResponse {
         r#type: Default::default(),
         payload: ProjectAddResponsePayload {
             request_id: request.request_id,
@@ -40,7 +41,9 @@ pub async fn add(daemon: &Daemon, request: ProjectAddRequest, outbox: &Outbox) -
             error,
             error_code,
         },
-    }))
+    };
+    journal::project_added(&outbox.session, &request.cwd, &answer);
+    Answer::ProjectAddResponse(Box::new(answer))
 }
 
 pub async fn make(

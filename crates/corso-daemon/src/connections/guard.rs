@@ -52,6 +52,7 @@ pub async fn check(
     let is_allowed = access.host_names.allow(host);
     if path == "/ws" && !host.is_empty() && !is_allowed {
         tracing::warn!(host, "Rejected connection from disallowed host");
+        daemon.sessions.load().count(|it| it.host_rejected += 1);
         return refuse(StatusCode::FORBIDDEN, "Host not allowed");
     }
     if peer == Peer::Network && !is_allowed {
@@ -61,6 +62,7 @@ pub async fn check(
     if path == "/ws" && !known {
         let origin = headers.get(header::ORIGIN);
         tracing::warn!(host, ?origin, "Rejected connection from origin");
+        daemon.sessions.load().count(|it| it.origin_rejected += 1);
         return refuse(StatusCode::FORBIDDEN, "Origin not allowed");
     }
     // The browser keeps answers without these headers from pages of others.

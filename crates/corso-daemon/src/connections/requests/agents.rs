@@ -5,6 +5,7 @@ use std::sync::Arc;
 use corso_protocol::{SessionInboundMessage as Request, SessionOutboundMessage};
 
 use super::{Reply, broken, failed, not_done, refused};
+use crate::connections::journal;
 use crate::connections::outbox::Outbox;
 use crate::connections::{
     Daemon, agent_requests, change_requests, import_requests, keeping_requests, queue_requests,
@@ -146,10 +147,17 @@ pub async fn answer(
             rewound.into()
         }
         Request::CancelAgentRequest(request) => {
-            agent_requests::cancel(daemon, *request).await.into()
+            agent_requests::cancel(daemon, *request, &outbox.session)
+                .await
+                .into()
         }
         Request::AgentPermissionResponse(request) => {
-            match agent_requests::answer(daemon, *request).await {
+            let agent = request.agent_id.clone();
+            let answered = agent_requests::answer(daemon, *request).await;
+            if answered.is_ok() {
+                journal::permission_forwarded(&outbox.session, &agent);
+            }
+            match answered {
                 // Old clients get this once, as news.
                 Ok(_) if outbox.form.old.is_some() => Reply::Nothing,
                 Ok(answer) => answer.into(),

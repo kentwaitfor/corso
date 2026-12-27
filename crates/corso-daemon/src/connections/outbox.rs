@@ -15,6 +15,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use uuid::Uuid;
 
 use super::lists::List;
+use super::load::Working;
 use super::parcels::{Departures, Done, Parcels};
 use super::pieces::Pieces;
 use super::provider_requests::{Form, Old};
@@ -70,7 +71,7 @@ pub enum Outgoing {
     /// A message between a client and another daemon, and what happens once it is out.
     Passed(Waiting<Option<Message>>, Done),
     /// Answered when its turn comes, with the text of the request.
-    List(Box<List>, String),
+    List(Box<List>, String, Working),
 }
 
 /// A message that waits until the daemon gets to it. It counts as waiting until this is dropped.
@@ -261,7 +262,9 @@ impl Outbox {
 
     /// The text of a message. `None` if there is nothing to send.
     fn write(&self, frame: DaemonFrame) -> Option<String> {
-        let written = encode(&self.fit(frame)?);
+        let frame = self.fit(frame)?;
+        self.session.load.goes(&frame, self.held());
+        let written = encode(&frame);
         written
             .inspect_err(|error| tracing::error!(%error, "a message does not fit the protocol"))
             .ok()
@@ -317,8 +320,9 @@ impl Outbox {
         let _ = self.queue.send(Outgoing::Update(Arc::new(update)));
     }
 
-    pub async fn list(&self, list: List, text: String) {
-        let _ = self.queue.send(Outgoing::List(Box::new(list), text));
+    pub async fn list(&self, list: List, text: String, working: Working) {
+        let list = Outgoing::List(Box::new(list), text, working);
+        let _ = self.queue.send(list);
     }
 
     /// Old clients have one subscription of a kind, and change it by asking for another one.

@@ -124,6 +124,12 @@ impl Work {
         while let Some((next, folder)) = self.begin() {
             match next {
                 Next::Fetch => {
+                    tracing::debug!(
+                        module = "workspace-git-service",
+                        repoGitRoot = %self.shared.display(),
+                        cwd = folder,
+                        "Running background git fetch"
+                    );
                     let how = git::with_urgency(Urgency::Background, fetch(&folder)).await;
                     ended = Instant::now();
                     self.note(|fetching| fetching.ended(how));

@@ -14,6 +14,7 @@ use serde_json::json;
 use super::{Reply, failed, not_done};
 use crate::adapters::log_file::LogFile;
 use crate::config::LogPlace;
+use crate::connections::journal;
 use crate::connections::outbox::Outbox;
 use crate::connections::server_info::{self, session, status};
 use crate::connections::{
@@ -90,7 +91,11 @@ pub async fn answer(
             outbox.on_phone(Some(request.token.clone()));
             let preferences = request.preferences.map(serde_json::to_value).transpose();
             let renew = |chosen: Option<_>| daemon.pushes.renew(&request.token, chosen.as_ref());
-            noted_phone(text, preferences.map_err(Into::into).and_then(renew))
+            let renewed = preferences.map_err(Into::into).and_then(renew);
+            if renewed.is_ok() {
+                journal::phone_registered(&outbox.session);
+            }
+            noted_phone(text, renewed)
         }
         Request::PushUnregisterRequest(request) => {
             if let Err(error) = daemon.pushes.forget(&request.token) {

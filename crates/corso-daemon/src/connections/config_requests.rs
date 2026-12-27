@@ -21,6 +21,8 @@ use corso_protocol::{
 use serde_json::Value;
 
 use super::Daemon;
+use super::journal::{Config, project_config};
+use super::sessions::Session;
 use crate::adapters::git;
 use crate::adapters::project_files::Revision;
 use crate::project_configs::{Edited, NotSaved};
@@ -46,7 +48,11 @@ async fn root_of(daemon: &Daemon, asked: &str) -> Option<String> {
     is_known(&real).await.then_some(real)
 }
 
-pub async fn read(daemon: &Daemon, request: ReadProjectConfigRequestMessage) -> Answer {
+pub async fn read(
+    daemon: &Daemon,
+    request: ReadProjectConfigRequestMessage,
+    session: &Session,
+) -> Answer {
     let root = root_of(daemon, &request.repo_root).await;
     let read = match &root {
         None => Err(not_found()),
@@ -60,6 +66,9 @@ pub async fn read(daemon: &Daemon, request: ReadProjectConfigRequestMessage) -> 
     let repo_root = root.unwrap_or(request.repo_root);
     let payload = match read {
         Ok(found) => {
+            if found.is_none() {
+                project_config(session, &repo_root, &request_id, Config::Missing);
+            }
             let config = found.as_ref().map(|(config, _)| config);
             let changed = has_new_setup(&repo_root, config).await;
             let (config, revision) = found.unzip();
@@ -85,11 +94,25 @@ pub async fn read(daemon: &Daemon, request: ReadProjectConfigRequestMessage) -> 
     }))
 }
 
-pub async fn write(daemon: &Daemon, request: WriteProjectConfigRequestMessage) -> Answer {
+pub async fn write(
+    daemon: &Daemon,
+    request: WriteProjectConfigRequestMessage,
+    session: &Session,
+) -> Answer {
     let root = root_of(daemon, &request.repo_root).await;
     let written = match &root {
         None => Err(not_found()),
-        Some(root) => save(daemon, root, &request).await,
+        Some(root) => {
+            let note = |config| project_config(session, root, &request.request_id, config);
+            note(Config::Writing);
+            let saved = save(daemon, root, &request).await;
+            note(
+                saved
+                    .as_ref()
+                    .map_or_else(Config::NotWritten, |_| Config::Written),
+            );
+            saved
+        }
     };
     let request_id = request.request_id;
     let repo_root = root.unwrap_or(request.repo_root);

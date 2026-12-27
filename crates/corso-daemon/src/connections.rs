@@ -25,11 +25,14 @@ pub mod host_looks;
 mod host_requests;
 mod hosts;
 mod import_requests;
+mod journal;
 mod keeping_requests;
 mod label_requests;
 mod lanes;
 mod lists;
+pub mod load;
 pub mod machine_door;
+mod marks;
 pub mod merge_archives;
 mod more_addresses;
 mod naming;
@@ -120,6 +123,7 @@ use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Stopping, TerminalFate, begun};
 use crate::live_diffs::LiveDiffs;
+use crate::log_values::Shared;
 use crate::machines::{KnownMachines, Stay};
 use crate::passwords::{Cut, Passwords};
 use crate::pushes::Pushes;
@@ -150,7 +154,7 @@ pub use screens::Screens;
 pub use server_info::PASEO_VERSION;
 pub use server_info::ServerIdentity;
 pub use sessions::Sessions;
-use sessions::{Proof, Visit};
+use sessions::{Farewell, Pending, Proof, SERVER, Visit};
 pub use web_app::WebApp;
 
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
@@ -262,9 +266,11 @@ async fn open(
         Some(protocol.to_owned())
     });
     let agent = headers.get(header::USER_AGENT);
+    let address = address.map(|address| address.0.0.ip());
     let origin = Origin {
         peer,
-        address: address.map(|address| address.0.0.ip()),
+        address,
+        mark: marks::direct(address, &headers),
         over_relay: false,
         via: None,
         user_agent: agent.and_then(|agent| Some(agent.to_str().ok()?.to_owned())),
@@ -311,6 +317,8 @@ struct Origin {
     over_relay: bool,
     user_agent: Option<String>,
     via: Option<Via>,
+    /// What the log says in each line about the connection.
+    mark: Shared,
 }
 
 /// The connection of another daemon that brings a client.
@@ -463,6 +471,10 @@ struct Goodbye {
 }
 
 impl Goodbye {
+    fn farewell(&self) -> Farewell {
+        Farewell::new(self.code, self.reason)
+    }
+
     const MALFORMED: Self = Self {
         code: 1002,
         reason: "Invalid frame transport",
@@ -524,13 +536,29 @@ async fn serve(
     mut cut: CutOff,
     stopping: watch::Receiver<Option<TerminalFate>>,
 ) -> Result<(), axum::Error> {
+    let mut pending = daemon.sessions.await_hello(&origin.mark);
     let welcome = tokio::select! {
         goodbye = cut.comes(None) => Ok(Err(goodbye)),
-        welcome = tokio::time::timeout(HELLO_LIMIT, first_message(&mut socket)) => welcome,
+        welcome = tokio::time::timeout(
+            HELLO_LIMIT,
+            first_message(&mut socket, &mut pending)
+        ) => welcome,
+    };
+    let refuse = async |socket, mut pending: Pending, goodbye: Goodbye| {
+        pending.refuse(goodbye.farewell());
+        close(socket, goodbye).await
     };
     let hello = match welcome {
-        Err(_) => return close(socket, Goodbye::HELLO_TIMEOUT).await,
-        Ok(Err(goodbye)) => return close(socket, goodbye).await,
+        Err(_) => {
+            tracing::warn!(
+                module = SERVER,
+                shared = ?origin.mark,
+                timeoutMs = HELLO_LIMIT.as_secs() * 1000,
+                "Closing connection due to missing hello"
+            );
+            return refuse(socket, pending, Goodbye::HELLO_TIMEOUT).await;
+        }
+        Ok(Err(goodbye)) => return refuse(socket, pending, goodbye).await,
         Ok(Ok(None)) => return Ok(()),
         Ok(Ok(Some(hello))) => hello,
     };
@@ -542,11 +570,11 @@ async fn serve(
         if let Some(notice) = handshake::notice(&hello, refusal) {
             send(&mut socket, &DaemonFrame::HelloRejected(Box::new(notice))).await?;
         }
-        return close(socket, handshake::goodbye(refusal)).await;
+        return refuse(socket, pending, handshake::goodbye(refusal)).await;
     }
     if hello.client_id.trim().is_empty() {
         tracing::warn!("Rejected hello with empty clientId");
-        return close(socket, Goodbye::INVALID_HELLO).await;
+        return refuse(socket, pending, Goodbye::INVALID_HELLO).await;
     }
     let mut rights = Rights::owner();
     if let Some(asked) = &hello.session_permissions {
@@ -574,7 +602,9 @@ async fn serve(
         user_agent: origin.user_agent,
         address: origin.address,
         over_relay: origin.over_relay,
+        mark: origin.mark,
     };
+    pending.becomes_known();
     let session = daemon
         .sessions
         .join(hello.client_id.trim().into(), origin.peer, visit);
@@ -654,11 +684,15 @@ async fn serve(
             tokio::select! {
                 message = from.next() => {
                     let Some(message) = message else { return Ok(()) };
+                    let message = message?;
+                    if let Message::Close(frame) = &message {
+                        session.ends(Some(Farewell::of_client(frame.as_ref())));
+                    }
                     silence = Silence::default();
                     if stops.borrow().is_some() {
                         continue;
                     }
-                    let text = match incoming.take(message?).await {
+                    let text = match incoming.take(message).await {
                         Err(Malformed) => break Some(Goodbye::MALFORMED),
                         // Only files and what the user types into terminals come this way.
                         Ok(Some(Message::Binary(bytes))) if bytes.first() == Some(&hosts::MARK) => {
@@ -714,8 +748,14 @@ async fn serve(
     };
     let socket = out.reunite(from).map_err(axum::Error::new)?;
     match goodbye {
-        Some(goodbye) => close(socket, goodbye).await,
-        None => end(socket, None).await,
+        Some(goodbye) => {
+            session.ends(Some(goodbye.farewell()));
+            close(socket, goodbye).await
+        }
+        None => {
+            session.ends(None);
+            end(socket, None).await
+        }
     }
 }
 
@@ -770,6 +810,7 @@ async fn deliver(
 ) -> Result<(), axum::Error> {
     match outgoing {
         Outgoing::Frame(mut frame) => {
+            outbox.session.load.bytes_go(outbox.held());
             let frame = Message::Binary(frame.take().into());
             out.put(wire.pack(frame).await?, None);
         }
@@ -778,7 +819,8 @@ async fn deliver(
             out.put(wire.pack(text).await?, None);
         }
         Outgoing::Page(mut page) => out.put(wire.pack_page(page.take()).await?, None),
-        Outgoing::List(list, text) => {
+        // The request is done once this is gone.
+        Outgoing::List(list, text, _working) => {
             if let Some(answer) = requests::list(daemon, *list, &text, outbox).await {
                 tell(out, wire, outbox, answer).await?;
             }
@@ -814,7 +856,12 @@ async fn read(
     receiving: &mut Receiving,
     works: &watch::Sender<()>,
 ) -> Result<(), Goodbye> {
-    let request = match decode::<ClientFrame>(&text) {
+    let load = &outbox.session.load;
+    let decoded = decode::<ClientFrame>(&text);
+    if let Ok(decoded) = &decoded {
+        load.came(decoded.message.tag());
+    }
+    let request = match decoded {
         Ok(decoded) => match decoded.message {
             ClientFrame::Ping(_) => {
                 let pong = WSPongMessage {
@@ -824,16 +871,19 @@ async fn read(
                 return Ok(());
             }
             ClientFrame::Hello(_) | ClientFrame::TunnelHello(_) => {
+                load.count(|it| it.unexpected_hello_on_active_connection += 1);
                 return Err(Goodbye::SECOND_HELLO);
             }
             ClientFrame::RecordingState(_) => return Ok(()),
             ClientFrame::Session(request) => request.message,
         },
         Err(error) => {
+            load.count(|it| it.validation_failed += 1);
             outbox.frame(requests::refuse(&text, &error)).await;
             return Ok(());
         }
     };
+    journal::came(&outbox.session, &request);
     if !outbox.session.rights().allow_request(&request) {
         if let Some(refusal) = requests::denied(&request) {
             outbox.frame(refusal).await;
@@ -843,12 +893,14 @@ async fn read(
     let Some(request) = ways.take(daemon, request, &text, outbox).await else {
         return Ok(());
     };
+    journal::asked(&outbox.session, &request);
     if let SessionInboundMessage::FileUploadRequest(request) = request {
         receiving.begin(daemon.agents.uploads(), *request, outbox);
         return Ok(());
     }
+    let working = load.begin(&outbox.session, &request);
     let stops_with_client = matches!(request, SessionInboundMessage::WaitForFinishRequest(_));
-    if let Some(task) = requests::subscribe(request, &text, outbox).await {
+    if let Some((task, working)) = requests::subscribe(request, &text, outbox, working).await {
         let (daemon, outbox) = (Arc::clone(daemon), outbox.clone());
         // A client can wait for an agent for hours, so the daemon's stop does not wait for that.
         let counted = (!stops_with_client).then(|| works.subscribe());
@@ -859,7 +911,7 @@ async fn read(
             } else {
                 answer.await;
             }
-            drop(counted);
+            drop((counted, working));
         });
         // Requests begin in the order in which they came, up to the first point where they wait.
         // A client may answer an agent's question and wait for the agent, without a pause.
@@ -875,12 +927,17 @@ async fn read(
 /// Waits for the client's first message. `None` means it left without one.
 async fn first_message(
     socket: &mut impl Socket,
+    pending: &mut Pending,
 ) -> Result<Option<Box<corso_protocol::WSHelloMessage>>, Goodbye> {
     while let Some(Ok(message)) = socket.next().await {
+        if let Message::Close(frame) = &message {
+            pending.ends(Farewell::of_client(frame.as_ref()));
+        }
         let Ok(Some(message)) = Incoming::default().take(message).await else {
             return Err(Goodbye::MALFORMED);
         };
         if matches!(message, Message::Binary(_)) {
+            pending.count(|it| it.binary_before_hello_rejected += 1);
             return Err(Goodbye::TOO_EARLY);
         }
         let Some(text) = text_of(message) else {
@@ -889,11 +946,17 @@ async fn first_message(
         return match decode::<ClientFrame>(&text) {
             Ok(decoded) => match decoded.message {
                 ClientFrame::Hello(hello) => Ok(Some(hello)),
-                _ => Err(Goodbye::TOO_EARLY),
+                _ => {
+                    pending.count(|it| it.pending_message_rejected_before_hello += 1);
+                    Err(Goodbye::TOO_EARLY)
+                }
             },
             Err(
                 DecodeError::Syntax(_) | DecodeError::Invalid { .. } | DecodeError::Mismatch(_),
-            ) => Err(Goodbye::INVALID_HELLO),
+            ) => {
+                pending.count(|it| it.validation_failed += 1);
+                Err(Goodbye::INVALID_HELLO)
+            }
         };
     }
     Ok(None)
@@ -916,6 +979,7 @@ async fn tell(
     let Some(frame) = outbox.fit(frame) else {
         return Ok(());
     };
+    outbox.session.load.goes(&frame, outbox.held());
     let text = encode(&frame).map_err(axum::Error::new)?;
     out.put(wire.pack(Message::Text(text.into())).await?, None);
     Ok(())

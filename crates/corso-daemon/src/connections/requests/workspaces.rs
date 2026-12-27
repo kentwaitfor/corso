@@ -12,6 +12,7 @@ use corso_protocol::{
 
 use super::{Reply, failed, unless_missing};
 use crate::connections::describe::Standings;
+use crate::connections::journal;
 use crate::connections::order::{self, Basis, By, CursorError, Page, Rank, Sorting, Window};
 use crate::connections::outbox::Outbox;
 use crate::connections::{
@@ -29,7 +30,9 @@ pub async fn answer(
 ) -> Result<Reply, Request> {
     let answer = match request {
         Request::OpenProjectRequest(request) => {
+            let cwd = request.cwd.clone();
             let opened = open_project(daemon, *request, outbox).await;
+            journal::project_opened(&outbox.session, &cwd, &opened);
             SessionOutboundMessage::OpenProjectResponse(Box::new(opened))
         }
         Request::WorkspaceCreateRequest(request) => {
@@ -45,9 +48,11 @@ pub async fn answer(
         Request::WorkspaceArchiveInspectRequest(request) => {
             workspace_requests::inspect(daemon, *request).await
         }
-        Request::ReadProjectConfigRequest(request) => config_requests::read(daemon, *request).await,
+        Request::ReadProjectConfigRequest(request) => {
+            config_requests::read(daemon, *request, &outbox.session).await
+        }
         Request::WriteProjectConfigRequest(request) => {
-            config_requests::write(daemon, *request).await
+            config_requests::write(daemon, *request, &outbox.session).await
         }
         Request::WorkspaceSetupStatusRequest(request) => {
             setup_requests::status(daemon, *request, outbox).await
@@ -227,6 +232,7 @@ pub async fn fetch_workspaces(
     subscription: Option<String>,
     outbox: &Outbox,
 ) -> Result<FetchWorkspacesResponseMessage, CursorError> {
+    journal::wants_workspaces(&outbox.session, &request);
     let wanted = wanted(daemon, &request, outbox);
     let window = agent_requests::window(request.page.map(|page| (page.limit, page.cursor)));
     let standings = &outbox.session.standings;
@@ -243,7 +249,7 @@ pub async fn fetch_workspaces(
         None => daemon.workspaces.empty_projects(&wanted).await,
         Some(_) => vec![],
     };
-    Ok(FetchWorkspacesResponseMessage {
+    let answer = FetchWorkspacesResponseMessage {
         r#type: Default::default(),
         payload: FetchWorkspacesResponseMessagePayload {
             request_id: request.request_id,
@@ -258,7 +264,9 @@ pub async fn fetch_workspaces(
             empty_projects: Some(empty.iter().map(lists::project).collect()),
             sync: None,
         },
-    })
+    };
+    journal::has_workspaces(&outbox.session, &answer);
+    Ok(answer)
 }
 
 /// The workspaces that are wanted, each with its place in the usual order.

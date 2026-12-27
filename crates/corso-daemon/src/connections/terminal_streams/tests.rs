@@ -101,7 +101,9 @@ impl Client {
         let text = json!({"type": "session", "message": request}).to_string();
         let request: Request = serde_json::from_value(request).unwrap();
         tokio::spawn(async move {
-            if let Some(request) = requests::subscribe(request, &text, &outbox).await {
+            let working = outbox.session.load.begin(&outbox.session, &request);
+            let left = requests::subscribe(request, &text, &outbox, working).await;
+            if let Some((request, _working)) = left {
                 requests::answer(&daemon, request, &text, &outbox).await;
             }
         })
@@ -179,7 +181,7 @@ impl Client {
                 let frames = self.outbox.messages(&update, &self.daemon).await;
                 self.got.extend(frames.into_iter().map(message));
             }
-            Outgoing::List(list, text) => {
+            Outgoing::List(list, text, _) => {
                 let answer = requests::list(&self.daemon, *list, &text, &self.outbox).await;
                 self.got.extend(answer.map(message));
             }

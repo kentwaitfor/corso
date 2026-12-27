@@ -2,13 +2,14 @@ use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::Stdio;
-use std::time::Duration;
+use std::process::{ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 use super::notes::UnreadNote;
 use super::turns::turn;
 
 use crate::adapters::starting::Start;
+use crate::log_values::{Json, Shared};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
@@ -94,6 +95,8 @@ pub struct Call<'a> {
     /// How much of that is kept, in bytes.
     longest_error: usize,
     variables: Vec<(&'static str, OsString)>,
+    /// The log tells about it at the lowest level.
+    traced: bool,
 }
 
 /// Runs a command as it is.
@@ -116,6 +119,7 @@ impl<'a> Call<'a> {
             in_english: false,
             longest_error: LONGEST_ERROR,
             variables: Vec::new(),
+            traced: false,
         }
     }
 
@@ -190,6 +194,13 @@ impl<'a> Call<'a> {
         self
     }
 
+    /// Tells the log when it starts and how it ends, as Paseo does for some commands. The log shows
+    /// all arguments, but nothing secret in an address.
+    pub fn traced(mut self) -> Self {
+        self.traced = true;
+        self
+    }
+
     /// Stops the command after so many bytes.
     pub fn at_most(mut self, bytes: usize) -> Self {
         self.longest = bytes;
@@ -199,7 +210,13 @@ impl<'a> Call<'a> {
     pub async fn run(self) -> Result<Printed, Failure> {
         // The time only counts from when the command starts.
         let _turn = turn().await;
-        let done = tokio::time::timeout(self.limit, self.read()).await;
+        let trace = Trace::of(&self);
+        let done = tokio::time::timeout(self.limit, self.read(trace.as_ref())).await;
+        if done.is_err()
+            && let Some(trace) = &trace
+        {
+            trace.closed(None, 0, 0, false);
+        }
         done.unwrap_or_else(|_| {
             Err(Failure::TookTooLong {
                 command: self.args.join(" "),
@@ -208,7 +225,7 @@ impl<'a> Call<'a> {
         })
     }
 
-    async fn read(&self) -> Result<Printed, Failure> {
+    async fn read(&self, trace: Option<&Trace>) -> Result<Printed, Failure> {
         let mut command = Command::new("git");
         command
             .args(SETTINGS)
@@ -242,9 +259,14 @@ impl<'a> Call<'a> {
             command.env("GIT_INDEX_FILE", index);
         }
         command.envs(self.variables.iter().map(|(name, value)| (name, value)));
-        let mut child = command.start().map_err(|error| match error.kind() {
-            ErrorKind::NotFound => Failure::NotStarted,
-            _ => error.into(),
+        let mut child = command.start().map_err(|error| {
+            if let Some(trace) = trace {
+                trace.failed(&error);
+            }
+            match error.kind() {
+                ErrorKind::NotFound => Failure::NotStarted,
+                _ => error.into(),
+            }
         })?;
         let stdin = child.stdin.take();
         let write = async {
@@ -259,11 +281,19 @@ impl<'a> Call<'a> {
             start_of(self.longest_error, child.stderr.take()),
             write,
         )?;
+        let closed = |status| {
+            if let Some(trace) = trace {
+                let (out, err) = (printed.bytes.len(), said.bytes.len());
+                trace.closed(status, out, err, printed.is_cut);
+            }
+        };
         if printed.is_cut {
+            closed(None);
             // The command waits until somebody reads the rest, and ends when it is dropped.
             return Ok(printed);
         }
         let status = child.wait().await?;
+        closed(Some(status));
         if status.success() || (self.also_fine.is_some() && status.code() == self.also_fine) {
             return Ok(printed);
         }
@@ -280,6 +310,97 @@ impl<'a> Call<'a> {
             },
         })
     }
+}
+
+/// A command that the log tells about, with the words and names of Paseo.
+struct Trace {
+    shared: Shared,
+    since: Instant,
+}
+
+impl Trace {
+    /// `None` if nobody reads it.
+    fn of(call: &Call) -> Option<Self> {
+        if !call.traced || !tracing::enabled!(tracing::Level::TRACE) {
+            return None;
+        }
+        let mut variables: Vec<_> = call.variables.iter().map(|(name, _)| *name).collect();
+        variables.extend((!call.changes).then_some("GIT_OPTIONAL_LOCKS"));
+        variables.extend(call.in_english.then_some("LC_ALL"));
+        variables.sort_unstable();
+        let args: Vec<_> = call.args.iter().map(|arg| without_secrets(arg)).collect();
+        let fine: Vec<_> = [0].into_iter().chain(call.also_fine).collect();
+        let shared = Shared::of([
+            ("command", "git".into()),
+            ("args", args.into()),
+            ("cwd", call.folder.into()),
+            ("timeout", millis(call.limit).into()),
+            ("maxOutputBytes", call.longest.into()),
+            ("acceptExitCodes", fine.into()),
+            ("envOverlayKeys", variables.into()),
+        ]);
+        tracing::trace!(module = SERVICE, ?shared, "Spawning git command");
+        Some(Self {
+            shared,
+            since: Instant::now(),
+        })
+    }
+
+    /// `status` is `None` if the daemon stopped it. `err` counts only what is kept.
+    fn closed(&self, status: Option<ExitStatus>, out: usize, err: usize, truncated: bool) {
+        tracing::trace!(
+            module = SERVICE,
+            shared = ?self.shared,
+            durationMs = millis(self.since.elapsed()),
+            exitCode = ?Json(status.and_then(|status| status.code())),
+            signal = ?Json(status.and_then(|status| status.signal())),
+            truncated,
+            stdoutBytes = out,
+            stderrBytes = err,
+            "Git command closed"
+        );
+    }
+
+    fn failed(&self, error: &std::io::Error) {
+        tracing::trace!(
+            module = SERVICE,
+            shared = ?self.shared,
+            %error,
+            durationMs = millis(self.since.elapsed()),
+            "Git command process error"
+        );
+    }
+}
+
+/// What the log shows of an argument. An address can hold a password or a token, as in
+/// `https://name:token@host/path?token=1`. Paseo writes that down, and we leave it out.
+fn without_secrets(arg: &str) -> String {
+    let (scheme, rest) = match arg.split_once("://") {
+        Some((scheme, rest)) => (format!("{scheme}://"), rest),
+        // In `git@host:path` there is nothing to hide, but in `name:token@host:path` there is.
+        None => match arg.rsplit_once('@') {
+            Some((user, place)) if user.contains(':') => return format!("{HIDDEN}@{place}"),
+            _ => return arg.into(),
+        },
+    };
+    // Whatever is before the last of these can be part of a password that nobody encoded.
+    let (user, place) = match rest.rsplit_once('@') {
+        Some((_, place)) => (format!("{HIDDEN}@"), place),
+        None => (String::new(), rest),
+    };
+    match place.find(['?', '#']) {
+        Some(end) => format!("{scheme}{user}{}?{HIDDEN}", &place[..end]),
+        None => format!("{scheme}{user}{place}"),
+    }
+}
+
+const HIDDEN: &str = "[hidden]";
+
+/// Paseo's name for the part that looks at repositories.
+const SERVICE: &str = "workspace-git-service";
+
+fn millis(time: Duration) -> u64 {
+    time.as_millis() as u64
 }
 
 /// Reads everything but only keeps the start. A hook can print a lot, and it fails if nobody reads that.
@@ -320,6 +441,23 @@ mod tests {
             "Git command failed: git log -1 (exit code: 128, signal: none)"
         );
         assert!(second.contains("not a git repository"));
+    }
+
+    #[test]
+    fn the_log_shows_no_secrets_of_an_address() {
+        for (arg, shown) in [
+            ("clone", "clone"),
+            ("git@host:me/it.git", "git@host:me/it.git"),
+            ("https://host/me/it.git", "https://host/me/it.git"),
+            ("https://token@host/it", "https://[hidden]@host/it"),
+            ("https://me:pass@host/it", "https://[hidden]@host/it"),
+            ("https://me:p@s/s?@host/it", "https://[hidden]@host/it"),
+            ("ssh://me:pass@host:22/it", "ssh://[hidden]@host:22/it"),
+            ("me:pass@host:it", "[hidden]@host:it"),
+            ("https://host/it?token=a", "https://host/it?[hidden]"),
+        ] {
+            assert_eq!(without_secrets(arg), shown);
+        }
     }
 
     #[tokio::test]
