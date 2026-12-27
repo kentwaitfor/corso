@@ -15,6 +15,8 @@ use corso_storage::Storage;
 use corso_system::files::TestFolder;
 use corso_system::identity::PublicKey;
 use corso_system::machine_file::MachineFile;
+use corso_terminal_host::launch_inside;
+use corso_terminal_host::terminals::{self, Terminals};
 use serde_json::{Map, Value, json};
 
 use super::*;
@@ -41,8 +43,6 @@ use crate::pushes::Pushes;
 use crate::schedules::Schedules;
 use crate::scripts::Scripts;
 use crate::skills::Skills;
-use crate::terminal_worker::launch_inside;
-use crate::terminals::{self, Terminals};
 use crate::workspaces::Directory;
 
 /// Keeps the test provider busy.

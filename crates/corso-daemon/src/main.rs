@@ -24,8 +24,6 @@ mod scripts;
 mod setups;
 mod skills;
 mod supervisor;
-mod terminal_worker;
-mod terminals;
 mod worker;
 mod workspaces;
 
@@ -37,12 +35,12 @@ use anyhow::bail;
 use corso_config as config;
 use corso_config::log_lines::{FATAL, LogLines};
 use corso_config::{Config, LogLevel, LogPlace, LogStyle, Places, Variables};
+use corso_terminal_host as terminal_worker;
+use corso_terminal_host::STARTER;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-
-use crate::terminal_worker::STARTER;
 
 /// Options that count before what the environment says, with the variable and the value that they
 /// stand for. Where two name the same variable, the later one here wins.

@@ -52,6 +52,7 @@ use corso_protocol::{
 };
 use corso_providers::Extent;
 use corso_storage::uploads::Words;
+use corso_terminal_host::Newer;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -73,7 +74,6 @@ use super::sessions::Session;
 use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
 use crate::agents::{AgentError, SwitchError, When, failure};
-use crate::terminal_worker::Newer;
 use crate::workspaces::Entry;
 
 /// Entries in a page when the client does not say.

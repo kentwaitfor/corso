@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::agents::notices::{self, Presence, Recipient, Subject};
 use corso_events::{Notice, TerminalNotice, Told};
+use corso_terminal_host::terminals::Places;
 use uuid::Uuid;
 
 use super::outbox::{Looks, Outbox};
-use crate::terminals::Places;
 
 #[derive(Default)]
 pub struct Screens {

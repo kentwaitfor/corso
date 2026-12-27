@@ -21,6 +21,8 @@ use corso_system::lock_file::Endpoints;
 use corso_system::machine_file::{self, MachineFile};
 use corso_system::owner_socket::{self, OwnerSocket};
 use corso_system::{identity, machine};
+use corso_terminal_host as terminal_worker;
+use corso_terminal_host::terminals::{self, Terminals};
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -46,8 +48,6 @@ use crate::pushes::Pushes;
 use crate::schedules::Schedules;
 use crate::scripts::Scripts;
 use crate::skills::Skills;
-use crate::terminal_worker;
-use crate::terminals::{self, Terminals};
 use crate::workspaces::Directory;
 
 /// How long the end may take. The supervisor is about to use force then.

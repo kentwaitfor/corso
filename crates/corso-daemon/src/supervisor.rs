@@ -14,6 +14,7 @@ use corso_system::launch::How;
 use corso_system::lock_file::{Endpoints, LockFile};
 use corso_system::starting::Start;
 use corso_system::{files, machine};
+use corso_terminal_host::{GRACE as GRACE_OF_TERMINALS, reap};
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
@@ -23,7 +24,6 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::lifecycle::{Notice, TerminalFate};
-use crate::terminal_worker::{GRACE as GRACE_OF_TERMINALS, reap};
 
 /// The name of the supervisor in the log, as with Paseo. The messages are Paseo's too where they say the same.
 const NAME: &str = "DaemonRunner";

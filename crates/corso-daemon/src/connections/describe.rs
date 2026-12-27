@@ -17,8 +17,8 @@ use corso_protocol::{
     ProjectCheckoutLitePayload, ProjectCheckoutLitePayloadOption,
     ProjectCheckoutLitePayloadOption2, ProjectCheckoutLitePayloadOption3, ProjectPlacementPayload,
 };
+use corso_terminal_host::terminals::Shown;
 
-use crate::terminals::Shown;
 use crate::workspaces::{Entry, folder_name};
 
 mod hosted;

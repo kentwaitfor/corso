@@ -12,13 +12,13 @@ use corso_core::scripts::{
 use corso_core::workspaces::Workspace;
 use corso_events::{Event, EventBus};
 use corso_system::service_ports::{self, NoPort, Place};
+use corso_terminal_host::terminals::{FIRST_OUTPUT, Failed, Happened, Terminals, Wish};
 use corso_terminals::{Environment, Id};
 use futures_util::future::join_all;
 use tokio::sync::Mutex as Turn;
 use uuid::Uuid;
 
 use crate::project_configs::ProjectConfigs;
-use crate::terminals::{FIRST_OUTPUT, Failed, Happened, Terminals, Wish};
 
 /// How often somebody looks whether the services listen.
 const LOOK: Duration = Duration::from_secs(3);

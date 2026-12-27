@@ -14,14 +14,14 @@ use corso_protocol::{
     TerminalInputMessagePaletteIntent, TerminalInputMessageResizeIntent,
 };
 use corso_screen::Palette;
+use corso_terminal_host::Newer;
+use corso_terminal_host::terminals::{Intent, Shown, Wish};
 use corso_terminals::Id;
 
 use super::{Reply, failed, not_done};
 use crate::connections::outbox::{NoSlot, Outbox};
 use crate::connections::terminal_streams::{Received, Slot, prepare, show, size};
 use crate::connections::{Daemon, lists};
-use crate::terminal_worker::Newer;
-use crate::terminals::{Intent, Shown, Wish};
 
 /// The longest title, in UTF-16 units.
 const LONGEST_TITLE: usize = 200;

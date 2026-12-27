@@ -1,6 +1,7 @@
 //! Lets agents use terminals, and the scripts of a workspace.
 
 use corso_core::workspaces::Wishes;
+use corso_terminal_host::terminals::{Shown, Wish};
 use corso_terminals::Id;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use super::script_requests;
 use super::tool_requests::{Tools, done};
 use crate::agent_tools::{Outcome, keys};
-use crate::terminals::{Shown, Wish};
 
 /// What the original says when `start` has a fraction.
 const NO_SUCH_LINE: &str = "Cannot read properties of undefined (reading 'translateToString')";

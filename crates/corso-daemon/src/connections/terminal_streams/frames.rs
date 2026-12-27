@@ -2,10 +2,9 @@
 //! names the stream it belongs to.
 
 use corso_screen::Size;
+use corso_terminal_host::terminals::Intent;
 use serde::Deserialize;
 use serde_json::json;
-
-use crate::terminals::Intent;
 
 const OUTPUT: u8 = 1;
 const INPUT: u8 = 2;

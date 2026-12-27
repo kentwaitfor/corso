@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use corso_system::lock_file::Instance;
 use corso_system::processes::{ProcessId, kill_tree};
+use corso_terminal_host::{GRACE, reap};
 use rustix::io::Errno;
 use rustix::process::{Signal, kill_process};
 use serde_json::{Map, json};
@@ -15,7 +16,6 @@ use super::failure::Failure;
 use super::options::How;
 use super::{Outcome, PAUSE};
 use crate::lifecycle::TerminalFate;
-use crate::terminal_worker::{GRACE, reap};
 
 pub async fn stop(home: &Path, limit: Duration, how: How) -> Result<Outcome, Failure> {
     let deadline = Instant::now() + limit;
