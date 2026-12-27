@@ -33,7 +33,8 @@ pub struct Places {
 impl Places {
     /// `None` if there is no repository, or one without files.
     pub async fn of(folder: &str) -> Option<Self> {
-        Self::read(&git(folder, &ASK).await?)
+        let printed = Call::new(folder, &ASK).traced().run().await.ok()?;
+        Self::read(&printed.text())
     }
 
     /// The same without asking Git again, if nothing changed that can move them.

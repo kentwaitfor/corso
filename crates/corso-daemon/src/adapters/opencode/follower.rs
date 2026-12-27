@@ -422,8 +422,9 @@ impl Follower {
         lock(&talk.state).renew(session, choices);
         let new = messages.get(start..).unwrap_or_default();
         for step in self.timeline.read(new) {
-            let item = talk.row(step).await;
-            lock(&talk.state).show(item);
+            if let Some(item) = talk.row(step).await {
+                lock(&talk.state).show(item);
+            }
         }
         if self.background.read(new) {
             self.shells_at = Some(Instant::now());

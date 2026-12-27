@@ -206,6 +206,7 @@ ours  crates/corso-daemon/src/adapters/installed.rs
 ours  crates/corso-daemon/src/adapters/launch.rs
 ours  crates/corso-daemon/src/adapters/leftovers.rs
 ours  crates/corso-daemon/src/adapters/mock*
+ours  crates/corso-daemon/src/adapters/pictures.rs
 ours  crates/corso-daemon/src/adapters/program.rs
 ours  crates/corso-daemon/src/adapters/releases.rs
 ours  crates/corso-daemon/src/adapters/shapes.rs
@@ -494,6 +495,7 @@ paseo packages/server/src/utils/tree-kill*
 ours  crates/corso-daemon/src/adapters/lock_file.rs
 ours  crates/corso-daemon/src/adapters/log_file.rs
 ours  crates/corso-daemon/src/adapters/log_lines.rs
+ours  crates/corso-daemon/src/log_values.rs
 ours  crates/corso-daemon/src/adapters/machine.rs
 ours  crates/corso-daemon/src/adapters/starting.rs
 ours  crates/corso-daemon/src/commands*

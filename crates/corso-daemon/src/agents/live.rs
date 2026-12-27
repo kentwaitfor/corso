@@ -31,7 +31,7 @@ use super::import::each_letter;
 use super::subagents::{Subagents, keep_subagents};
 use super::{
     AgentError, Message, NotWaiting, Queued, When, check_enabled, check_folder, in_background,
-    is_command, now_after, together,
+    is_command, journal, now_after, together,
 };
 use crate::adapters::storage::{
     Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage,
@@ -791,6 +791,7 @@ impl Live {
         if handle.is_none() && self.state.lock().await.agent.requests().is_empty() {
             return false;
         }
+        journal::closes(&self.state.lock().await.agent);
         if let Some(handle) = handle {
             handle.close().await;
         }
@@ -811,6 +812,7 @@ impl Live {
         state.forget_background();
         state.agent.provider_missing = provider.is_none();
         state.agent.close();
+        journal::is_closed(&state.agent);
         self.changed.send_replace(());
         true
     }
@@ -868,6 +870,7 @@ impl Live {
         {
             let mut state = self.state.lock().await;
             state.flush();
+            journal::closes(&state.agent);
             let open = self.handle();
             let provider = open.and_then(|_| self.catalogs.provider(&state.agent.provider));
             state.give_up_calls(provider.as_deref());
@@ -883,6 +886,7 @@ impl Live {
         if let Some(handle) = handle {
             handle.close().await;
         }
+        journal::is_closed(&self.state.lock().await.agent);
         let saver = lock(&self.saver).take();
         if let Some(saver) = saver
             && let Err(error) = saver.await
@@ -1552,6 +1556,7 @@ impl Live {
         {
             let mut state = self.state.lock().await;
             state.introduce(&mut prompt)?;
+            journal::wants_turn(&state.agent, &prompt);
             let at = now();
             let has_failed = state.agent.status() == Status::Error;
             let failed_before = has_failed.then(|| state.agent.attention().cloned());
@@ -1838,11 +1843,16 @@ impl Live {
                     continue;
                 }
             };
-            let Some(Event { turn, what }) = event else {
+            let Some(event) = event else {
                 self.closed().await;
                 return;
             };
-            self.state.lock().await.started();
+            {
+                let mut state = self.state.lock().await;
+                state.started();
+                journal::hears(&state.agent, &event);
+            }
+            let Event { turn, what } = event;
             // Rows that wait for more of the same are older than this event.
             let quiet = matches!(
                 what,
@@ -1876,6 +1886,7 @@ impl Live {
                     if state.agent.start_unasked(turn.clone(), &at).is_ok() {
                         state.has_news = false;
                         state.unheard = None;
+                        journal::turn_started(&state.agent, &turn);
                         state.publish_agent();
                         state.publish_news(Some(&turn), at, News::Started);
                     }
@@ -2460,10 +2471,14 @@ impl State {
     fn end(&mut self, turn: &str, outcome: Outcome) {
         self.flush();
         let at = now();
+        if self.agent.turn().is_some_and(|current| current.id == turn) {
+            journal::turn_ended(&self.agent, turn, &outcome);
+        }
         let before = self.agent.attention().map(|attention| attention.reason);
         if !self.agent.end(turn, &outcome, &at) {
             return;
         }
+        journal::turn_is_over(&self.agent, turn, &outcome);
         let starting = self.starting.take();
         let failed_before = starting.and_then(|starting| starting.failed_before);
         let failed_again = before == Some(Reason::Error);
@@ -2689,6 +2704,8 @@ impl State {
     /// The provider has taken the turn.
     fn started(&mut self) {
         if let Some(Starting { turn, at, .. }) = self.starting.take() {
+            journal::turn_runs(&self.agent, &turn);
+            journal::turn_started(&self.agent, &turn);
             self.publish_agent();
             self.publish_news(Some(&turn), at, News::Started);
             self.publish_agent();

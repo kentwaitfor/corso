@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use anyhow::Context;
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -18,7 +18,7 @@ use axum::{Extension, Router};
 use corso_core::access::Refusal;
 use futures_util::StreamExt;
 use futures_util::stream::{once, unfold};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 
 use super::Daemon;
@@ -26,12 +26,18 @@ use super::guard::{self, Peer, bearer};
 use super::terminal_reports;
 use super::tool_requests::Tools;
 use crate::agent_tools::{Body, Reply, Rules, Switches, answer, refuse};
+use crate::log_values::Json;
 
 pub const PATH: &str = "/_internal/mcp/agents";
 /// The longest request that Paseo reads here.
 const LONGEST: usize = 100 * 1024;
 /// How often a client that listens hears from the daemon.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(15);
+/// Whether the user wants the requests of agents in the log, besides its level.
+static DEBUG: LazyLock<bool> =
+    LazyLock::new(|| std::env::var("MCP_DEBUG").is_ok_and(|value| value == "1"));
+/// Of a list with more requests than this, the log has only the first.
+const SHOWN: usize = 10;
 const STREAM: [(&str, &str); 2] = [
     ("cache-control", "no-cache, no-transform"),
     ("x-accel-buffering", "no"),
@@ -101,6 +107,7 @@ async fn serve(
     State(daemon): State<Arc<Daemon>>,
     Extension(peer): Extension<Peer>,
     Query(query): Query<HashMap<String, String>>,
+    OriginalUri(uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
     body: Bytes,
@@ -114,6 +121,15 @@ async fn serve(
     let settings = daemon.settings.chosen();
     if !Switches::read(&settings).are_served {
         return guard::refuse(StatusCode::NOT_FOUND, "Agent MCP endpoint disabled");
+    }
+    if *DEBUG {
+        tracing::debug!(
+            method = method.as_str(),
+            url = %uri,
+            sessionId = headers.get("mcp-session-id").and_then(|id| id.to_str().ok()),
+            body = ?Json(described(&body)),
+            "Agent MCP request"
+        );
     }
     if method != Method::POST {
         let status = StatusCode::METHOD_NOT_ALLOWED;
@@ -131,6 +147,43 @@ async fn serve(
         let status = StatusCode::INTERNAL_SERVER_ERROR;
         refuse(status, -32603, "Internal MCP server error", &Value::Null)
     }))
+}
+
+/// What the log may show of a request. The rest can be secret, or somebody's text.
+fn described(body: &[u8]) -> Value {
+    let body: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+    let Value::Array(all) = &body else {
+        return described_one(&body);
+    };
+    let sampled: Vec<_> = all.iter().take(SHOWN).map(described_one).collect();
+    let skipped = all.len() - sampled.len();
+    let mut shown = json!({ "shape": "batch", "count": all.len(), "sampled": sampled });
+    if skipped > 0 {
+        shown["skipped"] = skipped.into();
+    }
+    shown
+}
+
+fn described_one(request: &Value) -> Value {
+    let Value::Object(request) = request else {
+        let shape = match request {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::String(_) => "string",
+            Value::Array(_) | Value::Object(_) => "object",
+        };
+        return json!({ "shape": shape });
+    };
+    let mut shown = Map::from_iter([("shape".to_owned(), "request".into())]);
+    for name in ["jsonrpc", "method"] {
+        if let Some(text) = request.get(name).filter(|value| value.is_string()) {
+            shown.insert(name.into(), text.clone());
+        }
+    }
+    shown.insert("hasId".into(), request.contains_key("id").into());
+    shown.insert("hasParams".into(), request.contains_key("params").into());
+    shown.into()
 }
 
 async fn caller(
@@ -200,5 +253,24 @@ fn written(reply: Reply) -> Response {
             let all = axum::body::Body::from_stream(all.map(Ok::<_, Infallible>));
             (reply.status, typed("text/event-stream"), STREAM, all).into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_shows_only_the_form_of_a_request() {
+        let secret = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"key":"secret"}}"#;
+        let shown = json!({ "shape": "request", "jsonrpc": "2.0", "method": "tools/call", "hasId": true, "hasParams": true });
+        assert_eq!(described(secret), shown);
+        let many = serde_json::to_vec(&vec![Value::Null; 12]).unwrap();
+        let shown = described(&many);
+        assert_eq!(
+            (&shown["count"], &shown["skipped"]),
+            (&json!(12), &json!(2))
+        );
+        assert_eq!(shown["sampled"][0], json!({ "shape": "null" }));
     }
 }

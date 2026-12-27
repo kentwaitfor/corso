@@ -18,7 +18,7 @@ use url::Url;
 
 use self::line::{Ending, Farewell, Service};
 use self::sealed::SealedSocket;
-use super::{CutOff, Daemon, Origin, Peer, serve, wire};
+use super::{CutOff, Daemon, Origin, Peer, marks, serve, wire};
 use crate::adapters::relay_socket::{self, RelaySocket};
 use crate::config::{RelayPlace, RelaySettings};
 use crate::lifecycle::begun;
@@ -142,7 +142,10 @@ impl Service for Door {
                 over_relay: true,
                 user_agent: None,
                 via: None,
+                mark: marks::relayed(&client),
             };
+            let load = daemon.sessions.load();
+            load.count(|it| it.relay_external_socket_attached += 1);
             let cut = CutOff::new(&daemon, Peer::Network);
             let served = serve(&daemon, socket, origin, None, cut, stopping).await;
             if let Err(error) = served {

@@ -250,6 +250,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     tokio::spawn(connections::merge_archives::keep(Arc::clone(&daemon)));
     tokio::spawn(connections::agent_commands::follow(Arc::clone(&daemon)));
     tokio::spawn(connections::follow_projects(Arc::clone(&daemon)));
+    tokio::spawn(connections::load::report(Arc::clone(&daemon)));
+    connections::journal::follow(&daemon.updates, daemon.sessions.clone());
     let kept = Arc::clone(&daemon);
     tokio::spawn(async move {
         if let Err(error) = kept.skills.repair_installed(&kept.settings).await {

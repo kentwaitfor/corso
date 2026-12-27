@@ -10,7 +10,6 @@ mod details;
 mod follower;
 mod form;
 mod history;
-mod images;
 mod link;
 mod mcp;
 mod metrics;
@@ -57,6 +56,7 @@ use super::child::lock;
 use super::http::{Api, Failure};
 use super::installed as program_text;
 use super::launch::Launch;
+use super::pictures::Album;
 use super::program::{for_agent, installed};
 use super::updater;
 use crate::adapters::starting::output_of;
@@ -356,7 +356,7 @@ impl OpenCode {
             .as_ref()
             .and_then(|model| model.variant.clone());
         let state = State::new(out, native, thinking, options, saved);
-        let talk = Talk::new(api.clone(), cwd, self.home.clone(), binding, state);
+        let talk = Talk::new(api.clone(), cwd, Album::new(&self.home), binding, state);
         let talk = Arc::new(talk);
         let mut follower = Follower::new(Arc::clone(&talk)).await?;
         let connection = follower.begin().await?;
@@ -458,8 +458,11 @@ impl OpenCode {
                     },
                     Step::Row(item) => item,
                     Step::Picture(picture) => {
-                        let (uri, mime) = (&picture.uri, &picture.mime);
-                        images::shown(&self.home, uri, mime, &picture.call, picture.index).await
+                        let album = Album::new(&self.home);
+                        let Some(item) = picture.shown(&album).await else {
+                            continue;
+                        };
+                        item
                     }
                 };
                 rows.push(Row {

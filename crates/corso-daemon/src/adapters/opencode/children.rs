@@ -336,8 +336,9 @@ impl Children {
             let mut steps: Vec<Step> = vec![];
             timeline.read_one(message, &mut steps);
             for step in steps {
-                let item = talk.row(step).await;
-                say(talk, id, item, Some(time(message.time.created)));
+                if let Some(item) = talk.row(step).await {
+                    say(talk, id, item, Some(time(message.time.created)));
+                }
             }
         }
         for item in timeline.catch_up() {

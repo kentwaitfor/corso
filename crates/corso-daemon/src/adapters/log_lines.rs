@@ -10,9 +10,13 @@ use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
 use crate::config::LogFormat;
+use crate::log_values::{self, Shared};
 
 /// The mark of what ends the daemon. The log always has it.
 pub const FATAL: &str = "fatal";
+
+/// Paseo leaves these out wherever a request could bring them.
+const HIDDEN: [&str; 2] = ["authorization", "sec-websocket-protocol"];
 
 /// Writes every event as one line on the error output.
 pub struct LogLines {
@@ -36,7 +40,10 @@ impl<S: Subscriber> Layer<S> for LogLines {
         event.record(&mut said);
         let line = Line {
             level: Rank::of(event),
-            module: module(event.metadata().target()),
+            module: said
+                .module
+                .take()
+                .or_else(|| module(event.metadata().target())),
             said,
         };
         let now = ZonedDateTime::now();
@@ -99,6 +106,8 @@ fn module(target: &str) -> Option<String> {
 #[derive(Debug, Default)]
 struct Said {
     message: String,
+    /// The part of Paseo that says the same, if the event names it.
+    module: Option<String>,
     error: Option<String>,
     fields: Map<String, Value>,
 }
@@ -108,7 +117,15 @@ impl Said {
         match field.name() {
             "message" => self.message = text,
             "error" => self.error = Some(text),
-            name => self.other(name, text),
+            "module" => self.module = Some(text),
+            Shared::FIELD => match log_values::read(&text) {
+                Some(Value::Object(shared)) => self.fields.extend(shared),
+                _ => self.other(Shared::FIELD, text),
+            },
+            name => {
+                let value = log_values::read(&text);
+                self.other(name, value.unwrap_or(Value::String(text)));
+            }
         }
     }
 
@@ -143,6 +160,26 @@ impl Visit for Said {
     }
 }
 
+/// Takes out the passwords that a request has in its headers.
+fn hide(fields: &mut Map<String, Value>) {
+    let hide = |fields: &mut Map<String, Value>| {
+        fields.retain(|name, _| {
+            !HIDDEN
+                .iter()
+                .any(|hidden| name.eq_ignore_ascii_case(hidden))
+        });
+    };
+    hide(fields);
+    if let Some(Value::Object(headers)) = fields.get_mut("headers") {
+        hide(headers);
+    }
+    if let Some(headers) = fields.get_mut("req").and_then(|req| req.get_mut("headers"))
+        && let Some(headers) = headers.as_object_mut()
+    {
+        hide(headers);
+    }
+}
+
 struct Line {
     level: Rank,
     module: Option<String>,
@@ -160,6 +197,7 @@ impl Line {
             message,
             error,
             fields,
+            ..
         } = self.said;
         line.extend(about(self.module, fields));
         if let Some(error) = error {
@@ -194,7 +232,8 @@ impl Line {
     }
 }
 
-fn about(module: Option<String>, fields: Map<String, Value>) -> Map<String, Value> {
+fn about(module: Option<String>, mut fields: Map<String, Value>) -> Map<String, Value> {
+    hide(&mut fields);
     let mut all = Map::new();
     all.insert("daemonVersion".into(), env!("CARGO_PKG_VERSION").into());
     all.extend(module.map(|module| ("module".into(), module.into())));
@@ -205,6 +244,9 @@ fn about(module: Option<String>, fields: Map<String, Value>) -> Map<String, Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log_values::Json;
+    use std::sync::{Arc, Mutex};
+    use tracing_subscriber::layer::SubscriberExt;
 
     const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -215,6 +257,7 @@ mod tests {
             module: module("corso_daemon::project_configs"),
             said: Said {
                 message: "cannot read it".into(),
+                module: None,
                 error: Some("bad\nthing".into()),
                 fields: fields.as_object().unwrap().clone(),
             },
@@ -250,6 +293,61 @@ mod tests {
     }
 "#;
         assert_eq!(line().pretty(&now()), first + error);
+    }
+
+    /// Keeps what the events in a test say.
+    #[derive(Clone, Default)]
+    struct Heard(Arc<Mutex<Vec<Said>>>);
+
+    impl<S: Subscriber> Layer<S> for Heard {
+        fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+            let mut said = Said::default();
+            event.record(&mut said);
+            self.0.lock().unwrap().push(said);
+        }
+    }
+
+    #[test]
+    fn values_keep_their_form() {
+        let heard = Heard::default();
+        let shared = Shared::default().with("clientId", "c1").with("host", None);
+        let nothing: Option<&str> = None;
+        tracing::subscriber::with_default(
+            tracing_subscriber::registry().with(heard.clone()),
+            || {
+                tracing::info!(
+                    module = "session",
+                    ?shared,
+                    filter = ?Json(json!({ "a": [1, null] })),
+                    reason = ?Json(nothing),
+                    left_out = nothing,
+                    count = 2,
+                    "well"
+                );
+                tracing::info!(text = "\"{}\"", other = ?Some("a"), "plain");
+            },
+        );
+        let heard = heard.0.lock().unwrap();
+        assert_eq!(heard[0].module.as_deref(), Some("session"));
+        let fields =
+            json!({ "clientId": "c1", "filter": { "a": [1, null] }, "reason": null, "count": 2 });
+        assert_eq!(Value::Object(heard[0].fields.clone()), fields);
+        let plain = json!({ "text": "\"{}\"", "other": "Some(\"a\")" });
+        assert_eq!(Value::Object(heard[1].fields.clone()), plain);
+    }
+
+    #[test]
+    fn passwords_in_headers_are_left_out() {
+        let headers =
+            json!({ "Authorization": "Bearer a", "Sec-WebSocket-Protocol": "b", "host": "h" });
+        let fields =
+            json!({ "authorization": "c", "headers": headers, "req": { "headers": headers } });
+        let shown = about(None, fields.as_object().unwrap().clone());
+        let headers = json!({ "host": "h" });
+        assert_eq!(
+            Value::Object(shown),
+            json!({ "daemonVersion": VERSION, "headers": headers, "req": { "headers": headers } })
+        );
     }
 
     #[test]

@@ -169,7 +169,11 @@ const answers: Record<string, (params: Fields) => Fields> = {
     const shownTurns = turns.map((turn, index) => ({
       id: turn,
       status: "completed",
-      items: [userMessage(turn, prompts[index] ?? ""), ...questions(turn, prompts[index] ?? "")],
+      items: [
+        userMessage(turn, prompts[index] ?? ""),
+        ...questions(turn, prompts[index] ?? ""),
+        ...notices(prompts[index] ?? "").flatMap(([method, { item }]) => (method === "item/completed" ? [item] : [])),
+      ],
     }));
     return { thread: { id, turns: params.includeTurns ? shownTurns : [] } };
   },
@@ -275,6 +279,13 @@ function userMessage(turn: string, text: string): Fields {
   return { type: "userMessage", id: `user_${turn}`, content: [{ type: "text", text }] };
 }
 
+/** What a test lets the program say word for word, with "NOTIFY " and a list of `[method, params]` as JSON. */
+function notices(prompt: string): [string, Fields][] {
+  return prompt.startsWith(NOTIFY) ? JSON.parse(prompt.slice(NOTIFY.length)) : [];
+}
+
+const NOTIFY = "NOTIFY ";
+
 /** What the model wants to know without waiting for it. Each line "ASK Which? | this | that" is one question. */
 function questions(turn: string, prompt: string): Fields[] {
   const asked = [...prompt.matchAll(/^ASK (.+)$/gm)].map(([, line]) => {
@@ -336,6 +347,7 @@ async function play(thread: Thread, turn: Turn, prompt: string, earlier: string[
   else if (prompt.startsWith("SCREENSHOT ")) showScreenshot(about, Number(prompt.slice("SCREENSHOT ".length)));
   else if (prompt.startsWith("EDIT ")) edit(about, prompt.slice("EDIT ".length));
   else if (prompt === "Emit a provider child") showChild(about);
+  for (const [method, params] of notices(prompt)) notify(method, { ...about, ...params });
   const steps = /^PLAN (.+)$/m.exec(prompt)?.[1]?.split(" | ");
   if (steps) notify("turn/plan/updated", { ...about, plan: steps.map((step) => ({ step, status: "pending" })) });
   const plan = /^PROPOSE (.+)/s.exec(prompt)?.[1];

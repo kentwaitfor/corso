@@ -20,6 +20,7 @@ mod import;
 mod installations;
 mod lifecycle;
 mod live_diffs;
+mod log_values;
 mod machines;
 mod older_agents;
 mod open_files;

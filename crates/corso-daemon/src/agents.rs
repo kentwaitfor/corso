@@ -8,6 +8,7 @@ mod callers;
 mod drafts;
 mod idling;
 mod import;
+pub mod journal;
 mod keeping;
 mod live;
 pub mod post;

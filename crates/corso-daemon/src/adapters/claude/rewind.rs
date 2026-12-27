@@ -193,9 +193,9 @@ impl Talk {
         };
         let id = helper::fork(&file, &session, &last).await?;
         // The copy is there, so nothing may fail from here on.
-        let cwd = self.cwd.clone();
+        let (cwd, album) = (self.cwd.clone(), self.album.clone());
         let copy = file.with_file_name(format!("{id}.jsonl"));
-        let copy = in_files(move || replay::read(&copy, &cwd)).await;
+        let copy = in_files(move || replay::read(&copy, &cwd, &album)).await;
         let copy = copy.unwrap_or_else(|error| {
             tracing::warn!(%error, "the rewound Claude conversation cannot be read");
             Replayed::default()
@@ -239,8 +239,8 @@ impl Talk {
         let Some(file) = file else {
             return Ok(vec![]);
         };
-        let cwd = self.cwd.clone();
-        let read = in_files(move || replay::read(&file, &cwd)).await?;
+        let (cwd, album) = (self.cwd.clone(), self.album.clone());
+        let read = in_files(move || replay::read(&file, &cwd, &album)).await?;
         Ok(read.messages())
     }
 

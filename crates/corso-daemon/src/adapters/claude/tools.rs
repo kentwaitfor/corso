@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use corso_core::timeline::ToolCall;
+use corso_core::timeline::{Item, ToolCall};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::details::{Call, Progress};
 use super::partial_json;
+use crate::adapters::pictures::{self, Album, Picture, taken};
 
 pub struct Tools {
     cwd: String,
@@ -147,7 +148,7 @@ impl Tools {
             content => without_images(content),
         };
         let progress = if block["is_error"] == true || advisor("advisor_tool_result_error") {
-            let mut error = block.clone();
+            let mut error = pictures::without_note(block);
             error["is_error"] = true.into();
             error["content"] = content;
             Progress::Failed(error)
@@ -278,6 +279,61 @@ fn files(input: &Value, cwd: &str) -> Vec<Value> {
     }
     let list = input["files"].as_array().into_iter().flatten();
     list.filter_map(named).collect()
+}
+
+fn is_picture(block: &Value) -> bool {
+    let source = &block["source"];
+    block["type"] == "image" && source["type"] == "base64" && source["data"].is_string()
+}
+
+/// Keeps the pictures that tools gave back in a message, and notes there how they are shown. As in Paseo, those of
+/// helpers are left out.
+pub async fn keep_pictures(album: &Album, message: &mut Value) {
+    let results = message["message"]["content"].as_array();
+    let mut results = results.into_iter().flatten();
+    let has_picture = |result: &Value| {
+        let mut blocks = result["content"].as_array().into_iter().flatten();
+        is_result(result) && blocks.any(is_picture)
+    };
+    let of_helper = message["parent_tool_use_id"].is_string();
+    if of_helper || !results.any(has_picture) {
+        return;
+    }
+    let (album, mut kept) = (album.clone(), message.take());
+    let kept = pictures::apart(move || {
+        note_pictures(&album, &mut kept);
+        kept
+    });
+    *message = kept.await.unwrap_or_default();
+}
+
+/// Like [`keep_pictures`], for work that may take its time.
+pub fn note_pictures(album: &Album, message: &mut Value) {
+    let results = message.pointer_mut("/message/content");
+    let results = results.and_then(Value::as_array_mut);
+    for result in results
+        .into_iter()
+        .flatten()
+        .filter(|block| is_result(block))
+    {
+        let blocks = result.get_mut("content").and_then(Value::as_array_mut);
+        let blocks = blocks.into_iter().flatten();
+        let found = blocks.filter(|block| is_picture(block)).map(|block| {
+            let source = &mut block["source"];
+            Picture {
+                mime: source["media_type"].as_str().map(str::to_owned),
+                data: taken(&mut source["data"]),
+                ..Picture::default()
+            }
+        });
+        let found = found.collect();
+        album.note(result, found);
+    }
+}
+
+/// The messages for the pictures in a result, after [`note_pictures`].
+pub fn pictures(result: &Value) -> Vec<Item> {
+    pictures::noted(result, result["tool_use_id"].as_str().unwrap_or_default())
 }
 
 /// Pictures would fill the conversation with their data.

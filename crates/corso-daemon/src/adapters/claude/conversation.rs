@@ -974,7 +974,8 @@ impl Conversation {
         }
     }
 
-    fn tool(&mut self, block: &Value, result: &Value) -> Option<Item> {
+    /// The rows for a call or its result. The pictures of a result come after it.
+    fn tool(&mut self, block: &Value, result: &Value) -> Vec<Item> {
         let call = if tools::is_call(block) {
             self.tools.called(block)
         } else if tools::is_result(block) {
@@ -990,6 +991,9 @@ impl Conversation {
             None
         };
         call.map(Item::from)
+            .into_iter()
+            .chain(tools::pictures(block))
+            .collect()
     }
 
     fn piece(&mut self, event: &Value, events: &mut Vec<Event>) {
@@ -997,7 +1001,7 @@ impl Conversation {
             events.push(self.event(What::Used(usage)));
         }
         let index = event["index"].as_u64().unwrap_or_default();
-        let row = match event["type"].as_str().unwrap_or_default() {
+        let rows = match event["type"].as_str().unwrap_or_default() {
             "content_block_start" => {
                 self.tools.begins(index, &event["content_block"]);
                 self.tool(&event["content_block"], &Value::Null)
@@ -1005,15 +1009,15 @@ impl Conversation {
             "content_block_delta" if event["delta"]["type"] == "input_json_delta" => {
                 let piece = event["delta"]["partial_json"].as_str();
                 let call = self.tools.more_input(index, piece.unwrap_or_default());
-                call.map(Item::from)
+                call.map(Item::from).into_iter().collect()
             }
             "content_block_stop" => {
                 self.tools.ends(index);
-                None
+                vec![]
             }
-            _ => None,
+            _ => vec![],
         };
-        events.extend(self.items(row.into_iter().collect()));
+        events.extend(self.items(rows));
         let text = self.text.piece(event);
         events.extend(self.items(text));
     }
