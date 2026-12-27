@@ -68,8 +68,9 @@ fn created(path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     #[tokio::test]

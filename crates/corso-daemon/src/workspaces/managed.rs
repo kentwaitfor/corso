@@ -4,9 +4,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use corso_core::workspaces::{Managed, Wishes, Workspace, Workspaces};
+use corso_system::files::certain_path;
 
 use super::{Directory, Entry, OpenError, real_path};
-use crate::adapters::files::certain_path;
 
 /// What became of a folder that was made for a workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -7,11 +7,10 @@ use base64::Engine;
 use base64::alphabet::STANDARD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use corso_core::timeline::Item;
+use corso_system::files::{private_folder, write_private};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use url::Url;
-
-use super::files::{private_folder, write_private};
 
 /// Where Paseo keeps the pictures, inside of its home.
 const FOLDER: &str = "corso-attachments";
@@ -221,7 +220,8 @@ fn encoded(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::files::TestFolder;
+    use corso_system::files::TestFolder;
+
     use super::*;
 
     fn data(data: &str, mime: Option<&str>) -> Picture {

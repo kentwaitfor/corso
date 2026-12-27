@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_system::files;
+use corso_system::lock_file::Instance;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -13,9 +15,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::failure::Failure;
 use super::{PAUSE, quoted};
-use crate::adapters::files;
 use crate::adapters::listening::Address;
-use crate::adapters::lock_file::Instance;
 use crate::config::log_of;
 use crate::connections::PASEO_VERSION;
 use crate::connections::machine_door::{self, Answer, Question};

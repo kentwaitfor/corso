@@ -2,12 +2,12 @@
 
 use std::collections::BTreeSet;
 
+use corso_system::child::lock;
 use serde_json::Value;
 
 use super::children::{active, session};
 use super::talk::Talk;
 use super::wire::{Answer, Page, Session, Shell};
-use crate::adapters::child::lock;
 use crate::providers::ProviderError;
 
 /// `ends_server` tells that OpenCode ends with this conversation, and so does everything in it.

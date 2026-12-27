@@ -8,6 +8,7 @@ use corso_protocol::{
     FetchRecentProviderSessionsResponseMessagePayloadProviderErrorsItem, ImportAgentRequestMessage,
     RecentProviderSessionDescriptorPayload, ResumeAgentRequestMessage, SessionOutboundMessage,
 };
+use corso_system::files::same_folder;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -15,7 +16,6 @@ use super::agent_requests::{options, tool_policy, tool_servers};
 use super::outbox::Outbox;
 use super::server_info::status;
 use super::{Daemon, describe_agent, recoveries};
-use crate::adapters::files::same_folder;
 use crate::agents::{AgentError, Resumption};
 use crate::workspaces::OpenError;
 

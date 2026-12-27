@@ -520,10 +520,10 @@ impl Sink<Message> for ChannelSocket {
 #[cfg(test)]
 mod tests {
     use corso_protocol::DaemonPermission as Permission;
+    use corso_system::files::TestFolder;
     use futures_util::{FutureExt, SinkExt};
 
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::connections::lists::tests::daemon;
     use crate::connections::outbox::{Inbox, Outgoing};
     use crate::connections::provider_requests::Form;

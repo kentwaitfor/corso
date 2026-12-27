@@ -1,4 +1,4 @@
-# `adapters/starting.rs` says why.
+# `corso-system/src/starting.rs` says why.
 disallowed-methods = [
     { path = "std::process::Command::spawn", reason = "use `Start::start`" },
     { path = "std::process::Command::output", reason = "use `Start::start`, and then `wait_with_output`" },

@@ -4,11 +4,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use corso_system::child::Refusal;
+use corso_system::launch::{How, Launch};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use crate::adapters::child::Refusal;
-use crate::adapters::launch::{How, Launch};
 use crate::adapters::program::{End, Language, Line, Program};
 use crate::providers::ProviderError;
 

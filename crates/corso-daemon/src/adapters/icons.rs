@@ -9,9 +9,8 @@ use base64::alphabet;
 use base64::engine::GeneralPurpose;
 use base64::engine::general_purpose::NO_PAD;
 use corso_core::icons::{self, DEPTH, Icon, LARGEST, PARTS, PASSED_OVER, USUAL, best_first};
+use corso_system::files::{private_folder, write_private};
 use sha2::{Digest, Sha256};
-
-use super::files::{private_folder, write_private};
 
 const LENIENT: GeneralPurpose = GeneralPurpose::new(
     &alphabet::STANDARD,
@@ -145,8 +144,9 @@ pub fn from_base64(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn looks_in_the_usual_folders_then_in_parts_then_at_the_top() {

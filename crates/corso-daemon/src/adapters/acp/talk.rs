@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use corso_core::agents::{Answer, Block, Change, Command, Outcome, Prompt, Saved, written};
 use corso_core::timeline::Item;
+use corso_system::child::{Refusal, lock};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -16,7 +17,6 @@ use super::conversation::{Conversation, Happened};
 use super::offer::{MODE, MODEL, THINKING, names};
 use super::server::{INVALID_PARAMS, Incoming, Refused, Server, disconnected, failed};
 use super::{ACCEPT, Can, ID, check, settings};
-use crate::adapters::child::{Refusal, lock};
 use crate::adapters::journal::Journal;
 use crate::providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
 

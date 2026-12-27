@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use corso_system::child::{Refusal, lock};
+use corso_system::launch::{How, Launch};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::prompts;
-use crate::adapters::child::{Refusal, lock};
-use crate::adapters::launch::{How, Launch};
 use crate::adapters::program::{self, End, Language, Line, Program};
 use crate::providers::ProviderError;
 

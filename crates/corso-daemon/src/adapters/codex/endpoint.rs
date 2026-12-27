@@ -1,10 +1,10 @@
 //! The web address of a Codex that the user added, which stands in for OpenAI's.
 
+use corso_system::child::Refusal;
+use corso_system::launch::Launch;
 use serde_json::{Map, Value, json};
 
 use super::server::Server;
-use crate::adapters::child::Refusal;
-use crate::adapters::launch::Launch;
 
 /// What Codex itself calls some places where models run.
 const CODEX_OWN: [&str; 6] = [

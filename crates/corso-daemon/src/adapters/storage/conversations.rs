@@ -698,8 +698,8 @@ mod tests {
     use corso_core::timeline::{Metric, Part, ToolStatus};
 
     use super::*;
-    use crate::adapters::files::TestFolder;
     use corso_core::timeline::ToolCall;
+    use corso_system::files::TestFolder;
 
     fn store() -> (TestFolder, Conversations) {
         let folder = TestFolder::new();

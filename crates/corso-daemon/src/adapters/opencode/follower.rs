@@ -10,17 +10,17 @@ use std::time::Duration;
 
 use corso_core::agents::{Answer, Outcome, Usage};
 use corso_core::timeline::Metric;
+use corso_system::child::lock;
+use corso_system::http::{Events, Failure};
 use serde_json::Value;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use super::super::child::lock;
 use super::background::Background;
 use super::children::Children;
 use super::talk::{Ending, State, Talk, Turn, yes};
 use super::timeline::{Place, Timeline, Voice};
 use super::wire::{self, End, Event, Kind, Message, ModelRef, Problem, Tokens};
 use super::{catalog, history, metrics};
-use crate::adapters::http::{Events, Failure};
 use crate::providers::{ProviderError, What};
 
 /// How long the first connection may take.

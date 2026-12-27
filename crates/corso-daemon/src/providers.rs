@@ -10,12 +10,11 @@ use corso_core::agents::{
 };
 use corso_core::program_updates::{self, Check, Piece};
 use corso_core::timeline::{Cut, Item, Metric};
+use corso_system::http;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-
-use crate::adapters::http;
 
 pub mod speed;
 

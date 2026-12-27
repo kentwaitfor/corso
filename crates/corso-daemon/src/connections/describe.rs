@@ -239,7 +239,7 @@ pub fn listed(
         None => described.created_at.clone(),
     };
     let standing = standing.unwrap_or(Standing::Done);
-    let since = standings.since(&described.id, standing, first, crate::clock::now);
+    let since = standings.since(&described.id, standing, first, corso_system::clock::now);
     described.status_entered_at = Some(since);
     described.status = match standing {
         Standing::NeedsInput => CreationSnapshotWorkspaceStatus::NeedsInput,

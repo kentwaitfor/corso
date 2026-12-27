@@ -12,8 +12,9 @@ pub async fn commit(folder: &str, message: &str, all: bool) -> Result<(), NotDon
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::git;
     use crate::adapters::git::tests::commands;
 

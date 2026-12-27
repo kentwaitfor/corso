@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use corso_core::agents::ToolServer;
+use corso_system::child::lock;
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -19,7 +20,6 @@ use tokio::time::timeout;
 use self::remote::Remote;
 use self::sse::Listening;
 use self::stdio::Local;
-use super::super::child::lock;
 
 /// The newest comes first.
 const VERSIONS: [&str; 5] = [

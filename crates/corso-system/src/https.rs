@@ -77,8 +77,8 @@ mod tests {
     use tokio_rustls::rustls::pki_types::PrivateKeyDer;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::starting::Start;
+    use crate::files::TestFolder;
+    use crate::starting::Start;
 
     /// A server that says `1`, with a new certificate for `127.0.0.1` that `Https` trusts.
     async fn serve() -> (u16, Https) {
@@ -125,7 +125,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_a_trusted_server_with_the_right_name_is_talked_to() {
-        use crate::adapters::http::Api;
+        use crate::http::Api;
         let (port, trusting) = serve().await;
         let at = |host: &str| Api::at(&format!("https://{host}:{port}").parse().unwrap()).unwrap();
         let ask = async |api: Api| api.get::<u8>("/", &[]).await.map_err(|e| e.to_string());

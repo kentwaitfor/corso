@@ -6,6 +6,7 @@ use corso_core::workspaces::{Wishes, Workspace, WorkspaceKind};
 use corso_protocol::{
     CreationSnapshotWorkspace as Listed, CreationSnapshotWorkspaceWorkspaceKind as ListedKind,
 };
+use corso_system::clock::now;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -17,7 +18,6 @@ use super::tool_requests::{Tools, given};
 use super::workspace_requests::{By, Put, UNDONE, Warn, put_away};
 use super::{requests, setup_requests};
 use crate::agent_tools::{Failure, Outcome};
-use crate::clock::now;
 use crate::workspaces::{Cleared, Filter, OpenError, Query};
 
 const NEEDS_WORKTREE: &str = "Worktree options require isolation worktree";

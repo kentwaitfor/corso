@@ -23,7 +23,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use url::Url;
 
-use crate::adapters::https::Https;
+use crate::https::Https;
 
 /// How long an answer may take. Whoever cannot wait that long sets a limit of its own.
 const ANSWER_LIMIT: Duration = Duration::from_secs(300);

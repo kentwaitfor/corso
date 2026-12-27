@@ -14,7 +14,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
-use crate::adapters::starting::output_of;
+use crate::starting::output_of;
 
 const LIMIT: Duration = Duration::from_secs(15);
 /// `ps` writes a time like this: `Sat Jun 20 10:30:40 2026`.

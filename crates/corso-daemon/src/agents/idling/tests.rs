@@ -2,13 +2,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use corso_core::agents::{About, Answer, Catalog, Change, Outcome, Plan, Prompt, Session, Status};
+use corso_system::files::TestFolder;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde_json::json;
 use tokio::sync::{Notify, mpsc};
 
 use super::*;
-use crate::adapters::files::TestFolder;
 use crate::adapters::storage::Storage;
 use crate::agents::When;
 use crate::catalogs::{Catalogs, Known};

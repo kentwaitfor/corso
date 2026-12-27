@@ -7,9 +7,8 @@ use std::path::{Component, Path, PathBuf};
 
 use corso_core::files::{self, Kind, Scan};
 use corso_core::names::by_language;
+use corso_system::file_errors::said;
 use rustix::fs::OFlags;
-
-use crate::adapters::file_errors::said;
 
 pub mod edit;
 mod removing;
@@ -302,8 +301,9 @@ fn settled(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use std::os::unix::fs::symlink;
 
     #[test]

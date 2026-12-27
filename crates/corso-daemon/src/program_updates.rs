@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::program_updates::{Outcome, Piece, ProgramUpdate};
+use corso_system::clock::now;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::clock::now;
 use crate::providers::Provider;
 use crate::updates::programs::{Told, UpdateNews};
 use crate::updates::{Update, Updates};

@@ -13,12 +13,12 @@ use corso_core::agents::following::{
 use corso_core::agents::letters::{From, Letter, Sender};
 use corso_core::agents::{Outcome, Status};
 use corso_core::timeline::{Item, ToolStatus};
+use corso_system::clock::now;
 use futures_util::future::BoxFuture;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
 use crate::adapters::storage::Storage;
-use crate::clock::now;
 use crate::updates::{Departure, News, Snapshot, Stream, Update, Updates};
 
 /// The wait before something is tried again, and the longest one after many tries.
@@ -576,11 +576,11 @@ mod tests {
 
     use corso_core::agents::{Agent, Errands, Plan, Session, Watch, Work};
     use corso_core::timeline::ToolCall;
+    use corso_system::files::TestFolder;
     use futures_util::FutureExt;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// Notes the letters. The first `fails` of them are not taken.
     #[derive(Default)]

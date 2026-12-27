@@ -18,13 +18,13 @@ use corso_protocol::{
     ProviderSubagentsArchiveResponseMessagePayloadArchivedItem as Archived,
     SessionOutboundMessage as Answer,
 };
+use corso_system::clock::now;
 use serde_json::json;
 
 use super::Daemon;
 use super::describe_agent::same_form;
 use super::provider_requests::SubagentForm;
 use crate::agents::SubagentReading;
-use crate::clock::now;
 use crate::updates::{SubagentNews, SubagentUpdate};
 
 /// Entries in a page when the client does not say.

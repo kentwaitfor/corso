@@ -8,7 +8,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 use super::child::ProcessGroup;
 use super::launch;
-use crate::adapters::starting::Start;
+use crate::starting::Start;
 
 /// How many characters of its output are kept, from the end.
 const KEPT: usize = 64 * 1024;
@@ -134,7 +134,7 @@ fn without_colors(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     async fn run_there(folder: &TestFolder, line: &str, limit: Duration) -> End {
         let variables = [("GREETING", "hello you".to_owned())];

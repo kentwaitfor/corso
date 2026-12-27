@@ -9,14 +9,14 @@ use corso_protocol::{
     AgentStreamEventPayload, AgentTimelineItemPayload as Item, DaemonFrame,
     SessionInboundMessage as Request, SessionOutboundMessage as Answer,
 };
+use corso_system::log_values::Json;
+use corso_system::machine;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::Daemon;
 use super::sessions::{SERVER, Session};
-use crate::adapters::machine;
 use crate::lifecycle::begun;
-use crate::log_values::Json;
 
 /// A request that takes this long is in the log.
 const SLOW: Duration = Duration::from_millis(500);

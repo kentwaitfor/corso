@@ -155,6 +155,10 @@ impl Host {
         }
 
         let (pty, device) = Pty::open(request.size)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "this process starts nothing else meanwhile"
+        )]
         let child = Command::new(&self.starter.program)
             .args(&self.starter.arguments)
             .arg(&request.cwd)

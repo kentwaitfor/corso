@@ -97,10 +97,10 @@ fn real_folder(program: &Path) -> io::Result<PathBuf> {
 }
 
 /// A folder that is deleted at the end of a test.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-helpers"))]
 pub struct TestFolder(pub PathBuf);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-helpers"))]
 impl TestFolder {
     pub fn new() -> Self {
         Self::below(&std::env::temp_dir())
@@ -119,7 +119,14 @@ impl TestFolder {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-helpers"))]
+impl Default for TestFolder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(any(test, feature = "test-helpers"))]
 impl Drop for TestFolder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);

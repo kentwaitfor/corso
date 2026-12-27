@@ -6,9 +6,9 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt
 use std::path::{Path, PathBuf};
 
 use super::{FolderError, Place, failed, is_missing, nanoseconds, plain, removing, revision, time};
-use crate::adapters::file_errors::reason;
 use crate::adapters::git;
 use corso_core::files::Scan;
+use corso_system::file_errors::reason;
 
 /// Larger files are not for an editor.
 const LONGEST: u64 = 1024 * 1024;
@@ -391,8 +391,9 @@ pub fn delete(folder: &Path, place: Result<Place, FolderError>) -> Result<String
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::folder::find;
 
     fn version(path: &Path) -> Version {

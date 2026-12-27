@@ -15,8 +15,8 @@ use tokio::process::Command;
 
 use super::child::ProcessGroup;
 use super::files::write_private;
-use crate::adapters::processes::{Inspected, ProcessId, inspect};
 use crate::clock::now;
+use crate::processes::{Inspected, ProcessId, inspect};
 
 /// How long a program has to end by itself.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -223,8 +223,8 @@ mod tests {
     use tokio::process::Child;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::starting::Start;
+    use crate::files::TestFolder;
+    use crate::starting::Start;
 
     /// Two programs in one group, as a server that started something.
     fn start() -> (Command, Child, ProcessId) {

@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use corso_system::processes::{self, ProcessId, TELLS_SESSIONS};
 use corso_terminals::Id;
 use rustix::io::Errno;
 use rustix::process::{Signal, kill_process, kill_process_group};
@@ -18,7 +19,6 @@ use super::record::{
     self, Closing, Found, Reason, Record, Role, TerminalProgram, Unreadable, Unresolved,
 };
 use super::{link, runtime};
-use crate::adapters::processes::{self, ProcessId, TELLS_SESSIONS};
 
 /// How long a worker has to end its terminals.
 pub const GRACE: Duration = Duration::from_secs(5);
@@ -403,12 +403,13 @@ mod tests {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
+    use corso_system::files::TestFolder;
+    use corso_system::processes::{Inspected, inspect};
+    use corso_system::starting::Start;
+
     use super::super::record::tests::{program, record};
     use super::super::record::{MARKER, all, closing_path, folder, path_of, write};
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::processes::{Inspected, inspect};
-    use crate::adapters::starting::Start;
 
     /// Ends with the test, whatever happens.
     struct Child(std::process::Child, ProcessId);

@@ -1,8 +1,9 @@
 use std::path::Path;
 
+use corso_system::files::TestFolder;
+use corso_system::launch::Launch;
+
 use super::*;
-use crate::adapters::files::TestFolder;
-use crate::adapters::launch::Launch;
 
 const URL: &str = "https://github.com/owner/repo/pull/42";
 

@@ -328,10 +328,10 @@ fn says_nothing(content: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use corso_core::timeline::ToolStatus;
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn replay(records: &[Value]) -> Vec<Row> {
         let test = TestFolder::new();

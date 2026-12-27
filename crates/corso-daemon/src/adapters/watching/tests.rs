@@ -1,7 +1,6 @@
 use std::fs;
 
 use super::*;
-use crate::adapters::files::TestFolder;
 
 const LONG: Duration = Duration::from_secs(20);
 
@@ -108,6 +107,7 @@ async fn start(way: Way, root: &Path, ignored: &[&str], limit: usize) -> Result<
 }
 
 use ChangeKind::{Created, Deleted, Updated};
+use corso_system::files::TestFolder;
 
 #[tokio::test]
 async fn tells_what_was_made_and_deleted() {

@@ -9,12 +9,13 @@ use corso_core::agents::{
     Answer, Change, Outcome, Prompt, Request, RequestKind, Saved, Usage, patch,
 };
 use corso_core::timeline::Item;
+use corso_system::child::lock;
+use corso_system::http::{Api, Failure};
 use hyper::Method;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, mpsc, watch};
 
-use super::super::child::lock;
 use super::background::Shells;
 use super::catalog::{self, USUAL};
 use super::form;
@@ -25,7 +26,6 @@ use super::prompt::{Prepared, prepare};
 use super::requests::{Reply, Requests, dropped};
 use super::timeline::{CLIENT_ID, FORM, Step};
 use super::wire::{Answer as Data, End, Form, Kind, ModelRef, Permission, Problem, Session};
-use crate::adapters::http::{Api, Failure};
 use crate::adapters::pictures::Album;
 use crate::providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 

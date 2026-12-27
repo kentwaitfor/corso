@@ -11,14 +11,14 @@ use std::time::Duration;
 use corso_core::project_config;
 use corso_core::workspaces::Workspace;
 use corso_core::workspaces::setup::{Setup, Stage, Stream};
+use corso_system::shell::{self, Heard};
+use corso_system::starting;
 use futures_util::future::join_all;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use crate::adapters::git::{self, UnreadNote};
-use crate::adapters::shell::{self, Heard};
-use crate::adapters::starting;
 use crate::project_configs::ProjectConfigs;
 use crate::terminals::{FIRST_OUTPUT, Failed, Terminals, Wish};
 use crate::updates::{SetupNews, Update, Updates};

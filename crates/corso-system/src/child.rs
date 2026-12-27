@@ -14,7 +14,7 @@ use rustix::process::{
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-use crate::adapters::starting::Start;
+use crate::starting::Start;
 
 pub fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     // Every change behind these locks is a single step, so the value is whole after a panic.

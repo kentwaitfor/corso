@@ -9,6 +9,7 @@ use corso_core::git::{
     BadName, BadStart, Config, NOTE, NewName, Note, Offered, Refs, Source, Start, Wanted,
     folder_name, free_name,
 };
+use corso_system::files;
 use sha2::{Digest, Sha256};
 
 use super::branches::{NotDone, check_name};
@@ -17,7 +18,6 @@ use super::notes::{change as change_note, kept_base, noted};
 use super::removing;
 use super::worktrees::{Place, is_below, is_placed, real, worktrees};
 use super::{Places, git, read_refs};
-use crate::adapters::files;
 
 mod again;
 mod includes;
@@ -552,8 +552,9 @@ async fn copy_settings(from: &str, to: &str) -> Result<(), NotMade> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
     use crate::adapters::git::{Unnamed, Unreadable, checkout, rename, report};
 

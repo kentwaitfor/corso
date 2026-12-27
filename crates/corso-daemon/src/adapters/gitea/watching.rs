@@ -9,6 +9,7 @@ use corso_core::remotes::{Repository, plain_host, plain_part};
 use corso_core::watches::{
     Activity, ActivityKind, Check, CheckState, Snapshot, State, Status as Standing,
 };
+use corso_system::response::Response;
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, join, join_all};
 use jiff::Timestamp;
@@ -23,7 +24,6 @@ use super::logins::login_at;
 use super::{Failure, Gitea, LOGINS, path_of};
 use crate::adapters::host_program::{not_null, web_address};
 use crate::adapters::patience::Patience;
-use crate::adapters::response::Response;
 use crate::code_hosts::{AskedRequest, Pace, Pause, Watching};
 
 const CLOUDS: [&str; 2] = ["gitea.com", "codeberg.org"];

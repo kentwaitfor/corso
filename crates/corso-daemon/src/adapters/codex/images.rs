@@ -124,9 +124,9 @@ pub fn failed(item: &Value) -> Option<ToolCall> {
 #[cfg(test)]
 mod tests {
     use corso_core::timeline::Item;
+    use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// The texts of the messages that show an item's pictures.
     async fn shown(home: &TestFolder, mut item: Value) -> Vec<String> {

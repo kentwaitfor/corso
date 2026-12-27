@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use corso_core::agents::{Answer, Command, CommandKind, Mode, Outcome, Prompt, Saved, Usage};
 use corso_core::timeline::{Item, Task, ToolStatus};
+use corso_system::child::Refusal;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -12,7 +13,6 @@ use super::offer::{MODE, MODEL, Offer, THINKING};
 use super::requests::{chosen, is_choice, request};
 use super::server::ended_in_turn;
 use super::tools::{Commands, Tool, plain};
-use crate::adapters::child::Refusal;
 use crate::adapters::program::End;
 use crate::providers::{Event, ProviderError, What, own_names};
 

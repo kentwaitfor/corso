@@ -38,6 +38,10 @@ use corso_core::agents::{
 };
 use corso_core::program_updates;
 use corso_core::timeline::Item;
+use corso_system::child::lock;
+use corso_system::http::{Api, Failure};
+use corso_system::launch::Launch;
+use corso_system::starting::output_of;
 use futures_util::future::BoxFuture;
 use hyper::Method;
 use serde_json::{Map, Value, json};
@@ -52,14 +56,10 @@ use self::server::Server;
 use self::service::{Choice, Surroundings};
 use self::talk::{State, Talk};
 use self::timeline::{Step, Timeline};
-use super::child::lock;
-use super::http::{Api, Failure};
 use super::installed as program_text;
-use super::launch::Launch;
 use super::pictures::Album;
 use super::program::{for_agent, installed};
 use super::updater;
-use crate::adapters::starting::output_of;
 use crate::providers::{
     Changed, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past, Provider,
     ProviderError, Report, Rewound, Row, Search, Stop, Updater,
@@ -927,10 +927,10 @@ impl Handle for Conversation {
 mod tests {
     use super::stand_in::StandIn;
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::providers::What;
     use corso_core::agents::Outcome;
     use corso_core::agents::subagents::{Change as Subagent, Status};
+    use corso_system::files::TestFolder;
 
     /// OpenCode's stand-in with an open conversation.
     struct Scene {

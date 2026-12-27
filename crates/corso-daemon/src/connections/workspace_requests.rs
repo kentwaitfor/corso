@@ -25,6 +25,7 @@ use corso_protocol::{
     WorkspacePinSetResponsePayload, WorkspaceTitleSetRequest, WorkspaceTitleSetResponse,
     WorkspaceTitleSetResponsePayload,
 };
+use corso_system::clock::now;
 use indexmap::IndexMap;
 
 use super::Daemon;
@@ -32,7 +33,6 @@ use super::clearing::{self, Lost, Stopped};
 use super::lanes::{Cancel, Ended, Return};
 use super::outbox::Outbox;
 use crate::adapters::git;
-use crate::clock::now;
 use crate::workspaces::Cleared;
 
 #[derive(Debug, thiserror::Error)]

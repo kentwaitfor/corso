@@ -418,9 +418,10 @@ async fn read(daemon: &Daemon, folder: &str, reads: &Semaphore) -> Reading {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+    use corso_system::starting::Start;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
-    use crate::adapters::starting::Start;
     use crate::connections::lists::tests::daemon;
     use crate::connections::outbox::Outbox;
     use crate::connections::provider_requests::Form;

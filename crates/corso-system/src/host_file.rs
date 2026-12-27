@@ -93,7 +93,7 @@ mod tests {
     use corso_core::hosts::{Actor, NewHost};
 
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     #[test]
     fn hosts_are_there_again_and_only_the_user_reads_them() {

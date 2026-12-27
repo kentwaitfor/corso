@@ -8,10 +8,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use corso_core::project_config::whole_numbers;
+use corso_system::files::{private_folder, read_optional, write_private};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
-
-use super::files::{private_folder, read_optional, write_private};
 
 /// OpenCode loads this file by itself.
 const PLUGIN: &str = include_str!("agent_hooks/paseo-terminal-activity.js");
@@ -274,8 +273,9 @@ fn hooks(settings: &Map<String, Value>) -> Map<String, Value> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn hooks_in(folder: &TestFolder, set: &[(&str, &str)]) -> AgentHooks {
         AgentHooks::new(&folder.0, |name| {

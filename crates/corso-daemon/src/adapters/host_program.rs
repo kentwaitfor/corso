@@ -4,13 +4,13 @@ use std::io::ErrorKind;
 use std::process::Stdio;
 use std::time::Duration;
 
+use corso_system::launch::Launch;
+use corso_system::starting::Start;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use url::Url;
 
-use crate::adapters::launch::Launch;
-use crate::adapters::starting::Start;
 use crate::code_hosts::{Failure, Opened, Tool};
 
 const LIMIT: Duration = Duration::from_secs(30);

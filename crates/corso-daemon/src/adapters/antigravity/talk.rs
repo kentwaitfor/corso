@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use corso_core::agents::{Answer, Change, Command, Prompt};
+use corso_system::child::{Refusal, lock};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
@@ -16,7 +17,6 @@ use super::{CLOSE_LIMIT, ended, not_offered, refused};
 use crate::adapters::acp::offer::{MODE, MODEL, THINKING};
 use crate::adapters::acp::server::{Incoming, Server};
 use crate::adapters::acp::talk::block;
-use crate::adapters::child::{Refusal, lock};
 use crate::providers::{Changed, Event, Handle, ProviderError};
 
 /// How long the agent may take to stop a turn before it is ended by force.

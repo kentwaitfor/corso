@@ -10,13 +10,12 @@ use std::time::Duration;
 
 use corso_core::hosts::{SshPlace, Trouble};
 use corso_core::remotes::plain_host;
+use corso_system::launch::command;
+use corso_system::starting::{Start, output_of};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-
-use super::launch::command;
-use crate::adapters::starting::{Start, output_of};
 
 const LIMIT: Duration = Duration::from_secs(5);
 /// How long `ssh` may go on to bring what it still has after its connection is over.
@@ -220,10 +219,10 @@ fn trouble_in(words: &str) -> Trouble {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
     use tokio::io::AsyncWriteExt;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn finds_the_host_among_all_settings() {

@@ -4,9 +4,8 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use corso_system::files;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
-
-use crate::adapters::files;
 
 /// SQLite shortens the file with its latest changes to this size once they are in the database.
 const LARGEST_LOG: u64 = 64 * 1024 * 1024;

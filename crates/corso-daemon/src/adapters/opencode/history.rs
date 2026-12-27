@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 
+use corso_system::http::{Api, Failure};
+
 use super::wire::{Kind, Message, Page, Part};
-use crate::adapters::http::{Api, Failure};
 
 /// How many of the newest messages are read at a time, and how often before all are read.
 const TAIL: &str = "25";

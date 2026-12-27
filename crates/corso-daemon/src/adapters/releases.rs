@@ -3,12 +3,12 @@
 use std::path::Path;
 
 use corso_core::program_updates::{cask_of, tag_of};
+use corso_system::http::{Api, collect};
 use hyper::header::{HeaderMap, HeaderValue, LOCATION, USER_AGENT};
 use hyper::{Method, StatusCode};
 use serde_json::Value;
 use url::{Position, Url};
 
-use super::http::{Api, collect};
 use crate::providers::ProviderError;
 
 /// How often an answer may lead to another place, as in Node.

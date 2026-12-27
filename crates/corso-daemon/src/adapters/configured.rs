@@ -6,12 +6,12 @@ use std::sync::Arc;
 use corso_core::agents::{
     About, Catalog, Config, Earlier, Model, OwnModel, Session, Setting, Thinking,
 };
+use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::codex::Endpoint;
-use super::launch::Launch;
 use super::pictures::Album;
 use super::{acp, antigravity, claude, codex, mock, omp, opencode};
 use crate::config::{ModelSettings, ProviderSettings};

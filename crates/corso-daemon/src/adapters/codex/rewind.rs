@@ -2,13 +2,13 @@
 //! on in the copy. Files stay as they are: Codex cannot take them back.
 
 use corso_core::timeline::Cut;
+use corso_system::child::lock;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use super::server::refused;
 use super::setup::Version;
 use super::{Talk, history};
-use crate::adapters::child::lock;
 use crate::providers::speed::NORMAL;
 use crate::providers::{Extent, ProviderError, Rewound};
 

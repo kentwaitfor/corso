@@ -16,13 +16,13 @@ use corso_protocol::{
     WorkspaceSetupStatusResponseMessagePayload, WorkspaceSetupSubscribeRequest,
     WorkspaceSetupSubscribeResponse, WorkspaceSetupSubscribeResponsePayload,
 };
+use corso_system::clock::now;
 use uuid::Uuid;
 
 use super::Daemon;
 use super::creations::Prepare;
 use super::outbox::Outbox;
 use super::provider_requests::Form;
-use crate::clock::now;
 use crate::setups::{self, Tools};
 use crate::updates::SetupNews;
 

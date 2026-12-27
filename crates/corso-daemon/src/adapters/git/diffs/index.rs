@@ -3,8 +3,9 @@ use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use corso_system::files;
+
 use super::Unread;
-use crate::adapters::files;
 use crate::adapters::git::command::{Call, run};
 
 /// How many files one command is asked about.

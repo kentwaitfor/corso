@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use super::notes::UnreadNote;
 use super::turns::turn;
 
-use crate::adapters::starting::Start;
-use crate::log_values::{Json, Shared};
+use corso_system::log_values::{Json, Shared};
+use corso_system::starting::Start;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
@@ -427,8 +427,9 @@ async fn up_to(limit: usize, from: Option<impl AsyncRead + Unpin>) -> std::io::R
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[tokio::test]
     async fn says_what_went_wrong() {

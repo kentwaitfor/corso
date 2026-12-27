@@ -5,11 +5,10 @@ use std::io;
 use std::path::PathBuf;
 
 use corso_core::names::by_language;
+use corso_system::files;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-
-use crate::adapters::files;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,8 +85,9 @@ fn sorted(value: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     /// Both values are from files that Paseo 0.22.4 saved.
     #[test]

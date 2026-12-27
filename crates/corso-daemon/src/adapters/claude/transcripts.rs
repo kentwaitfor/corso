@@ -336,10 +336,10 @@ fn preview(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn save(config: &Path, cwd: &str, name: &str, records: &[Value]) -> PathBuf {
         let folder = folder(config, cwd);

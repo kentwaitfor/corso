@@ -6,11 +6,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::project_config::{Checked, check};
+use corso_system::files;
 use indexmap::IndexMap;
 use serde_json::Value;
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
-use crate::adapters::files;
 use crate::adapters::project_files::{self, Print, ReadError, Revision, WriteError};
 use crate::updates::{Update, Updates};
 
@@ -290,10 +290,10 @@ impl ProjectConfigs {
 mod tests {
     use std::fs;
 
+    use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     struct Setup {
         folder: TestFolder,

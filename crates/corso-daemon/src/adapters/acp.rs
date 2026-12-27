@@ -14,6 +14,7 @@ pub mod tools;
 use corso_core::agents::{
     About, Capabilities, Catalog, Config, Saved, Session, Setting, ToolServer, ToolServers,
 };
+use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -25,7 +26,6 @@ use self::server::{Errors, Incoming, Refused, Server, failed};
 use self::talk::{Start, Talk, read_file, write_file};
 use super::installed;
 use super::journal::Journal;
-use super::launch::Launch;
 use super::program::for_agent;
 use super::shapes::Shape::{self, Fields, Flag};
 use crate::providers::{Opened, Opening, Provider, ProviderError};

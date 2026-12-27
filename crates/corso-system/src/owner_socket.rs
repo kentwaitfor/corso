@@ -83,7 +83,7 @@ fn own_folder(folder: &Path) -> io::Result<()> {
 }
 
 /// Removes what a crashed daemon left, and nothing else. Can wait half a second.
-pub(super) fn remove_old(path: &Path) -> io::Result<()> {
+pub fn remove_old(path: &Path) -> io::Result<()> {
     let found = match fs::symlink_metadata(path) {
         Ok(found) => found,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -155,7 +155,7 @@ impl Drop for Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::files::TestFolder;
+    use crate::files::TestFolder;
 
     #[test]
     fn the_place_follows_from_the_data_folder() {

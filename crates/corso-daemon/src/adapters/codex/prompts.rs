@@ -4,8 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use corso_core::agents::{Command, CommandKind};
-
-use crate::adapters::launch::Launch;
+use corso_system::launch::Launch;
 
 /// What a message with one of the user's prompts begins with, after the slash.
 const PREFIX: &str = "prompts:";
@@ -232,8 +231,9 @@ fn words(arguments: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn write(folder: &Path, file: &str, text: &str) {
         let file = folder.join(file);

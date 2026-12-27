@@ -170,8 +170,9 @@ async fn at(time: Option<Instant>) {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     const LONG: Duration = Duration::from_secs(20);

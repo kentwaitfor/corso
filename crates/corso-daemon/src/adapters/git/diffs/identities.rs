@@ -184,9 +184,10 @@ fn quoted(path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::super::{From, Sides, To};
     use super::*;
-    use crate::adapters::files::TestFolder;
     use crate::adapters::git::tests::commands;
 
     async fn identities(root: &str) -> (Rules, HashMap<String, u64>) {

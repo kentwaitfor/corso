@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use corso_core::git::{BadNote, LONGEST_NOTE, NOTE, Note};
+use corso_system::files;
 
 use super::worktrees::{is_below, is_placed, real};
-use crate::adapters::files;
 
 /// The note about the worktree around a folder.
 pub struct Noted {

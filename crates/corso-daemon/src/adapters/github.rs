@@ -11,11 +11,12 @@ use corso_core::pull_requests::{
 };
 use corso_core::remotes::{HostKind, ProjectPath, Repository};
 use corso_core::tickets::{Kind, Ticket, query};
+use corso_system::kept::Kept;
+use corso_system::launch::Launch;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 
 use super::host_program::{Call, HostProgram};
-use super::launch::Launch;
 use crate::code_hosts::{
     Answers, AskedCheck, CodeHost, Failure, Opened, Place, SearchRules, Tool, Wanted, Watching,
 };
@@ -32,7 +33,6 @@ mod tickets;
 mod watching;
 mod writing;
 
-use super::kept::Kept;
 pub use repositories::Hosted;
 
 const TOOL: Tool = Tool {

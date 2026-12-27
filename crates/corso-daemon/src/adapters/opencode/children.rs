@@ -6,18 +6,18 @@ use std::time::Duration;
 
 use corso_core::agents::subagents::{Change, Description, Status};
 use corso_core::timeline::Item;
+use corso_system::child::lock;
+use corso_system::http::Failure;
 use futures_util::future::BoxFuture;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::super::child::lock;
 use super::follower::place;
 use super::history::{self, is_settled};
 use super::talk::Talk;
 use super::timeline::{Step, Timeline, Voice};
 use super::wire::{Answer, End, Event, Kind, Message, Page, Session};
-use crate::adapters::http::Failure;
 use crate::providers::What;
 
 /// How long to wait for more news of a helper, and for more pieces of what it says.

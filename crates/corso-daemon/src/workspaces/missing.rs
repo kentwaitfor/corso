@@ -150,8 +150,9 @@ impl Directory {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[tokio::test(flavor = "multi_thread")]
     async fn says_what_is_at_a_path() {

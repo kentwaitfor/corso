@@ -607,8 +607,9 @@ fn tidy_instructions(metadata: &mut Value) {
 
 #[cfg(test)]
 mod tests {
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     struct Test {
         settings: Settings,

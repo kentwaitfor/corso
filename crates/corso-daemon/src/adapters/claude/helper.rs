@@ -8,16 +8,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use corso_system::child::{ProcessGroup, Refusal, lock};
+use corso_system::files;
+use corso_system::launch::{self, Launch};
+use corso_system::starting::output_of;
 use rustix::process::Pid;
 use serde_json::{Map, Value, json};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::adapters::child::{ProcessGroup, Refusal, lock};
-use crate::adapters::files;
-use crate::adapters::launch::{self, Launch};
 use crate::adapters::program::{Language, Line, Program, installed};
-use crate::adapters::starting::output_of;
 use crate::providers::ProviderError;
 
 const HELPER: &str = "claude-helper";
@@ -506,8 +506,9 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     #[test]
     fn a_package_has_the_helper_beside_the_daemon_or_in_the_resources_of_an_app() {

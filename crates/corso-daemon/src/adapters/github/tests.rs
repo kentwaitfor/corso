@@ -1,9 +1,9 @@
 use corso_core::pull_requests::{Facts, Search};
 use corso_core::remotes::Address;
+use corso_system::files::TestFolder;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::adapters::files::TestFolder;
 
 /// A `gh` that runs these lines of a shell script. The shell only reads the file. Starting it could fail while another
 /// test starts a program at the same moment, because that has the file open for writing until then.

@@ -6,11 +6,10 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
+use corso_system::launch::{Launch, command};
+use corso_system::starting::Start;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
-
-use super::launch::{Launch, command};
-use crate::adapters::starting::Start;
 
 /// How long a program may take to print something short.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -333,8 +332,9 @@ fn without_colors(text: &str) -> String {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
+    use corso_system::files::TestFolder;
+
     use super::*;
-    use crate::adapters::files::TestFolder;
 
     fn script(folder: &TestFolder, text: &str) -> Launch {
         let path = folder.0.join("tool");

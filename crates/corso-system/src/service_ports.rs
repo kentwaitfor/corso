@@ -14,7 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::child::ProcessGroup;
 use super::launch;
-use crate::adapters::starting::Start;
+use crate::starting::Start;
 
 /// How long a project's own program for ports may take.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -184,7 +184,7 @@ mod tests {
     use tokio::net::TcpSocket;
 
     use super::*;
-    use crate::adapters::files::{TestFolder, real_path};
+    use crate::files::{TestFolder, real_path};
 
     fn port_of(listener: &TcpListener) -> u16 {
         listener.local_addr().unwrap().port()
