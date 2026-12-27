@@ -28,9 +28,17 @@ packages/app/e2e/browser/creation-idempotency.spec.ts	switching only the launch 
 packages/app/e2e/browser/creation-idempotency.spec.ts	failing New workspace creation after switching workspaces shows an error toast	3.5	The Node host for plugins
 packages/app/e2e/browser/creation-idempotency.spec.ts	agent draft becomes an agent tab when the first prompt is rejected	3.5	The Node host for plugins
 packages/app/e2e/browser/creation-idempotency.spec.ts	new workspace becomes an agent tab when the first prompt is rejected	3.5	The Node host for plugins
+packages/app/e2e/browser/new-workspace-codex-mode-preferences.spec.ts	keeps Full Access as the global Codex mode after the workspace draft auto-submit handoff	3.5	The Node host for plugins
+packages/app/e2e/browser/notification-settings.spec.ts	displays defaults, persists switch changes across reload, disables sub-controls when paused, and filters OS notifications	3.5	Third-party plugins
+packages/app/e2e/browser/notification-settings.spec.ts	tells a plugin its notification was suppressed while the agent is on screen	3.5	Third-party plugins
+packages/app/e2e/browser/onboarding.spec.ts	setup offers only Enable tools and keeps the host's tool groups	3.5	Tools for the browser of the desktop app
 packages/app/e2e/browser/provider-removal.spec.ts	does not offer Remove for a plugin-registered provider	3.5	Third-party plugins
 packages/app/e2e/browser/provider-settings-refresh.spec.ts	keeps a wrapped discovery error away from both picker edges at 1200px	7	The Pi provider
 packages/app/e2e/browser/provider-settings-refresh.spec.ts	keeps a wrapped discovery error away from both picker edges at 390px	7	The Pi provider
+packages/app/e2e/browser/sidebar-nav-settings.spec.ts	owner reorders and hides plugin header rows	3.5	Third-party plugins
+packages/app/e2e/browser/sidebar-nav-settings.spec.ts	owner reorders and hides footer rows; the icon row stays fixed	3.5	Third-party plugins
+packages/app/e2e/browser/sidebar-settings-places.spec.ts	one header plugin adds a Plugins card	3.5	Third-party plugins
+packages/app/e2e/browser/sidebar-settings-places.spec.ts	arrows reorder pills within Plugins, and footer plugins get a More menu card	3.5	Third-party plugins
 packages/app/e2e/browser/streaming-markdown.spec.ts	ACP plugin chunks preserve Markdown and separate turns at 1100px	3.5	The Node host for plugins
 packages/app/e2e/browser/streaming-markdown.spec.ts	ACP plugin chunks preserve Markdown and separate turns at 390px	3.5	The Node host for plugins
 packages/app/e2e/browser/subagent-origin-pane.spec.ts	MCP delegates to self and B and opens both qualified children in ordinary conversations	3.5	Connected hosts
