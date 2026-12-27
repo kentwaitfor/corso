@@ -5,13 +5,8 @@
 
 mod adapters;
 mod commands;
-mod connections;
 mod import;
-mod lifecycle;
-mod machines;
 mod older_agents;
-mod pushes;
-mod skills;
 mod supervisor;
 mod worker;
 

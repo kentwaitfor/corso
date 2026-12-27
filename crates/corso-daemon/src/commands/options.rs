@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use corso_config::Places;
+use corso_server::lifecycle::TerminalFate;
 
 use super::failure::Failure;
-use crate::lifecycle::TerminalFate;
 
 const START_LIMIT: Duration = Duration::from_secs(600);
 const STOP_LIMIT: Duration = Duration::from_secs(15);

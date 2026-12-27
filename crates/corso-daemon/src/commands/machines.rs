@@ -4,13 +4,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use corso_config::listening::Address;
+use corso_server::machine_door::{Answer, Question};
 use serde_json::{Map, Value, json};
 use url::form_urlencoded::Serializer;
 
 use super::Outcome;
 use super::client::ask_owner;
 use super::failure::Failure;
-use crate::connections::machine_door::{Answer, Question};
 
 const LIMIT: Duration = Duration::from_secs(15);
 const OPEN: &str = "This daemon has no password, so every machine that reaches it can connect.";

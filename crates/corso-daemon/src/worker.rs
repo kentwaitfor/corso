@@ -19,6 +19,19 @@ use corso_config::{Config, Settings, catalog_limit};
 use corso_events::EventBus;
 use corso_git as git;
 use corso_opencode as opencode;
+use corso_server as connections;
+use corso_server::agent_hooks::AgentHooks;
+use corso_server::far_watch::RemoteLookout;
+use corso_server::lifecycle::{Notice, Stopping, TerminalFate, begun};
+use corso_server::machines::KnownMachines;
+use corso_server::phones::PushService;
+use corso_server::pushes::Pushes;
+use corso_server::skill_folders::SkillFolders;
+use corso_server::skills::Skills;
+use corso_server::{
+    ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
+    Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
+};
 use corso_storage::Storage;
 use corso_storage::catalog_file::CatalogFile;
 use corso_system::leftovers::Leftovers;
@@ -34,21 +47,9 @@ use corso_workspaces::scripts::Scripts;
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::configured;
 use crate::adapters::equipped::{self, Door};
-use crate::adapters::phones::PushService;
-use crate::adapters::skills::SkillFolders;
-use crate::connections::far_watch::RemoteLookout;
-use crate::connections::{
-    self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
-    Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
-};
-use crate::lifecycle::{Notice, Stopping, TerminalFate, begun};
-use crate::machines::KnownMachines;
 use crate::older_agents;
-use crate::pushes::Pushes;
-use crate::skills::Skills;
 
 /// How long the end may take. The supervisor is about to use force then.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -56,7 +57,7 @@ const LIMIT: Duration = Duration::from_secs(10);
 const GOODBYES: Duration = Duration::from_secs(4);
 
 pub async fn run(config: Config) -> anyhow::Result<()> {
-    let stopping = Stopping::new();
+    let stopping = Stopping::default();
     stopping.obey_supervisor();
     let identity = ServerIdentity {
         server_id: identity::server_id(&config.home, config.server_id.as_deref())?,

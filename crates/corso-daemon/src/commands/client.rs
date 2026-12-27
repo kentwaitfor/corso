@@ -5,6 +5,9 @@ use std::time::Duration;
 
 use corso_config::listening::Address;
 use corso_config::log_of;
+use corso_server::PASEO_VERSION;
+use corso_server::lifecycle::TerminalFate;
+use corso_server::machine_door::{self, Answer, Question};
 use corso_system::files;
 use corso_system::lock_file::Instance;
 use futures_util::{SinkExt, StreamExt};
@@ -17,9 +20,6 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::failure::Failure;
 use super::{PAUSE, quoted};
-use crate::connections::PASEO_VERSION;
-use crate::connections::machine_door::{self, Answer, Question};
-use crate::lifecycle::TerminalFate;
 
 pub const LOST: &str = "DAEMON_CONNECTION_LOST";
 pub const TOO_LATE: &str = "DAEMON_REQUEST_TIMEOUT";
