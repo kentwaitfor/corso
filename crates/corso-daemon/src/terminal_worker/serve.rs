@@ -19,7 +19,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{Instant, interval, sleep_until, timeout};
 
 use super::link::PATIENCE;
@@ -36,6 +36,17 @@ const FIRST_DAEMON: Duration = Duration::from_secs(30);
 const LOOK: Duration = Duration::from_secs(10);
 /// A daemon that does not take this much is cut off. It asks for everything again when it is back.
 const BEHIND: usize = 4 * 1024 * 1024;
+/// Programs wait while the daemon has more than this to take. Otherwise a lot of output cuts off a
+/// daemon that is only slower than they are, and with it everybody who watches a terminal.
+///
+/// Paseo needs no such number: its worker reads, draws and sends in one thread, so programs wait for
+/// that. In a flood of 32 MB its daemon was never more than 0.8 MB behind. This is about as much, and
+/// far enough from [`BEHIND`].
+const ENOUGH: usize = 1024 * 1024;
+/// How long programs wait for a daemon that takes too little. Then it is cut off, so that they go on
+/// without it. In Paseo they go on at once, until the daemon is [`BEHIND`]. This is the time that a
+/// daemon has to answer a first message too, and even a busy one takes [`ENOUGH`] in it.
+const LONGEST_WAIT: Duration = PATIENCE;
 /// How long programs have to end by themselves, and then by force.
 const LIMIT: Duration = Duration::from_secs(2);
 const LIMIT_OF_FORCE: Duration = Duration::from_secs(1);
@@ -66,6 +77,8 @@ struct Board {
     is_retired: tokio::sync::Mutex<bool>,
     tokens: Mutex<HashMap<Id, String>>,
     daemon: Mutex<Option<Daemon>>,
+    /// Whether the daemon has more than [`ENOUGH`] to take.
+    is_behind: watch::Sender<bool>,
     had_daemon: AtomicBool,
     /// Counts the news, without output.
     count: AtomicU64,
@@ -148,15 +161,21 @@ impl Worker {
             is_retired: tokio::sync::Mutex::new(false),
             tokens: Mutex::default(),
             daemon: Mutex::default(),
+            is_behind: watch::Sender::default(),
             had_daemon: AtomicBool::new(false),
             count: AtomicU64::new(0),
             changed: Notify::new(),
             finished: Notify::new(),
         });
         let hearing = Arc::clone(&board);
+        let is_behind = board.is_behind.subscribe();
         Ok(Self {
             board,
-            host: Arc::new(Host::new(starter, move |news| hearing.hear(news))),
+            host: Arc::new(Host::new(
+                starter,
+                move |news| hearing.hear(news),
+                is_behind,
+            )),
             opening: tokio::sync::Mutex::default(),
             opens: AtomicUsize::new(0),
             listener,
@@ -245,6 +264,7 @@ impl Worker {
         };
         // The one before is cut off.
         *self.board.daemon() = Some(daemon);
+        self.board.pace();
         self.board.had_daemon.store(true, Ordering::Relaxed);
         let listen = async {
             while let Some(asked) = frames::read::<Asked>(&mut from).await? {
@@ -254,7 +274,11 @@ impl Worker {
         };
         let ended = tokio::select! {
             ended = listen => ended,
-            ended = write(to, items, &behind) => ended,
+            ended = write(to, items, |news| {
+                behind.fetch_sub(news, Ordering::Relaxed);
+                self.board.pace();
+            }) => ended,
+            () = self.board.is_stuck() => Err(io::ErrorKind::TimedOut.into()),
             _ = replaced => Ok(()),
         };
         if let Err(error) = ended {
@@ -263,6 +287,7 @@ impl Worker {
         self.board
             .daemon()
             .take_if(|now| Arc::ptr_eq(&now.turn, &turn));
+        self.board.pace();
         self.board.changed.notify_one();
     }
 
@@ -397,7 +422,7 @@ impl Worker {
 async fn write(
     mut to: OwnedWriteHalf,
     mut items: mpsc::UnboundedReceiver<Item>,
-    behind: &AtomicUsize,
+    has_taken: impl Fn(usize),
 ) -> io::Result<()> {
     let mut frames = vec![];
     while let Some(mut item) = items.recv().await {
@@ -420,7 +445,7 @@ async fn write(
                 Ok(next) if frames.len() < 256 * 1024 => item = next,
                 Ok(next) => {
                     to.write_all(&frames).await?;
-                    behind.fetch_sub(news, Ordering::Relaxed);
+                    has_taken(news);
                     (frames, news) = (vec![], 0);
                     item = next;
                 }
@@ -428,7 +453,7 @@ async fn write(
             }
         }
         to.write_all(&frames).await?;
-        behind.fetch_sub(news, Ordering::Relaxed);
+        has_taken(news);
         frames.clear();
         if let Some(waits) = waiting {
             let _ = waits.send(());
@@ -474,6 +499,32 @@ impl Board {
             *daemon = None;
         } else {
             let _ = now.queue.send(Item::News(frame));
+        }
+        drop(daemon);
+        self.pace();
+    }
+
+    /// Lets the programs write or wait, whatever the daemon needs now.
+    fn pace(&self) {
+        // Held until it is said, so that the last word is the right one.
+        let daemon = self.daemon();
+        let behind = daemon
+            .as_ref()
+            .map(|now| now.behind.load(Ordering::Relaxed));
+        let is_behind = behind.is_some_and(|behind| behind > ENOUGH);
+        self.is_behind
+            .send_if_modified(|before| std::mem::replace(before, is_behind) != is_behind);
+    }
+
+    /// Returns when the daemon has been behind for too long.
+    async fn is_stuck(&self) {
+        let mut is_behind = self.is_behind.subscribe();
+        loop {
+            let _ = is_behind.wait_for(|is_behind| *is_behind).await;
+            let caught_up = is_behind.wait_for(|is_behind| !is_behind);
+            if timeout(LONGEST_WAIT, caught_up).await.is_err() {
+                return;
+            }
         }
     }
 
@@ -569,7 +620,10 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 pub mod tests {
+    use corso_screen::{Palette, Size};
+
     use super::super::launch::Launch;
+    use super::super::link::Link;
     use super::*;
 
     /// A worker without a process of its own. It ends with the test.
@@ -608,5 +662,103 @@ pub mod tests {
         fn drop(&mut self) {
             let _ = record::remove(&self.0);
         }
+    }
+
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new() -> Self {
+            let name = format!("corso-serve-{}", uuid::Uuid::new_v4());
+            let home = std::env::temp_dir().join(name);
+            std::fs::create_dir(&home).unwrap();
+            Self(home)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Much more than a daemon may be behind.
+    const LOT: usize = 8 * 1024 * 1024;
+
+    /// A daemon with a terminal that writes a lot, all of it after the daemon knows the terminal.
+    async fn flooded(home: &Path) -> Link {
+        let record = launch_inside(home)().await.unwrap();
+        let mut link = Link::open(&record, PATIENCE).await.unwrap();
+        let script = format!("read line; head -c {LOT} /dev/zero | tr '\\0' x");
+        let terminal = Opening {
+            id: Id::new("t"),
+            cwd: "/".into(),
+            workspace: "w".into(),
+            name: None,
+            title: None,
+            command: Some(("/bin/sh".into(), vec!["-c".into(), script])),
+            environment: Default::default(),
+            start: Default::default(),
+            size: Size::new(80, 24),
+            palette: Palette::default(),
+        };
+        let request = Request::Open {
+            terminal: Box::new(terminal),
+            token: "token".into(),
+        };
+        ask(&mut link, 1, request).await;
+        loop {
+            match frames::read::<Said>(&mut link.from).await.unwrap() {
+                Some(Said::Reply(_, reply)) => break assert!(reply.is_ok(), "{reply:?}"),
+                Some(Said::News(_)) => {}
+                None => panic!("the worker is gone"),
+            }
+        }
+        let request = Request::Input {
+            terminal: Id::new("t"),
+            text: "\r".into(),
+        };
+        ask(&mut link, 2, request).await;
+        link
+    }
+
+    async fn ask(link: &mut Link, number: u64, request: Request) {
+        let number = Number(number);
+        let asked = frames::frame(&Asked { number, request }).unwrap();
+        link.to.write_all(&asked).await.unwrap();
+    }
+
+    /// Returns how much a daemon gets until the connection or the terminal ends, and whether it was
+    /// the terminal.
+    async fn drain(link: &mut Link) -> (usize, bool) {
+        let mut length = 0;
+        while let Ok(Some(said)) = frames::read::<Said>(&mut link.from).await {
+            match said {
+                Said::News(News::Output { text, .. }) => {
+                    length += text.matches('x').count();
+                }
+                Said::News(News::Exited(..)) => return (length, true),
+                _ => {}
+            }
+        }
+        (length, false)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_program_waits_for_a_daemon_that_is_slower() {
+        let home = Home::new();
+        let mut link = flooded(&home.0).await;
+        tokio::time::sleep(LONGEST_WAIT / 2).await;
+        let (length, has_ended) = drain(&mut link).await;
+        assert!(has_ended, "the daemon was cut off after {length}");
+        assert_eq!(length, LOT);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_daemon_that_takes_nothing_is_cut_off() {
+        let home = Home::new();
+        let mut link = flooded(&home.0).await;
+        tokio::time::sleep(LONGEST_WAIT + Duration::from_secs(1)).await;
+        let (length, has_ended) = drain(&mut link).await;
+        assert!(!has_ended && length < BEHIND, "{length}");
     }
 }
