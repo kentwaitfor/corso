@@ -14,6 +14,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use crate::adapters::child::{ProcessGroup, Refusal, lock};
+use crate::adapters::files;
 use crate::adapters::program::{self, Language, Launch, Line, Program};
 use crate::adapters::starting::output_of;
 use crate::providers::ProviderError;
@@ -107,17 +108,16 @@ pub struct Helper {
 /// Where the helper is: with the daemon in its package, or in the source while the daemon is being
 /// developed.
 fn folder() -> Option<PathBuf> {
-    let packaged = std::env::current_exe()
+    let packaged = files::own_folder()
         .ok()
-        .and_then(|program| packaged(&program));
+        .and_then(|programs| packaged(&programs));
     packaged.or_else(|| {
         cfg!(debug_assertions).then(|| [env!("CARGO_MANIFEST_DIR"), HELPER].iter().collect())
     })
 }
 
 /// Beside the daemon. In an app for macOS only programs are there, and the rest is in `Resources`.
-fn packaged(daemon: &Path) -> Option<PathBuf> {
-    let programs = daemon.parent()?;
+fn packaged(programs: &Path) -> Option<PathBuf> {
     let beside = programs.join(HELPER);
     if beside.is_dir() {
         return Some(beside);
@@ -130,14 +130,14 @@ fn packaged(daemon: &Path) -> Option<PathBuf> {
 
 /// The Node that came with the daemon, or else the one that the user has.
 fn node() -> Command {
-    let own = std::env::current_exe()
+    let own = files::own_folder()
         .ok()
-        .and_then(|daemon| own_node(&daemon));
+        .and_then(|programs| own_node(&programs));
     program::command(own.unwrap_or_else(|| "node".into()))
 }
 
-fn own_node(daemon: &Path) -> Option<PathBuf> {
-    let beside = daemon.with_file_name("node");
+fn own_node(programs: &Path) -> Option<PathBuf> {
+    let beside = programs.join("node");
     program::can_run(&beside).then_some(beside)
 }
 
@@ -517,35 +517,35 @@ mod tests {
     #[test]
     fn a_package_has_the_helper_beside_the_daemon_or_in_the_resources_of_an_app() {
         let folder = TestFolder::new();
-        let plain = folder.0.join("lib/paseo-daemon");
-        let app = folder.0.join("App.app/Contents/MacOS/paseo-daemon");
+        let plain = folder.0.join("lib");
+        let app = folder.0.join("App.app/Contents/MacOS");
         let resources = folder.0.join("App.app/Contents/Resources").join(HELPER);
         // It is no app, so this folder is somebody else's.
         fs::create_dir_all(folder.0.join("Resources").join(HELPER)).unwrap();
-        for daemon in [&plain, &app] {
-            fs::create_dir_all(daemon.parent().unwrap()).unwrap();
-            assert_eq!(packaged(daemon), None);
+        for programs in [&plain, &app] {
+            fs::create_dir_all(programs).unwrap();
+            assert_eq!(packaged(programs), None);
         }
 
         fs::create_dir_all(&resources).unwrap();
         assert_eq!(packaged(&app), Some(resources));
         assert_eq!(packaged(&plain), None);
-        for daemon in [&plain, &app] {
-            let beside = daemon.with_file_name(HELPER);
+        for programs in [&plain, &app] {
+            let beside = programs.join(HELPER);
             fs::create_dir(&beside).unwrap();
-            assert_eq!(packaged(daemon), Some(beside));
+            assert_eq!(packaged(programs), Some(beside));
         }
     }
 
     #[test]
     fn only_a_node_that_can_run_comes_before_the_one_of_the_user() {
         let folder = TestFolder::new();
-        let (daemon, node) = (folder.0.join("paseo-daemon"), folder.0.join("node"));
-        assert_eq!(own_node(&daemon), None);
+        let node = folder.0.join("node");
+        assert_eq!(own_node(&folder.0), None);
         fs::write(&node, "").unwrap();
         fs::set_permissions(&node, fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(own_node(&daemon), None);
+        assert_eq!(own_node(&folder.0), None);
         fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(own_node(&daemon), Some(node));
+        assert_eq!(own_node(&folder.0), Some(node));
     }
 }

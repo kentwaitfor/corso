@@ -289,7 +289,7 @@ fn web_app(
         .or_else(|| text_at(saved, "/features/webUi/distDir"))
         .unwrap_or_default();
     Ok(Some(match folder.trim() {
-        "" => std::env::current_exe()?.with_file_name(WEB_FILES),
+        "" => files::own_folder()?.join(WEB_FILES),
         folder => home.join(folder),
     }))
 }
