@@ -1,6 +1,6 @@
 # Split the daemon into crates that depend one way
 
-Status: proposed
+Status: accepted
 
 ## The question
 
@@ -22,7 +22,7 @@ and puts the parts together. Of these libraries, each may use only the ones that
 | Crate | What it holds | What it may use |
 | --- | --- | --- |
 | `corso-system` | Files, processes, programs, HTTP, sockets, time | none |
-| `corso-news` | What the parts of the daemon tell each other | none |
+| `corso-events` | What the parts of the daemon tell each other | none |
 | `corso-providers` | The port for AI providers, and what their adapters share | system |
 | `corso-storage` | The database and other stored files | system |
 | `corso-git` | Git, and watching folders | system |
@@ -30,9 +30,9 @@ and puts the parts together. Of these libraries, each may use only the ones that
 | `corso-claude`, `corso-codex`, `corso-opencode`, `corso-acp` | One adapter each. Antigravity is in `corso-acp` | providers, system |
 | `corso-mock-provider` | The provider for tests | providers |
 | `corso-code-hosts` | GitHub, GitLab, Gitea, and watched pull requests | git, system |
-| `corso-terminal-host` | The process that keeps terminals | config, news, system |
-| `corso-workspaces` | Workspaces, their setup and scripts | terminal-host, git, storage, news, system |
-| `corso-agents` | Running agents, schedules, the agents' tools | code-hosts, providers, storage, news, system |
+| `corso-terminal-host` | The process that keeps terminals | config, events, system |
+| `corso-workspaces` | Workspaces, their setup and scripts | terminal-host, git, storage, events, system |
+| `corso-agents` | Running agents, schedules, the agents' tools | code-hosts, providers, storage, events, system |
 | `corso-server` | Connections and what clients ask for | all of the above except the providers' adapters |
 
 Three rules hold for crates that come later, too:
