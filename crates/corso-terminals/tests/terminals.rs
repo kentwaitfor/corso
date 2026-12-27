@@ -8,8 +8,8 @@ use corso_terminals::{
     Attention, CannotStart, Environment, Exit, Host, Id, News, Opened, Reported, Request, Start,
     Starter, Working,
 };
-use tokio::sync::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::sync::{Mutex, watch};
 use tokio::time::timeout;
 
 const LONG: Duration = Duration::from_secs(10);
@@ -20,6 +20,7 @@ static OPENING: Mutex<()> = Mutex::const_new(());
 struct Terminals {
     host: Host,
     news: UnboundedReceiver<News>,
+    is_behind: watch::Sender<bool>,
 }
 
 fn request(id: &str) -> Request {
@@ -61,8 +62,17 @@ impl Terminals {
 
     fn started_by(starter: Starter) -> Self {
         let (listener, news) = unbounded_channel();
-        let host = Host::new(starter, move |news| drop(listener.send(news)));
-        Self { host, news }
+        let is_behind = watch::Sender::default();
+        let host = Host::new(
+            starter,
+            move |news| drop(listener.send(news)),
+            is_behind.subscribe(),
+        );
+        Self {
+            host,
+            news,
+            is_behind,
+        }
     }
 
     async fn open(request: Request) -> (Self, Id) {
@@ -555,6 +565,28 @@ async fn zsh_tells_about_its_commands_and_keeps_the_users_settings() {
     });
     assert_eq!(code.await, Some(1));
     terminals.shows(&id, &format!("<{own}>")).await;
+}
+
+#[tokio::test]
+async fn a_program_waits_while_the_listener_is_behind() {
+    let script = "read line; head -c 1000000 /dev/zero | tr '\\0' x; read line";
+    let (mut terminals, id) = Terminals::open(running("t", script)).await;
+    terminals.is_behind.send_replace(true);
+    terminals.host.input(&id, "\r");
+    let output = |news| match news {
+        News::Output { text, .. } => Some(text.matches('x').count()),
+        _ => None,
+    };
+    let mut length = 0;
+    // One read can be on its way.
+    while let Ok(more) = timeout(Duration::from_millis(500), terminals.next(output)).await {
+        length += more;
+    }
+    assert!(length < 1_000_000, "{length}");
+    terminals.is_behind.send_replace(false);
+    while length < 1_000_000 {
+        length += terminals.next(output).await;
+    }
 }
 
 struct Folder(std::path::PathBuf);

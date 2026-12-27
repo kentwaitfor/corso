@@ -200,8 +200,8 @@ impl Terminal {
         self.state().exit.is_some()
     }
 
-    /// Follows the program until it is gone.
-    pub async fn run(&self, mut running: Running) {
+    /// Follows the program until it is gone. It takes no output while `is_behind`.
+    pub async fn run(&self, mut running: Running, mut is_behind: watch::Receiver<bool>) {
         let mut decoder = Decoder::default();
         let mut buffer = vec![0; 64 * 1024];
         let mut is_open = true;
@@ -210,8 +210,16 @@ impl Terminal {
         while end.is_none() || is_open {
             let title = self.state().title.next.as_ref().map(|(from, _)| *from);
             let limit = end.as_ref().map(|(_, limit)| *limit);
+            // The rest of an ended program has little time, and is not much.
+            let has_ended = end.is_some();
+            let read = async {
+                if !has_ended {
+                    let _ = is_behind.wait_for(|is_behind| !is_behind).await;
+                }
+                self.pty.read(&mut buffer).await
+            };
             tokio::select! {
-                length = self.pty.read(&mut buffer), if is_open => match length {
+                length = read, if is_open => match length {
                     0 => is_open = false,
                     length => self.take(&decoder.take(&buffer[..length])),
                 },
