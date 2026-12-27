@@ -11,7 +11,6 @@ clients/corso-html-preview/src/storage.js	packages/app/src/file-panels/html-prev
 clients/corso-ui/assets/brands/discord.svg	packages/app/src/components/icons/discord-icon.tsx	d2adf31f3813f67359e81eb45fbff2646d3ec6ed	part
 clients/corso-ui/assets/manual-status.svg	packages/app/src/components/icons/manual-status-icon.tsx	fcf6f6d54720713b580170bb1e1d8e3258dd1edb	part
 clients/corso-ui/assets/no-project.svg	packages/app/src/components/icons/no-project-folder-icon.tsx	329826e4e47900ffab371fe006c8cb0166041dc4	part
-clients/corso-ui/assets/paseo.svg	packages/app/src/components/icons/paseo-logo.tsx	b7d41a3f76c3783645d9eec8def329b797df5244	part
 clients/corso-ui/assets/providers/amp-acp.svg	packages/app/src/assets/acp-provider-icons/amp-acp.svg	314881aff83c38515067b6e635ab559f32f2ea40	whole
 clients/corso-ui/assets/providers/auggie.svg	packages/app/src/assets/acp-provider-icons/auggie.svg	215107744a793e6e87fab47d1e9328ec22c32bcf	whole
 clients/corso-ui/assets/providers/autohand.svg	packages/app/src/assets/acp-provider-icons/autohand.svg	f3bc983c4d92de13f10d035c8922480edc629f7a	whole

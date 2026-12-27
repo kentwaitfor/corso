@@ -1648,6 +1648,9 @@ ours  docs/scope/
 ours  docs/test-design.md
 ours  parity/
 
+### The app's icon
+ours  assets/
+
 ### Rules about the project
 ours  .agents/
 ours  .claude/

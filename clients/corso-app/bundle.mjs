@@ -19,6 +19,7 @@ const target = TARGETS[positionals[0]];
 if (!target) throw new Error("Usage: node bundle.mjs <web|ios-simulator> [--release]");
 
 const here = import.meta.dirname;
+const icons = path.join(here, "../../assets/icon");
 const profile = values.release ? "release" : "debug";
 const run = (command, args) => {
   const { status, error } = spawnSync(command, args, {
@@ -41,9 +42,15 @@ if (web) {
   const program = path.join(built, "corso-app.wasm");
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", "corso", "--out-dir", bundle, program]);
   copyFileSync(path.join(here, "web/index.html"), path.join(bundle, "index.html"));
+  for (const icon of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
+    copyFileSync(path.join(icons, "web", icon), path.join(bundle, icon));
+  }
 } else {
   copyFileSync(path.join(built, "corso-app"), path.join(bundle, "corso-app"));
   copyFileSync(path.join(here, "ios/Info.plist"), path.join(bundle, "Info.plist"));
+  for (const [size, scale] of [[120, 2], [180, 3]]) {
+    copyFileSync(path.join(icons, `ios/${size}.png`), path.join(bundle, `AppIcon60x60@${scale}x.png`));
+  }
   run("codesign", ["--force", "--sign", "-", bundle]);
 }
 console.log(bundle);
