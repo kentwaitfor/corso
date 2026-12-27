@@ -16,6 +16,15 @@ pub fn parent_in(labels: &Map<String, Value>) -> Option<&str> {
     Some(parent).filter(|parent| !parent.is_empty())
 }
 
+/// The same with the daemon that has that agent. `server` has the one with the labels.
+pub fn parent_and_server<'a>(
+    label: impl Fn(&str) -> Option<&'a str>,
+    server: &'a str,
+) -> Option<(&'a str, &'a str)> {
+    let filled = |name| label(name).map(str::trim).filter(|text| !text.is_empty());
+    Some((filled(PARENT)?, filled(PARENT_SERVER).unwrap_or(server)))
+}
+
 /// The labels of an agent that works for `caller` on the daemon `server`.
 pub fn parent_labels(server: &str, caller: &str) -> [(String, Value); 2] {
     [(PARENT_SERVER, server), (PARENT, caller)].map(|(name, value)| (name.into(), value.into()))

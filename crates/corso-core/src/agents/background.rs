@@ -1,6 +1,7 @@
 //! Work that goes on after the turn that began it: the provider's, and what the daemon does for the agent.
 
 use super::Agent;
+use super::following::Count;
 
 /// Something that the agent waits for, such as a command in the background.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,7 +163,7 @@ impl Agent {
 
     /// Whether anything goes on in the background that ends by itself.
     pub fn works_in_background(&self) -> bool {
-        self.waits_for() > self.awaited
+        self.waits_for() > self.awaited.all
     }
 
     /// Takes over the provider's whole list. `false` if it is the same as before.
@@ -200,13 +201,13 @@ impl Agent {
 
     /// Sets how many other agents this one follows until they finish. `false` if it is the same
     /// as before.
-    pub fn awaits(&mut self, others: usize) -> bool {
+    pub fn awaits(&mut self, others: Count) -> bool {
         std::mem::replace(&mut self.awaited, others) != others
     }
 
     /// Whether it follows another agent that has not finished.
     pub fn awaits_others(&self) -> bool {
-        self.awaited > 0
+        self.awaited.all > 0
     }
 
     /// Whether the provider's program has to go on for what the agent waits for. The daemon's own work goes on without it.
@@ -217,7 +218,12 @@ impl Agent {
     /// How many things the agent waits for: work in the background, and other agents. Heartbeats do not count.
     pub fn waits_for(&self) -> usize {
         let own = self.background.as_ref().map_or(0, Vec::len);
-        own + self.errands.len() - self.heartbeats() + self.awaited
+        own + self.errands.len() - self.heartbeats() + self.awaited.all
+    }
+
+    /// The same without the agents that wait for something on other daemons.
+    pub fn waits_here_for(&self) -> usize {
+        self.waits_for() - self.awaited.all + self.awaited.here
     }
 }
 
@@ -292,17 +298,19 @@ mod tests {
     fn an_agent_waits_for_the_agents_that_it_follows() {
         let mut agent = Agent::new(Plan::default(), Session::default(), "1");
         agent.ready("1");
-        assert!(!agent.awaits(0));
-        assert!(agent.awaits(2));
-        assert!(!agent.awaits(2));
+        assert!(!agent.awaits(Count::default()));
+        let two = Count { all: 2, here: 1 };
+        assert!(agent.awaits(two));
+        assert!(!agent.awaits(two));
         assert_eq!(
             (agent.waits_for(), agent.background(), agent.standing()),
             (2, None, Standing::Waiting)
         );
+        assert_eq!(agent.waits_here_for(), 1);
         // What it follows is saved, so it stays when its provider stops.
         agent.close();
         assert_eq!(agent.waits_for(), 2);
-        assert!(agent.awaits(0));
+        assert!(agent.awaits(Count::default()));
         assert_eq!(agent.standing(), Standing::Done);
     }
 

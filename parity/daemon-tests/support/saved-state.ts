@@ -42,9 +42,15 @@ export function changeSavedAgent(paseoHome: string, agentId: string, changes: ob
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...changes }));
 }
 
-export function readSavedSubscriptions(paseoHome: string): { lastNotifiedTurnId: string | null }[] {
-  const sql = "SELECT last_notified_turn_id AS lastNotifiedTurnId FROM agent_subscriptions ORDER BY created_at, id";
-  return query(paseoHome, sql) as { lastNotifiedTurnId: string | null }[];
+export interface SavedSubscription {
+  id: string;
+  lastNotifiedTurnId: string | null;
+}
+
+export function readSavedSubscriptions(paseoHome: string): SavedSubscription[] {
+  const sql =
+    "SELECT id, last_notified_turn_id AS lastNotifiedTurnId FROM agent_subscriptions ORDER BY created_at, id";
+  return query(paseoHome, sql) as SavedSubscription[];
 }
 
 export function readSavedQueue(paseoHome: string, agentId: string): SavedMessage[] {

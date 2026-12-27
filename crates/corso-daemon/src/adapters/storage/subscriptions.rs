@@ -1,7 +1,4 @@
 //! Which agent follows which, so that a restart loses no news.
-//!
-//! Paseo can also follow agents on other computers. This daemon can't yet, and leaves those rows
-//! as they are.
 
 use std::sync::Arc;
 
@@ -15,8 +12,8 @@ pub struct Subscriptions {
     database: Arc<Database>,
 }
 
-const COLUMNS: &str = "id, subscriber_agent_id, target_agent_id, bound_to_parent, \
-                       last_notified_turn_id, created_at";
+const COLUMNS: &str = "id, subscriber_agent_id, target_agent_id, target_server_id, \
+                       bound_to_parent, last_notified_turn_id, created_at";
 
 impl Subscriptions {
     pub fn new(database: Arc<Database>) -> Self {
@@ -27,8 +24,7 @@ impl Subscriptions {
     pub fn all(&self) -> rusqlite::Result<Vec<Following>> {
         self.database.read(|sql| {
             let mut rows = sql.prepare(&format!(
-                "SELECT {COLUMNS} FROM agent_subscriptions WHERE target_server_id IS NULL \
-                 ORDER BY created_at, id"
+                "SELECT {COLUMNS} FROM agent_subscriptions ORDER BY created_at, id"
             ))?;
             rows.query_map([], following)?.collect()
         })
@@ -39,6 +35,7 @@ impl Subscriptions {
         &self,
         follower: &str,
         followed: &str,
+        server: Option<&str>,
         by_birth: Option<bool>,
         last: Option<&str>,
         now: &str,
@@ -47,8 +44,8 @@ impl Subscriptions {
             let known: Option<String> = sql
                 .query_row(
                     "SELECT id FROM agent_subscriptions WHERE subscriber_agent_id = ? \
-                     AND target_agent_id = ? AND target_server_id IS NULL",
-                    [follower, followed],
+                     AND target_agent_id = ? AND target_server_id IS ?",
+                    params![follower, followed, server],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -56,13 +53,13 @@ impl Subscriptions {
             sql.query_row(
                 &format!(
                     "INSERT INTO agent_subscriptions ({COLUMNS}, updated_at) \
-                     VALUES (?1, ?2, ?3, COALESCE(?4, 0), ?5, ?6, ?6) \
-                     ON CONFLICT (id) DO UPDATE SET updated_at = ?6, \
-                     bound_to_parent = COALESCE(?4, bound_to_parent), \
-                     last_notified_turn_id = COALESCE(?5, last_notified_turn_id) \
+                     VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 0), ?6, ?7, ?7) \
+                     ON CONFLICT (id) DO UPDATE SET updated_at = ?7, \
+                     bound_to_parent = COALESCE(?5, bound_to_parent), \
+                     last_notified_turn_id = COALESCE(?6, last_notified_turn_id) \
                      RETURNING {COLUMNS}"
                 ),
-                params![id, follower, followed, by_birth, last, now],
+                params![id, follower, followed, server, by_birth, last, now],
                 following,
             )
         })
@@ -98,9 +95,10 @@ fn following(row: &Row) -> rusqlite::Result<Following> {
         id: row.get(0)?,
         follower: row.get(1)?,
         followed: row.get(2)?,
-        by_birth: row.get(3)?,
-        last: row.get(4)?,
-        since: row.get(5)?,
+        server: row.get(3)?,
+        by_birth: row.get(4)?,
+        last: row.get(5)?,
+        since: row.get(6)?,
     })
 }
 
@@ -113,31 +111,30 @@ mod tests {
     fn an_agent_follows_another_one_only_once() {
         let folder = TestFolder::new();
         let database = Arc::new(Database::open(&folder.0.join("paseo.db")).unwrap());
-        let remote =
-            "INSERT INTO agent_subscriptions VALUES ('r', 'a', 'b', 's', 0, NULL, '0', '0')";
-        database
-            .write(|sql| sql.execute(remote, []).map(drop))
+        let subscriptions = Subscriptions::new(database);
+        let far = || subscriptions.add("a", "b", Some("s"), None, None, "0");
+        let elsewhere = far().unwrap();
+        assert_eq!(elsewhere.server.as_deref(), Some("s"));
+        assert_eq!(far().unwrap(), elsewhere);
+        let first = subscriptions
+            .add("a", "b", None, Some(true), None, "1")
             .unwrap();
-        let subscriptions = Subscriptions::new(Arc::clone(&database));
-        let first = subscriptions.add("a", "b", Some(true), None, "1").unwrap();
         assert_eq!((first.by_birth, first.last.as_deref()), (true, None));
         subscriptions.note(&first.id, "t", "2").unwrap();
-        let again = subscriptions.add("a", "b", None, None, "3").unwrap();
+        let again = subscriptions.add("a", "b", None, None, None, "3").unwrap();
         let last = Some("t".into());
         assert_eq!(again, Following { last, ..first });
-        let other = subscriptions.add("c", "b", None, Some("u"), "2").unwrap();
+        let other = subscriptions
+            .add("c", "b", None, None, Some("u"), "2")
+            .unwrap();
         assert_eq!((other.by_birth, other.last.as_deref()), (false, Some("u")));
-        assert_eq!(subscriptions.all().unwrap(), [again.clone(), other.clone()]);
+        let all = [elsewhere.clone(), again.clone(), other.clone()];
+        assert_eq!(subscriptions.all().unwrap(), all);
 
         subscriptions.remove(&again.id).unwrap();
-        assert_eq!(subscriptions.all().unwrap(), [other]);
-        let count = || {
-            let all = "SELECT count(*) FROM agent_subscriptions";
-            database.read(|sql| sql.query_row(all, [], |row| row.get::<_, i64>(0)))
-        };
         // The one on another computer is still there.
-        assert_eq!(count().unwrap(), 2);
+        assert_eq!(subscriptions.all().unwrap(), [elsewhere, other.clone()]);
         subscriptions.remove_follower("a").unwrap();
-        assert_eq!(count().unwrap(), 1);
+        assert_eq!(subscriptions.all().unwrap(), [other]);
     }
 }

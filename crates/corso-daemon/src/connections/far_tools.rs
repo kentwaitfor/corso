@@ -5,6 +5,7 @@ mod old_lists;
 use std::time::Duration;
 
 use corso_core::agents::caller::check_labels;
+use corso_core::agents::following::Beginning;
 use corso_core::agents::news::QUEUED;
 use corso_core::agents::{parent_labels, patch};
 use corso_core::timeline::{Item, activity_of};
@@ -18,9 +19,11 @@ use uuid::Uuid;
 
 use super::agent_making::{FOR_THE_USER, NOT_FOLLOWED, is_hidden};
 use super::far::{Setback, Visit};
-use super::tool_requests::{DISPATCHED, NO_NEWS, Tools, row};
+use super::far_watch::view_of;
+use super::tool_requests::{DISPATCHED, Target, Tools, row};
 use super::workspace_tools::{self, details, far_summary};
 use crate::agent_tools::{Arguments, Failure, creation};
+use crate::followers::Follow;
 
 /// How long the other daemon may take until an agent has a message.
 const DELIVERY: Duration = Duration::from_secs(150);
@@ -206,12 +209,12 @@ impl Tools {
         let mut there = Visit::begin(&self.daemon, server).await?;
         let there = &mut there;
         match tool {
-            "create_agent" => self.create_there(there, given).await,
+            "create_agent" => self.create_there(server, there, given).await,
             "create_workspace" => self.new_workspace_there(there, given).await,
             "list_workspaces" => workspaces(there, &given).await,
             "inspect_workspace" => workspace(there, &given).await,
             "update_workspace" => change_workspace(there, &given).await,
-            "send_agent_prompt" => self.send_there(there, &given).await,
+            "send_agent_prompt" => self.send_there(server, there, &given).await,
             "get_agent_status" => {
                 let agent = there.known_agent(text(&given, "agentId")).await?;
                 Ok(json!({ "status": agent.status, "snapshot": agent }))
@@ -222,7 +225,26 @@ impl Tools {
         }
     }
 
-    async fn create_there(&self, there: &mut Visit, given: Arguments) -> Done {
+    /// The agent that somebody here wants to follow.
+    pub(super) async fn target_there(&self, server: &str, id: &str) -> Result<Target, String> {
+        let there = Visit::begin(&self.daemon, server).await;
+        let mut there = there.map_err(|setback| setback.text)?;
+        let agent = there.known_agent(id).await;
+        let agent = agent.map_err(|setback| setback.text)?;
+        let view = view_of(&agent, server);
+        if view.is_archived {
+            return Err(format!("Agent {} is archived", agent.id));
+        }
+        Ok(Target {
+            active: view.is_active(),
+            last: view.token(),
+            status: agent.status,
+            waits_for: view.waits_for.unwrap_or_default(),
+            id: agent.id,
+        })
+    }
+
+    async fn create_there(&self, server: &str, there: &mut Visit, given: Arguments) -> Done {
         let (asked, key) = creation::read_for_another(given)?;
         if self.caller.is_some() {
             check_labels(&asked.labels).map_err(|error| Setback::new(error.to_string()))?;
@@ -239,8 +261,8 @@ impl Tools {
         let workspace = there.known_workspace(&id).await?;
         let mut labels = asked.labels;
         if let Some(caller) = caller.as_ref().filter(|_| !asked.detached) {
-            let server = &self.daemon.identity.server_id;
-            labels.extend(parent_labels(server, &caller.id));
+            let home = &self.daemon.identity.server_id;
+            labels.extend(parent_labels(home, &caller.id));
         }
         let mut request = json!({
             "type": "agent.create.request",
@@ -270,7 +292,7 @@ impl Tools {
         let made: Option<AgentSnapshotPayload> = brought(made, "agent")?;
         let agent = made.ok_or_else(|| Setback::new("Agent creation failed"))?;
         let mut answer = json!({
-            "agentId": agent.id,
+            "agentId": agent.id.as_str(),
             "type": agent.provider,
             "status": agent.status,
             "cwd": agent.cwd,
@@ -281,16 +303,34 @@ impl Tools {
         answer["currentModeId"] = json!(agent.current_mode_id);
         answer["availableModes"] = json!(agent.available_modes);
         answer["detached"] = asked.detached.into();
-        answer["subscribed"] = false.into();
-        answer["guidance"] = match caller {
-            Some(_) => NOT_FOLLOWED,
-            None => FOR_THE_USER,
-        }
-        .into();
+        let follow = asked.follow.unwrap_or(!asked.detached);
+        answer["subscribed"] = (follow && caller.is_some()).into();
+        answer["guidance"] = match &caller {
+            None => FOR_THE_USER.into(),
+            Some(_) if !follow => NOT_FOLLOWED.into(),
+            Some(caller) => {
+                let follow = Follow {
+                    follower: caller.id.clone(),
+                    followed: agent.id,
+                    server: Some(server.into()),
+                    by_birth: Some(!asked.detached),
+                    last: None,
+                    beginning: Beginning {
+                        active: true,
+                        first: true,
+                    },
+                };
+                let following = self.daemon.followers.follow(follow).await;
+                let following = following
+                    .ok_or_else(|| Setback::new("Agent subscriptions are not configured"))?;
+                following.map_err(|error| Setback::new(error.to_string()))?;
+                self.about_following(&caller.id).await.into()
+            }
+        };
         Ok(answer)
     }
 
-    async fn send_there(&self, there: &mut Visit, given: &Arguments) -> Done {
+    async fn send_there(&self, server: &str, there: &mut Visit, given: &Arguments) -> Done {
         // Nothing is sent before this, so its errors leave no doubt.
         let agent = there.known_agent(text(given, "agentId")).await;
         let agent = agent.map_err(Setback::known)?;
@@ -352,7 +392,11 @@ impl Tools {
             }
         }
         answer["status"] = json!(agent.status);
-        answer["subscribed"] = false.into();
+        let (follows, news) = match &self.caller {
+            Some(caller) => self.about_news(caller, &agent.id, Some(server)).await,
+            None => Default::default(),
+        };
+        answer["subscribed"] = follows.into();
         let queued = sent["deliveryStatus"] == "queued";
         answer["guidance"] = match (&self.caller, queued) {
             (None, true) => QUEUED.into(),
@@ -360,9 +404,9 @@ impl Tools {
             (Some(_), true) => {
                 let told = sent["guidance"].as_str().filter(|told| !told.is_empty());
                 let told = told.unwrap_or("Queued for delivery after the current turn ends.");
-                format!("{told} {NO_NEWS}").into()
+                format!("{told} {news}").into()
             }
-            (Some(_), false) => format!("Dispatch acknowledged. {NO_NEWS}").into(),
+            (Some(_), false) => format!("Dispatch acknowledged. {news}").into(),
         };
         Ok(answer)
     }

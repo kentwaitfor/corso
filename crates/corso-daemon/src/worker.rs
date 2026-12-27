@@ -228,6 +228,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     // It can be another one since the last time.
     daemon.machines.follow(&daemon.passwords);
     daemon.hosts.start();
+    daemon.followers.look_out(Arc::new(Arc::downgrade(&daemon)));
     connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);

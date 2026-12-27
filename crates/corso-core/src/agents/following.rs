@@ -4,7 +4,13 @@
 //! work, no message that waits, and no agent that it follows itself. Two agents can follow each
 //! other, so the search for such work never goes back to an agent that it came from.
 
+mod far;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+pub use far::{FarEvent, FarView, First, Shown};
+
+use far::Far;
 
 use super::letters::Sender;
 use super::news::{End, News, What};
@@ -17,6 +23,8 @@ pub struct Following {
     pub id: String,
     pub follower: String,
     pub followed: String,
+    /// The daemon that has the followed agent, if it is not this one.
+    pub server: Option<String>,
     /// The follower made the other agent. It ends when that one gets another parent.
     pub by_birth: bool,
     /// The last turn that the follower knows about.
@@ -99,8 +107,24 @@ pub enum Step {
     /// The agent waits for this many others now.
     Waits {
         agent: String,
-        count: usize,
+        count: Count,
     },
+    /// Look at an agent on another daemon, until [`Step::Forget`] comes for the same id. What is
+    /// seen goes to [`Follows::saw`].
+    Watch {
+        id: String,
+        agent: String,
+        server: String,
+    },
+}
+
+/// How many agents another one waits for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Count {
+    pub all: usize,
+    /// Those that wait only for something on this daemon. Other daemons get this number, because
+    /// two agents on two daemons that follow each other would wait forever.
+    pub here: usize,
 }
 
 /// A message to a follower.
@@ -110,6 +134,8 @@ pub struct Notice {
     pub id: String,
     pub to: String,
     pub about: String,
+    /// The daemon that has that agent, if it is not this one.
+    pub server: Option<String>,
     pub title: String,
     pub what: Happened,
     pub answer: Option<String>,
@@ -126,14 +152,16 @@ pub enum Happened {
     Gone(End),
     /// The message with this id never arrived.
     Missed(End, String),
+    /// The daemon that has the agent is no longer known here.
+    HostRemoved,
 }
 
 impl Notice {
-    /// `server` is the daemon that has the agent.
-    pub fn news<'a>(&'a self, server: &'a str) -> News<'a> {
+    /// `home` is this daemon.
+    pub fn news<'a>(&'a self, home: &'a str) -> News<'a> {
         News {
             agent: &self.about,
-            server,
+            server: self.server.as_deref().unwrap_or(home),
             title: &self.title,
             what: match &self.what {
                 Happened::Finished => What::Finished,
@@ -142,6 +170,7 @@ impl Notice {
                 Happened::Asks(request) => What::Asks(request),
                 Happened::Gone(end) => What::Gone(*end),
                 Happened::Missed(end, message) => What::Missed(*end, message),
+                Happened::HostRemoved => What::HostRemoved,
             },
             answer: self.answer.as_deref(),
         }
@@ -210,14 +239,25 @@ enum Telling {
 /// Everything that agents of this daemon follow.
 #[derive(Debug, Default)]
 pub struct Follows {
+    /// The id of this daemon.
+    home: String,
     ties: Vec<Tie>,
+    /// The agents on other daemons.
+    far: Vec<Far>,
     /// Agents that are being archived. The end of their turns is no news.
     leaving: BTreeSet<String>,
-    counts: BTreeMap<String, usize>,
+    counts: BTreeMap<String, Count>,
     steps: Vec<Step>,
 }
 
 impl Follows {
+    pub fn new(home: String) -> Self {
+        Self {
+            home,
+            ..Self::default()
+        }
+    }
+
     /// What to do after the last calls.
     #[must_use = "the daemon has to do these"]
     pub fn steps(&mut self) -> Vec<Step> {
@@ -230,7 +270,8 @@ impl Follows {
 
     /// What the agent follows, in the order in which it began.
     pub fn all_of(&self, follower: &str) -> Vec<&Following> {
-        let mut all: Vec<_> = self.from(follower).map(|tie| &tie.of).collect();
+        let near = self.from(follower).map(|tie| &tie.of);
+        let mut all: Vec<_> = near.chain(self.far_from(follower).map(Far::of)).collect();
         all.sort_by(|a, b| (&a.since, &a.id).cmp(&(&b.since, &b.id)));
         all
     }
@@ -238,18 +279,19 @@ impl Follows {
     /// The agent that a notice with this id is about, while its follower still follows it.
     pub fn about(&self, notice: &str) -> Option<&str> {
         let (id, _) = notice.split_once(':')?;
-        let tie = self.ties.iter().find(|tie| tie.of.id == id)?;
-        Some(&tie.of.followed)
+        let near = self.ties.iter().map(|tie| &tie.of);
+        let mut all = near.chain(self.far.iter().map(Far::of));
+        Some(&all.find(|of| of.id == id)?.followed)
     }
 
     /// How many agents this one waits for.
-    pub fn waits_for(&self, agent: &str) -> usize {
-        self.counts.get(agent).copied().unwrap_or(0)
+    pub fn waits_for(&self, agent: &str) -> Count {
+        self.counts.get(agent).copied().unwrap_or_default()
     }
 
     /// Whether news may still come to the agent.
     pub fn expects_news(&self, agent: &str) -> bool {
-        self.waits_for(agent) > 0
+        self.waits_for(agent).all > 0
             || self
                 .from(agent)
                 .any(|tie| tie.telling.is_some() || !tie.queue.is_empty())
@@ -257,6 +299,10 @@ impl Follows {
 
     pub fn follow(&mut self, sight: &impl Sight, following: Following, beginning: Beginning) {
         let Beginning { active, first } = beginning;
+        if following.server.is_some() {
+            self.follow_far(following, beginning);
+            return self.run(sight);
+        }
         if let Some(index) = self.find(&following.follower, &following.followed) {
             let tie = &mut self.ties[index];
             tie.of = following;
@@ -285,6 +331,11 @@ impl Follows {
         if !is_here(sight, &following.follower) {
             return self.steps.push(Step::Forget { id: following.id });
         }
+        if following.server.is_some() {
+            let active = following.last.is_none();
+            let first = false;
+            return self.follow(sight, following, Beginning { active, first });
+        }
         let view = sight.view(&following.followed);
         let Some(view) = view.as_ref().filter(|view| !view.archived) else {
             let end = view.as_ref().map_or(End::Deleted, |_| End::Archived);
@@ -295,6 +346,7 @@ impl Follows {
                     to: following.follower,
                     title: title(view.as_ref(), &following.followed),
                     about: following.followed,
+                    server: None,
                     what: Happened::Gone(end),
                     answer: None,
                     following: None,
@@ -314,7 +366,21 @@ impl Follows {
     }
 
     /// `false` if the agent did not follow the other one.
-    pub fn unfollow(&mut self, sight: &impl Sight, follower: &str, followed: &str) -> bool {
+    pub fn unfollow(
+        &mut self,
+        sight: &impl Sight,
+        follower: &str,
+        followed: &str,
+        server: Option<&str>,
+    ) -> bool {
+        if let Some(server) = server {
+            let found = self.find_far(follower, followed, server);
+            if let Some(index) = found {
+                self.forget_far(index);
+                self.run(sight);
+            }
+            return found.is_some();
+        }
         let found = self.find(follower, followed);
         if let Some(index) = found {
             self.forget(index);
@@ -356,10 +422,19 @@ impl Follows {
 
     /// A message came for the agent.
     pub fn got_message(&mut self, sight: &impl Sight, agent: &str, sender: Option<&Sender>) {
-        if let Some(Sender::Agent(from)) = sender
-            && let Some(index) = self.find(agent, &from.agent)
-        {
-            self.ties[index].reported.wrote();
+        if let Some(Sender::Agent(from)) = sender {
+            match from.server.as_deref().filter(|&server| server != self.home) {
+                Some(server) => {
+                    if let Some(index) = self.find_far(agent, &from.agent, server) {
+                        self.far[index].wrote();
+                    }
+                }
+                None => {
+                    if let Some(index) = self.find(agent, &from.agent) {
+                        self.ties[index].reported.wrote();
+                    }
+                }
+            }
         }
         let news_from = match sender {
             Some(Sender::Notice(from, _)) => Some(&from.agent),
@@ -392,6 +467,13 @@ impl Follows {
     pub fn gone(&mut self, sight: &impl Sight, gone: Gone, worked: bool, writers: &[&str]) {
         self.leaving.remove(gone.agent);
         self.forget_all(|of| of.follower == gone.agent);
+        while let Some(index) = self
+            .far
+            .iter()
+            .position(|far| far.of().follower == gone.agent)
+        {
+            self.forget_far(index);
+        }
         for of in self.forget_all(|of| of.followed == gone.agent) {
             let knows = gone.by == Some(&of.follower) || writers.contains(&&*of.follower);
             if worked && !knows && is_here(sight, &of.follower) {
@@ -399,6 +481,7 @@ impl Follows {
                     id: gone_id(&of.id, gone.end, false),
                     to: of.follower,
                     about: gone.agent.into(),
+                    server: None,
                     title: gone.title(sight),
                     what: Happened::Gone(gone.end),
                     answer: None,
@@ -420,6 +503,7 @@ impl Follows {
             id: format!("undelivered:{}:{message}", gone.agent),
             to: from.agent.clone(),
             about: gone.agent.into(),
+            server: None,
             title: gone.title(sight),
             what: Happened::Missed(gone.end, message.into()),
             answer: None,
@@ -429,6 +513,12 @@ impl Follows {
 
     /// The follower's provider has the notice, or the user took it back.
     pub fn told(&mut self, sight: &impl Sight, id: &str) {
+        if let Some(index) = self.far.iter().position(|far| far.of().id == id) {
+            if !self.far[index].told(&mut self.steps) {
+                self.forget_far(index);
+            }
+            return self.run(sight);
+        }
         let Some(index) = self.ties.iter().position(|tie| tie.of.id == id) else {
             return;
         };
@@ -489,6 +579,7 @@ impl Follows {
                     self.handle(sight, index, next);
                 }
             }
+            self.run_far(sight);
             if !self.count(sight) {
                 return;
             }
@@ -499,17 +590,24 @@ impl Follows {
     fn count(&mut self, sight: &impl Sight) -> bool {
         let mut agents: BTreeSet<String> = self.counts.keys().cloned().collect();
         agents.extend(self.ties.iter().map(|tie| tie.of.follower.clone()));
+        agents.extend(self.far.iter().map(|far| far.of().follower.clone()));
         let mut again = false;
         for agent in agents {
             let visited = BTreeSet::from([&*agent]);
-            let awaited = self.from(&agent);
-            let count = awaited
-                .filter(|tie| self.reaches_work(sight, tie, &visited))
-                .count();
+            let near = |only_here| {
+                self.from(&agent)
+                    .filter(|tie| self.reaches_work(sight, tie, &visited, only_here))
+                    .count()
+            };
+            let far = self.far_from(&agent).filter(|far| far.is_awaited());
+            let count = Count {
+                all: near(false) + far.count(),
+                here: near(true),
+            };
             if count == self.waits_for(&agent) {
                 continue;
             }
-            if count == 0 {
+            if count == Count::default() {
                 self.counts.remove(&agent);
             } else {
                 self.counts.insert(agent.clone(), count);
@@ -517,7 +615,7 @@ impl Follows {
             let answer = self.is_followed(&agent).then(|| sight.view(&agent));
             let answer = answer.flatten().and_then(|view| view.answer);
             for tie in self.to(&agent) {
-                tie.recheck |= count == 0;
+                tie.recheck |= count.all == 0;
                 tie.hears(Event::Changed, answer.clone());
                 again = true;
             }
@@ -527,8 +625,14 @@ impl Follows {
     }
 
     /// Whether the followed agent does something, or waits for one that does. Agents in `visited`
-    /// don't count, because the search came from them.
-    fn reaches_work(&self, sight: &impl Sight, tie: &Tie, visited: &BTreeSet<&str>) -> bool {
+    /// don't count, because the search came from them, and with `only_here` none on other daemons do.
+    fn reaches_work(
+        &self,
+        sight: &impl Sight,
+        tie: &Tie,
+        visited: &BTreeSet<&str>,
+        only_here: bool,
+    ) -> bool {
         let agent = &*tie.of.followed;
         if tie.first {
             return true;
@@ -542,7 +646,8 @@ impl Follows {
         let mut visited = visited.clone();
         visited.insert(agent);
         self.from(agent)
-            .any(|next| self.reaches_work(sight, next, &visited))
+            .any(|next| self.reaches_work(sight, next, &visited, only_here))
+            || !only_here && self.far_from(agent).any(Far::is_awaited)
     }
 
     /// Whether the followed agent is done, apart from what it does for the follower.
@@ -553,9 +658,9 @@ impl Follows {
             return false;
         }
         visited.insert(agent);
-        !self
-            .from(agent)
-            .any(|next| self.reaches_work(sight, next, &visited))
+        let mut near = self.from(agent);
+        !near.any(|next| self.reaches_work(sight, next, &visited, false))
+            && !self.far_from(agent).any(Far::is_awaited)
     }
 
     fn handle(&mut self, sight: &impl Sight, index: usize, next: Option<Queued>) {
@@ -796,6 +901,7 @@ impl Follows {
             id,
             to: tie.of.follower.clone(),
             about: tie.of.followed.clone(),
+            server: None,
             title: title(sight.view(&tie.of.followed).as_ref(), &tie.of.followed),
             what,
             answer,
@@ -826,7 +932,7 @@ impl Follows {
         if !view.requests.is_empty() {
             return Queued::Asked(view.requests, view.answer);
         }
-        if sight.works(agent, &BTreeSet::new()) || self.waits_for(agent) > 0 {
+        if sight.works(agent, &BTreeSet::new()) || self.waits_for(agent).all > 0 {
             return Queued::Active;
         }
         ended(Ending {
@@ -1021,6 +1127,7 @@ mod tests {
                 id: format!("{follower}-{followed}"),
                 follower: follower.into(),
                 followed: followed.into(),
+                server: None,
                 by_birth: follower == "a",
                 last: None,
                 since: "then".into(),
@@ -1044,7 +1151,7 @@ mod tests {
                             }
                         }
                         Step::Note { id, last } => drop(self.last.insert(id, last)),
-                        Step::Forget { .. } | Step::Waits { .. } => {}
+                        _ => {}
                     }
                 }
             }
@@ -1084,7 +1191,9 @@ mod tests {
         }
 
         fn waits(&self, agent: &str) -> usize {
-            self.follows.waits_for(agent)
+            let count = self.follows.waits_for(agent);
+            assert_eq!(count.all, count.here);
+            count.all
         }
 
         /// Who was told what about whom since the last call.
@@ -1101,6 +1210,7 @@ mod tests {
                     Happened::Asks(_) => "asks",
                     Happened::Gone(_) => "gone",
                     Happened::Missed(..) => "missed",
+                    Happened::HostRemoved => "host removed",
                 };
                 format!("{}: {} {what}{answer}", notice.to, notice.about)
             });
@@ -1278,6 +1388,7 @@ mod tests {
                 id: "x".into(),
                 follower: "a".into(),
                 followed: "b".into(),
+                server: None,
                 by_birth: true,
                 last: last.map(str::to_owned),
                 since: "then".into(),

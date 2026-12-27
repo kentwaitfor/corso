@@ -16,6 +16,7 @@ mod diagnostics;
 mod downloads;
 mod far;
 mod far_tools;
+mod far_watch;
 mod file_requests;
 mod frames;
 mod guard;

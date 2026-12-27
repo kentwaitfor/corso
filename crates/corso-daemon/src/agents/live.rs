@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use corso_core::agents::following::Count;
 use corso_core::agents::idling::Open;
 use corso_core::agents::letters::{Sender, delivered, shown};
 use corso_core::agents::mailbox::{Haste, Mail, Mailbox, Next, Now, Release, Way};
@@ -2537,12 +2538,12 @@ impl State {
     }
 
     /// The agent waits for this many others now.
-    pub(super) fn awaits(&mut self, others: usize) {
+    pub(super) fn awaits(&mut self, others: Count) {
         if !self.agent.awaits(others) {
             return;
         }
         self.publish_agent();
-        let unheard = self.unheard.take().filter(|_| others == 0);
+        let unheard = self.unheard.take().filter(|_| others.all == 0);
         if let Some(turn) = unheard.filter(|_| self.finished_since().is_some()) {
             self.publish_notice(Reason::Finished, &turn);
         }

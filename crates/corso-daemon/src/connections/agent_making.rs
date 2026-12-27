@@ -18,8 +18,8 @@ use crate::agent_tools::creation::{self, Asked, Place};
 use crate::agent_tools::{Arguments, Outcome};
 use crate::followers::Follow;
 
-pub(super) const FOLLOWED: &str = "You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active.";
-pub(super) const LEAVING: &str = "Call unsubscribe_agent to stop receiving updates.";
+const FOLLOWED: &str = "You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active.";
+const LEAVING: &str = "Call unsubscribe_agent to stop receiving updates.";
 pub(super) const NOT_FOLLOWED: &str = "Creation acknowledged. You are not subscribed to this agent; call subscribe_agent if you want lifecycle updates, or check with get_agent_status/get_agent_activity.";
 pub(super) const FOR_THE_USER: &str = "Creation acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
 
@@ -53,6 +53,7 @@ impl Tools {
             let follow = Follow {
                 follower: follower.clone(),
                 followed: id.clone(),
+                server: None,
                 by_birth: Some(!detached),
                 last: None,
                 beginning: Beginning {
@@ -66,7 +67,7 @@ impl Tools {
         }
         if let Err(error) = self.begin(&id, prompt, caller).await {
             if let Some(follower) = follower {
-                self.daemon.followers.unfollow(follower, id).await;
+                self.daemon.followers.unfollow(follower, id, None).await;
             }
             return Err(error);
         }
@@ -74,10 +75,7 @@ impl Tools {
         let guidance = match (caller, &follower) {
             (None, _) => FOR_THE_USER.into(),
             (Some(_), None) => NOT_FOLLOWED.into(),
-            (Some(caller), Some(_)) => {
-                let steers = agents.can_steer(&caller.id).await;
-                format!("{FOLLOWED} {} {LEAVING}", about_waiting(steers))
-            }
+            (Some(caller), Some(_)) => self.about_following(&caller.id).await,
         };
         let modes = agent.session.modes.iter();
         Ok(json!({
@@ -92,6 +90,12 @@ impl Tools {
             "subscribed": follower.is_some(),
             "guidance": guidance,
         }))
+    }
+
+    /// For the maker of an agent that follows it.
+    pub(super) async fn about_following(&self, caller: &str) -> String {
+        let steers = self.daemon.agents.can_steer(caller).await;
+        format!("{FOLLOWED} {} {LEAVING}", about_waiting(steers))
     }
 
     /// Finds the workspace of the new agent, or makes one.
