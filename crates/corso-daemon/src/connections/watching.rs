@@ -14,7 +14,7 @@ use corso_core::workspaces::WorkspaceKind;
 use corso_core::workspaces::watching::{Plan, Shown};
 use corso_git as git;
 use tokio::sync::Semaphore;
-use tokio::task::{AbortHandle, JoinSet};
+use tokio::task::{AbortHandle, Id, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::Daemon;
@@ -66,6 +66,27 @@ enum Why {
     Worked,
 }
 
+/// The folders that are read once now.
+#[derive(Default)]
+struct Readings {
+    tasks: JoinSet<(String, Option<Why>, Reading)>,
+    folders: HashMap<Id, String>,
+}
+
+impl Readings {
+    /// `None` if there are none, or if one broke off.
+    async fn next(&mut self) -> Option<(String, Option<Why>, Reading)> {
+        let done = self.tasks.join_next_with_id().await?;
+        let id = done.as_ref().map_or_else(|error| error.id(), |(id, _)| *id);
+        self.folders.remove(&id);
+        done.ok().map(|(_, read)| read)
+    }
+
+    fn has(&self, folder: &str) -> bool {
+        self.folders.values().any(|one| one == folder)
+    }
+}
+
 /// Runs until the daemon ends.
 pub async fn keep(daemon: Arc<Daemon>) {
     let looks = Arc::clone(&daemon.updates.looks);
@@ -73,7 +94,7 @@ pub async fn keep(daemon: Arc<Daemon>) {
     let reads = Arc::new(Semaphore::new(READS));
     let mut watchers: HashMap<String, Watcher> = HashMap::new();
     let mut waiting = VecDeque::new();
-    let mut reading: JoinSet<(String, Option<Why>, Reading)> = JoinSet::new();
+    let mut reading = Readings::default();
     let mut failed: HashMap<String, (usize, Instant)> = HashMap::new();
     let mut outdated = Outdated::new();
     let mut again = pin!(sleep(Duration::ZERO));
@@ -81,8 +102,8 @@ pub async fn keep(daemon: Arc<Daemon>) {
         tokio::select! {
             () = looks.notified() => sleep(TOGETHER).await,
             () = &mut again => {}
-            Some(done) = reading.join_next() => {
-                if let Ok((folder, why, result)) = done {
+            done = reading.next(), if !reading.folders.is_empty() => {
+                if let Some((folder, why, result)) = done {
                     if result == Reading::Failed {
                         let times = failed.get(&folder).map_or(0, |(times, _)| *times);
                         let wait = RETRIES[times.min(RETRIES.len() - 1)];
@@ -129,7 +150,10 @@ pub async fn keep(daemon: Arc<Daemon>) {
         daemon.code_hosts.follow(asked.cloned().collect());
         failed.retain(|folder, _| plan.read.contains(folder));
         let may = |folder: &String| {
-            failed.get(folder).is_none_or(|(_, at)| *at <= now) && !watchers.contains_key(folder)
+            failed.get(folder).is_none_or(|(_, at)| *at <= now)
+                && !watchers.contains_key(folder)
+                // Unless something happened there since that began.
+                && (!reading.has(folder) || outdated.contains_key(folder))
         };
         waiting = plan.read.into_iter().filter(may).collect();
         read_next(&daemon, &mut reading, &mut waiting, &mut outdated);
@@ -221,21 +245,23 @@ fn locked<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn read_next(
     daemon: &Arc<Daemon>,
-    reading: &mut JoinSet<(String, Option<Why>, Reading)>,
+    reading: &mut Readings,
     waiting: &mut VecDeque<String>,
     outdated: &mut Outdated,
 ) {
-    while reading.len() < FIRST_READS
+    while reading.folders.len() < FIRST_READS
         && let Some(folder) = waiting.pop_front()
     {
         let daemon = Arc::clone(daemon);
         // An agent can end its work while this reads, and then it is outdated again.
         let why = outdated.remove(&folder);
-        reading.spawn(async move {
+        let read = folder.clone();
+        let task = reading.tasks.spawn(async move {
             let read = read_once(&daemon, &folder, why.is_some());
             let result = git::with_urgency(Urgency::Background, read).await;
             (folder, why, result)
         });
+        reading.folders.insert(task.id(), read);
     }
 }
 
