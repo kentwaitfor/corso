@@ -39,6 +39,7 @@ pub mod opencode;
 pub mod owner_socket;
 mod patience;
 pub mod phones;
+mod pictures;
 pub mod processes;
 pub mod program;
 pub mod project_command;

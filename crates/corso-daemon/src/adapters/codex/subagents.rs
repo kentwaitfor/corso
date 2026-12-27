@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::conversation::text;
 use super::items;
 use super::texts::{Texts, compaction};
+use crate::adapters::pictures;
 use crate::providers::What;
 
 /// As much as Paseo keeps of threads whose start was not told yet.
@@ -211,7 +212,16 @@ impl Subagents {
         if over {
             return news;
         }
-        if let Some(call) = items::tool_call(item, &self.cwd) {
+        let pictures = || {
+            let id = item["id"].as_str().unwrap_or_default();
+            let pictures = if started {
+                vec![]
+            } else {
+                pictures::noted(item, id)
+            };
+            pictures.into_iter().map(|picture| said(thread, picture))
+        };
+        if let Some(call) = items::shown(item, &self.cwd, started) {
             if started {
                 self.details
                     .insert(call.call_id.clone(), call.detail.clone());
@@ -227,9 +237,13 @@ impl Subagents {
                 true => self.works(&card),
                 false => self.changed(&card, None, None),
             });
+            news.extend(pictures());
             news.extend(self.catch_up(&threads));
         } else if !started && let Some(rest) = self.texts.finished(item) {
             news.extend(rest.map(|rest| said(thread, rest)));
+            news.extend(self.changed(&card, None, None));
+        } else if pictures().len() > 0 {
+            news.extend(pictures());
             news.extend(self.changed(&card, None, None));
         }
         news

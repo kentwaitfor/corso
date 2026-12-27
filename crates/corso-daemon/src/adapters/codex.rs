@@ -9,6 +9,7 @@ mod endpoint;
 mod form;
 mod history;
 mod hooks;
+mod images;
 mod instructions;
 mod items;
 mod options;
@@ -20,9 +21,11 @@ mod rewind;
 mod server;
 mod setup;
 mod skills;
+mod sleep;
 mod subagents;
 mod texts;
 mod tool_servers;
+mod typing;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -54,6 +57,7 @@ use self::skills::Skill;
 use super::child::{Refusal, lock};
 use super::installed;
 use super::launch::Launch;
+use super::pictures::Album;
 use super::program::for_agent;
 use super::releases::Releases;
 use super::updater;
@@ -103,6 +107,7 @@ pub struct Codex {
     pub endpoint: Option<Arc<Endpoint>>,
     /// The user's own instructions for every agent. Empty if there are none.
     pub instructions: String,
+    pub album: Album,
 }
 
 impl Provider for Codex {
@@ -224,7 +229,7 @@ impl Provider for Codex {
                 };
                 let models = setup::models(&server).await?;
                 let chosen = chosen.filled(&server, &models).await;
-                let told = history::read(&server, session, cwd)
+                let told = history::read(&server, session, cwd, &self.album)
                     .await
                     .map_err(refused)?;
                 let metadata = json!({ "provider": ID, "cwd": cwd });
@@ -254,7 +259,7 @@ impl Provider for Codex {
             let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
                 return Err(missing());
             };
-            let told = history::read(&server, session, cwd).await;
+            let told = history::read(&server, session, cwd, &self.album).await;
             server.close().await;
             let Told {
                 rows, subagents, ..
@@ -531,6 +536,7 @@ impl Codex {
         let talk = Arc::new(Talk {
             conversation: Mutex::new(conversation),
             server,
+            album: self.album.clone(),
             cwd,
             offer,
             has_goals,
@@ -642,6 +648,7 @@ async fn new_thread(
 /// An open conversation.
 struct Talk {
     server: Server,
+    album: Album,
     conversation: Mutex<Conversation>,
     cwd: String,
     offer: Offer,
@@ -676,7 +683,12 @@ async fn listen(
             return;
         };
         let happened = match message {
-            Incoming::Notice { method, params } => {
+            Incoming::Notice { method, mut params } => {
+                if method == "item/completed"
+                    && let Some(item) = params.get_mut("item")
+                {
+                    images::keep(&talk.album, item).await;
+                }
                 talk.background.notice(&method, &params);
                 let (happened, late, stopped) = {
                     let mut conversation = lock(&talk.conversation);
@@ -772,7 +784,7 @@ impl Talk {
     async fn look_back(&self) -> Result<Vec<Row>, ProviderError> {
         let mut unread = self.unread.lock().await;
         if *unread {
-            let told = history::read(&self.server, &self.thread(), &self.cwd)
+            let told = history::read(&self.server, &self.thread(), &self.cwd, &self.album)
                 .await
                 .map_err(refused)?;
             lock(&self.conversation).remember(told.messages, told.known);

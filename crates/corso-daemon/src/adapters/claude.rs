@@ -50,6 +50,7 @@ use self::requests::Ask;
 use self::setup::Version;
 use super::installed::{self, Printed};
 use super::launch::Launch;
+use super::pictures::Album;
 use super::program::{for_agent, installed};
 use super::releases::Releases;
 use super::updater;
@@ -95,6 +96,7 @@ pub struct Claude {
     /// The user's own instructions for every agent. Empty if there are none.
     pub instructions: String,
     pub helper: SharedHelper,
+    pub album: Album,
 }
 
 impl Provider for Claude {
@@ -227,6 +229,7 @@ impl Provider for Claude {
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Past>, ProviderError>> {
         let (session, cwd) = (session.to_owned(), cwd.to_owned());
+        let album = self.album.clone();
         Box::pin(in_files(&self.launch, move |config| {
             let read = || {
                 let metadata = json!({ "provider": ID, "cwd": cwd });
@@ -239,7 +242,7 @@ impl Provider for Claude {
                 };
                 let Replayed {
                     rows, subagents, ..
-                } = replay::read(&file, &cwd)?;
+                } = replay::read(&file, &cwd, &album)?;
                 Ok(Past {
                     metadata,
                     title: transcripts::given_name(&file)?,
@@ -391,11 +394,11 @@ impl Claude {
         });
         let replayed = match earlier.clone() {
             Some(session) => {
-                let cwd = cwd.clone();
+                let (cwd, album) = (cwd.clone(), self.album.clone());
                 in_files(&launch, move |config| {
                     let file = transcripts::find(config, &cwd, &session);
                     let found = file.and_then(|file| match file {
-                        Some(file) => replay::read(&file, &cwd).map(Some),
+                        Some(file) => replay::read(&file, &cwd, &album).map(Some),
                         None => Ok(None),
                     });
                     found.map_err(unreadable)
@@ -430,6 +433,7 @@ impl Claude {
             version,
             disallowed_tools: self.disallowed_tools.clone(),
             shared: self.helper.clone(),
+            album: self.album.clone(),
             state: Mutex::new(State {
                 config,
                 outdated: false,
@@ -478,6 +482,7 @@ struct Talk {
     /// See [`Claude`].
     disallowed_tools: Vec<String>,
     shared: SharedHelper,
+    album: Album,
     /// Events are sent while this is locked, so that they keep their order.
     state: Mutex<State>,
     /// Held while a message goes to Claude or a turn is stopped, so that neither overtakes the
@@ -504,10 +509,13 @@ struct State {
 
 /// Takes over what a helper says until it ends or nobody needs the conversation any more.
 async fn listen(talk: Weak<Talk>, number: u64, mut incoming: mpsc::UnboundedReceiver<Incoming>) {
-    while let Some(message) = incoming.recv().await {
+    while let Some(mut message) = incoming.recv().await {
         let Some(talk) = talk.upgrade() else {
             return;
         };
+        if let Incoming::Message(message) = &mut message {
+            tools::keep_pictures(&talk.album, message).await;
+        }
         let mut state = talk.state.lock().await;
         if state.helper.is_none() || state.helpers != number {
             return;

@@ -2,7 +2,6 @@
 //! [`super::follower`].
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -20,7 +19,6 @@ use super::background::Shells;
 use super::catalog::{self, USUAL};
 use super::form;
 use super::history;
-use super::images;
 use super::link::Binding;
 use super::options::{self, AUTO_ACCEPT};
 use super::prompt::{Prepared, prepare};
@@ -28,6 +26,7 @@ use super::requests::{Reply, Requests, dropped};
 use super::timeline::{CLIENT_ID, FORM, Step};
 use super::wire::{Answer as Data, End, Form, Kind, ModelRef, Permission, Problem, Session};
 use crate::adapters::http::{Api, Failure};
+use crate::adapters::pictures::Album;
 use crate::providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 
 /// How long a stopped turn may go on.
@@ -40,7 +39,7 @@ pub struct Talk {
     pub id: String,
     pub cwd: String,
     /// The daemon's own folder.
-    pub home: PathBuf,
+    pub album: Album,
     /// The conversation as Paseo's plugin knows it.
     pub binding: Binding,
     pub state: Mutex<State>,
@@ -243,12 +242,12 @@ fn milliseconds() -> u64 {
 }
 
 impl Talk {
-    pub fn new(api: Api, cwd: String, home: PathBuf, binding: Binding, state: State) -> Self {
+    pub fn new(api: Api, cwd: String, album: Album, binding: Binding, state: State) -> Self {
         Self {
             api,
             id: state.session.id.clone(),
             cwd,
-            home,
+            album,
             binding,
             state: Mutex::new(state),
             shells: Shells::default(),
@@ -267,13 +266,10 @@ impl Talk {
     }
 
     /// The row for something new. A picture is saved first.
-    pub async fn row(&self, step: Step) -> Item {
+    pub async fn row(&self, step: Step) -> Option<Item> {
         match step {
-            Step::Row(item) => item,
-            Step::Picture(picture) => {
-                let (uri, mime) = (&picture.uri, &picture.mime);
-                images::shown(&self.home, uri, mime, &picture.call, picture.index).await
-            }
+            Step::Row(item) => Some(item),
+            Step::Picture(picture) => picture.shown(&self.album).await,
         }
     }
 
