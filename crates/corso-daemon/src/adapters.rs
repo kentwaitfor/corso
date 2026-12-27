@@ -24,6 +24,7 @@ mod https;
 pub mod icons;
 pub mod identity;
 mod installed;
+mod journal;
 mod kept;
 pub mod launch;
 pub mod leftovers;

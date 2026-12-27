@@ -583,6 +583,15 @@ impl Conversation {
         (before != mode).then(|| self.event(What::Mode(mode.into())))
     }
 
+    /// Whether the result of a stopped turn is still to come.
+    pub fn awaits_end_of_stopped(&self) -> bool {
+        self.interrupted
+    }
+
+    pub fn turn(&self) -> Option<&str> {
+        self.turn.as_ref().map(|turn| &*turn.id)
+    }
+
     /// Whether something runs, asked or not.
     pub fn has_turn(&self) -> bool {
         self.turn.is_some()

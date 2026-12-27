@@ -390,17 +390,11 @@ impl Helper {
     }
 
     /// Stops the turn, and takes back the messages that Claude has not read. `false` if Claude may still begin a message that was sent before.
-    pub async fn interrupt(&self, unread: &[String]) -> bool {
+    pub async fn interrupt(&self, unread: &[String]) -> Result<bool, ProviderError> {
         let unread = json!({ "unread": unread });
-        match self.ask(INTERRUPT_LIMIT, "interrupt", unread).await {
-            Ok(receipt) => receipt["still_queued"]
-                .as_array()
-                .is_none_or(|queued| queued.is_empty()),
-            Err(error) => {
-                tracing::warn!(%error, "Claude did not stop");
-                false
-            }
-        }
+        let receipt = self.ask(INTERRUPT_LIMIT, "interrupt", unread).await?;
+        let queued = receipt["still_queued"].as_array();
+        Ok(queued.is_none_or(|queued| queued.is_empty()))
     }
 
     /// Nobody hears of the conversation any more. `false` if it was closed already.

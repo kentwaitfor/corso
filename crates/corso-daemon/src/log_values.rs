@@ -45,6 +45,15 @@ impl Shared {
         }
         self
     }
+
+    /// The same with all that the object `more` has. `null` says nothing.
+    pub fn and(mut self, more: Value) -> Self {
+        if let Value::Object(more) = more {
+            let more = more.into_iter().filter(|(_, value)| !value.is_null());
+            Arc::make_mut(&mut self.0).extend(more);
+        }
+        self
+    }
 }
 
 impl Debug for Shared {

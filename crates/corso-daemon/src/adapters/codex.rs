@@ -56,12 +56,14 @@ use self::setup::{Defaults, Offer, Preset, Version, some_choice};
 use self::skills::Skill;
 use super::child::{Refusal, lock};
 use super::installed;
+use super::journal::{self, Journal};
 use super::launch::Launch;
 use super::pictures::Album;
 use super::program::for_agent;
 use super::releases::Releases;
 use super::updater;
 use crate::adapters::starting::output_of;
+use crate::log_values::Json;
 use crate::providers::speed::rename_speed;
 use crate::providers::{
     CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
@@ -69,6 +71,8 @@ use crate::providers::{
 };
 
 pub const ID: &str = CODEX;
+/// The part of Paseo that starts Codex, as its log names it.
+const STARTS: &str = "provider-snapshot-manager";
 
 /// How long Codex may take to list its models, as in Paseo.
 const CATALOG_LIMIT: Duration = Duration::from_secs(120);
@@ -193,7 +197,7 @@ impl Provider for Codex {
         search: Search,
     ) -> BoxFuture<'_, Result<Option<Vec<Earlier>>, ProviderError>> {
         Box::pin(async move {
-            let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
+            let Some((server, _)) = start_alone(&self.launch).await? else {
                 return Ok(None);
             };
             let listed = history::list(&server, &search, self.endpoint.as_deref()).await;
@@ -208,7 +212,7 @@ impl Provider for Codex {
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Past>, ProviderError>> {
         Box::pin(async move {
-            let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
+            let Some((server, _)) = start_alone(&self.launch).await? else {
                 return Err(missing());
             };
             let read = async {
@@ -256,7 +260,7 @@ impl Provider for Codex {
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Past, ProviderError>> {
         Box::pin(async move {
-            let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
+            let Some((server, _)) = start_alone(&self.launch).await? else {
                 return Err(missing());
             };
             let told = history::read(&server, session, cwd, &self.album).await;
@@ -278,7 +282,7 @@ impl Provider for Codex {
         away: bool,
     ) -> BoxFuture<'a, Result<(), ProviderError>> {
         Box::pin(async move {
-            let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
+            let Some((server, _)) = start_alone(&self.launch).await? else {
                 return Ok(());
             };
             let done = archive(&server, &session.id, away).await;
@@ -390,7 +394,20 @@ impl Codex {
         let printed = output_of(self.launch.command().arg("--version"));
         let printed = server::installed(printed.await)?;
         Ok(printed.map(|printed| {
-            let known = Version::parse(&String::from_utf8_lossy(&printed.stdout));
+            let printed = String::from_utf8_lossy(&printed.stdout);
+            let known = Version::parse(&printed);
+            for (line, enabled) in [
+                ("auto_review", setup::reviews(known)),
+                ("goals", asides::has_goals(known)),
+            ] {
+                tracing::trace!(
+                    module = STARTS,
+                    provider = ID,
+                    versionOutput = printed.trim(),
+                    enabled,
+                    "provider.codex.config.{line}_resolved"
+                );
+            }
             Installed { known }
         }))
     }
@@ -400,7 +417,7 @@ impl Codex {
         let Some(version) = self.version().await? else {
             return Ok(None);
         };
-        let Some((server, _)) = Server::start(&self.launch, &[]).await? else {
+        let Some((server, _)) = start_alone(&self.launch).await? else {
             return Ok(None);
         };
         let models = setup::models(&server).await?;
@@ -439,6 +456,7 @@ impl Codex {
         if has_goals && !passing {
             arguments.extend(["--enable".into(), "goals".into()]);
         }
+        note_start(&launch, Some(&agent), has_goals && !passing);
         let started = Server::start(&launch, &arguments).await?;
         let (server, incoming) = started.ok_or_else(missing)?;
 
@@ -536,6 +554,7 @@ impl Codex {
         let talk = Arc::new(Talk {
             conversation: Mutex::new(conversation),
             server,
+            journal: Journal::new("codex", ID, &agent),
             album: self.album.clone(),
             cwd,
             offer,
@@ -571,6 +590,26 @@ impl Codex {
             handle: talk,
         })
     }
+}
+
+/// Starts Codex for something other than a conversation.
+async fn start_alone(
+    launch: &Launch,
+) -> Result<Option<(Server, mpsc::UnboundedReceiver<Incoming>)>, ProviderError> {
+    note_start(launch, None, false);
+    Server::start(launch, &[]).await
+}
+
+fn note_start(launch: &Launch, agent: Option<&str>, goals: bool) {
+    let prefix = || json!({ "command": launch.path(), "args": launch.arguments });
+    tracing::trace!(
+        module = STARTS,
+        agentId = agent,
+        provider = ID,
+        launchPrefix = ?Json(prefix()),
+        goalsEnabled = goals,
+        "provider.codex.spawn"
+    );
 }
 
 /// What the next turn of a conversation is started with.
@@ -648,6 +687,7 @@ async fn new_thread(
 /// An open conversation.
 struct Talk {
     server: Server,
+    journal: Journal,
     album: Album,
     conversation: Mutex<Conversation>,
     cwd: String,
@@ -684,6 +724,7 @@ async fn listen(
         };
         let happened = match message {
             Incoming::Notice { method, mut params } => {
+                talk.hears(None, &method, &params);
                 if method == "item/completed"
                     && let Some(item) = params.get_mut("item")
                 {
@@ -693,6 +734,7 @@ async fn listen(
                 let (happened, late, stopped) = {
                     let mut conversation = lock(&talk.conversation);
                     let happened = conversation.notice(&method, &params);
+                    talk.understands(&conversation, &method, &params, &happened);
                     let late = conversation.late_processes();
                     let is_end =
                         |event: &Event| matches!(event.what, What::Ended(Outcome::Canceled { .. }));
@@ -701,7 +743,7 @@ async fn listen(
                 };
                 if !late.is_empty() {
                     let _ending = talk.ending.lock().await;
-                    talk.end_processes(late).await;
+                    talk.end_processes(None, late).await;
                 } else if stopped {
                     // Whoever hears that the turn is over may count on its commands being over.
                     drop(talk.ending.lock().await);
@@ -709,6 +751,7 @@ async fn listen(
                 happened
             }
             Incoming::Request { id, method, params } => {
+                talk.hears(Some(&id), &method, &params);
                 let asked = lock(&talk.conversation).request(id.clone(), &method, &params);
                 let sent = match asked.1 {
                     Response::Later => Ok(()),
@@ -725,7 +768,9 @@ async fn listen(
                 lock(&talk.conversation).lost(&why)
             }
         };
+        let thread = talk.thread();
         for event in happened {
+            talk.journal.tells(Some(&thread), &event);
             if events.send(event).await.is_err() {
                 return;
             }
@@ -734,6 +779,41 @@ async fn listen(
 }
 
 impl Talk {
+    /// Notes what Codex says as it is. Only requests have an `id`.
+    fn hears(&self, id: Option<&Value>, method: &str, params: &Value) {
+        let (thread, turn) = {
+            let conversation = lock(&self.conversation);
+            let turn = conversation.running().map(|(turn, _)| turn);
+            (conversation.thread().to_owned(), turn)
+        };
+        let named = params["turnId"].as_str().or(params["turn"]["id"].as_str());
+        let turn = turn.as_deref().or(named);
+        self.journal.details("raw_event", Some(&thread), turn, || {
+            let mut raw = json!({ "method": method, "params": params });
+            if let Some(id) = id {
+                raw["id"] = id.clone();
+            }
+            json!({ "method": method, "params": params, "rawEvent": raw })
+        });
+    }
+
+    /// Notes what the daemon makes of it, in the daemon's own form.
+    fn understands(
+        &self,
+        conversation: &Conversation,
+        method: &str,
+        params: &Value,
+        happened: &[Event],
+    ) {
+        let turn = conversation.running().map(|(turn, _)| turn);
+        let thread = Some(conversation.thread());
+        self.journal
+            .details("parsed_event", thread, turn.as_deref(), || {
+                let parsed = format!("{happened:?}");
+                json!({ "method": method, "params": params, "parsed": parsed })
+            });
+    }
+
     fn thread(&self) -> String {
         lock(&self.conversation).thread().to_owned()
     }
@@ -742,7 +822,9 @@ impl Talk {
         let Some(events) = self.events.upgrade() else {
             return;
         };
+        let thread = self.thread();
         for event in happened {
+            self.journal.tells(Some(&thread), &event);
             if events.send(event).await.is_err() {
                 return;
             }
@@ -851,6 +933,26 @@ impl Talk {
         {
             return Err(ProviderError("The turn was stopped before it began".into()));
         }
+        let rules = settings.preset.map(Preset::rules);
+        let own = settings.options.get("sandbox_mode").and_then(Value::as_str);
+        let speed = params["serviceTier"].as_str();
+        tracing::info!(
+            module = journal::MODULE,
+            shared = ?self.journal.about(None, Some(turn)),
+            threadId = self.thread(),
+            model = ?Json(&settings.model),
+            modeId = settings.preset.map_or(setup::DEFAULT_MODE, |preset| preset.mode),
+            effort = ?Json(&settings.effort),
+            serviceTier = ?Json(speed.filter(|speed| *speed != "default")),
+            cwd = self.cwd,
+            approvalPolicy = ?Json(rules.map(|(approval, _)| approval)),
+            sandboxPolicyType = ?Json(own.or(rules.map(|(_, sandbox)| sandbox))),
+            hasCollaborationMode = params["collaborationMode"].is_object(),
+            hasOutputSchema = prompt.form.is_some(),
+            hasDeveloperInstructions = !self.instructions.are_empty(),
+            hasCodexConfig = params["config"].is_object(),
+            "Starting Codex app-server turn"
+        );
         lock(&self.conversation).begin(turn, prompt);
         let started = self.server.ask_within(TURN_LIMIT, "turn/start", params);
         let started = match started.await {
@@ -1002,18 +1104,28 @@ impl Talk {
             Err(Refusal::Ended | Refusal::Lost(_)) => return Ok(()),
             Err(error) => return Err(refused(error)),
         }
-        self.end_processes(processes).await;
+        self.end_processes(Some(native), processes).await;
         Ok(())
     }
 
-    /// Ends commands that Codex left running. Only called with `ending` held.
-    async fn end_processes(&self, processes: Vec<String>) {
+    /// Ends commands that Codex left running after `turn`, which is its own name for it. Only called with `ending` held.
+    async fn end_processes(&self, turn: Option<&str>, processes: Vec<String>) {
         for process in processes {
             let params = json!({ "threadId": self.thread(), "processId": process });
             let method = "thread/backgroundTerminals/terminate";
             let ended = self.server.ask_within(COMMAND_END_LIMIT, method, params);
-            if let Err(error) = ended.await {
-                tracing::warn!(%error, process, "a stopped turn's command may still run");
+            match ended.await {
+                Ok(answer) => tracing::info!(
+                    module = journal::MODULE,
+                    shared = ?self.journal.about(None, turn),
+                    threadId = self.thread(),
+                    processId = process,
+                    terminated = ?Json(&answer["terminated"]),
+                    "provider.codex.interrupt.terminal_terminated"
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, process, "a stopped turn's command may still run");
+                }
             }
         }
     }

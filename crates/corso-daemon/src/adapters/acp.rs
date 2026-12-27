@@ -24,6 +24,7 @@ use self::offer::Offer;
 use self::server::{Errors, Incoming, Refused, Server, failed};
 use self::talk::{Start, Talk, read_file, write_file};
 use super::installed;
+use super::journal::Journal;
 use super::launch::Launch;
 use super::program::for_agent;
 use super::shapes::Shape::{self, Fields, Flag};
@@ -224,6 +225,7 @@ impl Acp {
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.launch, &opening);
         let Opening {
+            agent,
             cwd,
             config,
             title,
@@ -254,6 +256,7 @@ impl Acp {
         let accepts = options.get(ACCEPT) == Some(&true.into());
         let names = tool_servers.keys().cloned().collect();
         let start = Start {
+            journal: Journal::new("acp", &self.id, &agent),
             server,
             can,
             conversation: Conversation::new(names, accepts, wanted.clone()),

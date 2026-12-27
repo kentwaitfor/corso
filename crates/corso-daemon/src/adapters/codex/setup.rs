@@ -37,6 +37,7 @@ impl Version {
 /// What a mode lets Codex do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Preset {
+    pub mode: &'static str,
     approval: &'static str,
     sandbox: &'static str,
     reviewer: &'static str,
@@ -44,11 +45,16 @@ pub struct Preset {
 
 impl Preset {
     pub fn of(mode: &str) -> Result<Self, ProviderError> {
-        let (approval, sandbox, reviewer) = match mode {
-            "read-only" => ("on-request", "read-only", "user"),
-            "auto" => ("on-request", "workspace-write", "user"),
-            "auto-review" => ("on-request", "workspace-write", "auto_review"),
-            "full-access" => ("never", "danger-full-access", "user"),
+        let (mode, approval, sandbox, reviewer) = match mode {
+            "read-only" => ("read-only", "on-request", "read-only", "user"),
+            "auto" => ("auto", "on-request", "workspace-write", "user"),
+            "auto-review" => (
+                "auto-review",
+                "on-request",
+                "workspace-write",
+                "auto_review",
+            ),
+            "full-access" => ("full-access", "never", "danger-full-access", "user"),
             _ => {
                 return Err(ProviderError(format!(
                     "Invalid Codex mode \"{mode}\". Valid modes are: read-only, auto, \
@@ -57,10 +63,16 @@ impl Preset {
             }
         };
         Ok(Self {
+            mode,
             approval,
             sandbox,
             reviewer,
         })
+    }
+
+    /// When the user is asked, and what Codex may change without that.
+    pub fn rules(self) -> (&'static str, &'static str) {
+        (self.approval, self.sandbox)
     }
 
     /// Adds the mode to a new conversation. The user's own options win.
@@ -101,6 +113,11 @@ impl Preset {
     }
 }
 
+/// Whether a second model can answer approval questions.
+pub fn reviews(version: Option<Version>) -> bool {
+    version.is_none_or(|version| version >= REVIEWS_SINCE)
+}
+
 pub fn modes(version: Option<Version>) -> Vec<Mode> {
     let mode = |id: &str, label: &str, description: &str, icon: &str, tier: &str| Mode {
         id: id.into(),
@@ -118,7 +135,7 @@ pub fn modes(version: Option<Version>) -> Vec<Mode> {
         "Shield",
         "moderate",
     )];
-    if version.is_none_or(|version| version >= REVIEWS_SINCE) {
+    if reviews(version) {
         modes.push(mode(
             "auto-review",
             "Auto-review",
