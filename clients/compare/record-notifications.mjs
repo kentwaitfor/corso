@@ -1,6 +1,6 @@
 // Lets made-up daemons tell the original app something, and writes down what it shows through a made-up system, what a
 // click opens, and what stands on the icons. No notification comes onto a screen. The Rust client has to do the same:
-// see paseo-notifications/tests/original.rs.
+// see corso-notifications/tests/original.rs.
 //
 //   node record-notifications.mjs <Paseo's source, at the version of the port> <file> [--stories 200] [--seed 1]
 

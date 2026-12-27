@@ -1,8 +1,8 @@
 // Writes down how the original app keeps the tabs of workspaces after random stories, and which tabs it
-// has again after its next start, for the tests of paseo-workspaces. That code is in no package, so this
+// has again after its next start, for the tests of corso-workspaces. That code is in no package, so this
 // needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-layouts.mjs <clone> [--stories 80] [--seed 1] > ../paseo-workspaces/tests/original-layouts.jsonl
+//   node record-layouts.mjs <clone> [--stories 80] [--seed 1] > ../corso-workspaces/tests/original-layouts.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import { existsSync } from "node:fs";

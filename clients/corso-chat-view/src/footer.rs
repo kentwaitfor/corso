@@ -1,0 +1,214 @@
+//! What stands at the end of a turn.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use corso_chat::Footer;
+use corso_client::chat::{Content, Time};
+use corso_ui::control::Control;
+use corso_ui::elapsed::{Elapsed, duration};
+use corso_ui::loader::SyncedLoader;
+use corso_ui::names::{Name, Named};
+use corso_ui::pointer::Pointer;
+use corso_ui::theme::ActiveTheme;
+use gpui::prelude::*;
+use gpui::{App, Context, Pixels, Role, SharedString, Stateful, Task, Window, div, px, relative};
+use gpui::{Div, IntoElement};
+use jiff::Zoned;
+
+use crate::copy::CopyButton;
+use crate::names;
+use crate::stats::StatsButton;
+use crate::when::when;
+
+/// The size of texts that tell about messages.
+pub(crate) const DETAILS: Pixels = px(13.);
+const HEIGHT: Pixels = px(24.);
+/// The free space at its end.
+pub(crate) const SPACE_BELOW: Pixels = px(32.);
+/// How long a tap shows when a turn ended.
+const REVEAL: Duration = Duration::from_secs(3);
+
+/// The time where the user is.
+pub(crate) type Clock = Rc<dyn Fn(&App) -> Zoned>;
+
+fn slot() -> Div {
+    div()
+        .mt_5()
+        .pb(SPACE_BELOW)
+        .w_full()
+        .min_h(HEIGHT + SPACE_BELOW)
+        .flex()
+        .items_center()
+}
+
+/// A button as high as the row.
+fn action(button: impl IntoElement) -> Div {
+    div()
+        .h(HEIGHT)
+        .flex()
+        .flex_none()
+        .items_center()
+        .child(button)
+}
+
+/// `fork` is the button that goes on from here in another chat.
+pub(crate) fn completed(
+    footer: &Footer,
+    fork: Option<Control>,
+    now: &Zoned,
+    cx: &App,
+) -> Stateful<Div> {
+    let replies = footer.replies.clone();
+    let copies = !replies.is_empty();
+    let copy = CopyButton::new(names::copy_turn(&footer.id), "Copy turn", move || {
+        let replies = replies.iter().filter_map(|row| match &row.content {
+            Content::Reply(reply) => Some(reply.text.as_str()),
+            _ => None,
+        });
+        replies.collect::<Vec<_>>().join("\n\n")
+    });
+    let label = footer.timing.map(|timing| Label {
+        name: names::turn_time(&footer.id),
+        took: timing
+            .took
+            .map(|took| format!("Worked for {}", duration(took)).into()),
+        ended: when(timing.ended, now).into(),
+        is_finger: Pointer::of(cx).is_finger(),
+    });
+    slot()
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .items_start()
+                .gap_2()
+                .min_h(HEIGHT)
+                .when(copies, |row| {
+                    let copy = div().flex_none().ml(px(-4.)).child(copy);
+                    row.child(action(copy))
+                })
+                .children(fork.map(action))
+                .when(!footer.metrics.is_empty(), |row| {
+                    let stats = StatsButton::new(&footer.id, &footer.metrics);
+                    row.child(action(stats))
+                })
+                .children(label),
+        )
+        .named(names::footer(&footer.id))
+}
+
+/// How long a turn took, and in its place when it ended while the mouse is on it or after a tap.
+#[derive(IntoElement)]
+struct Label {
+    name: Name,
+    took: Option<SharedString>,
+    ended: SharedString,
+    is_finger: bool,
+}
+
+/// Set for a while after a tap.
+type Tapped = Option<Task<()>>;
+
+impl RenderOnce for Label {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            name,
+            took,
+            ended,
+            is_finger,
+        } = self;
+        let label = |text: SharedString| {
+            div()
+                .w_full()
+                .flex_none()
+                .text_size(DETAILS)
+                .text_color(cx.theme().colors.foreground_muted)
+                .child(text)
+        };
+        let place = div().flex_1().min_w_0().min_h(HEIGHT).flex().items_center();
+        let Some(took) = took else {
+            return place.child(label(ended)).named(name);
+        };
+        let spoken = format!("{took}, ended {ended}");
+        let (took, ended) = (label(took), label(ended).ml(relative(-1.)));
+        let key = SharedString::from(name.as_str().to_owned());
+        let tapped = window.use_keyed_state(key.clone(), cx, |_, _| Tapped::None);
+        let (took, ended) = if is_finger {
+            match tapped.read(cx) {
+                Some(_) => (took.opacity(0.), ended),
+                None => (took, ended.opacity(0.)),
+            }
+        } else {
+            (
+                took.group_hover(key.clone(), |style| style.opacity(0.)),
+                ended
+                    .opacity(0.)
+                    .group_hover(key.clone(), |style| style.opacity(1.)),
+            )
+        };
+        place
+            .group(key)
+            .child(took)
+            .child(ended)
+            .named(name)
+            .role(Role::Button)
+            .aria_label(spoken)
+            .when(is_finger, |label| {
+                label.on_click(move |_, _, cx| {
+                    tapped.update(cx, |tapped, cx| {
+                        *tapped = tapped.is_none().then(|| Self::untap(cx));
+                        cx.notify();
+                    });
+                })
+            })
+    }
+}
+
+impl Label {
+    fn untap(cx: &Context<Tapped>) -> Task<()> {
+        let wait = cx.background_executor().timer(REVEAL);
+        cx.spawn(async move |tapped, cx| {
+            wait.await;
+            let _ = tapped.update(cx, |tapped, cx| {
+                *tapped = None;
+                cx.notify();
+            });
+        })
+    }
+}
+
+pub(crate) fn working(
+    fork: Option<Control>,
+    since: Option<Time>,
+    clock: Clock,
+    cx: &App,
+) -> Stateful<Div> {
+    slot()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .h(HEIGHT)
+                .child(
+                    div()
+                        .ml(px(-2.))
+                        .child(SyncedLoader::new(px(14.), cx.theme().colors.foreground)),
+                )
+                .children(fork)
+                .children(since.map(|since| elapsed(since, clock, cx))),
+        )
+        .named(names::WORKING)
+}
+
+/// How long the turn has been running.
+fn elapsed(since: Time, clock: Clock, cx: &App) -> Stateful<Div> {
+    div()
+        .text_size(DETAILS)
+        .text_color(cx.theme().colors.foreground_muted)
+        .child(Elapsed::new(move |cx| {
+            since.until(clock(cx).timestamp().as_millisecond())
+        }))
+        .named(names::WORKING_ELAPSED)
+}

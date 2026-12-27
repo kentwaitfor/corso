@@ -1,6 +1,6 @@
 ---
 name: record-decision
-description: "Write, change or review an architecture decision record (ADR) of paseo-rust-gpui in docs/adr. Helps to tell whether a choice needs one, to compare the options fairly, and to get the maintainer's decision."
+description: "Write, change or review an architecture decision record (ADR) of Corso in docs/adr. Helps to tell whether a choice needs one, to compare the options fairly, and to get the maintainer's decision."
 ---
 
 # Record a decision

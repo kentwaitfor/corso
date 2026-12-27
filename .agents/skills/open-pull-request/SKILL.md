@@ -1,6 +1,6 @@
 ---
 name: open-pull-request
-description: "Prepare, open or update a pull request to paseo-rust-gpui, from a fork or from a branch of the repository. Covers the accepted issue, the checks, the title, the template and what happens until the merge."
+description: "Prepare, open or update a pull request to Corso, from a fork or from a branch of the repository. Covers the accepted issue, the checks, the title, the template and what happens until the merge."
 ---
 
 # Open a pull request
@@ -60,7 +60,7 @@ it works for, and pushes only after they agree.
 
 ```sh
 git push -u origin <branch>
-gh pr create --repo kentwaitfor/paseo-rust-gpui --base main --title "fix: ..." --body-file description.md
+gh pr create --repo kentwaitfor/corso --base main --title "fix: ..." --body-file description.md
 ```
 
 From a fork, add `--head <account>:<branch>`. If the branch has an open pull request already, push to it and use

@@ -1,5 +1,5 @@
 // Sends random revisions of changed files to the original client, and writes down the bytes and what it made of them.
-// The Rust client has to make the same: see paseo-changes/tests/original.rs.
+// The Rust client has to make the same: see corso-changes/tests/original.rs.
 //
 //   node record-changes.mjs <Paseo's source, at the version of the port> <file> [--stories 150] [--seed 1]
 

@@ -1,5 +1,5 @@
 // Plays random chats to the part of the original app that makes the rows of a chat, and writes down
-// the rows. The Rust client has to make the same: see paseo-client/tests/chat.rs.
+// the rows. The Rust client has to make the same: see corso-client/tests/chat.rs.
 //
 //   node record-chat.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 

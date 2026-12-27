@@ -1,6 +1,6 @@
 ---
 name: report-issue
-description: "Report a bug or suggest a change to paseo-rust-gpui: sort out whether it belongs here, check for an existing issue, and fill in the Bug or Proposal form without private details. Security problems go to a private report."
+description: "Report a bug or suggest a change to Corso: sort out whether it belongs here, check for an existing issue, and fill in the Bug or Proposal form without private details. Security problems go to a private report."
 ---
 
 # Report an issue
@@ -22,7 +22,7 @@ Two pages may already have the answer: [the scope list](../../../docs/scope/READ
 ## Has somebody reported it?
 
 ```sh
-gh issue list --repo kentwaitfor/paseo-rust-gpui --state all --search "terminal empty restart"
+gh issue list --repo kentwaitfor/corso --state all --search "terminal empty restart"
 ```
 
 Try two or three different words. If you find it, a comment with your new facts helps more than a second issue.
@@ -56,11 +56,11 @@ It was made for pull requests and says so in its output, but it reads any text. 
 
 An AI tool shows the finished title and text first, and sends nothing before the person agrees.
 
-- **In the browser, for everybody:** open the [bug form](https://github.com/kentwaitfor/paseo-rust-gpui/issues/new?template=bug.yml)
-  or the [proposal form](https://github.com/kentwaitfor/paseo-rust-gpui/issues/new?template=proposal.yml) and paste the
+- **In the browser, for everybody:** open the [bug form](https://github.com/kentwaitfor/corso/issues/new?template=bug.yml)
+  or the [proposal form](https://github.com/kentwaitfor/corso/issues/new?template=proposal.yml) and paste the
   answers. GitHub sets the label.
 - **With `gh`:** it knows no forms. Put each question of the form as a `###` heading above its answer, and run
-  `gh issue create --repo kentwaitfor/paseo-rust-gpui --title "..." --body-file issue.md`. Add `--label bug` or
+  `gh issue create --repo kentwaitfor/corso --title "..." --body-file issue.md`. Add `--label bug` or
   `--label enhancement` only if you have the rights to set labels.
 
 Set no other label. `accepted` is the maintainer's answer, and a pull request has to wait for it, even if the fix is

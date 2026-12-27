@@ -35,17 +35,17 @@ paseo packages/server/src/server/websocket/
 paseo packages/server/src/server/wire-compat*
 paseo packages/server/src/server/wire-error*
 paseo packages/server/src/server/worker-owner-endpoint*
-ours  crates/paseo-core/src/access.rs
-ours  crates/paseo-core/src/copies.rs
-ours  crates/paseo-daemon/src/adapters/https.rs
-ours  crates/paseo-daemon/src/adapters/listening.rs
-ours  crates/paseo-daemon/src/adapters/owner_socket.rs
-ours  crates/paseo-daemon/src/config/access.rs
-ours  crates/paseo-daemon/src/config/host_names.rs
-ours  crates/paseo-daemon/src/config/proxies.rs
-ours  crates/paseo-daemon/src/connections*
-ours  crates/paseo-daemon/src/passwords.rs
-ours  crates/paseo-daemon/src/updates*
+ours  crates/corso-core/src/access.rs
+ours  crates/corso-core/src/copies.rs
+ours  crates/corso-daemon/src/adapters/https.rs
+ours  crates/corso-daemon/src/adapters/listening.rs
+ours  crates/corso-daemon/src/adapters/owner_socket.rs
+ours  crates/corso-daemon/src/config/access.rs
+ours  crates/corso-daemon/src/config/host_names.rs
+ours  crates/corso-daemon/src/config/proxies.rs
+ours  crates/corso-daemon/src/connections*
+ours  crates/corso-daemon/src/passwords.rs
+ours  crates/corso-daemon/src/updates*
 
 ### Pairing and relay
 paseo packages/relay/
@@ -55,12 +55,12 @@ paseo packages/server/src/server/daemon-keypair*
 paseo packages/server/src/server/pairing-offer*
 paseo packages/server/src/server/pairing-qr*
 paseo packages/server/src/server/relay-*
-ours  crates/paseo-daemon/src/adapters/identity.rs
-ours  crates/paseo-daemon/src/adapters/relay_socket.rs
-ours  crates/paseo-daemon/src/config/relay.rs
-ours  crates/paseo-daemon/src/connections/pairing*
-ours  crates/paseo-daemon/src/connections/relay*
-ours  crates/paseo-relay/
+ours  crates/corso-daemon/src/adapters/identity.rs
+ours  crates/corso-daemon/src/adapters/relay_socket.rs
+ours  crates/corso-daemon/src/config/relay.rs
+ours  crates/corso-daemon/src/connections/pairing*
+ours  crates/corso-daemon/src/connections/relay*
+ours  crates/corso-relay/
 
 ### Agents
 paseo packages/server/src/server/agent-attention-policy*
@@ -108,26 +108,26 @@ paseo packages/server/src/server/session/agent-config/
 paseo packages/server/src/server/session/agent-queue-source*
 paseo packages/server/src/server/session/agent-updates/
 paseo packages/server/src/server/session/legacy-rewind-epoch/
-ours  crates/paseo-core/src/agents*
-ours  crates/paseo-core/src/asking.rs
-ours  crates/paseo-core/src/watches*
-ours  crates/paseo-daemon/src/adapters/storage/moving.rs
-ours  crates/paseo-daemon/src/agents*
-ours  crates/paseo-daemon/src/connections/agent_making.rs
-ours  crates/paseo-daemon/src/connections/agent_requests.rs
-ours  crates/paseo-daemon/src/connections/change_requests.rs
-ours  crates/paseo-daemon/src/connections/describe_agent.rs
-ours  crates/paseo-daemon/src/connections/import_requests.rs
-ours  crates/paseo-daemon/src/connections/keeping_requests.rs
-ours  crates/paseo-daemon/src/connections/lists/agents.rs
-ours  crates/paseo-daemon/src/connections/outbox/agents.rs
-ours  crates/paseo-daemon/src/connections/queue_requests.rs
-ours  crates/paseo-daemon/src/connections/requests/agents.rs
-ours  crates/paseo-daemon/src/connections/retiring.rs
-ours  crates/paseo-daemon/src/connections/subagent_requests.rs
-ours  crates/paseo-daemon/src/followers.rs
-ours  crates/paseo-daemon/src/older_agents.rs
-ours  crates/paseo-daemon/src/watches*
+ours  crates/corso-core/src/agents*
+ours  crates/corso-core/src/asking.rs
+ours  crates/corso-core/src/watches*
+ours  crates/corso-daemon/src/adapters/storage/moving.rs
+ours  crates/corso-daemon/src/agents*
+ours  crates/corso-daemon/src/connections/agent_making.rs
+ours  crates/corso-daemon/src/connections/agent_requests.rs
+ours  crates/corso-daemon/src/connections/change_requests.rs
+ours  crates/corso-daemon/src/connections/describe_agent.rs
+ours  crates/corso-daemon/src/connections/import_requests.rs
+ours  crates/corso-daemon/src/connections/keeping_requests.rs
+ours  crates/corso-daemon/src/connections/lists/agents.rs
+ours  crates/corso-daemon/src/connections/outbox/agents.rs
+ours  crates/corso-daemon/src/connections/queue_requests.rs
+ours  crates/corso-daemon/src/connections/requests/agents.rs
+ours  crates/corso-daemon/src/connections/retiring.rs
+ours  crates/corso-daemon/src/connections/subagent_requests.rs
+ours  crates/corso-daemon/src/followers.rs
+ours  crates/corso-daemon/src/older_agents.rs
+ours  crates/corso-daemon/src/watches*
 
 ### Timeline
 paseo packages/server/src/server/agent/agent-stream-coalescer*
@@ -137,14 +137,14 @@ paseo packages/server/src/server/agent/chat-search/
 paseo packages/server/src/server/agent/projected-timeline-contract*
 paseo packages/server/src/server/agent/timeline*
 paseo packages/server/src/server/selective-timeline-delivery*
-ours  crates/paseo-core/src/timeline*
-ours  crates/paseo-daemon/src/connections/lists/timelines.rs
-ours  crates/paseo-daemon/src/connections/outbox/conversations.rs
-ours  crates/paseo-daemon/src/connections/pieces.rs
-ours  crates/paseo-daemon/src/connections/rows.rs
-ours  crates/paseo-daemon/src/connections/timeline_requests.rs
-ours  crates/paseo-daemon/src/connections/written.rs
-ours  crates/paseo-daemon/src/updates/conversations.rs
+ours  crates/corso-core/src/timeline*
+ours  crates/corso-daemon/src/connections/lists/timelines.rs
+ours  crates/corso-daemon/src/connections/outbox/conversations.rs
+ours  crates/corso-daemon/src/connections/pieces.rs
+ours  crates/corso-daemon/src/connections/rows.rs
+ours  crates/corso-daemon/src/connections/timeline_requests.rs
+ours  crates/corso-daemon/src/connections/written.rs
+ours  crates/corso-daemon/src/updates/conversations.rs
 
 ### Tools that agents use
 paseo packages/server/src/server/agent/agent-caller-policy*
@@ -156,13 +156,13 @@ paseo packages/server/src/server/agent/tools/
 paseo packages/server/src/server/config-tools*
 paseo packages/server/src/server/loopback-agent-endpoint*
 paseo packages/server/src/server/tools-config*
-ours  crates/paseo-daemon/src/adapters/equipped.rs
-ours  crates/paseo-daemon/src/agent_keys.rs
-ours  crates/paseo-daemon/src/agent_tools*
-ours  crates/paseo-daemon/src/connections/agent_door.rs
-ours  crates/paseo-daemon/src/connections/provider_tools.rs
-ours  crates/paseo-daemon/src/connections/tool_requests.rs
-ours  crates/paseo-daemon/src/connections/workspace_tools.rs
+ours  crates/corso-daemon/src/adapters/equipped.rs
+ours  crates/corso-daemon/src/agent_keys.rs
+ours  crates/corso-daemon/src/agent_tools*
+ours  crates/corso-daemon/src/connections/agent_door.rs
+ours  crates/corso-daemon/src/connections/provider_tools.rs
+ours  crates/corso-daemon/src/connections/tool_requests.rs
+ours  crates/corso-daemon/src/connections/workspace_tools.rs
 
 ### Rules for all providers
 paseo packages/server/src/executable-resolution/
@@ -196,45 +196,45 @@ paseo packages/server/src/server/bootstrap-provider-availability*
 paseo packages/server/src/server/session/provider/
 paseo packages/server/src/utils/launch-wrap*
 paseo packages/server/src/utils/tool-call-parsers*
-ours  crates/paseo-core/src/pictures.rs
-ours  crates/paseo-core/src/program_updates.rs
-ours  crates/paseo-daemon/src/adapters/catalog_file.rs
-ours  crates/paseo-daemon/src/adapters/child.rs
-ours  crates/paseo-daemon/src/adapters/configured.rs
-ours  crates/paseo-daemon/src/adapters/installed.rs
-ours  crates/paseo-daemon/src/adapters/leftovers.rs
-ours  crates/paseo-daemon/src/adapters/mock*
-ours  crates/paseo-daemon/src/adapters/program.rs
-ours  crates/paseo-daemon/src/adapters/releases.rs
-ours  crates/paseo-daemon/src/adapters/shapes.rs
-ours  crates/paseo-daemon/src/adapters/shrink.rs
-ours  crates/paseo-daemon/src/adapters/updater.rs
-ours  crates/paseo-daemon/src/catalogs.rs
-ours  crates/paseo-daemon/src/config/profiles.rs
-ours  crates/paseo-daemon/src/config/providers.rs
-ours  crates/paseo-daemon/src/connections/outbox/programs.rs
-ours  crates/paseo-daemon/src/connections/program_requests.rs
-ours  crates/paseo-daemon/src/connections/provider_requests.rs
-ours  crates/paseo-daemon/src/connections/requests/providers.rs
-ours  crates/paseo-daemon/src/installations.rs
-ours  crates/paseo-daemon/src/program_updates.rs
-ours  crates/paseo-daemon/src/providers.rs
+ours  crates/corso-core/src/pictures.rs
+ours  crates/corso-core/src/program_updates.rs
+ours  crates/corso-daemon/src/adapters/catalog_file.rs
+ours  crates/corso-daemon/src/adapters/child.rs
+ours  crates/corso-daemon/src/adapters/configured.rs
+ours  crates/corso-daemon/src/adapters/installed.rs
+ours  crates/corso-daemon/src/adapters/leftovers.rs
+ours  crates/corso-daemon/src/adapters/mock*
+ours  crates/corso-daemon/src/adapters/program.rs
+ours  crates/corso-daemon/src/adapters/releases.rs
+ours  crates/corso-daemon/src/adapters/shapes.rs
+ours  crates/corso-daemon/src/adapters/shrink.rs
+ours  crates/corso-daemon/src/adapters/updater.rs
+ours  crates/corso-daemon/src/catalogs.rs
+ours  crates/corso-daemon/src/config/profiles.rs
+ours  crates/corso-daemon/src/config/providers.rs
+ours  crates/corso-daemon/src/connections/outbox/programs.rs
+ours  crates/corso-daemon/src/connections/program_requests.rs
+ours  crates/corso-daemon/src/connections/provider_requests.rs
+ours  crates/corso-daemon/src/connections/requests/providers.rs
+ours  crates/corso-daemon/src/installations.rs
+ours  crates/corso-daemon/src/program_updates.rs
+ours  crates/corso-daemon/src/providers.rs
 
 ### Claude
 paseo packages/server/src/server/agent/providers/claude/
-ours  crates/paseo-daemon/claude-helper/
-ours  crates/paseo-daemon/src/adapters/claude*
+ours  crates/corso-daemon/claude-helper/
+ours  crates/corso-daemon/src/adapters/claude*
 
 ### Codex
 paseo packages/server/src/server/agent/providers/codex*
-ours  crates/paseo-daemon/src/adapters/codex*
+ours  crates/corso-daemon/src/adapters/codex*
 
 ### OpenCode
 paseo packages/server/src/server/agent/opencode-reasoning*
 paseo packages/server/src/server/agent/providers/opencode-bridge*
 paseo packages/server/src/server/agent/providers/opencode-v2*
 paseo packages/server/src/server/agent/providers/opencode/
-ours  crates/paseo-daemon/src/adapters/opencode*
+ours  crates/corso-daemon/src/adapters/opencode*
 
 ### ACP and Antigravity
 paseo packages/plugin/src/server/acp*
@@ -242,8 +242,8 @@ paseo packages/server/src/server/agent/providers/acp-*
 paseo packages/server/src/server/agent/providers/generic-acp-agent*
 paseo packages/server/src/server/agent/respectful-acp-probing*
 paseo plugins/antigravity-provider/
-ours  crates/paseo-daemon/src/adapters/acp*
-ours  crates/paseo-daemon/src/adapters/antigravity*
+ours  crates/corso-daemon/src/adapters/acp*
+ours  crates/corso-daemon/src/adapters/antigravity*
 
 ### Workspaces and worktrees
 paseo packages/server/src/server/archive/
@@ -283,44 +283,44 @@ paseo packages/server/src/utils/worktree-base-ref*
 paseo packages/server/src/utils/worktree-metadata*
 paseo packages/server/src/utils/worktree-path*
 paseo packages/server/src/utils/worktree.*
-ours  crates/paseo-core/src/git/includes.rs
-ours  crates/paseo-core/src/git/making*
-ours  crates/paseo-core/src/git/note.rs
-ours  crates/paseo-core/src/git/worktrees.rs
-ours  crates/paseo-core/src/icons.rs
-ours  crates/paseo-core/src/names.rs
-ours  crates/paseo-core/src/workspaces*
-ours  crates/paseo-daemon/src/adapters/folder/removing.rs
-ours  crates/paseo-daemon/src/adapters/git/making*
-ours  crates/paseo-daemon/src/adapters/git/removing.rs
-ours  crates/paseo-daemon/src/adapters/git/worktrees.rs
-ours  crates/paseo-daemon/src/adapters/icons.rs
-ours  crates/paseo-daemon/src/adapters/registry*
-ours  crates/paseo-daemon/src/connections/archives.rs
-ours  crates/paseo-daemon/src/connections/clearing.rs
-ours  crates/paseo-daemon/src/connections/creations.rs
-ours  crates/paseo-daemon/src/connections/describe.rs
-ours  crates/paseo-daemon/src/connections/describe/
-ours  crates/paseo-daemon/src/connections/label_requests.rs
-ours  crates/paseo-daemon/src/connections/lanes.rs
-ours  crates/paseo-daemon/src/connections/lists/labels.rs
-ours  crates/paseo-daemon/src/connections/lists/projects.rs
-ours  crates/paseo-daemon/src/connections/lists/workspaces.rs
-ours  crates/paseo-daemon/src/connections/merge_archives.rs
-ours  crates/paseo-daemon/src/connections/naming.rs
-ours  crates/paseo-daemon/src/connections/new_worktrees.rs
-ours  crates/paseo-daemon/src/connections/outbox/archives.rs
-ours  crates/paseo-daemon/src/connections/outbox/icons.rs
-ours  crates/paseo-daemon/src/connections/outbox/labels.rs
-ours  crates/paseo-daemon/src/connections/outbox/workspaces.rs
-ours  crates/paseo-daemon/src/connections/project_requests*
-ours  crates/paseo-daemon/src/connections/projectless.rs
-ours  crates/paseo-daemon/src/connections/recoveries.rs
-ours  crates/paseo-daemon/src/connections/requests/workspaces.rs
-ours  crates/paseo-daemon/src/connections/workspace_requests.rs
-ours  crates/paseo-daemon/src/connections/worktree_archives.rs
-ours  crates/paseo-daemon/src/icons.rs
-ours  crates/paseo-daemon/src/workspaces*
+ours  crates/corso-core/src/git/includes.rs
+ours  crates/corso-core/src/git/making*
+ours  crates/corso-core/src/git/note.rs
+ours  crates/corso-core/src/git/worktrees.rs
+ours  crates/corso-core/src/icons.rs
+ours  crates/corso-core/src/names.rs
+ours  crates/corso-core/src/workspaces*
+ours  crates/corso-daemon/src/adapters/folder/removing.rs
+ours  crates/corso-daemon/src/adapters/git/making*
+ours  crates/corso-daemon/src/adapters/git/removing.rs
+ours  crates/corso-daemon/src/adapters/git/worktrees.rs
+ours  crates/corso-daemon/src/adapters/icons.rs
+ours  crates/corso-daemon/src/adapters/registry*
+ours  crates/corso-daemon/src/connections/archives.rs
+ours  crates/corso-daemon/src/connections/clearing.rs
+ours  crates/corso-daemon/src/connections/creations.rs
+ours  crates/corso-daemon/src/connections/describe.rs
+ours  crates/corso-daemon/src/connections/describe/
+ours  crates/corso-daemon/src/connections/label_requests.rs
+ours  crates/corso-daemon/src/connections/lanes.rs
+ours  crates/corso-daemon/src/connections/lists/labels.rs
+ours  crates/corso-daemon/src/connections/lists/projects.rs
+ours  crates/corso-daemon/src/connections/lists/workspaces.rs
+ours  crates/corso-daemon/src/connections/merge_archives.rs
+ours  crates/corso-daemon/src/connections/naming.rs
+ours  crates/corso-daemon/src/connections/new_worktrees.rs
+ours  crates/corso-daemon/src/connections/outbox/archives.rs
+ours  crates/corso-daemon/src/connections/outbox/icons.rs
+ours  crates/corso-daemon/src/connections/outbox/labels.rs
+ours  crates/corso-daemon/src/connections/outbox/workspaces.rs
+ours  crates/corso-daemon/src/connections/project_requests*
+ours  crates/corso-daemon/src/connections/projectless.rs
+ours  crates/corso-daemon/src/connections/recoveries.rs
+ours  crates/corso-daemon/src/connections/requests/workspaces.rs
+ours  crates/corso-daemon/src/connections/workspace_requests.rs
+ours  crates/corso-daemon/src/connections/worktree_archives.rs
+ours  crates/corso-daemon/src/icons.rs
+ours  crates/corso-daemon/src/workspaces*
 
 ### Git and diffs
 paseo packages/server/src/git-metadata/
@@ -340,15 +340,15 @@ paseo packages/server/src/utils/build-metadata-prompt*
 paseo packages/server/src/utils/checkout-*
 paseo packages/server/src/utils/git-*
 paseo packages/server/src/utils/run-git-command*
-ours  crates/paseo-core/src/git*
-ours  crates/paseo-daemon/src/adapters/git.rs
-ours  crates/paseo-daemon/src/adapters/git/
-ours  crates/paseo-daemon/src/connections/agent_commands.rs
-ours  crates/paseo-daemon/src/connections/outbox/checkouts.rs
-ours  crates/paseo-daemon/src/connections/requests/git*
-ours  crates/paseo-daemon/src/connections/watching.rs
-ours  crates/paseo-daemon/src/connections/wording.rs
-ours  crates/paseo-daemon/src/live_diffs.rs
+ours  crates/corso-core/src/git*
+ours  crates/corso-daemon/src/adapters/git.rs
+ours  crates/corso-daemon/src/adapters/git/
+ours  crates/corso-daemon/src/connections/agent_commands.rs
+ours  crates/corso-daemon/src/connections/outbox/checkouts.rs
+ours  crates/corso-daemon/src/connections/requests/git*
+ours  crates/corso-daemon/src/connections/watching.rs
+ours  crates/corso-daemon/src/connections/wording.rs
+ours  crates/corso-daemon/src/live_diffs.rs
 
 ### Code hosts and pull requests
 paseo packages/server/src/server/clone-any-host*
@@ -356,25 +356,25 @@ paseo packages/server/src/server/forge-web*
 paseo packages/server/src/services/
 paseo packages/server/src/utils/change-request-checkout*
 paseo packages/server/src/utils/ssh-hostname*
-ours  crates/paseo-core/src/git/offered.rs
-ours  crates/paseo-core/src/git/provenance.rs
-ours  crates/paseo-core/src/pull_requests*
-ours  crates/paseo-core/src/remotes*
-ours  crates/paseo-core/src/tickets.rs
-ours  crates/paseo-daemon/src/adapters/git/cloning.rs
-ours  crates/paseo-daemon/src/adapters/git/making/offered.rs
-ours  crates/paseo-daemon/src/adapters/gitea*
-ours  crates/paseo-daemon/src/adapters/github*
-ours  crates/paseo-daemon/src/adapters/gitlab*
-ours  crates/paseo-daemon/src/adapters/host_program.rs
-ours  crates/paseo-daemon/src/adapters/patience.rs
-ours  crates/paseo-daemon/src/adapters/response.rs
-ours  crates/paseo-daemon/src/adapters/ssh.rs
-ours  crates/paseo-daemon/src/code_hosts*
-ours  crates/paseo-daemon/src/connections/describe/hosted.rs
-ours  crates/paseo-daemon/src/connections/host_looks.rs
-ours  crates/paseo-daemon/src/connections/outbox/looks.rs
-ours  crates/paseo-daemon/src/connections/project_requests/cloning.rs
+ours  crates/corso-core/src/git/offered.rs
+ours  crates/corso-core/src/git/provenance.rs
+ours  crates/corso-core/src/pull_requests*
+ours  crates/corso-core/src/remotes*
+ours  crates/corso-core/src/tickets.rs
+ours  crates/corso-daemon/src/adapters/git/cloning.rs
+ours  crates/corso-daemon/src/adapters/git/making/offered.rs
+ours  crates/corso-daemon/src/adapters/gitea*
+ours  crates/corso-daemon/src/adapters/github*
+ours  crates/corso-daemon/src/adapters/gitlab*
+ours  crates/corso-daemon/src/adapters/host_program.rs
+ours  crates/corso-daemon/src/adapters/patience.rs
+ours  crates/corso-daemon/src/adapters/response.rs
+ours  crates/corso-daemon/src/adapters/ssh.rs
+ours  crates/corso-daemon/src/code_hosts*
+ours  crates/corso-daemon/src/connections/describe/hosted.rs
+ours  crates/corso-daemon/src/connections/host_looks.rs
+ours  crates/corso-daemon/src/connections/outbox/looks.rs
+ours  crates/corso-daemon/src/connections/project_requests/cloning.rs
 
 ### Scripts and the setup of worktrees
 paseo packages/server/src/server/command-run-hook*
@@ -393,35 +393,35 @@ paseo packages/server/src/utils/output-tail*
 paseo packages/server/src/utils/paseo-config-file*
 paseo packages/server/src/utils/string-command-shell*
 paseo packages/server/src/utils/worktree-shell-selection*
-ours  crates/paseo-core/src/project_config.rs
-ours  crates/paseo-core/src/scripts*
-ours  crates/paseo-core/src/workspaces/setup*
-ours  crates/paseo-daemon/src/adapters/project_command.rs
-ours  crates/paseo-daemon/src/adapters/project_files.rs
-ours  crates/paseo-daemon/src/adapters/service_ports.rs
-ours  crates/paseo-daemon/src/adapters/shell.rs
-ours  crates/paseo-daemon/src/connections/config_requests.rs
-ours  crates/paseo-daemon/src/connections/describe/scripts.rs
-ours  crates/paseo-daemon/src/connections/outbox/setups.rs
-ours  crates/paseo-daemon/src/connections/script_requests.rs
-ours  crates/paseo-daemon/src/connections/setup_requests.rs
-ours  crates/paseo-daemon/src/project_configs.rs
-ours  crates/paseo-daemon/src/scripts.rs
-ours  crates/paseo-daemon/src/setups.rs
+ours  crates/corso-core/src/project_config.rs
+ours  crates/corso-core/src/scripts*
+ours  crates/corso-core/src/workspaces/setup*
+ours  crates/corso-daemon/src/adapters/project_command.rs
+ours  crates/corso-daemon/src/adapters/project_files.rs
+ours  crates/corso-daemon/src/adapters/service_ports.rs
+ours  crates/corso-daemon/src/adapters/shell.rs
+ours  crates/corso-daemon/src/connections/config_requests.rs
+ours  crates/corso-daemon/src/connections/describe/scripts.rs
+ours  crates/corso-daemon/src/connections/outbox/setups.rs
+ours  crates/corso-daemon/src/connections/script_requests.rs
+ours  crates/corso-daemon/src/connections/setup_requests.rs
+ours  crates/corso-daemon/src/project_configs.rs
+ours  crates/corso-daemon/src/scripts.rs
+ours  crates/corso-daemon/src/setups.rs
 
 ### Terminals of the daemon
 paseo packages/server/src/server/terminal-*
 paseo packages/server/src/terminal/
-ours  crates/paseo-daemon/src/adapters/agent_hooks*
-ours  crates/paseo-daemon/src/connections/lists/terminals.rs
-ours  crates/paseo-daemon/src/connections/outbox/terminals.rs
-ours  crates/paseo-daemon/src/connections/requests/terminals.rs
-ours  crates/paseo-daemon/src/connections/terminal_*
-ours  crates/paseo-daemon/src/terminal_worker*
-ours  crates/paseo-daemon/src/terminals*
-ours  crates/paseo-daemon/src/updates/terminals.rs
-ours  crates/paseo-screen/
-ours  crates/paseo-terminals/
+ours  crates/corso-daemon/src/adapters/agent_hooks*
+ours  crates/corso-daemon/src/connections/lists/terminals.rs
+ours  crates/corso-daemon/src/connections/outbox/terminals.rs
+ours  crates/corso-daemon/src/connections/requests/terminals.rs
+ours  crates/corso-daemon/src/connections/terminal_*
+ours  crates/corso-daemon/src/terminal_worker*
+ours  crates/corso-daemon/src/terminals*
+ours  crates/corso-daemon/src/updates/terminals.rs
+ours  crates/corso-screen/
+ours  crates/corso-terminals/
 
 ### Files, search and uploads
 paseo packages/server/src/server/daemon-state-guard*
@@ -437,29 +437,29 @@ paseo packages/server/src/utils/directory-suggestions*
 paseo packages/server/src/utils/path.*
 paseo packages/server/src/utils/search-filesystem*
 paseo packages/server/src/utils/watch-directory*
-ours  crates/paseo-core/src/files.rs
-ours  crates/paseo-core/src/search.rs
-ours  crates/paseo-core/src/suggestions.rs
-ours  crates/paseo-daemon/src/adapters/folder*
-ours  crates/paseo-daemon/src/adapters/suggest.rs
-ours  crates/paseo-daemon/src/adapters/uploads.rs
-ours  crates/paseo-daemon/src/adapters/watching*
-ours  crates/paseo-daemon/src/connections/downloads.rs
-ours  crates/paseo-daemon/src/connections/file_requests*
-ours  crates/paseo-daemon/src/connections/frames.rs
-ours  crates/paseo-daemon/src/connections/parcels.rs
-ours  crates/paseo-daemon/src/connections/receiving.rs
-ours  crates/paseo-daemon/src/connections/requests/files.rs
+ours  crates/corso-core/src/files.rs
+ours  crates/corso-core/src/search.rs
+ours  crates/corso-core/src/suggestions.rs
+ours  crates/corso-daemon/src/adapters/folder*
+ours  crates/corso-daemon/src/adapters/suggest.rs
+ours  crates/corso-daemon/src/adapters/uploads.rs
+ours  crates/corso-daemon/src/adapters/watching*
+ours  crates/corso-daemon/src/connections/downloads.rs
+ours  crates/corso-daemon/src/connections/file_requests*
+ours  crates/corso-daemon/src/connections/frames.rs
+ours  crates/corso-daemon/src/connections/parcels.rs
+ours  crates/corso-daemon/src/connections/receiving.rs
+ours  crates/corso-daemon/src/connections/requests/files.rs
 
 ### Schedules of the daemon
 paseo packages/server/src/server/schedule-run-lifecycle*
 paseo packages/server/src/server/schedule/
 paseo packages/server/src/server/session/schedule/
-ours  crates/paseo-core/src/schedules*
-ours  crates/paseo-daemon/src/agent_tools/scheduling.rs
-ours  crates/paseo-daemon/src/connections/requests/schedules.rs
-ours  crates/paseo-daemon/src/connections/schedule_*
-ours  crates/paseo-daemon/src/schedules*
+ours  crates/corso-core/src/schedules*
+ours  crates/corso-daemon/src/agent_tools/scheduling.rs
+ours  crates/corso-daemon/src/connections/requests/schedules.rs
+ours  crates/corso-daemon/src/connections/schedule_*
+ours  crates/corso-daemon/src/schedules*
 
 ### Start, stop, settings and logs
 paseo packages/server/scripts/supervis*
@@ -489,23 +489,23 @@ paseo packages/server/src/utils/promise-timeout*
 paseo packages/server/src/utils/spawn*
 paseo packages/server/src/utils/suspend-gap-detector*
 paseo packages/server/src/utils/tree-kill*
-ours  crates/paseo-daemon/src/adapters/lock_file.rs
-ours  crates/paseo-daemon/src/adapters/log_file.rs
-ours  crates/paseo-daemon/src/adapters/log_lines.rs
-ours  crates/paseo-daemon/src/adapters/machine.rs
-ours  crates/paseo-daemon/src/adapters/starting.rs
-ours  crates/paseo-daemon/src/commands*
-ours  crates/paseo-daemon/src/config*
-ours  crates/paseo-daemon/src/connections/diagnostics.rs
-ours  crates/paseo-daemon/src/connections/outbox/host.rs
-ours  crates/paseo-daemon/src/connections/requests/daemon.rs
-ours  crates/paseo-daemon/src/connections/server_info.rs
-ours  crates/paseo-daemon/src/connections/settings.rs
-ours  crates/paseo-daemon/src/lifecycle.rs
-ours  crates/paseo-daemon/src/main.rs
-ours  crates/paseo-daemon/src/open_files.rs
-ours  crates/paseo-daemon/src/supervisor.rs
-ours  crates/paseo-daemon/src/worker.rs
+ours  crates/corso-daemon/src/adapters/lock_file.rs
+ours  crates/corso-daemon/src/adapters/log_file.rs
+ours  crates/corso-daemon/src/adapters/log_lines.rs
+ours  crates/corso-daemon/src/adapters/machine.rs
+ours  crates/corso-daemon/src/adapters/starting.rs
+ours  crates/corso-daemon/src/commands*
+ours  crates/corso-daemon/src/config*
+ours  crates/corso-daemon/src/connections/diagnostics.rs
+ours  crates/corso-daemon/src/connections/outbox/host.rs
+ours  crates/corso-daemon/src/connections/requests/daemon.rs
+ours  crates/corso-daemon/src/connections/server_info.rs
+ours  crates/corso-daemon/src/connections/settings.rs
+ours  crates/corso-daemon/src/lifecycle.rs
+ours  crates/corso-daemon/src/main.rs
+ours  crates/corso-daemon/src/open_files.rs
+ours  crates/corso-daemon/src/supervisor.rs
+ours  crates/corso-daemon/src/worker.rs
 
 ### Stored data
 paseo packages/server/src/server/atomic-file*
@@ -515,25 +515,25 @@ paseo packages/server/src/server/json-utils*
 paseo packages/server/src/server/paseo-home*
 paseo packages/server/src/server/private-files*
 paseo packages/server/src/server/record-patch*
-ours  crates/paseo-daemon/src/adapters/files.rs
-ours  crates/paseo-daemon/src/adapters/kept.rs
-ours  crates/paseo-daemon/src/adapters/storage*
-ours  crates/paseo-daemon/src/import.rs
+ours  crates/corso-daemon/src/adapters/files.rs
+ours  crates/corso-daemon/src/adapters/kept.rs
+ours  crates/corso-daemon/src/adapters/storage*
+ours  crates/corso-daemon/src/import.rs
 
 ### Messages to phones
 paseo packages/server/src/server/push/
-ours  crates/paseo-core/src/pushes.rs
-ours  crates/paseo-daemon/src/adapters/phones.rs
-ours  crates/paseo-daemon/src/connections/pushing.rs
-ours  crates/paseo-daemon/src/pushes.rs
+ours  crates/corso-core/src/pushes.rs
+ours  crates/corso-daemon/src/adapters/phones.rs
+ours  crates/corso-daemon/src/connections/pushing.rs
+ours  crates/corso-daemon/src/pushes.rs
 
 ### Skills for agent programs
 paseo packages/server/src/server/orchestration-skills/
 paseo skills/
-ours  crates/paseo-core/src/skills.rs
-ours  crates/paseo-daemon/src/adapters/skills*
-ours  crates/paseo-daemon/src/connections/skill_requests.rs
-ours  crates/paseo-daemon/src/skills*
+ours  crates/corso-core/src/skills.rs
+ours  crates/corso-daemon/src/adapters/skills*
+ours  crates/corso-daemon/src/connections/skill_requests.rs
+ours  crates/corso-daemon/src/skills*
 
 ## Shared
 
@@ -584,8 +584,8 @@ paseo packages/protocol/src/websocket-message-limit*
 paseo packages/protocol/src/workspace-*
 paseo packages/protocol/tests/
 paseo packages/protocol/tsconfig.json
-ours  crates/paseo-daemon/src/connections/wire.rs
-ours  crates/paseo-protocol/
+ours  crates/corso-daemon/src/connections/wire.rs
+ours  crates/corso-protocol/
 ours  tools/protocol-gen/
 
 ### Client connection and sync
@@ -640,14 +640,14 @@ paseo packages/desktop/src/daemon/ssh-proxy*
 paseo packages/protocol/src/connection-offer*
 paseo packages/protocol/src/host-*
 paseo packages/protocol/src/ssh-transport*
-ours  clients/paseo-client/
-ours  clients/paseo-network/
+ours  clients/corso-client/
+ours  clients/corso-network/
 
 ### Code coloring
 paseo packages/app/src/utils/diff-highlight*
 paseo packages/app/src/utils/highlight-cache*
 paseo packages/highlight/
-ours  crates/paseo-highlight/
+ours  crates/corso-highlight/
 
 ### The paseo command
 note It stays as it is. Our daemon has to keep working with it.
@@ -699,22 +699,22 @@ paseo packages/desktop/src/desktop-launch-args*
 paseo packages/desktop/src/open-project-routing*
 paseo packages/desktop/src/pending-open-project-store*
 paseo packages/desktop/src/window/
-ours  clients/paseo-app/
-ours  clients/paseo-second-start/
-ours  clients/paseo-ui/src/device.rs
-ours  clients/paseo-ui/src/grab.rs
-ours  clients/paseo-ui/src/layout.rs
-ours  clients/paseo-ui/src/pointer.rs
-ours  clients/paseo-ui/src/quitting.rs
-ours  clients/paseo-ui/src/shell*
-ours  clients/paseo-ui/src/slide.rs
-ours  clients/paseo-ui/src/startup.rs
-ours  clients/paseo-ui/src/storage.rs
-ours  clients/paseo-ui/src/swipe.rs
-ours  clients/paseo-ui/src/window_buttons.rs
-ours  clients/paseo-ui/tests/layout.rs
-ours  clients/paseo-ui/tests/original-layouts.jsonl
-ours  clients/paseo-ui/tests/shell.rs
+ours  clients/corso-app/
+ours  clients/corso-second-start/
+ours  clients/corso-ui/src/device.rs
+ours  clients/corso-ui/src/grab.rs
+ours  clients/corso-ui/src/layout.rs
+ours  clients/corso-ui/src/pointer.rs
+ours  clients/corso-ui/src/quitting.rs
+ours  clients/corso-ui/src/shell*
+ours  clients/corso-ui/src/slide.rs
+ours  clients/corso-ui/src/startup.rs
+ours  clients/corso-ui/src/storage.rs
+ours  clients/corso-ui/src/swipe.rs
+ours  clients/corso-ui/src/window_buttons.rs
+ours  clients/corso-ui/tests/layout.rs
+ours  clients/corso-ui/tests/original-layouts.jsonl
+ours  clients/corso-ui/tests/shell.rs
 
 ### Sidebar and list of workspaces
 paseo packages/app/src/add-project-flow/
@@ -772,27 +772,27 @@ paseo packages/app/src/workspace/context*
 paseo packages/app/src/workspace/legacy-daemon-workspaces*
 paseo packages/app/src/workspace/mark-unread*
 paseo packages/app/src/workspace/ref*
-ours  clients/paseo-screens/src/adding.rs
-ours  clients/paseo-screens/src/changing.rs
-ours  clients/paseo-screens/src/create.rs
-ours  clients/paseo-screens/src/importing.rs
-ours  clients/paseo-screens/src/labels.rs
-ours  clients/paseo-screens/src/last.rs
-ours  clients/paseo-screens/src/managing.rs
-ours  clients/paseo-screens/src/new_workspace.rs
-ours  clients/paseo-screens/src/removing.rs
-ours  clients/paseo-screens/src/selecting.rs
-ours  clients/paseo-screens/src/sidebar_*
-ours  clients/paseo-screens/src/workspaces.rs
-ours  clients/paseo-text-match/
-ours  clients/paseo-ui/src/footer.rs
-ours  clients/paseo-ui/src/project_tile.rs
-ours  clients/paseo-ui/src/side_card.rs
-ours  clients/paseo-ui/src/sidebar.rs
-ours  clients/paseo-workspaces-view/
-ours  clients/paseo-workspaces/
-coming clients/paseo-ui/src/sidebar_callout.rs
-coming crates/paseo-collation/
+ours  clients/corso-screens/src/adding.rs
+ours  clients/corso-screens/src/changing.rs
+ours  clients/corso-screens/src/create.rs
+ours  clients/corso-screens/src/importing.rs
+ours  clients/corso-screens/src/labels.rs
+ours  clients/corso-screens/src/last.rs
+ours  clients/corso-screens/src/managing.rs
+ours  clients/corso-screens/src/new_workspace.rs
+ours  clients/corso-screens/src/removing.rs
+ours  clients/corso-screens/src/selecting.rs
+ours  clients/corso-screens/src/sidebar_*
+ours  clients/corso-screens/src/workspaces.rs
+ours  clients/corso-text-match/
+ours  clients/corso-ui/src/footer.rs
+ours  clients/corso-ui/src/project_tile.rs
+ours  clients/corso-ui/src/side_card.rs
+ours  clients/corso-ui/src/sidebar.rs
+ours  clients/corso-workspaces-view/
+ours  clients/corso-workspaces/
+coming clients/corso-ui/src/sidebar_callout.rs
+coming crates/corso-collation/
 
 ### Tabs and panes of a workspace
 paseo packages/app/src/background-work/
@@ -822,61 +822,61 @@ paseo packages/app/src/utils/split-navigation*
 paseo packages/app/src/utils/workspace-script-links*
 paseo packages/app/src/workspace-tabs/
 paseo packages/app/src/workspace/screen-model/
-ours  clients/paseo-app/src/background_work.rs
-ours  clients/paseo-screens/
-ours  clients/paseo-workspaces-view/src/callout.rs
-ours  clients/paseo-workspaces-view/src/header.rs
-ours  clients/paseo-workspaces-view/src/scripts.rs
-ours  clients/paseo-workspaces-view/src/setup_panel.rs
-ours  clients/paseo-workspaces-view/src/switcher.rs
-ours  clients/paseo-workspaces-view/src/tabs.rs
-ours  clients/paseo-workspaces-view/src/track*
-ours  clients/paseo-workspaces-view/tests/scripts.rs
-ours  clients/paseo-workspaces-view/tests/setup_panel.rs
-ours  clients/paseo-workspaces/src/closed.rs
-ours  clients/paseo-workspaces/src/closing.rs
-ours  clients/paseo-workspaces/src/elsewhere.rs
-ours  clients/paseo-workspaces/src/layouts.rs
-ours  clients/paseo-workspaces/src/scripts.rs
-ours  clients/paseo-workspaces/src/subagents.rs
-ours  clients/paseo-workspaces/src/tabs.rs
-ours  clients/paseo-workspaces/src/worktree_setup.rs
-ours  clients/paseo-workspaces/tests/layouts.rs
-ours  clients/paseo-workspaces/tests/original-layouts.jsonl
-ours  clients/paseo-workspaces/tests/original-worktree-setups.jsonl
-ours  clients/paseo-workspaces/tests/worktree_setup.rs
-coming clients/paseo-new-tab-view/
-coming clients/paseo-tab-sheets-view/
-coming clients/paseo-workspaces-view/examples/panes*
-coming clients/paseo-workspaces-view/src/drop_preview.rs
-coming clients/paseo-workspaces-view/src/new_tab_menu.rs
-coming clients/paseo-workspaces-view/src/page_icon.rs
-coming clients/paseo-workspaces-view/src/pane*
-coming clients/paseo-workspaces-view/src/tab_*
-coming clients/paseo-workspaces-view/tests/explorer_row.rs
-coming clients/paseo-workspaces-view/tests/making_panes.rs
-coming clients/paseo-workspaces-view/tests/panes.rs
-coming clients/paseo-workspaces/src/dragging.rs
-coming clients/paseo-workspaces/src/drops.rs
-coming clients/paseo-workspaces/src/explorer.rs
-coming clients/paseo-workspaces/src/launching.rs
-coming clients/paseo-workspaces/src/near_chat.rs
-coming clients/paseo-workspaces/src/pane*
-coming clients/paseo-workspaces/src/side_pane.rs
-coming clients/paseo-workspaces/src/tab_sheets.rs
-coming clients/paseo-workspaces/src/tree.rs
-coming clients/paseo-workspaces/tests/drops.rs
-coming clients/paseo-workspaces/tests/explorer_tabs.rs
-coming clients/paseo-workspaces/tests/keyed_tabs.rs
-coming clients/paseo-workspaces/tests/near_chat.rs
-coming clients/paseo-workspaces/tests/original-explorer-tabs.jsonl
-coming clients/paseo-workspaces/tests/original-keyed-tabs.json
-coming clients/paseo-workspaces/tests/original-pane*
-coming clients/paseo-workspaces/tests/original-side-pane.jsonl
-coming clients/paseo-workspaces/tests/original-tab-sheets.jsonl
-coming clients/paseo-workspaces/tests/pane*
-coming clients/paseo-workspaces/tests/side_pane.rs
-coming clients/paseo-workspaces/tests/tab_sheets.rs
+ours  clients/corso-app/src/background_work.rs
+ours  clients/corso-screens/
+ours  clients/corso-workspaces-view/src/callout.rs
+ours  clients/corso-workspaces-view/src/header.rs
+ours  clients/corso-workspaces-view/src/scripts.rs
+ours  clients/corso-workspaces-view/src/setup_panel.rs
+ours  clients/corso-workspaces-view/src/switcher.rs
+ours  clients/corso-workspaces-view/src/tabs.rs
+ours  clients/corso-workspaces-view/src/track*
+ours  clients/corso-workspaces-view/tests/scripts.rs
+ours  clients/corso-workspaces-view/tests/setup_panel.rs
+ours  clients/corso-workspaces/src/closed.rs
+ours  clients/corso-workspaces/src/closing.rs
+ours  clients/corso-workspaces/src/elsewhere.rs
+ours  clients/corso-workspaces/src/layouts.rs
+ours  clients/corso-workspaces/src/scripts.rs
+ours  clients/corso-workspaces/src/subagents.rs
+ours  clients/corso-workspaces/src/tabs.rs
+ours  clients/corso-workspaces/src/worktree_setup.rs
+ours  clients/corso-workspaces/tests/layouts.rs
+ours  clients/corso-workspaces/tests/original-layouts.jsonl
+ours  clients/corso-workspaces/tests/original-worktree-setups.jsonl
+ours  clients/corso-workspaces/tests/worktree_setup.rs
+coming clients/corso-new-tab-view/
+coming clients/corso-tab-sheets-view/
+coming clients/corso-workspaces-view/examples/panes*
+coming clients/corso-workspaces-view/src/drop_preview.rs
+coming clients/corso-workspaces-view/src/new_tab_menu.rs
+coming clients/corso-workspaces-view/src/page_icon.rs
+coming clients/corso-workspaces-view/src/pane*
+coming clients/corso-workspaces-view/src/tab_*
+coming clients/corso-workspaces-view/tests/explorer_row.rs
+coming clients/corso-workspaces-view/tests/making_panes.rs
+coming clients/corso-workspaces-view/tests/panes.rs
+coming clients/corso-workspaces/src/dragging.rs
+coming clients/corso-workspaces/src/drops.rs
+coming clients/corso-workspaces/src/explorer.rs
+coming clients/corso-workspaces/src/launching.rs
+coming clients/corso-workspaces/src/near_chat.rs
+coming clients/corso-workspaces/src/pane*
+coming clients/corso-workspaces/src/side_pane.rs
+coming clients/corso-workspaces/src/tab_sheets.rs
+coming clients/corso-workspaces/src/tree.rs
+coming clients/corso-workspaces/tests/drops.rs
+coming clients/corso-workspaces/tests/explorer_tabs.rs
+coming clients/corso-workspaces/tests/keyed_tabs.rs
+coming clients/corso-workspaces/tests/near_chat.rs
+coming clients/corso-workspaces/tests/original-explorer-tabs.jsonl
+coming clients/corso-workspaces/tests/original-keyed-tabs.json
+coming clients/corso-workspaces/tests/original-pane*
+coming clients/corso-workspaces/tests/original-side-pane.jsonl
+coming clients/corso-workspaces/tests/original-tab-sheets.jsonl
+coming clients/corso-workspaces/tests/pane*
+coming clients/corso-workspaces/tests/side_pane.rs
+coming clients/corso-workspaces/tests/tab_sheets.rs
 
 ### Chat
 paseo packages/app/src/agent-presentation/
@@ -910,18 +910,18 @@ paseo packages/app/src/utils/agent-attention*
 paseo packages/app/src/utils/assistant-message-height-estimate*
 paseo packages/app/src/utils/extract-*
 paseo packages/app/src/utils/tool-call-*
-ours  clients/paseo-chat*
-ours  clients/paseo-content/src/changes/
-ours  clients/paseo-screens/src/attention.rs
-ours  clients/paseo-screens/src/fork.rs
-ours  clients/paseo-screens/src/provider_subagent.rs
-ours  clients/paseo-screens/src/reading.rs
-ours  clients/paseo-screens/src/rewind.rs
-ours  clients/paseo-screens/src/syncing.rs
-ours  clients/paseo-ui/src/elapsed.rs
-ours  clients/paseo-ui/src/metrics.rs
-ours  clients/paseo-ui/src/task.rs
-ours  clients/paseo-ui/tests/calls.json
+ours  clients/corso-chat*
+ours  clients/corso-content/src/changes/
+ours  clients/corso-screens/src/attention.rs
+ours  clients/corso-screens/src/fork.rs
+ours  clients/corso-screens/src/provider_subagent.rs
+ours  clients/corso-screens/src/reading.rs
+ours  clients/corso-screens/src/rewind.rs
+ours  clients/corso-screens/src/syncing.rs
+ours  clients/corso-ui/src/elapsed.rs
+ours  clients/corso-ui/src/metrics.rs
+ours  clients/corso-ui/src/task.rs
+ours  clients/corso-ui/tests/calls.json
 
 ### Markdown
 paseo packages/app/src/assistant-file-links/
@@ -941,13 +941,13 @@ paseo packages/react-native-enriched-markdown/lib/
 paseo packages/react-native-enriched-markdown/ratex-version.json
 paseo packages/react-native-enriched-markdown/src/
 paseo packages/react-native-enriched-markdown/vendor-*
-ours  clients/paseo-content/
-ours  clients/paseo-ui/examples/markdown*
-ours  clients/paseo-ui/src/content/
-ours  clients/paseo-ui/src/lightbox*
-ours  clients/paseo-ui/tests/content.rs
-ours  clients/paseo-ui/tests/lightbox.rs
-ours  clients/paseo-ui/tests/markdown*
+ours  clients/corso-content/
+ours  clients/corso-ui/examples/markdown*
+ours  clients/corso-ui/src/content/
+ours  clients/corso-ui/src/lightbox*
+ours  clients/corso-ui/tests/content.rs
+ours  clients/corso-ui/tests/lightbox.rs
+ours  clients/corso-ui/tests/markdown*
 
 ### Message box and attachments
 paseo packages/app/src/agent-commands/
@@ -995,20 +995,20 @@ paseo packages/app/src/utils/provider-definitions*
 paseo packages/app/src/utils/provider-notice-toast*
 paseo packages/app/src/utils/review-attachments*
 paseo packages/desktop/src/features/attachments*
-ours  clients/paseo-attachments*
-ours  clients/paseo-completion/
-ours  clients/paseo-composer*
-ours  clients/paseo-references/
-ours  clients/paseo-screens/src/attach.rs
-ours  clients/paseo-screens/src/boxes.rs
-ours  clients/paseo-screens/src/live_choices.rs
-ours  clients/paseo-screens/src/new_agent.rs
-ours  clients/paseo-screens/src/offers.rs
-ours  clients/paseo-screens/src/profile*
-ours  clients/paseo-screens/src/references.rs
-ours  clients/paseo-screens/src/sending.rs
-ours  clients/paseo-ui/src/drop_zone.rs
-ours  clients/paseo-ui/tests/drop_zone.rs
+ours  clients/corso-attachments*
+ours  clients/corso-completion/
+ours  clients/corso-composer*
+ours  clients/corso-references/
+ours  clients/corso-screens/src/attach.rs
+ours  clients/corso-screens/src/boxes.rs
+ours  clients/corso-screens/src/live_choices.rs
+ours  clients/corso-screens/src/new_agent.rs
+ours  clients/corso-screens/src/offers.rs
+ours  clients/corso-screens/src/profile*
+ours  clients/corso-screens/src/references.rs
+ours  clients/corso-screens/src/sending.rs
+ours  clients/corso-ui/src/drop_zone.rs
+ours  clients/corso-ui/tests/drop_zone.rs
 
 ### Changes, review and Git buttons
 paseo packages/app/src/components/branch-switcher*
@@ -1023,11 +1023,11 @@ paseo packages/app/src/panels/diff-panel*
 paseo packages/app/src/review/
 paseo packages/app/src/utils/branch-suggestions*
 paseo packages/app/src/utils/diff-*
-ours  clients/paseo-changes*
-ours  clients/paseo-content/src/diff/
-ours  clients/paseo-git-actions/
-ours  clients/paseo-ui/tests/diffs*
-coming clients/paseo-review/
+ours  clients/corso-changes*
+ours  clients/corso-content/src/diff/
+ours  clients/corso-git-actions/
+ours  clients/corso-ui/tests/diffs*
+coming clients/corso-review/
 
 ### Panel of a pull request
 paseo packages/app/src/git/check-presentation*
@@ -1040,7 +1040,7 @@ paseo packages/app/src/git/pull-request-*
 paseo packages/app/src/git/pull-request-panel/
 paseo packages/app/src/git/use-pr-status-query*
 paseo packages/app/src/panels/pull-request*
-ours  clients/paseo-pull-request*
+ours  clients/corso-pull-request*
 
 ### Files: explorer, editor and previews
 paseo packages/app/assets/images/editor-apps/
@@ -1065,19 +1065,19 @@ paseo packages/app/src/workspace/file-*
 paseo packages/app/src/workspace/open-in-*
 paseo packages/desktop/assets/editor-targets/
 paseo packages/desktop/src/features/editor-targets/
-ours  clients/paseo-editor*
-ours  clients/paseo-html-preview/
-ours  clients/paseo-ui/assets/file-icons/
-ours  clients/paseo-ui/src/content/listing.rs
-ours  clients/paseo-ui/src/file_*
-ours  clients/paseo-ui/src/rail.rs
-ours  clients/paseo-ui/src/shell/explorer.rs
-ours  clients/paseo-ui/src/tree.rs
-ours  clients/paseo-ui/tests/listing.rs
-coming clients/paseo-content/src/source/
-coming clients/paseo-files*
-coming clients/paseo-ui/src/content/source/
-coming clients/paseo-vim/
+ours  clients/corso-editor*
+ours  clients/corso-html-preview/
+ours  clients/corso-ui/assets/file-icons/
+ours  clients/corso-ui/src/content/listing.rs
+ours  clients/corso-ui/src/file_*
+ours  clients/corso-ui/src/rail.rs
+ours  clients/corso-ui/src/shell/explorer.rs
+ours  clients/corso-ui/src/tree.rs
+ours  clients/corso-ui/tests/listing.rs
+coming clients/corso-content/src/source/
+coming clients/corso-files*
+coming clients/corso-ui/src/content/source/
+coming clients/corso-vim/
 
 ### Screens of terminals
 paseo packages/app/src/components/terminal-*
@@ -1087,13 +1087,13 @@ paseo packages/app/src/screens/settings/terminal*
 paseo packages/app/src/terminal/
 paseo packages/app/src/utils/terminal-*
 paseo packages/app/src/utils/to-xterm-theme*
-ours  clients/paseo-screens/src/files.rs
-ours  clients/paseo-screens/src/key_bar.rs
-ours  clients/paseo-screens/src/search.rs
-ours  clients/paseo-screens/src/terminal*
-ours  clients/paseo-terminal*
-ours  clients/paseo-ui/src/find_bar.rs
-ours  clients/paseo-ui/tests/find_bar.rs
+ours  clients/corso-screens/src/files.rs
+ours  clients/corso-screens/src/key_bar.rs
+ours  clients/corso-screens/src/search.rs
+ours  clients/corso-screens/src/terminal*
+ours  clients/corso-terminal*
+ours  clients/corso-ui/src/find_bar.rs
+ours  clients/corso-ui/tests/find_bar.rs
 
 ### Settings and profiles
 paseo packages/app/src/agent-profiles/agent-profile-editor*
@@ -1122,14 +1122,14 @@ paseo packages/app/src/styles/settings*
 paseo packages/app/src/utils/project-config-form*
 paseo packages/desktop/src/integrations/
 paseo packages/desktop/src/settings/
-ours  clients/paseo-app/src/host_config.rs
-ours  clients/paseo-app/src/profiles.rs
-ours  clients/paseo-app/src/project_config.rs
-ours  clients/paseo-app/src/settings.rs
-ours  clients/paseo-profiles-view/
-ours  clients/paseo-settings*
-ours  clients/paseo-ui/src/card.rs
-ours  clients/paseo-ui/tests/card.rs
+ours  clients/corso-app/src/host_config.rs
+ours  clients/corso-app/src/profiles.rs
+ours  clients/corso-app/src/project_config.rs
+ours  clients/corso-app/src/settings.rs
+ours  clients/corso-profiles-view/
+ours  clients/corso-settings*
+ours  clients/corso-ui/src/card.rs
+ours  clients/corso-ui/tests/card.rs
 
 ### Hosts, devices and first setup
 paseo packages/app/src/components/app-diagnostic-*
@@ -1155,19 +1155,19 @@ paseo packages/app/src/utils/latency*
 paseo packages/desktop/src/daemon/
 paseo packages/desktop/src/diagnostics/
 paseo packages/desktop/src/login-shell-env*
-ours  clients/paseo-app/src/daemon*
-ours  clients/paseo-app/src/help.rs
-ours  clients/paseo-app/src/host*
-ours  clients/paseo-app/src/local_daemon.rs
-ours  clients/paseo-app/src/setup.rs
-ours  clients/paseo-diagnostics/
-ours  clients/paseo-help-view/
-ours  clients/paseo-hosts*
-ours  clients/paseo-own-daemon/
-ours  clients/paseo-setup*
-ours  clients/paseo-shell-environment/
-ours  clients/paseo-ui/src/welcome.rs
-coming clients/paseo-ui/src/host_*
+ours  clients/corso-app/src/daemon*
+ours  clients/corso-app/src/help.rs
+ours  clients/corso-app/src/host*
+ours  clients/corso-app/src/local_daemon.rs
+ours  clients/corso-app/src/setup.rs
+ours  clients/corso-diagnostics/
+ours  clients/corso-help-view/
+ours  clients/corso-hosts*
+ours  clients/corso-own-daemon/
+ours  clients/corso-setup*
+ours  clients/corso-shell-environment/
+ours  clients/corso-ui/src/welcome.rs
+coming clients/corso-ui/src/host_*
 
 ### Command center and shortcuts
 paseo packages/app/src/actions/
@@ -1184,11 +1184,11 @@ paseo packages/app/src/utils/command-center-focus-restore*
 paseo packages/app/src/utils/format-shortcut*
 paseo packages/app/src/utils/mac-user-agent*
 paseo packages/app/src/utils/shortcut-platform*
-ours  clients/paseo-command-center*
-ours  clients/paseo-shortcuts/
-ours  clients/paseo-ui/examples/shortcuts.rs
-ours  clients/paseo-ui/src/shortcut*
-ours  clients/paseo-ui/tests/shortcuts.rs
+ours  clients/corso-command-center*
+ours  clients/corso-shortcuts/
+ours  clients/corso-ui/examples/shortcuts.rs
+ours  clients/corso-ui/src/shortcut*
+ours  clients/corso-ui/tests/shortcuts.rs
 
 ### Notifications
 paseo packages/app/assets/images/favicon*
@@ -1204,8 +1204,8 @@ paseo packages/app/src/utils/favicon-status*
 paseo packages/app/src/utils/os-notifications*
 paseo packages/desktop/src/features/notifications*
 paseo packages/protocol/src/notification-preferences*
-ours  clients/paseo-notifications/
-ours  clients/paseo-system-notifications/
+ours  clients/corso-notifications/
+ours  clients/corso-system-notifications/
 
 ### Archive
 paseo packages/app/src/archived-agents/
@@ -1225,13 +1225,13 @@ paseo packages/app/src/workspace/archive-*
 paseo packages/app/src/workspace/project-workspace-archive*
 paseo packages/app/src/workspace/use-workspace-archive*
 paseo packages/app/src/workspace/workspace-archive*
-ours  clients/paseo-archive/
-ours  clients/paseo-screens/src/archiv*
-ours  clients/paseo-screens/src/workspace_archives.rs
-ours  clients/paseo-workspaces/src/archiving.rs
-coming clients/paseo-workspaces-view/examples/archived*
-coming clients/paseo-workspaces-view/src/archived.rs
-coming clients/paseo-workspaces-view/tests/archived.rs
+ours  clients/corso-archive/
+ours  clients/corso-screens/src/archiv*
+ours  clients/corso-screens/src/workspace_archives.rs
+ours  clients/corso-workspaces/src/archiving.rs
+coming clients/corso-workspaces-view/examples/archived*
+coming clients/corso-workspaces-view/src/archived.rs
+coming clients/corso-workspaces-view/tests/archived.rs
 
 ### Basic controls and colors
 paseo packages/app/assets/icons/
@@ -1283,13 +1283,13 @@ paseo packages/app/src/utils/shorten-path*
 paseo packages/app/src/utils/status-*
 paseo packages/app/src/utils/time.*
 paseo packages/app/src/utils/web-focus*
-ours  clients/paseo-ui/
+ours  clients/corso-ui/
 
 ### Browser pane
 paseo packages/app/src/desktop/browser/
 paseo packages/desktop/src/features/browser-*
-ours  clients/paseo-browser*
-coming clients/paseo-app/src/browser.rs
+ours  clients/corso-browser*
+coming clients/corso-app/src/browser.rs
 
 ### The desktop system
 paseo packages/app/src/desktop/electron/
@@ -1304,12 +1304,12 @@ paseo packages/desktop/src/features/menu*
 paseo packages/desktop/src/features/opener*
 paseo packages/desktop/src/features/stamped-icon*
 paseo packages/desktop/src/system/
-ours  clients/paseo-app/bundle.mjs
-ours  clients/paseo-app/ios/
-ours  clients/paseo-app/src/menus.rs
-ours  clients/paseo-app/src/motion.rs
-ours  clients/paseo-app/src/placement.rs
-ours  clients/paseo-app/src/signals.rs
+ours  clients/corso-app/bundle.mjs
+ours  clients/corso-app/ios/
+ours  clients/corso-app/src/menus.rs
+ours  clients/corso-app/src/motion.rs
+ours  clients/corso-app/src/placement.rs
+ours  clients/corso-app/src/signals.rs
 
 ## Later
 
@@ -1348,7 +1348,7 @@ paseo packages/server/src/server/session/speech/
 paseo packages/server/src/server/session/voice/
 paseo packages/server/src/server/speech/
 paseo packages/server/src/server/voice-*
-ours  crates/paseo-daemon/src/connections/voice.rs
+ours  crates/corso-daemon/src/connections/voice.rs
 
 ### Hub
 paseo packages/cli/src/commands/hub/
@@ -1404,7 +1404,7 @@ paseo plugins/hermes-provider/
 paseo plugins/hoplite-provider/
 paseo plugins/mistral-vibe-provider/
 paseo plugins/muse-provider/
-ours  crates/paseo-daemon/src/adapters/omp.rs
+ours  crates/corso-daemon/src/adapters/omp.rs
 
 ### Connected hosts and tunnels
 paseo packages/app/src/devices/tailscale-*
@@ -1424,16 +1424,16 @@ paseo packages/server/src/server/tunnels/
 paseo packages/server/src/server/websocket-server.network-tunnel*
 paseo plugins/cloudflared-tunnel/
 paseo plugins/tailscale-funnel/
-ours  crates/paseo-core/src/hosts*
-ours  crates/paseo-daemon/src/adapters/host_file.rs
-ours  crates/paseo-daemon/src/adapters/host_lines.rs
-ours  crates/paseo-core/src/machines.rs
-ours  crates/paseo-daemon/src/adapters/machine_file.rs
-ours  crates/paseo-daemon/src/commands/machines.rs
-ours  crates/paseo-daemon/src/connections/host_requests.rs
-ours  crates/paseo-daemon/src/connections/machine_door.rs
-ours  crates/paseo-daemon/src/machines.rs
-ours  crates/paseo-daemon/src/connections/hosts*
+ours  crates/corso-core/src/hosts*
+ours  crates/corso-daemon/src/adapters/host_file.rs
+ours  crates/corso-daemon/src/adapters/host_lines.rs
+ours  crates/corso-core/src/machines.rs
+ours  crates/corso-daemon/src/adapters/machine_file.rs
+ours  crates/corso-daemon/src/commands/machines.rs
+ours  crates/corso-daemon/src/connections/host_requests.rs
+ours  crates/corso-daemon/src/connections/machine_door.rs
+ours  crates/corso-daemon/src/machines.rs
+ours  crates/corso-daemon/src/connections/hosts*
 
 ### Languages
 paseo packages/app/src/i18n/
@@ -1477,9 +1477,9 @@ paseo plugins/omp-usage-source/
 paseo plugins/opencode-go-usage-source/
 paseo plugins/openrouter-host-usage-source/
 paseo plugins/zai-usage-source/
-coming clients/paseo-app/src/usage.rs
-coming clients/paseo-network/src/usage.rs
-coming clients/paseo-usage*
+coming clients/corso-app/src/usage.rs
+coming clients/corso-network/src/usage.rs
+coming clients/corso-usage*
 
 ### Screens for schedules
 paseo packages/app/src/app/schedules*
@@ -1643,10 +1643,13 @@ ours  browser/
 
 ### Comparison with Paseo
 ours  clients/compare/
-ours  crates/paseo-daemon/tests/
+ours  crates/corso-daemon/tests/
 ours  docs/scope/
 ours  docs/test-design.md
 ours  parity/
+
+### The app's icon
+ours  assets/
 
 ### Rules about the project
 ours  .agents/
@@ -1671,8 +1674,8 @@ ours  Cargo.toml
 ours  clients/.gitignore
 ours  clients/Cargo.lock
 ours  clients/Cargo.toml
-ours  crates/paseo-core/Cargo.toml
-ours  crates/paseo-core/src/lib.rs
-ours  crates/paseo-daemon/Cargo.toml
-ours  crates/paseo-daemon/clippy.toml
-ours  crates/paseo-daemon/src/adapters.rs
+ours  crates/corso-core/Cargo.toml
+ours  crates/corso-core/src/lib.rs
+ours  crates/corso-daemon/Cargo.toml
+ours  crates/corso-daemon/clippy.toml
+ours  crates/corso-daemon/src/adapters.rs
