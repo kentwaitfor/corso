@@ -12,14 +12,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, bail, ensure};
+use corso_config::Places;
 use corso_core::workspaces::Workspaces;
 use corso_core::workspaces::labels::Label;
 use corso_storage::registry::Registry;
 use corso_storage::{Moved, Records, Storage};
 use corso_system::files::{private_folder, same_file};
 use corso_system::lock_file::LockFile;
-
-use crate::config::Places;
 
 /// The first option when this program copies instead of serving.
 pub const COMMAND: &str = "import";

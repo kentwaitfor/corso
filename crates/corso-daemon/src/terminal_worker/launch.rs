@@ -10,6 +10,8 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use corso_config::LogFormat;
+use corso_config::log_lines::LogLines;
 use corso_system::files;
 use corso_system::processes::ProcessId;
 use corso_system::starting::{Start, output_of};
@@ -22,8 +24,6 @@ use tracing_subscriber::util::SubscriberInitExt;
 use super::record::{MARKER, Record, RecordId, folder, path_of, read};
 use super::runtime;
 use super::serve::{Setup, serve};
-use crate::adapters::log_lines::LogLines;
-use crate::config::LogFormat;
 
 /// The first option when this program becomes the launcher.
 pub const LAUNCHER: &str = "terminal-worker-launcher";

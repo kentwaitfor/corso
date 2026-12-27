@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use crate::adapters::listening::Extra;
+use crate::listening::Extra;
 
 use super::{NO_TOOLS, NO_TOOLS_FOR_AGENTS, is_off, is_on, log};
 
@@ -297,7 +297,7 @@ mod tests {
     use corso_system::files::{self, TestFolder};
 
     use super::*;
-    use crate::config::{Config, Proxies, Settings, file};
+    use crate::{Config, Proxies, Settings, file};
 
     struct Test {
         folder: TestFolder,

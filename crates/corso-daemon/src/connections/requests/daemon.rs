@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use corso_config::LogPlace;
+use corso_config::log_file::LogFile;
 use corso_protocol::{
     DaemonFrame, LegacyListAvailableEditorsResponseMessage,
     LegacyListAvailableEditorsResponseMessagePayload, LegacyOpenInEditorResponseMessage,
@@ -12,8 +14,6 @@ use corso_terminals::Id;
 use serde_json::json;
 
 use super::{Reply, failed, not_done};
-use crate::adapters::log_file::LogFile;
-use crate::config::LogPlace;
 use crate::connections::journal;
 use crate::connections::outbox::Outbox;
 use crate::connections::server_info::{self, session, status};

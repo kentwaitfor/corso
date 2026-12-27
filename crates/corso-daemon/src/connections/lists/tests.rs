@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
+use corso_config::passwords::Passwords;
+use corso_config::{Password, RelayPlace};
 use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
 use corso_mock_provider::Mock;
@@ -21,7 +23,6 @@ use crate::adapters::skills::SkillFolders;
 use crate::agents::post::AgentAudience;
 use crate::agents::{Agents, When};
 use crate::catalogs::{Catalogs, Known, Providers};
-use crate::config::{Password, RelayPlace};
 use crate::connections::MoreAddresses;
 use crate::connections::outbox::{Inbox, Outgoing};
 use crate::connections::provider_requests::{self, Form, Old};
@@ -35,7 +36,6 @@ use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::Stopping;
 use crate::machines::KnownMachines;
-use crate::passwords::Passwords;
 use crate::pushes::Pushes;
 use crate::schedules::Schedules;
 use crate::scripts::Scripts;
@@ -142,7 +142,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
             },
         },
         relay: crate::connections::Relay::new(
-            crate::config::RelaySettings::read(&Value::Null, |_| None).unwrap(),
+            corso_config::RelaySettings::read(&Value::Null, |_| None).unwrap(),
             corso_relay::DaemonKeys::read(&format!("{}=", "A".repeat(43))).unwrap(),
         ),
         web_app: WebApp { folder: None },

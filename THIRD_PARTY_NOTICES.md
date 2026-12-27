@@ -33,7 +33,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-daemon/src/agent_tools/recorded.json` | Requests to a server built with Paseo's tools, and its answers |
 | `crates/corso-opencode/src`, except its `plugin` folder | Written in Rust after Paseo's adapter for OpenCode 2, with its texts and settings |
 | `crates/corso-opencode/src/plugin/server.js`, `crates/corso-opencode/src/plugin/state.mjs`, `crates/corso-opencode/src/plugin/version-1.mjs` | Paseo's plugins for OpenCode 2 and OpenCode 1, copied without changes from its published server, because both daemons keep the same files |
-| `crates/corso-relay/src`, `crates/corso-daemon/src/config/relay.rs`, `crates/corso-daemon/src/adapters/relay_socket.rs`, `crates/corso-daemon/src/connections/relay.rs`, `crates/corso-daemon/src/connections/relay`, `crates/corso-daemon/src/connections/pairing.rs` | Written in Rust after Paseo's pairing links, addresses, encryption and connection for its relay |
+| `crates/corso-relay/src`, `crates/corso-config/src/relay.rs`, `crates/corso-daemon/src/adapters/relay_socket.rs`, `crates/corso-daemon/src/connections/relay.rs`, `crates/corso-daemon/src/connections/relay`, `crates/corso-daemon/src/connections/pairing.rs` | Written in Rust after Paseo's pairing links, addresses, encryption and connection for its relay |
 | `crates/corso-relay/tests/original/talks.json` | What the published `@getpaseo/relay` package sent and received, recorded for tests |
 | `crates/corso-daemon/src/connections/pairing/original.json` | QR codes that the published `@getpaseo/server` package made, recorded for tests |
 | `crates/corso-highlight/src` | Written in Rust after Paseo's package for coloring code, with its file extensions and color themes |

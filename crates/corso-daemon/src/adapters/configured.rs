@@ -8,6 +8,7 @@ use corso_acp::antigravity;
 use corso_claude as claude;
 use corso_codex as codex;
 use corso_codex::Endpoint;
+use corso_config::{ModelSettings, ProviderSettings};
 use corso_core::agents::{
     About, Catalog, Config, Earlier, Model, OwnModel, Session, Setting, Thinking,
 };
@@ -23,8 +24,6 @@ use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
-
-use crate::config::{ModelSettings, ProviderSettings};
 
 /// Every provider that this daemon can run: its own ones first, then the user's. Their agents get
 /// `instructions` besides the provider's own. `home` is the daemon's folder.

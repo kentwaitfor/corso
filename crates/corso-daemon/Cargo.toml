@@ -10,7 +10,6 @@ publish.workspace = true
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.23.1"
-bcrypt = "0.19.3"
 flate2 = "1"
 futures-util = "0.3.34"
 indexmap = "2.15.0"
@@ -20,6 +19,7 @@ corso-acp = { path = "../corso-acp" }
 corso-claude = { path = "../corso-claude" }
 corso-code-hosts = { path = "../corso-code-hosts" }
 corso-codex = { path = "../corso-codex" }
+corso-config = { path = "../corso-config" }
 corso-core = { path = "../corso-core" }
 corso-git = { path = "../corso-git" }
 corso-mock-provider = { path = "../corso-mock-provider" }
@@ -47,6 +47,8 @@ url = "2.5.9"
 uuid = { version = "1.30.0", features = ["v4"] }
 
 [dev-dependencies]
+corso-config = { path = "../corso-config", features = ["test-helpers"] }
+bcrypt = "0.19.3"
 corso-git = { path = "../corso-git", features = ["test-helpers"] }
 corso-highlight = { path = "../corso-highlight" }
 corso-system = { path = "../corso-system", features = ["test-helpers"] }

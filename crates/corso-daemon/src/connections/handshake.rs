@@ -1,10 +1,10 @@
 //! Whether a client may come in, and how it is told when it may not.
 
+use corso_config::passwords::Passwords;
 use corso_core::access::{Admission, Credential, Refusal, admit};
 use corso_protocol::{WSHelloMessage, WSHelloMessageAuth, WSHelloRejectedMessage};
 
 use super::Goodbye;
-use crate::passwords::Passwords;
 
 /// `trusted` clients already showed who they are.
 pub async fn check(

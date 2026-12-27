@@ -1,5 +1,6 @@
 //! Answers to requests about the scripts and services of a workspace.
 
+use corso_config::listening::Address;
 use corso_core::workspaces::Workspace;
 use corso_protocol::{
     SessionOutboundMessage as Answer, StartWorkspaceScriptRequest,
@@ -13,7 +14,6 @@ use corso_protocol::{
 };
 
 use super::{Daemon, describe};
-use crate::adapters::listening::Address;
 use crate::scripts::{Home, ScriptError, usual_ports};
 use crate::workspaces::Entry;
 
