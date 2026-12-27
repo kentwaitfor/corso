@@ -8,7 +8,6 @@ mod agent_tools;
 mod agents;
 mod catalogs;
 mod commands;
-mod config;
 mod connections;
 mod followers;
 mod icons;
@@ -17,7 +16,6 @@ mod installations;
 mod lifecycle;
 mod machines;
 mod older_agents;
-mod passwords;
 mod program_updates;
 mod project_configs;
 mod pushes;
@@ -37,13 +35,14 @@ use std::process::ExitCode;
 
 use anyhow::bail;
 
+use corso_config as config;
+use corso_config::log_lines::{FATAL, LogLines};
+use corso_config::{Config, LogLevel, LogPlace, LogStyle, Places, Variables};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::adapters::log_lines::{FATAL, LogLines};
-use crate::config::{Config, LogLevel, LogPlace, LogStyle, Places, Variables};
 use crate::terminal_worker::STARTER;
 
 /// Options that count before what the environment says, with the variable and the value that they

@@ -9,11 +9,11 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use corso_config::Access;
 use serde_json::json;
 
 use self::encoding::Encoding;
 use super::{Daemon, guard};
-use crate::config::Access;
 
 mod encoding;
 

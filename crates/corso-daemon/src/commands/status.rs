@@ -3,13 +3,13 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_config::Summary;
 use corso_system::lock_file::Instance;
 use serde_json::{Map, Value, json};
 
 use super::Outcome;
 use super::client::{Client, REPLACED, TOO_LATE};
 use super::failure::Failure;
-use crate::config::Summary;
 
 const LIMIT: Duration = Duration::from_millis(1500);
 const CONNECTED: &str = "connectedDaemon";

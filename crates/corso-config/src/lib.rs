@@ -1,9 +1,14 @@
-//! Settings from the environment and `config.json`.
+//! Settings from the environment and `config.json`, and what depends on them first: the password, where the daemon listens
+//! and its log.
 
 mod access;
 mod file;
 mod host_names;
+pub mod listening;
 mod log;
+pub mod log_file;
+pub mod log_lines;
+pub mod passwords;
 mod profiles;
 mod providers;
 mod proxies;
@@ -32,7 +37,7 @@ pub use self::relay::{RelayPlace, RelaySettings};
 pub use self::reload::{LISTEN, PASSWORD, Variables};
 pub use self::settings::{Settings, SettingsError, catalog_limit};
 pub use self::started::SETTINGS_IN_VARIABLES;
-use crate::adapters::listening::{self, Address, Extra};
+use crate::listening::{Address, Extra};
 
 /// The option that turns the tools of the daemon off.
 pub const NO_TOOLS: &str = "--no-mcp";

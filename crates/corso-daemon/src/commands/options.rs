@@ -4,8 +4,9 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use corso_config::Places;
+
 use super::failure::Failure;
-use crate::config::Places;
 use crate::lifecycle::TerminalFate;
 
 const START_LIMIT: Duration = Duration::from_secs(600);

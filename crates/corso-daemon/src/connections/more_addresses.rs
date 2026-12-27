@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Extension;
+use corso_config::listening::{Extra, without_delay};
 use indexmap::IndexMap;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify, watch};
 
 use super::{Daemon, Peer, routes};
-use crate::adapters::listening::{Extra, without_delay};
 use crate::lifecycle::begun;
 
 const AGAIN: Duration = Duration::from_secs(2);

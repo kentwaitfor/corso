@@ -10,17 +10,18 @@ use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
-use crate::config::LogFormat;
+use crate::LogFormat;
 
 /// The mark of what ends the daemon. The log always has it.
 pub const FATAL: &str = "fatal";
 
 /// The crates that the daemon is made of. Their modules have the names that they had when it was one crate.
-const PARTS: [&str; 11] = [
+const PARTS: [&str; 12] = [
     "corso_acp",
     "corso_claude",
     "corso_code_hosts",
     "corso_codex",
+    "corso_config",
     "corso_daemon",
     "corso_git",
     "corso_mock_provider",

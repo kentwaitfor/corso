@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_config::{LISTEN, PASSWORD, Settings};
 use corso_git as git;
 use corso_protocol::{
     DaemonConfigReloadRequest, DaemonConfigReloadResponse, DaemonConfigReloadResponsePayload,
@@ -16,7 +17,6 @@ use serde_json::{Value, json};
 use super::server_info::status;
 use super::{Daemon, Relay};
 use crate::agent_tools::Switches;
-use crate::config::{LISTEN, PASSWORD, Settings};
 use crate::updates::Update;
 
 /// There are no meters of what the user's plans have left. The makers of the providers document

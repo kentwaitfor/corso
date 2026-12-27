@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use corso_config::passwords::Passwords;
 use corso_core::access::Refusal;
 use corso_core::machines::{Code, Machine, MachineId, MachineKey, Machines, Mark, Reason};
 use corso_relay::MachineKeys;
@@ -13,8 +14,6 @@ use jiff::Timestamp;
 use thiserror::Error;
 use tokio::sync::watch;
 use uuid::Uuid;
-
-use crate::passwords::Passwords;
 
 /// What a daemon shows when it comes.
 pub struct Shown {
@@ -260,10 +259,10 @@ impl KnownMachines {
 
 #[cfg(test)]
 mod tests {
+    use corso_config::Password;
     use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::config::Password;
 
     fn shown(name: &str) -> Shown {
         Shown {

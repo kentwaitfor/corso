@@ -3,6 +3,7 @@
 
 mod qr;
 
+use corso_config::RelayPlace;
 use corso_protocol::{
     DaemonGetPairingOfferRequest, DaemonGetPairingOfferResponse,
     DaemonGetPairingOfferResponsePayload, SessionOutboundMessage,
@@ -11,7 +12,6 @@ use corso_relay::{Offer, Relay};
 use corso_system::identity::PublicKey;
 
 use super::{Daemon, settings};
-use crate::config::RelayPlace;
 
 /// What a link says about this daemon, besides its id.
 pub struct Pairing {

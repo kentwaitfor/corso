@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::Context;
+use corso_config::LogPlace;
+use corso_config::log_file::LogFile;
 use corso_system::launch::How;
 use corso_system::lock_file::{Endpoints, LockFile};
 use corso_system::starting::Start;
@@ -20,8 +22,6 @@ use tokio::signal::unix::{Signal as Incoming, SignalKind, signal};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until, timeout};
 
-use crate::adapters::log_file::LogFile;
-use crate::config::LogPlace;
 use crate::lifecycle::{Notice, TerminalFate};
 use crate::terminal_worker::{GRACE as GRACE_OF_TERMINALS, reap};
 

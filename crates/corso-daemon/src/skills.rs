@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
+use corso_config::{Settings, SettingsError};
 use corso_core::skills::{Selection, State, Status};
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
 use crate::adapters::skills::{SkillError, SkillFolders};
-use crate::config::{Settings, SettingsError};
 
 /// How often a change is tried again while somebody else changes the same folders.
 const TRIES: usize = 3;

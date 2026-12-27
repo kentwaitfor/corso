@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_config::listening::Address;
+use corso_config::log_of;
 use corso_system::files;
 use corso_system::lock_file::Instance;
 use futures_util::{SinkExt, StreamExt};
@@ -15,8 +17,6 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::failure::Failure;
 use super::{PAUSE, quoted};
-use crate::adapters::listening::Address;
-use crate::config::log_of;
 use crate::connections::PASEO_VERSION;
 use crate::connections::machine_door::{self, Answer, Question};
 use crate::lifecycle::TerminalFate;

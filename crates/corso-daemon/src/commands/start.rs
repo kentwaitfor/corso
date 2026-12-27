@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
+use corso_config::{SETTINGS_IN_VARIABLES, log_of};
 use corso_system::files;
 use corso_system::launch::How;
 use corso_system::lock_file::Instance;
@@ -18,7 +19,6 @@ use tokio::time::{Instant, sleep, timeout};
 use super::client::{NOT_READY, not_ready};
 use super::failure::Failure;
 use super::{Outcome, PAUSE, quoted};
-use crate::config::{SETTINGS_IN_VARIABLES, log_of};
 
 /// The first argument of a daemon that starts in the background.
 pub const BACKGROUND: &str = "background";

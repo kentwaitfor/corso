@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::Context;
+use corso_config::{RelayPlace, RelaySettings};
 use corso_protocol::DaemonGetStatusResponsePayloadRelay;
 use corso_relay::{Channel, Close, DaemonKeys, accept};
 use futures_util::{SinkExt, StreamExt};
@@ -20,7 +21,6 @@ use self::line::{Ending, Farewell, Service};
 use self::sealed::SealedSocket;
 use super::{CutOff, Daemon, Origin, Peer, marks, serve, wire};
 use crate::adapters::relay_socket::{self, RelaySocket};
-use crate::config::{RelayPlace, RelaySettings};
 use crate::lifecycle::begun;
 
 /// How long a client may take for its first message.

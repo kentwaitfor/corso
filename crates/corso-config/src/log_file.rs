@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use jiff::ZonedDateTime;
 use jiff::fmt::strtime;
 
-use crate::config::LogPlace;
+use crate::LogPlace;
 
 /// How many files can be put aside in the same minute.
 const LAST_NUMBER: u32 = 999;

@@ -8,7 +8,7 @@ use corso_core::access::{AttemptPace, Refusal};
 use corso_core::machines::Mark;
 use tokio::sync::{Semaphore, watch};
 
-use crate::config::{Password, Settings, SettingsError};
+use crate::{Password, Settings, SettingsError};
 
 const COST: u32 = 12;
 /// The method that hashes a password ignores everything after these.
@@ -71,7 +71,7 @@ pub struct Passwords {
 }
 
 impl Passwords {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-helpers"))]
     pub fn new(password: Password) -> anyhow::Result<Self> {
         Self::after(password, &None)
     }

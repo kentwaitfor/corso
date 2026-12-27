@@ -1,9 +1,9 @@
 use axum::body::to_bytes;
 use axum::http::HeaderName;
+use corso_config::Proxies;
 use corso_system::files::TestFolder;
 
 use super::*;
-use crate::config::Proxies;
 
 const PAGE: &str = "<!DOCTYPE html><html><head></head><body>app</body></html>";
 const SCRIPT: &str = "/_expo/static/js/web/index-abc123def4567890.js";
