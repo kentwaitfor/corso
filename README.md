@@ -20,6 +20,7 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `crates/corso-config` | The daemon's settings and password, where it listens, and its log |
 | `crates/corso-terminal-host` | The process that keeps terminals while the daemon restarts, and what the daemon knows of them |
 | `crates/corso-workspaces` | Projects and workspaces, their setup, scripts and icons |
+| `crates/corso-agents` | Running agents, their schedules, and the tools that agents get |
 | `crates/corso-git` | Git, and what happens in folders |
 | `crates/corso-code-hosts` | GitHub, GitLab and Gitea, and the pull requests that agents watch |
 | `crates/corso-providers` | The port for AI providers, and what the adapters behind it share |

@@ -1,12 +1,12 @@
 //! Lets a small model write a commit message or the text of a pull request.
 
+use corso_agents::Question;
 use corso_core::asking::ask_again;
 use corso_core::git::wording::{self, Changes, PullRequestText, Style};
 use corso_git::diffs::{self, From, Sides, To, Unread, whole};
 
 use super::Daemon;
 use super::naming::{helpers_in, instructions, looks_at_one_in, own_instructions};
-use crate::agents::Question;
 
 /// A message for a commit of everything that changed. `looks_at` is the agent on the user's screen.
 pub async fn message(daemon: &Daemon, cwd: &str, looks_at: Option<&str>) -> Result<String, Unread> {

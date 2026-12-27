@@ -11,7 +11,7 @@ use serde_json::json;
 use tokio::sync::{Notify, mpsc};
 
 use super::*;
-use crate::agents::When;
+use crate::When;
 use crate::catalogs::{Catalogs, Known};
 
 /// What a program says when it is asked whether it can stop.

@@ -1,5 +1,10 @@
 use std::sync::Arc;
 
+use corso_agents::catalogs::{Catalogs, Known, Providers};
+use corso_agents::installations::Installations;
+use corso_agents::post::AgentAudience;
+use corso_agents::schedules::Schedules;
+use corso_agents::{Agents, When};
 use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
 use corso_config::passwords::Passwords;
@@ -26,9 +31,6 @@ use super::*;
 use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
-use crate::agents::post::AgentAudience;
-use crate::agents::{Agents, When};
-use crate::catalogs::{Catalogs, Known, Providers};
 use crate::connections::MoreAddresses;
 use crate::connections::outbox::{Inbox, Outgoing};
 use crate::connections::provider_requests::{self, Form, Old};
@@ -38,11 +40,9 @@ use crate::connections::{
     ConnectedHosts, Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests,
     requests,
 };
-use crate::installations::Installations;
 use crate::lifecycle::Stopping;
 use crate::machines::KnownMachines;
 use crate::pushes::Pushes;
-use crate::schedules::Schedules;
 use crate::skills::Skills;
 
 /// Keeps the test provider busy.

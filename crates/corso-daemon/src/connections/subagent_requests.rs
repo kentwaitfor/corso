@@ -1,5 +1,6 @@
 //! Requests about the helpers that an agent's provider started by itself.
 
+use corso_agents::SubagentReading;
 use corso_core::agents::subagents::Selection;
 use corso_core::timeline::{Entry, Part};
 use corso_events::{SubagentEvent, SubagentUpdate};
@@ -25,7 +26,6 @@ use serde_json::json;
 use super::Daemon;
 use super::describe_agent::same_form;
 use super::provider_requests::SubagentForm;
-use crate::agents::SubagentReading;
 
 /// Entries in a page when the client does not say.
 const PAGE: usize = 200;

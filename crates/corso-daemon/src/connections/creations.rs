@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use corso_agents::{AgentError, Agents, When, modernize};
 use corso_code_hosts::CodeHosts;
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::{Agent, Plan, Visibility, title_from};
@@ -28,7 +29,6 @@ use super::naming::Namer;
 use super::new_worktrees::{self, Wish};
 use super::retiring::Retiring;
 use super::{describe, describe_agent};
-use crate::agents::{AgentError, Agents, When, modernize};
 
 pub struct Creations {
     folder: PathBuf,
@@ -919,6 +919,7 @@ fn wanted<'a>(
 
 #[cfg(test)]
 mod tests {
+    use corso_agents::catalogs::{Catalogs, Known, Providers};
     use corso_mock_provider::Mock;
     use corso_providers::Provider;
     use corso_storage::Storage;
@@ -926,7 +927,6 @@ mod tests {
     use corso_workspaces::Filter;
 
     use super::*;
-    use crate::catalogs::{Catalogs, Known, Providers};
 
     fn agent(id: &str, cwd: &str, text: Option<&str>) -> NewAgent {
         NewAgent {

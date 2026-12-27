@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use corso_agents::AgentError;
+use corso_agents::installations;
 use corso_core::agents::{Catalog, Command, CommandKind, Config, Model, Setting, Thinking};
 use corso_events::{Entry, Offer, Offered};
 use corso_protocol::{
@@ -38,8 +40,6 @@ use serde_json::{Map, Value, json};
 use super::agent_requests::options;
 use super::describe_agent::same_form;
 use super::{Daemon, describe_agent};
-use crate::agents::AgentError;
-use crate::installations;
 
 /// How a client wants its answers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

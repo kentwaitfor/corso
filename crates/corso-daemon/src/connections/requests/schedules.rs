@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_agents::schedules::form::{draft, shown, shown_run, summary, update};
 use corso_protocol::{
     ScheduleCreateResponse, ScheduleCreateResponsePayload, ScheduleDeleteResponse,
     ScheduleDeleteResponsePayload, ScheduleInspectResponse, ScheduleInspectResponsePayload,
@@ -15,7 +16,6 @@ use corso_protocol::{
 use super::{Reply, failed};
 use crate::connections::Daemon;
 use crate::connections::outbox::Outbox;
-use crate::schedules::form::{draft, shown, shown_run, summary, update};
 
 /// Puts what was found into the answer of a request.
 macro_rules! answer {

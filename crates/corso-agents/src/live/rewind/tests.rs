@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::agents::{Agents, Plan, When};
 use crate::catalogs::{Catalogs, Known};
+use crate::{Agents, Plan, When};
 
 /// Keeps the messages also when the daemon restarts, and never says what a rewind removed.
 #[derive(Clone, Default)]

@@ -1,5 +1,6 @@
 //! The messages that wait for an agent.
 
+use corso_agents::AgentError;
 use corso_core::copies::{Update, Whole};
 use corso_protocol::{
     AgentQueueSyncRequestMessage, AgentQueueSyncResponseMessage,
@@ -12,7 +13,6 @@ use corso_protocol::{
 use corso_storage::Listed;
 
 use super::{Lists, number};
-use crate::agents::AgentError;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, queue_requests, subscription_id};
 

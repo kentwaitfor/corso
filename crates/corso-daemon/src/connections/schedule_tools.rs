@@ -1,5 +1,10 @@
 //! Lets agents make schedules, and heartbeats for themselves.
 
+use corso_agents::agent_tools::Outcome;
+use corso_agents::agent_tools::creation::split;
+use corso_agents::schedules::Failure;
+use corso_agents::schedules::clock::{now, written};
+use corso_agents::schedules::form::{shown, shown_run, summary};
 use corso_core::agents::Agent;
 use corso_core::schedules::words::{duration, every};
 use corso_core::schedules::{
@@ -10,11 +15,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::tool_requests::{Tools, done, given};
-use crate::agent_tools::Outcome;
-use crate::agent_tools::creation::split;
-use crate::schedules::Failure;
-use crate::schedules::clock::{now, written};
-use crate::schedules::form::{shown, shown_run, summary};
 
 const UNCLEAR: &str = "provider must be <provider> or <provider>/<model>";
 

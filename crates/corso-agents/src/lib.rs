@@ -3,17 +3,25 @@
 //! Every row of a conversation is saved before clients hear about it. After a restart the agents
 //! are there again, but their providers only start with the next message.
 
+pub mod agent_tools;
 mod asking;
 mod callers;
+pub mod catalogs;
 mod drafts;
+pub mod followers;
 mod idling;
 mod import;
+pub mod installations;
 pub mod journal;
 mod keeping;
 mod live;
 pub mod post;
+pub mod program_updates;
 mod restart;
+pub mod schedules;
 mod subagents;
+#[cfg(any(test, feature = "test-helpers"))]
+mod test_helpers;
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -1249,32 +1257,6 @@ mod tests {
     use corso_storage::WaitingMessage;
     use corso_system::files::TestFolder;
     use serde_json::{Map, Value};
-
-    impl Agents {
-        /// Takes a message of the user.
-        pub async fn send(
-            &self,
-            id: &str,
-            words: impl Into<Words>,
-            message: Option<&str>,
-            when: When,
-        ) -> Result<Option<Queued>, AgentError> {
-            self.send_from(id, words, None, message, when).await
-        }
-
-        /// Takes a message of the user or of an agent.
-        async fn send_from(
-            &self,
-            id: &str,
-            words: impl Into<Words>,
-            sender: Option<Sender>,
-            message: Option<&str>,
-            when: When,
-        ) -> Result<Option<Queued>, AgentError> {
-            self.send_in_mode(id, words, sender, message, when, None)
-                .await
-        }
-    }
 
     /// Answers "stop" by closing, "no" with an error, "work" only when it is interrupted, "deaf"
     /// never, "stubborn" with an error when it is interrupted, "late" also with an error although

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
+use corso_agents::installations::Presence;
 use corso_protocol::{
     DaemonFrame, DaemonGetStatusResponse, DaemonGetStatusResponsePayload,
     DaemonGetStatusResponsePayloadExtraListenersItem as Item,
@@ -15,8 +16,6 @@ use corso_protocol::{
 };
 use corso_terminal_host::{ReapError, unconfirmed};
 use serde_json::{Map, Value, json};
-
-use crate::installations::Presence;
 
 use super::Daemon;
 use super::more_addresses::State as Known;

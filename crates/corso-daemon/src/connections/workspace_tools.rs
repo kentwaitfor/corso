@@ -1,5 +1,6 @@
 //! Lets agents make, find, change and archive workspaces.
 
+use corso_agents::agent_tools::{Failure, Outcome};
 use corso_core::agents::patch;
 use corso_core::git::Wanted;
 use corso_core::workspaces::{Wishes, Workspace, WorkspaceKind};
@@ -18,7 +19,6 @@ use super::new_worktrees::{self, Goal, Place, Wish};
 use super::tool_requests::{Tools, given};
 use super::workspace_requests::{By, Put, UNDONE, Warn, put_away};
 use super::{requests, setup_requests};
-use crate::agent_tools::{Failure, Outcome};
 
 const NEEDS_WORKTREE: &str = "Worktree options require isolation worktree";
 

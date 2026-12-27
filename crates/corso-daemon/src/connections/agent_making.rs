@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+use corso_agents::agent_tools::creation::{self, Asked, Place};
+use corso_agents::agent_tools::{Arguments, Outcome};
+use corso_agents::followers::Follow;
 use corso_core::agents::caller::{InMode, check_labels};
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::following::Beginning;
@@ -14,9 +17,6 @@ use uuid::Uuid;
 
 use super::tool_requests::Tools;
 use super::{describe_agent, naming};
-use crate::agent_tools::creation::{self, Asked, Place};
-use crate::agent_tools::{Arguments, Outcome};
-use crate::followers::Follow;
 
 const FOLLOWED: &str = "You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active.";
 const LEAVING: &str = "Call unsubscribe_agent to stop receiving updates.";
