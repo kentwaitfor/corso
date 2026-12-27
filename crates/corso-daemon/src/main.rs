@@ -71,6 +71,16 @@ const OPTIONS: [(&str, &str, &str); 7] = [
 /// The first option when this program becomes the one that runs in a terminal.
 const STARTER: &str = "terminal-starter";
 
+/// Which lines the log gets.
+fn shown(level: LevelFilter) -> Targets {
+    // Libraries say everything that goes over a connection at the lowest levels, with passwords and keys.
+    Targets::new()
+        .with_default(level.min(LevelFilter::INFO))
+        // The start of the names of all our crates.
+        .with_target("corso", level)
+        .with_target(FATAL, LevelFilter::ERROR)
+}
+
 /// Sends what happens to the supervisor, which has the log.
 fn write_log(style: LogStyle) {
     let level = match style.level {
@@ -81,13 +91,8 @@ fn write_log(style: LogStyle) {
         LogLevel::Error => LevelFilter::ERROR,
         LogLevel::Fatal => LevelFilter::OFF,
     };
-    // Libraries say everything that goes over a connection at the lowest levels, with passwords and keys.
-    let shown = Targets::new()
-        .with_default(level.min(LevelFilter::INFO))
-        .with_target("paseo", level)
-        .with_target(FATAL, LevelFilter::ERROR);
     tracing_subscriber::registry()
-        .with(shown)
+        .with(shown(level))
         .with(LogLines::new(style.format))
         .init();
 }
@@ -197,4 +202,19 @@ fn work(config: Config) -> anyhow::Result<()> {
     let mut threads = tokio::runtime::Builder::new_multi_thread();
     let threads = threads.enable_all().thread_stack_size(STACK).build()?;
     threads.block_on(worker::run(config))
+}
+
+#[cfg(test)]
+mod tests {
+    use tracing::Level;
+
+    use super::*;
+
+    #[test]
+    fn only_our_own_crates_say_everything() {
+        let shown = shown(LevelFilter::TRACE);
+        assert!(shown.would_enable(module_path!(), &Level::TRACE));
+        assert!(!shown.would_enable("hyper", &Level::DEBUG));
+        assert!(shown.would_enable("hyper", &Level::INFO));
+    }
 }
