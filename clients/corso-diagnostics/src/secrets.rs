@@ -76,12 +76,15 @@ impl Secrets {
 
 #[cfg(test)]
 mod tests {
+    use corso_content::own::SCHEME;
+
     use super::*;
 
     #[test]
     fn links_of_this_app_go_too() {
-        let report = "opened corso://pair#offer=made-up, then CORSO://x";
-        let shown = Secrets::default().remove_from(report);
+        let loud = SCHEME.to_uppercase();
+        let report = format!("opened {SCHEME}://pair#offer=made-up, then {loud}://x");
+        let shown = Secrets::default().remove_from(&report);
         assert_eq!(shown, "opened paseo://[redacted] then paseo://[redacted]");
     }
 }
