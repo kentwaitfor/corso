@@ -6,6 +6,7 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use corso_core::agents::{Agent, Reason, Status};
 use corso_core::search::Closeness;
+use corso_events::Snapshot;
 use corso_protocol::{
     AgentSnapshotPayload, AgentStatus, CreationSnapshotWorkspace as Workspace,
     CreationSnapshotWorkspaceStatus as Standing, FetchAgentsRequestMessageSortItem,
@@ -17,8 +18,6 @@ use corso_protocol::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-
-use crate::updates::Snapshot;
 
 /// Something that a client can put in an order.
 pub trait Row {

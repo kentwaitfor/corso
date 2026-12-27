@@ -8,13 +8,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use corso_core::workspaces::{Managed, Workspace};
+use corso_events::Event;
 use futures_util::StreamExt;
 use futures_util::stream;
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use super::{Directory, real_path};
-use crate::updates::Update;
 
 /// Folders that are looked at together. Each one keeps its place until the system answers, so that a disk that
 /// hangs never costs more threads than this.
@@ -126,7 +126,7 @@ impl Directory {
                 tracing::info!(id, "archived a workspace, because its folder is gone");
                 self.setups.forget(id);
                 archived(id);
-                self.publish(Update::Workspace(id.clone()));
+                self.publish(Event::Workspace(id.clone()));
             }
         }
         seen.extend(places);

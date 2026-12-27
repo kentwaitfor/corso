@@ -12,6 +12,7 @@ use corso_core::agents::{Agent, Standing, Status, Visibility};
 use corso_core::git::{Followed, Urgency};
 use corso_core::workspaces::WorkspaceKind;
 use corso_core::workspaces::watching::{Plan, Shown};
+use corso_events::Event;
 use corso_git as git;
 use tokio::sync::Semaphore;
 use tokio::task::{AbortHandle, Id, JoinSet};
@@ -19,7 +20,6 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use super::Daemon;
 use super::outbox::{Looks, Outbox};
-use crate::updates::Update;
 use crate::workspaces::{Entry, Filter, Kept, Reading};
 
 /// News that comes this close together makes one plan.
@@ -204,17 +204,17 @@ fn listen(daemon: &Arc<Daemon>) -> Arc<Mutex<Vec<String>>> {
     let seen: Mutex<HashMap<String, (Option<String>, Standing)>> = Mutex::default();
     daemon.updates.listen(move |update| {
         let folder = match &**update {
-            Update::Agent(agent) | Update::AsSaved(agent)
+            Event::Agent(agent) | Event::AsSaved(agent)
                 if agent.visibility == Visibility::Internal =>
             {
                 None
             }
-            Update::Agent(agent) | Update::AsSaved(agent) if agent.status() == Status::Running => {
+            Event::Agent(agent) | Event::AsSaved(agent) if agent.status() == Status::Running => {
                 locked(&running).insert(agent.id.clone(), agent.cwd.clone());
                 None
             }
-            Update::Agent(agent) | Update::AsSaved(agent) => locked(&running).remove(&agent.id),
-            Update::Removed { agent, .. } => locked(&running).remove(agent),
+            Event::Agent(agent) | Event::AsSaved(agent) => locked(&running).remove(&agent.id),
+            Event::Removed { agent, .. } => locked(&running).remove(agent),
             _ => None,
         };
         if let (Some(folder), Some(daemon)) = (folder, directory.upgrade()) {
@@ -223,12 +223,12 @@ fn listen(daemon: &Arc<Daemon>) -> Arc<Mutex<Vec<String>>> {
         }
         let mut seen = locked(&seen);
         let is_news = match &**update {
-            Update::Agent(agent) | Update::AsSaved(agent) => {
+            Event::Agent(agent) | Event::AsSaved(agent) => {
                 let now = (agent.workspace_id.clone(), agent.standing());
                 seen.insert(agent.id.clone(), now.clone()) != Some(now)
             }
-            Update::Removed { agent, .. } => seen.remove(agent).is_some(),
-            Update::Workspace(_) | Update::ProjectRemoved { .. } => true,
+            Event::Removed { agent, .. } => seen.remove(agent).is_some(),
+            Event::Workspace(_) | Event::ProjectRemoved { .. } => true,
             _ => false,
         };
         if is_news {

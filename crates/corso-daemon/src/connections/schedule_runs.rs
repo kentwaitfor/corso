@@ -9,6 +9,7 @@ use corso_core::git::Wanted;
 use corso_core::schedules::{Isolation, NewAgent};
 use corso_core::timeline::told;
 use corso_core::workspaces::Wishes;
+use corso_events::{ConversationEvent, Event, EventBus};
 use corso_storage::uploads::Words;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
@@ -23,7 +24,6 @@ use super::workspace_requests::{By, Put, Warn, put_away, summary};
 use super::{Daemon, naming, setup_requests};
 use crate::agents::{Agents, When, turn_failure};
 use crate::schedules::{Newcomer, Place, Runner, Trouble};
-use crate::updates::{News, Update, Updates};
 
 /// Weak, because the task that looks for due schedules must not keep the daemon.
 struct Runs(Weak<Daemon>);
@@ -247,20 +247,20 @@ async fn plan(agents: &Agents, new: Newcomer) -> Result<Plan, String> {
 struct FirstTurn(mpsc::UnboundedReceiver<Outcome>);
 
 impl FirstTurn {
-    fn of(agent: &str, updates: &Updates) -> Self {
+    fn of(agent: &str, updates: &EventBus) -> Self {
         let (tell, heard) = mpsc::unbounded_channel();
         let agent = agent.to_owned();
         updates.listen(move |update| match &**update {
-            Update::Stream(stream) if stream.agent == agent => match &stream.news {
-                News::Ended { outcome, .. } => {
+            Event::Stream(stream) if stream.agent == agent => match &stream.news {
+                ConversationEvent::Ended { outcome, .. } => {
                     // Nobody may be there to hear it.
                     let _ = tell.send(outcome.clone());
                     false
                 }
                 _ => true,
             },
-            Update::Left(departure) => departure.agent != agent,
-            Update::Removed { agent: gone, .. } => *gone != agent,
+            Event::Left(departure) => departure.agent != agent,
+            Event::Removed { agent: gone, .. } => *gone != agent,
             _ => true,
         });
         Self(heard)

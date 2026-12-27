@@ -1,11 +1,11 @@
 //! How far the setup of a new worktree came.
 
+use corso_events::SetupProgress;
 use corso_protocol::{DaemonFrame, SessionEventSubscription as Event};
 
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::setup_requests;
-use crate::updates::SetupNews;
 
 /// The setup of one workspace that a client follows.
 pub struct WantedSetup {
@@ -24,7 +24,7 @@ impl Outbox {
         });
     }
 
-    pub(super) fn setup(&self, news: &SetupNews) -> Vec<DaemonFrame> {
+    pub(super) fn setup(&self, news: &SetupProgress) -> Vec<DaemonFrame> {
         // Clients that can follow one setup only hear about those.
         let mut followers = match self.form.setups {
             true => vec![],

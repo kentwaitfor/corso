@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use corso_core::agents::{Catalog, Command, CommandKind, Config, Model, Setting, Thinking};
+use corso_events::{Entry, Offer, Offered};
 use corso_protocol::{
     AgentFeatureSelectOptionsItem, CompactProviderSnapshot, CompactProviderSnapshotEntry,
     CompactProviderSnapshotModel, GetProvidersSnapshotRequestMessage,
@@ -39,7 +40,6 @@ use super::describe_agent::same_form;
 use super::{Daemon, describe_agent};
 use crate::agents::AgentError;
 use crate::installations;
-use crate::updates::{Entry, Offer, Offered};
 
 /// How a client wants its answers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

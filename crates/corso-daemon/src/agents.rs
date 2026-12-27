@@ -30,6 +30,7 @@ use corso_core::agents::{
     Target, ToolPolicy, Visibility, is_full_id, parent_in,
 };
 use corso_core::timeline::{Entry, Item, Part, Retirement};
+use corso_events::{Departure, Event, EventBus, Offered, Snapshot};
 use corso_providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use corso_storage::uploads::{Content, UploadError, Uploads, Words};
 use corso_storage::{Conversation, Listed, Moving, Storage, digest};
@@ -45,7 +46,6 @@ pub use self::live::failure as turn_failure;
 use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
 use crate::catalogs::{Catalogs, Known, Providers};
-use crate::updates::{Departure, Offered, Snapshot, Update, Updates};
 pub use asking::Question;
 pub use idling::stop_idle;
 pub use import::Resumption;
@@ -190,7 +190,7 @@ pub struct Agents {
     /// Held while a conversation is imported, so that nobody imports it twice.
     importing: Mutex<()>,
     storage: Arc<Storage>,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     /// The daemon stops, so it takes no new agents.
     closing: AtomicBool,
     /// Messages for agents that are gone, which were still in the queue when the daemon started.
@@ -479,7 +479,7 @@ impl Agents {
     pub async fn load(
         catalogs: Arc<Catalogs>,
         storage: Storage,
-        updates: Arc<Updates>,
+        updates: Arc<EventBus>,
     ) -> Result<Self, AgentError> {
         let agents = Self {
             catalogs,
@@ -633,7 +633,7 @@ impl Agents {
         }
         let (storage, first) = (Arc::clone(&self.storage), agent.clone());
         in_background(move || storage.records.save(&first)).await?;
-        self.updates.publish(Update::Agent(agent.clone().into()));
+        self.updates.publish(Event::Agent(agent.clone().into()));
         agent.ready(&now());
         let live = self.watch(agent, Some(history));
         live.connect(handle, events);
@@ -1640,7 +1640,7 @@ mod tests {
         let agents = agents().await;
         let (sender, notices) = std::sync::mpsc::channel();
         agents.updates.listen(move |update| {
-            if let Update::Notice(notice) = &**update {
+            if let corso_events::Event::Notice(notice) = &**update {
                 sender.send(notice.clone()).unwrap();
             }
             true
@@ -1673,8 +1673,8 @@ mod tests {
         let agents = agents().await;
         let (sender, news) = std::sync::mpsc::channel();
         agents.updates.listen(move |update| {
-            if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Asked(request) = &stream.news
+            if let corso_events::Event::Stream(stream) = &**update
+                && let corso_events::ConversationEvent::Asked(request) = &stream.news
             {
                 sender.send(request.id.clone()).unwrap();
             }
@@ -2372,8 +2372,8 @@ mod tests {
         assert!(!agents.has_work(&id).await.unwrap());
         let (sender, mut ends) = mpsc::unbounded_channel();
         agents.updates.listen(move |update| {
-            if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Ended { next_turn, .. } = &stream.news
+            if let corso_events::Event::Stream(stream) = &**update
+                && let corso_events::ConversationEvent::Ended { next_turn, .. } = &stream.news
             {
                 sender.send(*next_turn).unwrap();
             }
@@ -2723,8 +2723,8 @@ mod tests {
         let agents = agents().await;
         let (sender, rows) = std::sync::mpsc::channel();
         agents.updates.listen(move |update| {
-            if let Update::Stream(stream) = &**update
-                && let crate::updates::News::Row { item, .. } = &stream.news
+            if let corso_events::Event::Stream(stream) = &**update
+                && let corso_events::ConversationEvent::Row { item, .. } = &stream.news
                 && let Item::AssistantMessage { text, .. } = item
             {
                 sender.send(text.clone()).unwrap();

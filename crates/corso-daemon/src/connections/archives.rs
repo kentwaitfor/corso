@@ -7,6 +7,7 @@ use corso_core::agents::{Agent, Visibility};
 use corso_core::names::by_language;
 use corso_core::search::Search;
 use corso_core::workspaces::Workspace;
+use corso_events::Snapshot;
 use corso_protocol::{
     ArchivedWorkspaceHeadItemAgentsItem, ArchivedWorkspacePayload,
     SessionOutboundMessage as Answer, WorkspaceArchiveListRequest, WorkspaceArchiveListResponse,
@@ -15,7 +16,6 @@ use corso_protocol::{
 
 use super::Daemon;
 use super::outbox::Outbox;
-use crate::updates::Snapshot;
 
 /// How many agents that fit a search come with a workspace, besides the last one that was used.
 const FITTING: usize = 4;

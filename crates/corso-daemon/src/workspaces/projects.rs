@@ -5,13 +5,13 @@ use std::path::Path;
 
 use corso_core::remotes::Source;
 use corso_core::workspaces::{Folder, Project, Surroundings};
+use corso_events::Event;
 use corso_git as git;
 use corso_git::NotCloned;
 use corso_system::file_errors::said;
 use tokio::fs;
 
 use super::{Directory, OpenError, real_path};
-use crate::updates::Update;
 
 /// Why there is no new folder for a project.
 #[derive(Debug, thiserror::Error)]
@@ -107,7 +107,7 @@ impl Directory {
         let project = known.project(&id).cloned();
         drop(known);
         if is_news {
-            self.publish(Update::Project(id));
+            self.publish(Event::Project(id));
         }
         project.ok_or(OpenError::NotFound(path))
     }
@@ -192,9 +192,9 @@ impl Directory {
         let workspaces = listed.filter(|one| one.project_id.as_deref() == Some(id));
         let workspaces: Vec<_> = workspaces.map(|one| one.workspace_id.clone()).collect();
         drop(known);
-        self.publish(Update::Project(id.into()));
+        self.publish(Event::Project(id.into()));
         for workspace in workspaces {
-            self.publish(Update::Workspace(workspace));
+            self.publish(Event::Workspace(workspace));
         }
         Ok(true)
     }

@@ -530,7 +530,7 @@ mod tests {
     use crate::connections::sessions::{Session, Visit};
 
     fn channels(session: Arc<Session>) -> (Channels, Inbox) {
-        let updates = crate::updates::Updates::default();
+        let updates = corso_events::EventBus::default();
         let (outbox, inbox) = Outbox::new(&updates, session, Form::default());
         (Channels::new(outbox), inbox)
     }

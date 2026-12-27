@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::ws::Message;
 use corso_core::agents::notices::Presence;
+use corso_events::{Event, EventBus, Snapshot};
 use corso_protocol::{
-    CreationSnapshotKind, DaemonFrame, SessionEventSubscription as Event, SessionOutboundMessage,
-    encode,
+    CreationSnapshotKind, DaemonFrame, SessionEventSubscription as SessionEvent,
+    SessionOutboundMessage, encode,
 };
 use tokio::sync::{Notify, mpsc, oneshot};
 use uuid::Uuid;
@@ -23,7 +24,6 @@ use super::server_info::session;
 use super::sessions::Session;
 use super::written::Written;
 use super::{Daemon, projectless, wire};
-use crate::updates::{Snapshot, Update, Updates};
 use crate::workspaces::Directory;
 
 mod agents;
@@ -46,9 +46,9 @@ pub use looks::Looks;
 pub use terminals::{NoSlot, TerminalFilter, WantedTerminals};
 
 /// What tells the user to look at something.
-const NOTICES: [Event; 2] = [
-    Event::AgentAttentionRequired,
-    Event::TerminalAttentionRequired,
+const NOTICES: [SessionEvent; 2] = [
+    SessionEvent::AgentAttentionRequired,
+    SessionEvent::TerminalAttentionRequired,
 ];
 
 /// A message was over [`wire::LARGEST`] and did not go out.
@@ -65,7 +65,7 @@ pub enum Outgoing {
     Page(Waiting<Pieces>),
     /// What a terminal shows.
     Frame(Waiting<Vec<u8>>),
-    Update(Arc<Update>),
+    Update(Arc<Event>),
     /// Bytes, and whom to tell when they are out.
     Bytes(Vec<u8>, oneshot::Sender<()>),
     /// A message between a client and another daemon, and what happens once it is out.
@@ -137,9 +137,9 @@ struct Wanted {
     expecting: HashSet<String>,
     queues: Vec<conversations::WantedQueue>,
     heads: Vec<archives::WantedHead>,
-    events: Vec<(String, Vec<Event>)>,
+    events: Vec<(String, Vec<SessionEvent>)>,
     /// The subscriptions to notices that may also notify the user, and what the notices are about.
-    notifying: Vec<(String, Event)>,
+    notifying: Vec<(String, SessionEvent)>,
     /// Where the user is, once the client has said it.
     presence: Option<Presence>,
     /// The address for messages, if the client is on a phone.
@@ -171,7 +171,7 @@ pub struct Inbox {
 }
 
 impl Outbox {
-    pub fn new(updates: &Updates, session: Arc<Session>, form: Form) -> (Self, Inbox) {
+    pub fn new(updates: &EventBus, session: Arc<Session>, form: Form) -> (Self, Inbox) {
         let (queue, receiver) = mpsc::unbounded_channel();
         let behind = Arc::new(Notify::new());
         let listener = queue.downgrade();
@@ -316,7 +316,7 @@ impl Outbox {
 
     /// Tells only this client how an agent is, after what it hears already.
     pub fn as_saved(&self, agent: Snapshot) {
-        let update = Update::AsSaved(agent);
+        let update = Event::AsSaved(agent);
         let _ = self.queue.send(Outgoing::Update(Arc::new(update)));
     }
 
@@ -332,7 +332,7 @@ impl Outbox {
         }
     }
 
-    pub fn follow_events(&self, subscription: String, events: Vec<Event>, notifies: bool) {
+    pub fn follow_events(&self, subscription: String, events: Vec<SessionEvent>, notifies: bool) {
         let mut wanted = self.wanted();
         self.make_room(&mut wanted.events);
         for event in NOTICES {
@@ -427,16 +427,16 @@ impl Outbox {
     }
 
     /// The messages an update becomes for this client, one for each subscription.
-    pub async fn messages(&self, update: &Update, daemon: &Daemon) -> Vec<DaemonFrame> {
+    pub async fn messages(&self, update: &Event, daemon: &Daemon) -> Vec<DaemonFrame> {
         let mut messages = self.usual(update, daemon).await;
         messages.extend(self.archived(update, daemon).await);
         messages
     }
 
-    async fn usual(&self, update: &Update, daemon: &Daemon) -> Vec<DaemonFrame> {
+    async fn usual(&self, update: &Event, daemon: &Daemon) -> Vec<DaemonFrame> {
         match update {
-            Update::Agent(agent) | Update::AsSaved(agent) => {
-                let is_saved = matches!(update, Update::AsSaved(_));
+            Event::Agent(agent) | Event::AsSaved(agent) => {
+                let is_saved = matches!(update, Event::AsSaved(_));
                 let mut messages = self.agent(agent, is_saved, daemon).await;
                 // A workspace shows what its agents do.
                 if let Some(workspace) = &agent.workspace_id {
@@ -444,47 +444,47 @@ impl Outbox {
                 }
                 messages
             }
-            Update::Removed { agent, workspace } => {
+            Event::Removed { agent, workspace } => {
                 let mut messages = self.removed(agent, daemon).await;
                 if let Some(workspace) = workspace {
                     messages.extend(self.workspace(workspace, daemon).await);
                 }
                 messages
             }
-            Update::Checkout(folder) => self.checkout(folder, daemon),
-            Update::Workspace(id) => self.workspace(id, daemon).await,
-            Update::Expects(id) => {
+            Event::Checkout(folder) => self.checkout(folder, daemon),
+            Event::Workspace(id) => self.workspace(id, daemon).await,
+            Event::Expects(id) => {
                 self.wanted().expecting.insert(id.clone());
                 vec![]
             }
-            Update::Returns(id) => {
+            Event::Returns(id) => {
                 self.wanted().returning.insert(id.clone());
                 vec![]
             }
-            Update::Returned(id) => {
+            Event::Returned(id) => {
                 self.wanted().returning.remove(id);
                 vec![]
             }
-            Update::Project(id) => self.project(id, daemon).await,
-            Update::ProjectRemoved {
+            Event::Project(id) => self.project(id, daemon).await,
+            Event::ProjectRemoved {
                 project,
                 workspaces,
             } => self.removed_project(project, workspaces, daemon).await,
-            Update::Label(news) => self.label(news),
-            Update::Queue { agent, .. } => self.queue(agent, daemon).await,
+            Event::Label(news) => self.label(news),
+            Event::Queue { agent, .. } => self.queue(agent, daemon).await,
             // These are for agents that follow other agents.
-            Update::Message { .. }
-            | Update::Leaves(_)
-            | Update::Stays(_)
-            | Update::Left(_)
-            | Update::Missed(_) => vec![],
-            Update::Settings => self.settings(daemon),
-            Update::Providers(offer) => self.providers(offer),
-            Update::Mark(_) => Vec::new(),
-            Update::Terminals { cwd } => self.terminals(cwd, daemon).await,
-            Update::ScriptTerminals => self.all_terminals(daemon).await,
-            Update::Scripts(workspace) => self.scripts(workspace, daemon).await,
-            Update::ProjectConfig(folder) => {
+            Event::Message { .. }
+            | Event::Leaves(_)
+            | Event::Stays(_)
+            | Event::Left(_)
+            | Event::Missed(_) => vec![],
+            Event::Settings => self.settings(daemon),
+            Event::Providers(offer) => self.providers(offer),
+            Event::Mark(_) => Vec::new(),
+            Event::Terminals { cwd } => self.terminals(cwd, daemon).await,
+            Event::ScriptTerminals => self.all_terminals(daemon).await,
+            Event::Scripts(workspace) => self.scripts(workspace, daemon).await,
+            Event::ProjectConfig(folder) => {
                 let places = daemon.workspaces.places().await;
                 let mut messages = vec![];
                 for workspace in places.in_folder(folder) {
@@ -492,26 +492,26 @@ impl Outbox {
                 }
                 messages
             }
-            Update::TerminalNotice(notice) => self.terminal_notice(notice, daemon).await,
-            Update::Password => self.password(daemon),
-            Update::Retired(retired) => self.retired(retired, daemon).await,
-            Update::Clients => self.client_list(daemon),
-            Update::Hosts => self.host_list(daemon),
-            Update::Creation(at) => self.creation(at),
-            Update::Setup(news) => self.setup(news),
-            Update::Program(news) => self.program(news),
-            Update::Notice(notice) => match self.form.old {
+            Event::TerminalNotice(notice) => self.terminal_notice(notice, daemon).await,
+            Event::Password => self.password(daemon),
+            Event::Retired(retired) => self.retired(retired, daemon).await,
+            Event::Clients => self.client_list(daemon),
+            Event::Hosts => self.host_list(daemon),
+            Event::Creation(at) => self.creation(at),
+            Event::Setup(news) => self.setup(news),
+            Event::Program(news) => self.program(news),
+            Event::Notice(notice) => match self.form.old {
                 Some(old) => self.old_notice(old, notice, daemon).await,
                 None => self.notice(notice, daemon),
             },
-            Update::Background { agent, items } => self.background(agent, items),
-            Update::Subagent(update) => self.subagent(update, daemon).await,
-            Update::Stream(news) => self.stream(news),
+            Event::Background { agent, items } => self.background(agent, items),
+            Event::Subagent(update) => self.subagent(update, daemon).await,
+            Event::Stream(news) => self.stream(news),
         }
     }
 
     /// The names of the subscriptions to an event. Old clients get it once, without a name.
-    fn followers(&self, event: Event) -> Vec<Option<String>> {
+    fn followers(&self, event: SessionEvent) -> Vec<Option<String>> {
         let wanted = self.wanted();
         let wanted = wanted.events.iter();
         let mut wanted = wanted.filter(|(_, events)| events.contains(&event));
@@ -530,19 +530,19 @@ impl Outbox {
 
 impl Old {
     /// Whether it gets an event that it did not ask for.
-    fn gets(self, event: Event) -> bool {
+    fn gets(self, event: SessionEvent) -> bool {
         match event {
-            Event::ProjectUpdate => self.knows_projects && !self.asks_for_events,
-            Event::AgentPermissionRequest
-            | Event::AgentPermissionResolved
-            | Event::ProvidersSnapshotUpdate => !self.asks_for_events,
-            Event::AgentProviderSubagentsUpdate => self.knows_subagents,
-            Event::ActivityLog
-            | Event::CheckoutStatusUpdate
-            | Event::ScriptStatusUpdate
-            | Event::StatusDaemonConfigChanged
-            | Event::StatusServerInfo
-            | Event::WorkspaceSetupProgress => true,
+            SessionEvent::ProjectUpdate => self.knows_projects && !self.asks_for_events,
+            SessionEvent::AgentPermissionRequest
+            | SessionEvent::AgentPermissionResolved
+            | SessionEvent::ProvidersSnapshotUpdate => !self.asks_for_events,
+            SessionEvent::AgentProviderSubagentsUpdate => self.knows_subagents,
+            SessionEvent::ActivityLog
+            | SessionEvent::CheckoutStatusUpdate
+            | SessionEvent::ScriptStatusUpdate
+            | SessionEvent::StatusDaemonConfigChanged
+            | SessionEvent::StatusServerInfo
+            | SessionEvent::WorkspaceSetupProgress => true,
             // The daemon has no other events yet that such clients get unasked.
             _ => false,
         }
@@ -563,13 +563,17 @@ mod tests {
 
     #[tokio::test]
     async fn only_clients_that_ask_for_it_get_the_log() {
-        let updates = Updates::default();
+        let updates = EventBus::default();
         let (outbox, mut inbox) = Outbox::new(&updates, Session::of("c"), Form::default());
-        outbox.follow_events("other".into(), vec![Event::AgentPermissionRequest], false);
+        outbox.follow_events(
+            "other".into(),
+            vec![SessionEvent::AgentPermissionRequest],
+            false,
+        );
         outbox.log("unheard").await;
         assert!(inbox.queue.try_recv().is_err());
 
-        outbox.follow_events("mine".into(), vec![Event::ActivityLog], false);
+        outbox.follow_events("mine".into(), vec![SessionEvent::ActivityLog], false);
         outbox.log("no such agent").await;
         let Ok(Outgoing::Text(mut text)) = inbox.queue.try_recv() else {
             panic!("nothing was logged");
@@ -588,10 +592,10 @@ mod tests {
                 old,
                 ..Form::default()
             };
-            let (outbox, _inbox) = Outbox::new(&Updates::default(), Session::of("c"), form);
+            let (outbox, _inbox) = Outbox::new(&EventBus::default(), Session::of("c"), form);
             for name in ["first", "second"] {
                 outbox.follow_timelines(name.into(), HashSet::new());
-                outbox.follow_events(name.into(), vec![Event::ActivityLog], false);
+                outbox.follow_events(name.into(), vec![SessionEvent::ActivityLog], false);
             }
             assert_eq!(outbox.followed(), (expected, 2));
             let last = outbox.wanted().timelines.pop();

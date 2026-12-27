@@ -17,6 +17,7 @@ use std::time::Duration;
 use corso_core::hosts::{
     Actor, Added, Change, Host, HostError, HostId, HostKey, Hosts, NewHost, Trouble,
 };
+use corso_events::{Event, EventBus};
 use corso_protocol::{
     DaemonPermission, HostDirectory, HostDirectorySelf, HostSummary, HostSummaryError,
     HostSummarySource, HostSummaryStatus as Status,
@@ -32,7 +33,6 @@ use uuid::Uuid;
 
 use self::budget::Budget;
 use self::link::{Card, Info, Link, meet};
-use crate::updates::{Update, Updates};
 
 pub use calls::{Calls, closed};
 pub use channels::{Channels, End};
@@ -85,7 +85,7 @@ pub struct ConnectedHosts {
     server: String,
     label: String,
     keys: MachineKeys,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     held: Arc<Budget>,
     places: Arc<Semaphore>,
     known: Mutex<Known>,
@@ -133,7 +133,7 @@ impl ConnectedHosts {
         server: &str,
         label: &str,
         keys: MachineKeys,
-        updates: Arc<Updates>,
+        updates: Arc<EventBus>,
     ) -> Arc<Self> {
         let file = HostFile::new(home);
         let hosts = file.load();
@@ -206,7 +206,7 @@ impl ConnectedHosts {
         self.connect(&mut known, &id);
         let summary = known.summary(&id);
         drop(known);
-        self.updates.publish(Update::Hosts);
+        self.updates.publish(Event::Hosts);
         summary
     }
 
@@ -232,7 +232,7 @@ impl ConnectedHosts {
         }
         let summary = known.summary(id);
         drop(known);
-        self.updates.publish(Update::Hosts);
+        self.updates.publish(Event::Hosts);
         summary
     }
 
@@ -243,7 +243,7 @@ impl ConnectedHosts {
         })?;
         known.disconnect(id, "host_unknown");
         drop(known);
-        self.updates.publish(Update::Hosts);
+        self.updates.publish(Event::Hosts);
         Ok(())
     }
 
@@ -333,7 +333,7 @@ impl ConnectedHosts {
                         Ok(()) => {
                             unfit = 0;
                             tracing::info!(registration = %id, "Connected host is online");
-                            self.updates.publish(Update::Hosts);
+                            self.updates.publish(Event::Hosts);
                             (work.run(&link).await, &mut lost)
                         }
                     }
@@ -426,7 +426,7 @@ impl ConnectedHosts {
                 online.link.end(route::gone(&server.unwrap_or_default()));
             }
         }
-        self.updates.publish(Update::Hosts);
+        self.updates.publish(Event::Hosts);
         true
     }
 

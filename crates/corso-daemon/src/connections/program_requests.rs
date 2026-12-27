@@ -1,6 +1,7 @@
 //! Requests about updates of the providers' programs.
 
 use corso_core::program_updates::{Check, Operation, Outcome, Piece, ProgramUpdate, Voice};
+use corso_events::programs::{ProgramUpdateProgress, Told};
 use corso_protocol::{
     ProviderInstallationCheckUpdatesRequestMessage,
     ProviderInstallationCheckUpdatesResponseMessage,
@@ -23,7 +24,6 @@ use uuid::Uuid;
 use super::Daemon;
 use super::outbox::Outbox;
 use super::setup_requests::NeedsNewer;
-use crate::updates::programs::{Told, UpdateNews};
 
 /// Whether there is a newer version. This asks online.
 pub async fn check(
@@ -127,7 +127,7 @@ pub fn subscribe(
     ))
 }
 
-pub fn progress(news: &UpdateNews, subscription: String) -> Answer {
+pub fn progress(news: &ProgramUpdateProgress, subscription: String) -> Answer {
     let provider = news.provider.clone();
     match &news.what {
         Told::Came { operation, wrote } => Answer::ProviderInstallationUpdateProgress(Box::new(

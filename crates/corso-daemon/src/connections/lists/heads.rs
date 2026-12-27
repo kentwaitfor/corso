@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use corso_core::agents::Visibility;
 use corso_core::copies::{Tracked, Update as Changes, Whole};
+use corso_events::Event;
 use corso_protocol::{
     ArchiveHeadMeta, ArchivedAgentHeadItem, ArchivedAgentHeadSyncRequestMessage,
     ArchivedAgentHeadSyncResponseMessage, ArchivedAgentHeadSyncResponseMessagePayload,
@@ -25,7 +26,6 @@ use uuid::Uuid;
 use super::{Lists, number};
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, archives, subscription_id};
-use crate::updates::Update;
 
 /// How many workspaces, how many in the background, and how many agents of a workspace there are.
 const LIMIT: usize = 100;
@@ -190,25 +190,25 @@ impl Lists {
     }
 
     /// Whether an update can change a list. Most updates are about agents at work, which cannot.
-    pub async fn changes(&self, daemon: &Daemon, of: &Of, update: &Update) -> bool {
+    pub async fn changes(&self, daemon: &Daemon, of: &Of, update: &Event) -> bool {
         match (of, update) {
             (
                 Of::Workspaces { .. },
-                Update::Workspace(_) | Update::Project(_) | Update::ProjectRemoved { .. },
+                Event::Workspace(_) | Event::Project(_) | Event::ProjectRemoved { .. },
             ) => true,
-            (Of::Workspaces { .. }, Update::Agent(agent) | Update::AsSaved(agent)) => {
+            (Of::Workspaces { .. }, Event::Agent(agent) | Event::AsSaved(agent)) => {
                 let Some(id) = &agent.workspace_id else {
                     return false;
                 };
                 let entry = daemon.workspaces.find(id).await;
                 entry.is_some_and(|entry| entry.workspace.archived_at.is_some())
             }
-            (Of::Workspaces { .. }, Update::Removed { workspace, .. }) => workspace.is_some(),
-            (Of::Agents(workspace), Update::Workspace(id)) => id == workspace,
-            (Of::Agents(workspace), Update::Removed { workspace: of, .. }) => {
+            (Of::Workspaces { .. }, Event::Removed { workspace, .. }) => workspace.is_some(),
+            (Of::Agents(workspace), Event::Workspace(id)) => id == workspace,
+            (Of::Agents(workspace), Event::Removed { workspace: of, .. }) => {
                 of.as_ref() == Some(workspace)
             }
-            (Of::Agents(workspace), Update::Agent(agent) | Update::AsSaved(agent)) => {
+            (Of::Agents(workspace), Event::Agent(agent) | Event::AsSaved(agent)) => {
                 let here = agent.workspace_id.as_ref() == Some(workspace);
                 if here && agent.archived_at.is_some() {
                     return true;

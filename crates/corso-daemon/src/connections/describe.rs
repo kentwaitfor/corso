@@ -7,6 +7,7 @@ use corso_core::pull_requests::Trait;
 use corso_core::scripts::Shown as Script;
 use corso_core::workspaces::setup::Stage;
 use corso_core::workspaces::{Project, ProjectKind, Workspace, WorkspaceKind};
+use corso_events::Snapshot;
 use corso_git as git;
 use corso_protocol::{
     CreationSnapshotWorkspace, CreationSnapshotWorkspaceDiffStat,
@@ -18,7 +19,6 @@ use corso_protocol::{
 };
 
 use crate::terminals::Shown;
-use crate::updates::Snapshot;
 use crate::workspaces::{Entry, folder_name};
 
 mod hosted;

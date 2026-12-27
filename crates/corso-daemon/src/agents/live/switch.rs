@@ -9,6 +9,7 @@ use std::sync::Arc;
 use corso_core::agents::mailbox::Haste;
 use corso_core::agents::{Block, Change, Config, Former, Prompt, Saved, Session, Target};
 use corso_core::timeline::{Handover, Item, hand_over};
+use corso_events::{ConversationEvent, Offered};
 use corso_providers::{Opened, Opening, Provider};
 use corso_storage::{Conversation, Moving};
 use corso_system::clock::now;
@@ -18,7 +19,6 @@ use uuid::Uuid;
 
 use super::{Given, Live, Place, State};
 use crate::agents::{AgentError, Message, Queued, When, check_enabled, prepare};
-use crate::updates::{News, Offered};
 
 #[derive(Debug, Clone, Error)]
 pub enum SwitchError {
@@ -422,7 +422,7 @@ impl State {
             return Err(error.into());
         }
         self.agent = agent;
-        let news = News::Row {
+        let news = ConversationEvent::Row {
             item,
             seq,
             epoch,

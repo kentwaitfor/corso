@@ -438,6 +438,7 @@ dependencies = [
  "corso-codex",
  "corso-config",
  "corso-core",
+ "corso-events",
  "corso-git",
  "corso-highlight",
  "corso-mock-provider",
@@ -470,6 +471,17 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-events"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-protocol",
+ "corso-terminals",
+ "tokio",
  "uuid",
 ]
 

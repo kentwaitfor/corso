@@ -10,6 +10,7 @@ use corso_core::scripts::{
     Work, configured, of_service, show, tell_apart,
 };
 use corso_core::workspaces::Workspace;
+use corso_events::{Event, EventBus};
 use corso_system::service_ports::{self, NoPort, Place};
 use corso_terminals::{Environment, Id};
 use futures_util::future::join_all;
@@ -18,7 +19,6 @@ use uuid::Uuid;
 
 use crate::project_configs::ProjectConfigs;
 use crate::terminals::{FIRST_OUTPUT, Failed, Happened, Terminals, Wish};
-use crate::updates::{Update, Updates};
 
 /// How often somebody looks whether the services listen.
 const LOOK: Duration = Duration::from_secs(3);
@@ -61,7 +61,7 @@ pub struct Configured(HashMap<String, Vec<(String, Script)>>);
 
 pub struct Scripts {
     pub configs: ProjectConfigs,
-    updates: Arc<Updates>,
+    updates: Arc<EventBus>,
     runs: Arc<Mutex<Runs>>,
     ports: Mutex<Ports>,
     /// Held while the ports of a workspace are planned.
@@ -74,7 +74,7 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Scripts {
-    pub fn new(updates: Arc<Updates>) -> Self {
+    pub fn new(updates: Arc<EventBus>) -> Self {
         Self {
             configs: ProjectConfigs::new(Arc::clone(&updates)),
             updates,
@@ -181,7 +181,7 @@ impl Scripts {
             stage: Stage::Running(work),
         };
         lock(&self.runs).set(&home.workspace, name, run);
-        self.updates.publish(Update::ScriptTerminals);
+        self.updates.publish(Event::ScriptTerminals);
         let stop = {
             let (runs, updates) = (Arc::clone(&self.runs), Arc::clone(&self.updates));
             let (workspace, name) = (home.workspace.clone(), name.to_owned());
@@ -190,8 +190,8 @@ impl Scripts {
                 let stopped = lock(&runs).stop(&workspace, &name, &terminal, code);
                 if stopped {
                     tracing::info!(script = name, code, terminal, "a script stopped");
-                    updates.publish(Update::ScriptTerminals);
-                    updates.publish(Update::Scripts(workspace.clone()));
+                    updates.publish(Event::ScriptTerminals);
+                    updates.publish(Event::Scripts(workspace.clone()));
                 }
             }
         };
@@ -284,11 +284,11 @@ impl Scripts {
     pub fn put_away(&self, workspace: &str) {
         lock(&self.runs).forget_all_of(workspace);
         lock(&self.ports).release(workspace);
-        self.updates.publish(Update::ScriptTerminals);
+        self.updates.publish(Event::ScriptTerminals);
     }
 
     fn changed(&self, workspace: &str) {
-        self.updates.publish(Update::Scripts(workspace.to_owned()));
+        self.updates.publish(Event::Scripts(workspace.to_owned()));
     }
 
     /// Looks again and again whether the services listen.

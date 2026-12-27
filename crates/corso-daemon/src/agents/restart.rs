@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use corso_core::agents::news::End;
 use corso_core::agents::{Agent, Status, Visibility};
+use corso_events::{Departure, Event};
 use corso_storage::WaitingMessage;
 use corso_storage::uploads::Content;
 use uuid::Uuid;
 
 use super::live::lock;
 use super::{AgentError, Agents, Message};
-use crate::updates::{Departure, Update};
 
 impl Agents {
     /// Takes the messages that the agent must not get any more out of its queue, and returns the
@@ -63,7 +63,7 @@ impl Agents {
 
     fn tell_of_strays(&self) {
         for stray in std::mem::take(&mut *lock(&self.strays)) {
-            self.updates.publish(Update::Missed(Box::new(stray)));
+            self.updates.publish(Event::Missed(Box::new(stray)));
         }
     }
 

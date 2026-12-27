@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use corso_core::agents::{Agent, Reach};
+use corso_events::Snapshot;
 use corso_protocol::{
     AgentUpdateMessage, AgentUpdateMessagePayload, AgentUpdateMessagePayloadRemove,
     AgentUpdateMessagePayloadUpsert, DaemonFrame, FetchAgentsRequestMessageFilter,
@@ -12,7 +13,6 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, agent_requests};
-use crate::updates::Snapshot;
 
 pub struct WantedAgents {
     pub subscription: String,

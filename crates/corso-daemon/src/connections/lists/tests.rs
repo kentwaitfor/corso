@@ -6,6 +6,7 @@ use corso_config::passwords::Passwords;
 use corso_config::{Password, RelayPlace};
 use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
+use corso_events::{EventBus, Notice};
 use corso_mock_provider::Mock;
 use corso_protocol::SessionInboundMessage as Request;
 use corso_providers::Provider;
@@ -42,14 +43,13 @@ use crate::scripts::Scripts;
 use crate::skills::Skills;
 use crate::terminal_worker::launch_inside;
 use crate::terminals::{self, Terminals};
-use crate::updates::{Notice, Updates};
 use crate::workspaces::Directory;
 
 /// Keeps the test provider busy.
 const HOLD: &str = "hold a running shell tool call for 60000ms";
 
 pub async fn daemon(folder: &TestFolder) -> Daemon {
-    let updates = Arc::new(Updates::default());
+    let updates = Arc::new(EventBus::default());
     let mock: Arc<dyn Provider> = Arc::new(Mock::default());
     let storage = Storage::open(&folder.0).unwrap();
     let agents = Agents::load(
@@ -372,7 +372,7 @@ async fn a_refused_list_is_not_followed() {
     assert!(matches!(refused, Err(ListError::Invalid(_))));
     agent(&daemon, &folder, "a").await;
     let agent = daemon.agents.get("a").await.unwrap();
-    let update = crate::updates::Update::Agent(agent.into());
+    let update = corso_events::Event::Agent(agent.into());
     assert!(client.outbox.messages(&update, &daemon).await.is_empty());
 }
 
@@ -456,7 +456,7 @@ async fn an_old_client_hears_when_an_agent_in_its_list_needs_the_user() {
         unread_since: None,
         told: Default::default(),
     };
-    let update = crate::updates::Update::Notice(Box::new(notice));
+    let update = corso_events::Event::Notice(Box::new(notice));
     for asks_for_conversations in [true, false] {
         let mut client = Client::new(&daemon);
         client.outbox.form.old = Some(Old {

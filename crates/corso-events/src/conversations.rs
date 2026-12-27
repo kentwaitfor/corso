@@ -23,11 +23,11 @@ pub struct Stream {
     /// Rows that the daemon adds itself belong to no turn.
     pub turn: Option<String>,
     pub at: String,
-    pub news: News,
+    pub news: ConversationEvent,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum News {
+pub enum ConversationEvent {
     Started,
     /// The provider can go back to the conversation from now on, under this name.
     Saved(String),

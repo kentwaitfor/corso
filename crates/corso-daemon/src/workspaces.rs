@@ -11,7 +11,6 @@ use corso_core::workspaces::{CreateError, Project, Workspace, Workspaces};
 use tokio::sync::Mutex;
 
 use crate::setups::Setups;
-use crate::updates::Updates;
 
 mod changes;
 mod fetching;
@@ -25,6 +24,7 @@ mod repositories;
 mod roots;
 mod worktrees;
 
+use corso_events::EventBus;
 use corso_git as git;
 use corso_storage::registry::Registry;
 use corso_system::files::real_path;
@@ -144,7 +144,7 @@ impl Directory {
         home: &Path,
         server_id: String,
         user_home: PathBuf,
-        updates: Arc<Updates>,
+        updates: Arc<EventBus>,
     ) -> anyhow::Result<Self> {
         let registry = Registry::new(home);
         let mut known = registry.load()?;
@@ -198,16 +198,16 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use corso_core::workspaces::Wishes;
+    use corso_events::Event;
     use corso_system::files::TestFolder;
     use corso_system::starting::Start;
 
     use super::*;
-    use crate::updates::Update;
 
-    fn load(base: &TestFolder) -> (Directory, tokio::sync::mpsc::UnboundedReceiver<Update>) {
-        let updates = Arc::new(Updates::default());
+    fn load(base: &TestFolder) -> (Directory, tokio::sync::mpsc::UnboundedReceiver<Event>) {
+        let updates = Arc::new(EventBus::default());
         let (sender, heard) = tokio::sync::mpsc::unbounded_channel();
-        updates.listen(move |update| sender.send(Update::clone(update)).is_ok());
+        updates.listen(move |update| sender.send(Event::clone(update)).is_ok());
         let home = base.0.join("home");
         let directory = Directory::load(&home, "srv".into(), base.0.clone(), updates);
         (directory.unwrap(), heard)
@@ -346,8 +346,8 @@ mod tests {
         let (again, mut heard) = load(&base);
         assert_eq!(again.list(&Filter::default()).await[0].git, None);
         assert_eq!(again.read_folder(&repo).await, Reading::New);
-        assert_eq!(heard.recv().await, Some(Update::Checkout(repo.clone())));
-        assert_eq!(heard.recv().await, Some(Update::Workspace(id.clone())));
+        assert_eq!(heard.recv().await, Some(Event::Checkout(repo.clone())));
+        assert_eq!(heard.recv().await, Some(Event::Workspace(id.clone())));
         assert_eq!(again.read_folder(&repo).await, Reading::Same);
         assert!(heard.try_recv().is_err());
         let git = again.find(&id).await.unwrap().git.unwrap();

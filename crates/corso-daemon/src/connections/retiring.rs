@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
+use corso_events::{ConversationEvent, Event, EventBus};
 use tokio::sync::mpsc;
 
 use super::Daemon;
 use super::lanes::Ended;
 use super::outbox::Outbox;
 use super::workspace_requests::{By, Put, Warn, put_away, summary};
-use crate::updates::{News, Update, Updates};
 
 /// How a new agent ends.
 pub struct Retiring {
@@ -22,16 +22,16 @@ pub struct Retiring {
 struct Turn(mpsc::UnboundedReceiver<()>);
 
 impl Turn {
-    fn next_of(agent: &str, updates: &Updates) -> Self {
+    fn next_of(agent: &str, updates: &EventBus) -> Self {
         let (tell, heard) = mpsc::unbounded_channel();
         let id = agent.to_owned();
         updates.listen(move |update| match &**update {
-            Update::Stream(stream) if stream.agent == id => {
-                let is_over = matches!(stream.news, News::Ended { .. });
+            Event::Stream(stream) if stream.agent == id => {
+                let is_over = matches!(stream.news, ConversationEvent::Ended { .. });
                 // Nobody may be there to hear it.
                 !is_over || tell.send(()).is_err()
             }
-            Update::Removed { agent, .. } => *agent != id,
+            Event::Removed { agent, .. } => *agent != id,
             _ => true,
         });
         Self(heard)
@@ -116,12 +116,12 @@ async fn put_unwanted_away(daemon: &Arc<Daemon>, workspace: &str, agent: Option<
 #[cfg(test)]
 mod tests {
     use corso_core::agents::Outcome;
+    use corso_events::Stream;
 
     use super::*;
-    use crate::updates::Stream;
 
-    fn tell(updates: &Updates, agent: &str, news: News) {
-        updates.publish(Update::Stream(Box::new(Stream {
+    fn tell(updates: &EventBus, agent: &str, news: ConversationEvent) {
+        updates.publish(Event::Stream(Box::new(Stream {
             agent: agent.into(),
             provider: "p".into(),
             turn: None,
@@ -130,8 +130,8 @@ mod tests {
         })));
     }
 
-    fn end() -> News {
-        News::Ended {
+    fn end() -> ConversationEvent {
+        ConversationEvent::Ended {
             outcome: Outcome::Completed {
                 usage: None,
                 metrics: vec![],
@@ -143,10 +143,10 @@ mod tests {
 
     #[tokio::test]
     async fn hears_when_the_turn_of_its_agent_is_over() {
-        let updates = Updates::default();
+        let updates = EventBus::default();
         let mut turn = Turn::next_of("a", &updates);
         tell(&updates, "b", end());
-        tell(&updates, "a", News::Started);
+        tell(&updates, "a", ConversationEvent::Started);
         assert!(turn.0.try_recv().is_err());
         tell(&updates, "a", end());
         tell(&updates, "a", end());
@@ -156,9 +156,9 @@ mod tests {
 
     #[tokio::test]
     async fn stops_to_listen_for_an_agent_that_is_gone() {
-        let updates = Updates::default();
+        let updates = EventBus::default();
         let turn = Turn::next_of("a", &updates);
-        updates.publish(Update::Removed {
+        updates.publish(Event::Removed {
             agent: "a".into(),
             workspace: None,
         });

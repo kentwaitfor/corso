@@ -7,6 +7,7 @@ use corso_core::agents::following::{Beginning, Following};
 use corso_core::agents::news::{QUEUED, about_waiting};
 use corso_core::agents::{Agent, Change};
 use corso_core::timeline::activity;
+use corso_events::Snapshot;
 use corso_protocol::{AgentActiveTurnBehavior, AgentStatus};
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
@@ -17,7 +18,6 @@ use super::{Daemon, agent_requests, describe_agent};
 use crate::agent_tools::{Failure, Outcome, Rules, Toolbox};
 use crate::agents::{AgentError, When, ambiguous};
 use crate::followers::Follow;
-use crate::updates::Snapshot;
 
 /// The tools that work so far.
 const READY: [&str; 47] = [

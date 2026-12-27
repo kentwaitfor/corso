@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use corso_core::agents::Going;
 use corso_core::timeline::epoch_for;
+use corso_events::{ConversationEvent, Retired, Stream, SubagentEvent, SubagentUpdate};
 use corso_protocol::{
     AgentBackgroundWorkUpdateMessage, AgentBackgroundWorkUpdateMessagePayload,
     AgentTimelineReplacementMessage, AgentTimelineReplacementMessagePayload,
@@ -14,7 +15,6 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_agent, subagent_requests};
-use crate::updates::{News, Retired, Stream, SubagentNews, SubagentUpdate};
 
 pub struct WantedQueue {
     pub(super) subscription: String,
@@ -96,7 +96,7 @@ impl Outbox {
                 provider: entry.provider,
                 turn: entry.turn_id,
                 at: entry.timestamp,
-                news: News::Row {
+                news: ConversationEvent::Row {
                     item: entry.item,
                     seq: entry.seq_end,
                     epoch: retired.epoch.clone(),
@@ -162,7 +162,7 @@ impl Outbox {
         let mut messages: Vec<_> = wanted.into_iter().filter_map(message).collect();
         // A workspace shows that they work.
         if let Some(workspace) = workspace
-            && !matches!(update.news, SubagentNews::Row { .. })
+            && !matches!(update.news, SubagentEvent::Row { .. })
         {
             messages.extend(self.workspace(workspace, daemon).await);
         }
@@ -172,8 +172,8 @@ impl Outbox {
     /// What news about a conversation means for clients that only wait for certain events.
     pub(super) fn events(&self, news: &Stream) -> Vec<DaemonFrame> {
         let kind = match news.news {
-            News::Asked(_) => Event::AgentPermissionRequest,
-            News::Answered { .. } => Event::AgentPermissionResolved,
+            ConversationEvent::Asked(_) => Event::AgentPermissionRequest,
+            ConversationEvent::Answered { .. } => Event::AgentPermissionResolved,
             _ => return vec![],
         };
         let message = |id| match describe_agent::event(news, id) {

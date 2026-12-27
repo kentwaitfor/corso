@@ -1,11 +1,11 @@
 //! How far the updates of providers' programs came.
 
+use corso_events::programs::ProgramUpdateProgress;
 use corso_protocol::DaemonFrame;
 
 use super::Outbox;
 use crate::connections::program_requests;
 use crate::connections::server_info::session;
-use crate::updates::programs::UpdateNews;
 
 /// The updates of one provider's program that a client follows.
 pub struct WantedProgram {
@@ -24,7 +24,7 @@ impl Outbox {
         });
     }
 
-    pub(super) fn program(&self, news: &UpdateNews) -> Vec<DaemonFrame> {
+    pub(super) fn program(&self, news: &ProgramUpdateProgress) -> Vec<DaemonFrame> {
         let wanted = self.wanted();
         let followers = wanted.programs.iter();
         let followers =

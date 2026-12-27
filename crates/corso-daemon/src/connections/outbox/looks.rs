@@ -66,15 +66,16 @@ impl Outbox {
 mod tests {
     use std::collections::HashMap;
 
+    use corso_events::EventBus;
+
     use super::*;
     use crate::connections::provider_requests::Form;
     use crate::connections::sessions::Session;
-    use crate::updates::Updates;
     use crate::workspaces::Filter;
 
     #[test]
     fn a_client_without_news_of_workspaces_looks_at_none() {
-        let client = Outbox::new(&Updates::default(), Session::of("c"), Form::default());
+        let client = Outbox::new(&EventBus::default(), Session::of("c"), Form::default());
         client
             .0
             .follow_timelines("t".into(), HashSet::from(["a".into()]));

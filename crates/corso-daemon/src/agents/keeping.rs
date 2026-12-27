@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use corso_core::agents::news::End;
 use corso_core::agents::{Agent, Visibility, is_full_id, named, patch};
+use corso_events::{Event, Snapshot};
 use futures_util::future::join_all;
 use serde_json::{Map, Value};
 
 use super::live::{Away, Live, Refreshed, lock};
 use super::{AgentError, Agents, in_background, now_after};
-use crate::updates::{Snapshot, Update};
 
 impl Agents {
     /// The id of the agent that somebody means by an id, the start of one, or a title.
@@ -87,7 +87,7 @@ impl Agents {
         if let Some(parent) = parent
             && let Some(workspace) = self.workspace_of_top(parent).await
         {
-            self.updates.publish(Update::Workspace(workspace));
+            self.updates.publish(Event::Workspace(workspace));
         }
         Ok(())
     }
@@ -251,15 +251,15 @@ impl Agents {
         if let Err(error) = deleted.await {
             let again = self.watch(agent, None);
             self.live.write().await.insert(id.into(), again);
-            self.updates.publish(Update::Stays(id.into()));
+            self.updates.publish(Event::Stays(id.into()));
             return Err(error.into());
         }
         let known = self.live.write().await.remove(id).is_some();
         if known {
-            self.updates.publish(Update::Left(Box::new(departure)));
+            self.updates.publish(Event::Left(Box::new(departure)));
         }
         if known && agent.visibility != Visibility::Internal {
-            self.updates.publish(Update::Removed {
+            self.updates.publish(Event::Removed {
                 agent: agent.id.clone(),
                 workspace: agent.workspace_id.clone(),
             });

@@ -125,7 +125,6 @@ use crate::schedules::Schedules;
 use crate::scripts::Scripts;
 use crate::skills::Skills;
 use crate::terminals::Terminals;
-use crate::updates::Updates;
 use crate::workspaces::Directory;
 pub use config_requests::follow_projects;
 pub use creations::Creations;
@@ -139,6 +138,7 @@ use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
 use corso_config::Settings;
 use corso_config::passwords::{Cut, Passwords};
+use corso_events::EventBus;
 use corso_git::live_diffs::LiveDiffs;
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;
@@ -196,7 +196,7 @@ pub struct Daemon {
     pub agent_hooks: AgentHooks,
     pub skills: Skills,
     pub scripts: Scripts,
-    pub updates: Arc<Updates>,
+    pub updates: Arc<EventBus>,
     pub screens: Screens,
     pub pushes: Pushes,
     pub downloads: Downloads,

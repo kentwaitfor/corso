@@ -7,6 +7,7 @@ use corso_protocol::{
     TerminalAttentionRequiredPayloadReason as TerminalReason,
 };
 
+use corso_events::{Notice, TerminalNotice, Told};
 use corso_terminals::{Attention, Opened};
 
 use super::{Outbox, Wanted, WantedTerminals};
@@ -14,7 +15,6 @@ use crate::connections::provider_requests::Old;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_agent};
 use crate::terminals::Places;
-use crate::updates::{Notice, TerminalNotice, Told};
 
 impl Outbox {
     /// Notes what the client says about its user.

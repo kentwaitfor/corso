@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use corso_core::agents::caller::{self, InMode, OwnChange, Refusal, with_facts};
 use corso_core::agents::{Agent, Mode, Status, is_full_id, patch};
+use corso_events::Offered;
 use serde_json::{Map, Value};
 
 use super::{AgentError, Agents};
-use crate::updates::Offered;
 
 /// How many agents an error names when the start of an id fits several.
 const NAMED: usize = 5;
