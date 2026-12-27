@@ -19,8 +19,8 @@ use super::prompts;
 const ANSWER_LIMIT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// How long a turn may take to accept a message, as in Paseo.
 pub const TURN_LIMIT: Duration = Duration::from_secs(90);
-/// How long the server has to save and end by itself.
-const END_LIMIT: Duration = Duration::from_secs(3);
+/// How long the server has to save and end by itself, as in Paseo.
+const END_LIMIT: Duration = Duration::from_secs(2);
 /// How long the server may take to begin, and how long others may be before it.
 const START_LIMIT: Duration = Duration::from_secs(30);
 const QUEUE_LIMIT: Duration = Duration::from_secs(60);
