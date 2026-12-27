@@ -8,6 +8,7 @@ pub mod asking;
 pub mod copies;
 pub mod files;
 pub mod git;
+pub mod hosts;
 pub mod icons;
 pub mod names;
 pub mod pictures;

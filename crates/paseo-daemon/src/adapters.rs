@@ -15,6 +15,8 @@ pub mod git;
 pub mod gitea;
 pub mod github;
 pub mod gitlab;
+pub mod host_file;
+pub mod host_lines;
 pub mod host_program;
 mod https;
 pub mod icons;

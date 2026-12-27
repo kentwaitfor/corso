@@ -11,7 +11,7 @@ use paseo_protocol::{
     AgentQueueSyncRequestMessage, ArchivedAgentHeadSyncRequestMessage,
     ArchivedWorkspaceHeadSyncRequestMessage, CreationSnapshotWorkspace, CreationSubscribeRequest,
     DaemonClientsListRequest, FetchAgentsRequestMessage, FetchAgentsRequestMessageSync,
-    FetchAgentsResponseMessagePayloadEntriesItem, FetchWorkspacesRequestMessage,
+    FetchAgentsResponseMessagePayloadEntriesItem, FetchWorkspacesRequestMessage, HostsListRequest,
     ProjectListRequestMessage, ProjectListResponseMessagePayloadSync,
     ProjectListResponseMessagePayloadSyncMode, ProjectListResponseMessagePayloadSyncReason,
     ProjectListResponseMessagePayloadSyncRemovalsItem,
@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use super::agent_requests::ListError;
 use super::outbox::{Outbox, TerminalFilter};
-use super::{Daemon, program_requests, setup_requests};
+use super::{Daemon, host_requests, program_requests, setup_requests};
 
 mod agents;
 mod clients;
@@ -57,6 +57,7 @@ pub enum List {
     Program(Box<ProviderInstallationUpdateSubscribeRequestMessage>),
     Labels(Box<WorkspaceLabelListRequest>),
     Clients(Box<DaemonClientsListRequest>),
+    Hosts(Box<HostsListRequest>),
     Terminals(Box<SubscribeTerminalsRequest>),
     /// Waits its turn too, so that it never comes before the subscription it ends.
     LeaveTerminals(Box<UnsubscribeTerminalsRequest>),
@@ -198,6 +199,7 @@ pub async fn answer(
         List::Program(request) => program_requests::subscribe(daemon, *request, outbox)?,
         List::Labels(request) => labels::answer(daemon, *request, outbox).await,
         List::Clients(request) => clients::answer(daemon, *request, outbox),
+        List::Hosts(request) => host_requests::list(daemon, *request, outbox)?,
         List::Terminals(request) => terminals::answer(daemon, *request, outbox).await?,
         List::LeaveTerminals(request) => {
             outbox.leave_terminals(&TerminalFilter {

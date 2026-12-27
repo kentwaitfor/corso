@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use paseo_protocol::{HelloClientInfo, WSClientType};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::describe::Standings;
@@ -17,6 +18,9 @@ use crate::updates::{Update, Updates};
 const PATIENCE: Duration = Duration::from_secs(90);
 /// Clients that come and go at the same time are one piece of news.
 const TOGETHER: Duration = Duration::from_millis(100);
+
+/// The source of everybody who comes to this daemon directly.
+pub const OWNER: &str = "owner";
 
 /// How a client showed that it may come in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +47,14 @@ pub struct Visit {
     /// `None` if it did not come over a network.
     pub address: Option<IpAddr>,
     pub over_relay: bool,
+    /// Who the client acts for. It is `owner`, or somebody of another daemon.
+    pub source: String,
+    /// It comes through another daemon.
+    pub routed: bool,
+    /// The session of that daemon, if this one passes the messages on itself.
+    pub via: Option<String>,
+    /// The client is a daemon that brings others.
+    pub host_link: bool,
 }
 
 /// A client, however many connections it has.
@@ -56,6 +68,8 @@ pub struct Session {
     /// What it saw of the workspaces.
     pub standings: Standings,
     state: Mutex<State>,
+    /// Told each time the client comes, because its rights can be others from then on.
+    arrivals: watch::Sender<()>,
 }
 
 #[derive(Debug)]
@@ -79,13 +93,23 @@ impl Session {
                 connections: 0,
                 visits: 0,
             }),
+            arrivals: watch::Sender::default(),
         }
     }
 
     /// Of the user, for tests.
     #[cfg(test)]
     pub fn of(client: &str) -> Arc<Self> {
-        Arc::new(Self::new(client.into(), Peer::Network, Visit::of_owner()))
+        Self::with(client, Visit::of_owner())
+    }
+
+    #[cfg(test)]
+    pub fn with(client: &str, visit: Visit) -> Arc<Self> {
+        Arc::new(Self::new(client.into(), Peer::Network, visit))
+    }
+
+    pub fn peer(&self) -> Peer {
+        self.peer
     }
 
     /// Whether it came through the socket that only the user can open.
@@ -95,6 +119,19 @@ impl Session {
 
     pub fn rights(&self) -> Rights {
         lock(&self.state).visit.rights.clone()
+    }
+
+    pub fn source(&self) -> String {
+        lock(&self.state).visit.source.clone()
+    }
+
+    pub fn is_routed(&self) -> bool {
+        lock(&self.state).visit.routed
+    }
+
+    /// Changes when the client comes again.
+    pub fn arrivals(&self) -> watch::Receiver<()> {
+        self.arrivals.subscribe()
     }
 
     /// What is known of the client, and how many connections it has now.
@@ -110,9 +147,12 @@ impl Session {
         visit.info = visit.info.or_else(|| known.info.clone());
         let version = visit.app_version.filter(|version| !version.is_empty());
         visit.app_version = version.or_else(|| known.app_version.clone());
+        visit.host_link |= known.host_link;
         state.visit = visit;
         state.connections += 1;
         state.visits += 1;
+        drop(state);
+        self.arrivals.send_replace(());
     }
 }
 
@@ -170,6 +210,12 @@ impl Sessions {
             session,
             sessions: self.clone(),
         }
+    }
+
+    /// Notes that a client brings others.
+    pub fn brings_others(&self, session: &Session) {
+        lock(&session.state).visit.host_link = true;
+        self.tell();
     }
 
     pub fn all(&self) -> Vec<Arc<Session>> {
@@ -250,6 +296,10 @@ impl Visit {
             user_agent: None,
             address: None,
             over_relay: false,
+            source: OWNER.into(),
+            routed: false,
+            via: None,
+            host_link: false,
         }
     }
 }
