@@ -8,7 +8,7 @@ use corso_core::workspaces::{Folder, Project, Surroundings};
 use tokio::fs;
 
 use super::{Directory, OpenError, real_path};
-use crate::adapters::folder::said;
+use crate::adapters::file_errors::said;
 use crate::adapters::git::{self, NotCloned};
 use crate::updates::Update;
 

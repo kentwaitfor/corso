@@ -6,7 +6,7 @@ use corso_core::workspaces::labels::{Change, Color, Journal, Label, LabelError, 
 use super::Directory;
 use crate::adapters::registry::Unsaved;
 use crate::clock::now;
-use crate::updates::Update;
+use crate::updates::{LabelNews, Update};
 
 pub struct Labels {
     known: Vec<Label>,
@@ -20,14 +20,6 @@ impl Labels {
             journal: Journal::new(uuid::Uuid::new_v4().to_string()),
         }
     }
-}
-
-/// A change of a label, for clients that keep a copy.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LabelNews {
-    pub count: String,
-    pub seq: u64,
-    pub change: Change,
 }
 
 #[derive(Debug, thiserror::Error)]

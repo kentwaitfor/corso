@@ -68,9 +68,10 @@ use super::retiring::Retiring;
 use super::server_info::status;
 use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
-use crate::agents::{AgentError, Snapshot, SwitchError, When, failure};
+use crate::agents::{AgentError, SwitchError, When, failure};
 use crate::providers::Extent;
 use crate::terminal_worker::Newer;
+use crate::updates::Snapshot;
 use crate::workspaces::Entry;
 
 /// Entries in a page when the client does not say.

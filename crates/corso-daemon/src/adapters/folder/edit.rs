@@ -5,9 +5,8 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use super::{
-    FolderError, Place, failed, is_missing, nanoseconds, plain, reason, removing, revision, time,
-};
+use super::{FolderError, Place, failed, is_missing, nanoseconds, plain, removing, revision, time};
+use crate::adapters::file_errors::reason;
 use crate::adapters::git;
 use corso_core::files::Scan;
 

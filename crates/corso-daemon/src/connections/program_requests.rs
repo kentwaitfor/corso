@@ -23,7 +23,7 @@ use uuid::Uuid;
 use super::Daemon;
 use super::outbox::Outbox;
 use super::setup_requests::NeedsNewer;
-use crate::program_updates::{Told, UpdateNews};
+use crate::updates::programs::{Told, UpdateNews};
 
 /// Whether there is a newer version. This asks online.
 pub async fn check(

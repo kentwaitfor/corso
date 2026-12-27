@@ -2,8 +2,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::adapters::{claude, codex};
-use crate::providers::ProviderError;
+use crate::providers::speed::rename_speed;
+use crate::providers::{CLAUDE, CODEX, ProviderError};
 
 type Fields = Map<String, Value>;
 
@@ -65,7 +65,7 @@ pub fn written(profile: Value, providers: &Value, held: &[Value]) -> Result<Valu
 }
 
 fn finish(mut fields: Fields, mut options: Fields, base: &str) -> Value {
-    if base == claude::ID
+    if base == CLAUDE
         && fields
             .get(THINKING)
             .is_some_and(|level| level == "ultracode")
@@ -95,8 +95,8 @@ fn taken(fields: &mut Fields, name: &str) -> Fields {
 }
 
 fn modern(base: &str, options: &mut Fields) -> Result<(), ProviderError> {
-    if base == codex::ID {
-        codex::rename_speed(options)?;
+    if base == CODEX {
+        rename_speed(options)?;
     }
     Ok(())
 }

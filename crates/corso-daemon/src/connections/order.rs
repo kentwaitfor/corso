@@ -18,7 +18,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::agents::Snapshot;
+use crate::updates::Snapshot;
 
 /// Something that a client can put in an order.
 pub trait Row {

@@ -15,8 +15,9 @@ use uuid::Uuid;
 
 use super::{Daemon, agent_requests, describe_agent};
 use crate::agent_tools::{Failure, Outcome, Rules, Toolbox};
-use crate::agents::{AgentError, Snapshot, When, ambiguous};
+use crate::agents::{AgentError, When, ambiguous};
 use crate::followers::Follow;
+use crate::updates::Snapshot;
 
 /// The tools that work so far.
 const READY: [&str; 47] = [

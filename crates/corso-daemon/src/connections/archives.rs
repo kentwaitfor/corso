@@ -15,7 +15,7 @@ use corso_protocol::{
 
 use super::Daemon;
 use super::outbox::Outbox;
-use crate::agents::Snapshot;
+use crate::updates::Snapshot;
 
 /// How many agents that fit a search come with a workspace, besides the last one that was used.
 const FITTING: usize = 4;

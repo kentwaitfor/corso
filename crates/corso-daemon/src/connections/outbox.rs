@@ -22,8 +22,7 @@ use super::server_info::session;
 use super::sessions::Session;
 use super::written::Written;
 use super::{Daemon, projectless, wire};
-use crate::agents::Snapshot;
-use crate::updates::{Update, Updates};
+use crate::updates::{Snapshot, Update, Updates};
 use crate::workspaces::Directory;
 
 mod agents;

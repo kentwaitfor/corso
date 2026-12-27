@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
+use corso_core::agents::Status;
 use corso_core::agents::subagents::started_by;
-use corso_core::agents::{Capabilities, Status};
 use corso_core::timeline::{Cut, Intent, Item, Verdict};
 use thiserror::Error;
 use uuid::Uuid;
@@ -270,24 +270,6 @@ impl Live {
             by,
         }));
         Ok(())
-    }
-}
-
-impl Extent {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Conversation => "conversation",
-            Self::Files => "files",
-            Self::Both => "both",
-        }
-    }
-
-    fn is_possible(self, can: Capabilities) -> bool {
-        match self {
-            Self::Conversation => can.rewind_conversation,
-            Self::Files => can.rewind_files,
-            Self::Both => can.rewind_both,
-        }
     }
 }
 

@@ -16,10 +16,9 @@ use uuid::Uuid;
 use super::{Given, Live, Place, State};
 use crate::adapters::storage::{Conversation, Moving};
 use crate::agents::{AgentError, Message, Queued, When, check_enabled, prepare};
-use crate::catalogs::Offered;
 use crate::clock::now;
 use crate::providers::{Opened, Opening, Provider};
-use crate::updates::News;
+use crate::updates::{News, Offered};
 
 #[derive(Debug, Clone, Error)]
 pub enum SwitchError {

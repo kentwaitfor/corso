@@ -16,11 +16,8 @@ use crate::agent_tools::{Rules, Switches};
 use crate::catalogs::Providers;
 use crate::providers::{
     Changed, Checker, Extent, Handle, Installation, Levels, Opened, Opening, Pages, Past, Provider,
-    ProviderError, Rewound, Search, Updater,
+    ProviderError, Rewound, Search, TOOL_SERVER, Updater,
 };
-
-/// The name that agents know the daemon's tools by.
-pub const NAME: &str = "paseo";
 
 /// Where the tools are, and the secrets for them.
 #[derive(Clone)]
@@ -61,7 +58,7 @@ impl Equipped {
             return None;
         }
         let servers = opening.config.tool_servers.get_or_insert_default();
-        if servers.contains_key(NAME) {
+        if servers.contains_key(TOOL_SERVER) {
             return None;
         }
         let key = self.door.keys.make(Holder {
@@ -74,7 +71,7 @@ impl Equipped {
             headers: Some([("Authorization".into(), secret)].into()),
             always_load: None,
         });
-        servers.insert(NAME.into(), server);
+        servers.insert(TOOL_SERVER.into(), server);
         opening.has_own_tools = true;
         Some(key)
     }

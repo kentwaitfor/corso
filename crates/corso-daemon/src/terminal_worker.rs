@@ -18,7 +18,7 @@ mod serve;
 mod socket;
 mod workers;
 
-pub use launch::{LAUNCHER, Launch, launch, run_launcher, run_worker};
+pub use launch::{LAUNCHER, Launch, STARTER, launch, run_launcher, run_worker};
 pub use member::{Hear, Heard, Member, Unanswered};
 pub use messages::{Known, Reply, Request};
 pub use reaper::{GRACE, NotConfirmed, ReapError, reap, retry, unconfirmed};

@@ -55,15 +55,15 @@ use super::releases::Releases;
 use super::updater;
 use crate::adapters::starting::output_of;
 use crate::providers::{
-    Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages, Past,
-    Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
+    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
+    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
 };
 
 /// How long Claude Code has to stop something in the background.
 const WORK_STOP_LIMIT: Duration = Duration::from_secs(15);
 /// What Claude Code calls a task that was stopped, and did not end by itself.
 const STOPPED: &str = "stopped";
-pub const ID: &str = "claude";
+pub const ID: &str = CLAUDE;
 const NAME: &str = "Claude Code";
 const PAGES: Pages = Pages {
     install: "https://code.claude.com/docs/en/setup#install-claude-code",

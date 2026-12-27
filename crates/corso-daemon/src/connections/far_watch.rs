@@ -25,9 +25,12 @@ use crate::followers::{LONGEST_RETRY, Lookout, RETRY, Show};
 const MOMENT: Duration = Duration::from_millis(100);
 const SLOW: Duration = Duration::from_secs(5);
 
-impl Lookout for Weak<Daemon> {
+/// Looks at agents on other hosts for this daemon.
+pub struct RemoteLookout(pub Weak<Daemon>);
+
+impl Lookout for RemoteLookout {
     fn watch(&self, server: String, agent: String, show: Show) -> BoxFuture<'static, ()> {
-        let daemon = self.clone();
+        let daemon = self.0.clone();
         async move {
             let mut wait = RETRY;
             loop {

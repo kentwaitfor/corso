@@ -1,4 +1,4 @@
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
@@ -15,6 +15,7 @@ use crate::adapters::mock::Mock;
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
 use crate::adapters::storage::Storage;
+use crate::agents::post::AgentAudience;
 use crate::agents::{Agents, When};
 use crate::catalogs::{Catalogs, Known, Providers};
 use crate::code_hosts::CodeHosts;
@@ -70,10 +71,14 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
     let terminals = terminals.await;
     let code_hosts = Arc::new(CodeHosts::default());
     let sources = Arc::<CodeHosts>::clone(&code_hosts);
-    let audience = Arc::new(Arc::downgrade(&agents));
-    let schedules = Schedules::load(&folder.0, Arc::<Weak<Agents>>::clone(&audience));
+    let schedules = Schedules::load(&folder.0, Arc::new(Arc::downgrade(&agents)));
     let schedules = schedules.await.unwrap();
-    let watches = Watches::start(&folder.0, sources, audience).await;
+    let watches = Watches::start(
+        &folder.0,
+        sources,
+        Arc::new(AgentAudience(Arc::downgrade(&agents))),
+    )
+    .await;
     let machine_keys = MachineKeys::make(rand::fill);
     Daemon {
         home: folder.0.clone(),

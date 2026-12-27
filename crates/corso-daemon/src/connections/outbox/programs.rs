@@ -5,7 +5,7 @@ use corso_protocol::DaemonFrame;
 use super::Outbox;
 use crate::connections::program_requests;
 use crate::connections::server_info::session;
-use crate::program_updates::UpdateNews;
+use crate::updates::programs::UpdateNews;
 
 /// The updates of one provider's program that a client follows.
 pub struct WantedProgram {

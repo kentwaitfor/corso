@@ -13,7 +13,7 @@ use crate::connections::Daemon;
 use crate::workspaces::Looker;
 
 /// Does something to the repository of a folder, and then reads its state again.
-pub async fn act<T: Send + 'static, E: Into<WireError> + Send + 'static>(
+pub async fn act<T: Send + 'static, E: Described + Send + 'static>(
     daemon: &Arc<Daemon>,
     folder: &str,
     by: Looker,
@@ -22,13 +22,13 @@ pub async fn act<T: Send + 'static, E: Into<WireError> + Send + 'static>(
     // A folder that Paseo made is not part of a repository around it.
     let there = daemon.workspaces.absolute(folder);
     if daemon.workspaces.is_apart(&there) {
-        return Err(NotDone::NoRepository(folder.to_owned()).into());
+        return Err(NotDone::NoRepository(folder.to_owned()).described());
     }
     finish(daemon, folder, by, action).await
 }
 
 /// Does something that changes what is known about a folder, and then reads its state again.
-pub async fn finish<T: Send + 'static, E: Into<WireError> + Send + 'static>(
+pub async fn finish<T: Send + 'static, E: Described + Send + 'static>(
     daemon: &Arc<Daemon>,
     folder: &str,
     by: Looker,
@@ -37,7 +37,7 @@ pub async fn finish<T: Send + 'static, E: Into<WireError> + Send + 'static>(
     let (daemon, folder) = (Arc::clone(daemon), folder.to_owned());
     // A client that leaves must not stop Git in the middle of its work.
     let work = tokio::spawn(async move {
-        let done = action.await.map_err(Into::into)?;
+        let done = action.await.map_err(Described::described)?;
         daemon.workspaces.look(&folder, by);
         daemon.workspaces.read_again(&folder).await;
         Ok::<_, WireError>(done)
@@ -48,9 +48,20 @@ pub async fn finish<T: Send + 'static, E: Into<WireError> + Send + 'static>(
     }
 }
 
-impl From<NotDone> for WireError {
-    fn from(error: NotDone) -> Self {
-        describe(&error)
+/// An error that can be put as clients know it.
+pub trait Described {
+    fn described(self) -> WireError;
+}
+
+impl Described for WireError {
+    fn described(self) -> WireError {
+        self
+    }
+}
+
+impl Described for NotDone {
+    fn described(self) -> WireError {
+        describe(&self)
     }
 }
 

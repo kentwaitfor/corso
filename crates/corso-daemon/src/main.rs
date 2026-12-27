@@ -52,6 +52,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::adapters::log_lines::{FATAL, LogLines};
 use crate::config::{Config, LogLevel, LogPlace, LogStyle, Places, Variables};
+use crate::terminal_worker::STARTER;
 
 /// Options that count before what the environment says, with the variable and the value that they
 /// stand for. Where two name the same variable, the later one here wins.
@@ -69,9 +70,6 @@ const OPTIONS: [(&str, &str, &str); 7] = [
     ("--web-ui", "PASEO_WEB_UI_ENABLED", "1"),
     ("--no-web-ui", "PASEO_WEB_UI_ENABLED", "0"),
 ];
-
-/// The first option when this program becomes the one that runs in a terminal.
-const STARTER: &str = "terminal-starter";
 
 /// Which lines the log gets.
 fn shown(level: LevelFilter) -> Targets {

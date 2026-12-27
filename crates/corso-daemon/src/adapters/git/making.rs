@@ -72,8 +72,9 @@ pub enum NotMade {
     UnknownHost(String),
     #[error("Checkout source is for {asked}, but this workspace resolved to {found}")]
     OtherHost { asked: String, found: &'static str },
-    #[error(transparent)]
-    Host(#[from] crate::code_hosts::Failure),
+    /// The code host did not say what is in the pull request. This is why.
+    #[error("{0}")]
+    Host(String),
     #[error(transparent)]
     BadSource(#[from] BadSource),
     /// A plugin of Paseo does this.

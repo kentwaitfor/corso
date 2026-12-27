@@ -21,7 +21,7 @@ use crate::adapters::shell::{self, Heard};
 use crate::adapters::starting;
 use crate::project_configs::ProjectConfigs;
 use crate::terminals::{FIRST_OUTPUT, Failed, Terminals, Wish};
-use crate::updates::{Update, Updates};
+use crate::updates::{SetupNews, Update, Updates};
 
 /// How long clients wait for more output after some. Node.js reads what a busy command wrote about this often, so
 /// Paseo's clients get as many messages. Reading is much faster here, and each message has all of the output again:
@@ -29,15 +29,6 @@ use crate::updates::{Update, Updates};
 const PAUSE: Duration = Duration::from_millis(15);
 /// A client that takes longer to hear that the commands are done holds nothing up.
 const TELLING: Duration = Duration::from_secs(1);
-
-/// A setup as clients hear about it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SetupNews {
-    pub workspace: String,
-    /// Later news have a higher number.
-    pub number: u64,
-    pub setup: Arc<Setup>,
-}
 
 /// How far the setup of each workspace came since the daemon started.
 pub struct Setups {

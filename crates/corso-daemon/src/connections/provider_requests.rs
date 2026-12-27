@@ -37,9 +37,9 @@ use super::describe_agent::same_form;
 use super::{Daemon, describe_agent};
 use crate::adapters::storage::digest;
 use crate::agents::AgentError;
-use crate::catalogs::{Entry, Offer, Offered};
 use crate::installations;
 use crate::providers::Installation;
+use crate::updates::{Entry, Offer, Offered};
 
 /// How a client wants its answers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
