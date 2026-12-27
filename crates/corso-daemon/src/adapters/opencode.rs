@@ -55,7 +55,6 @@ use self::timeline::{Step, Timeline};
 use super::child::lock;
 use super::http::{Api, Failure};
 use super::installed as program_text;
-use super::journal::Journal;
 use super::launch::Launch;
 use super::pictures::Album;
 use super::program::{for_agent, installed};
@@ -322,7 +321,6 @@ impl OpenCode {
         opening: Opening,
     ) -> Result<Opened, ProviderError> {
         let Opening {
-            agent,
             title,
             cwd,
             config,
@@ -357,14 +355,7 @@ impl OpenCode {
             .model
             .as_ref()
             .and_then(|model| model.variant.clone());
-        let state = State::new(
-            Journal::new("opencode", ID, &agent),
-            out,
-            native,
-            thinking,
-            options,
-            saved,
-        );
+        let state = State::new(out, native, thinking, options, saved);
         let talk = Talk::new(api.clone(), cwd, Album::new(&self.home), binding, state);
         let talk = Arc::new(talk);
         let mut follower = Follower::new(Arc::clone(&talk)).await?;

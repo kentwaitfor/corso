@@ -26,7 +26,6 @@ use super::requests::{Reply, Requests, dropped};
 use super::timeline::{CLIENT_ID, FORM, Step};
 use super::wire::{Answer as Data, End, Form, Kind, ModelRef, Permission, Problem, Session};
 use crate::adapters::http::{Api, Failure};
-use crate::adapters::journal::Journal;
 use crate::adapters::pictures::Album;
 use crate::providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 
@@ -53,7 +52,6 @@ pub struct Talk {
 }
 
 pub struct State {
-    journal: Journal,
     /// `None` when the conversation is over. Everything is sent with the lock held, so that it
     /// arrives in the order in which it happened.
     out: Option<mpsc::UnboundedSender<Event>>,
@@ -105,7 +103,6 @@ pub enum Ending {
 
 impl State {
     pub fn new(
-        journal: Journal,
         out: mpsc::UnboundedSender<Event>,
         session: Session,
         thinking: Option<String>,
@@ -113,7 +110,6 @@ impl State {
         saved: Saved,
     ) -> Self {
         Self {
-            journal,
             out: Some(out),
             session,
             saved,
@@ -142,27 +138,14 @@ impl State {
             .unwrap_or_default()
     }
 
-    /// Notes what OpenCode says as it is.
-    pub fn hears(&self, event: &Value) {
-        let (session, turn) = (Some(&*self.saved.id), self.turn_id());
-        self.journal.details(
-            "raw_event",
-            session,
-            Some(&turn),
-            || json!({ "type": event["type"], "rawEvent": event, "properties": event["data"] }),
-        );
-    }
-
     pub fn tell(&self, what: What) {
         self.tell_in(self.turn_id(), what);
     }
 
     fn tell_in(&self, turn: String, what: What) {
         if let Some(out) = &self.out {
-            let event = Event { turn, what };
-            self.journal.tells(Some(&self.saved.id), &event);
             // It fails if nobody needs the conversation any more.
-            let _ = out.send(event);
+            let _ = out.send(Event { turn, what });
         }
     }
 
