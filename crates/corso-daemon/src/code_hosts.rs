@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use corso_core::pull_requests::{Access, PullRequest, Search};
 use corso_core::remotes::{Address, HostKind, Transport};
+use corso_git::Report;
 use futures_util::future::join_all;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use crate::adapters::git::Report;
 use crate::adapters::gitea::Gitea;
 use crate::adapters::github::GitHub;
 use crate::adapters::gitlab::GitLab;

@@ -7,10 +7,10 @@ use corso_core::agents::{Config, Helper, Hint, helpers, title_from, written};
 use corso_core::asking::ask_again;
 use corso_core::workspaces::naming::{self, Beginning, Names, Style};
 use corso_core::workspaces::{Checkout, Workspace};
+use corso_git as git;
 use corso_system::clock::now;
 
 use super::Daemon;
-use crate::adapters::git;
 use crate::adapters::uploads::Words;
 use crate::agents::Question;
 

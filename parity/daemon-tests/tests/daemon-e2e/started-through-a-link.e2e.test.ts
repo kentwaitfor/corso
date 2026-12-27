@@ -6,7 +6,7 @@ import path from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { createDaemonTestContext } from "../../support/daemon-test-context.ts";
 
-const HELPER = path.join(import.meta.dirname, "../../../../crates/corso-daemon/claude-helper");
+const HELPER = path.join(import.meta.dirname, "../../../../crates/corso-claude/claude-helper");
 
 test.skipIf(!process.env.PARITY_DAEMON)("finds its files when a link starts it", { timeout: 60_000 }, async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "started-through-a-link-")));

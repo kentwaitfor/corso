@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corso_core::workspaces::{Checkout, Folder, ProjectKind, Surroundings, WorkspaceKind};
+use corso_git::{Arrivals, Mark};
 use futures_util::StreamExt;
 use futures_util::stream;
 use tokio::sync::Notify;
@@ -15,7 +16,6 @@ use tokio::time::{Instant, sleep, sleep_until};
 use super::changes::changed_projects;
 use super::missing::Seen;
 use super::{Directory, real_path};
-use crate::adapters::git::{Arrivals, Mark};
 use crate::updates::Update;
 
 /// Changes that come this close together are looked at together.
@@ -224,10 +224,10 @@ fn changed(marks: &mut HashMap<String, Mark>, roots: &HashMap<String, bool>) -> 
 
 #[cfg(test)]
 mod tests {
+    use corso_git::test_helpers::commands;
     use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::git::tests::commands;
     use crate::updates::Updates;
 
     const LONG: Duration = Duration::from_secs(20);

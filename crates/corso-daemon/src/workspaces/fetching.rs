@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::git::{Fetched, Fetching, Next, Urgency};
+use corso_git as git;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until};
 
 use super::Directory;
-use crate::adapters::git;
 
 /// The repositories that are fetched, by the Git folder that all their worktrees share.
 type Repositories = Arc<Mutex<HashMap<PathBuf, Repository>>>;
@@ -190,10 +190,10 @@ fn locked(
 mod tests {
     use std::time::Duration;
 
+    use corso_git::test_helpers::commands;
     use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::git::tests::commands;
     use crate::updates::Updates;
 
     const LONG: Duration = Duration::from_secs(20);

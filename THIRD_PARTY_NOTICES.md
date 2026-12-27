@@ -16,10 +16,10 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `docs/upstream/paseo-files.txt` | The names of Paseo's files, without what is in them |
 | `crates/corso-daemon/src/adapters/storage/tables` | The statements that make the tables of Paseo's database, copied without changes from its server so that both can open the same file |
 | `crates/corso-daemon/src/adapters/claude` | Written in Rust after Paseo's Claude adapter, with its lists of models and modes |
-| `crates/corso-daemon/src/adapters/codex/rewind.rs`, `crates/corso-daemon/claude-helper/fork.mjs` | Written after the way Paseo rewinds conversations with Codex and Claude |
+| `crates/corso-codex/src/rewind.rs`, `crates/corso-claude/claude-helper/fork.mjs` | Written after the way Paseo rewinds conversations with Codex and Claude |
 | `crates/corso-core/src/program_updates.rs`, `crates/corso-daemon/src/program_updates.rs`, `crates/corso-daemon/src/adapters/releases.rs`, `crates/corso-daemon/src/adapters/updater.rs` | Written in Rust after the way Paseo's server updates the programs of providers, with its texts and addresses |
-| `crates/corso-daemon/src/adapters/acp/form.rs` | Written in Rust after the forms of Paseo's plugin library |
-| `crates/corso-daemon/src/adapters/antigravity/icon.svg` | The icon of Paseo's Antigravity plugin, copied without changes. It shows a mark of Google |
+| `crates/corso-acp/src/form.rs` | Written in Rust after the forms of Paseo's plugin library |
+| `crates/corso-acp/src/antigravity/icon.svg` | The icon of Paseo's Antigravity plugin, copied without changes. It shows a mark of Google |
 | `crates/corso-daemon/src/adapters/mock` | Written in Rust after Paseo's test provider, with its texts and its lists of models and modes |
 | `crates/corso-core/src/agents/letters.rs` | Written in Rust after the marks that Paseo puts on messages between agents |
 | `crates/corso-core/src/agents/news.rs` | Written in Rust after Paseo, with its texts for agents |
@@ -31,8 +31,8 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-daemon/src/agent_tools/keys.rs`, `crates/corso-daemon/src/connections/terminal_tools.rs` | Written in Rust after Paseo's tools for terminals and scripts, with their texts |
 | `crates/corso-daemon/src/agent_tools/tools.json` and `tools-of-the-user.json` | The descriptions of Paseo's tools for agents, copied without changes from what its server sends |
 | `crates/corso-daemon/src/agent_tools/recorded.json` | Requests to a server built with Paseo's tools, and its answers |
-| `crates/corso-daemon/src/adapters/opencode`, except its `plugin` folder | Written in Rust after Paseo's adapter for OpenCode 2, with its texts and settings |
-| `crates/corso-daemon/src/adapters/opencode/plugin/server.js`, `crates/corso-daemon/src/adapters/opencode/plugin/state.mjs`, `crates/corso-daemon/src/adapters/opencode/plugin/version-1.mjs` | Paseo's plugins for OpenCode 2 and OpenCode 1, copied without changes from its published server, because both daemons keep the same files |
+| `crates/corso-opencode/src`, except its `plugin` folder | Written in Rust after Paseo's adapter for OpenCode 2, with its texts and settings |
+| `crates/corso-opencode/src/plugin/server.js`, `crates/corso-opencode/src/plugin/state.mjs`, `crates/corso-opencode/src/plugin/version-1.mjs` | Paseo's plugins for OpenCode 2 and OpenCode 1, copied without changes from its published server, because both daemons keep the same files |
 | `crates/corso-relay/src`, `crates/corso-daemon/src/config/relay.rs`, `crates/corso-daemon/src/adapters/relay_socket.rs`, `crates/corso-daemon/src/connections/relay.rs`, `crates/corso-daemon/src/connections/relay`, `crates/corso-daemon/src/connections/pairing.rs` | Written in Rust after Paseo's pairing links, addresses, encryption and connection for its relay |
 | `crates/corso-relay/tests/original/talks.json` | What the published `@getpaseo/relay` package sent and received, recorded for tests |
 | `crates/corso-daemon/src/connections/pairing/original.json` | QR codes that the published `@getpaseo/server` package made, recorded for tests |
@@ -43,7 +43,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-terminals` | Written in Rust after the terminals of Paseo's server |
 | `crates/corso-daemon/src/terminals.rs`, `crates/corso-daemon/src/terminals`, `crates/corso-daemon/src/connections/terminal_streams.rs`, `crates/corso-daemon/src/connections/terminal_streams`, `crates/corso-daemon/src/connections/terminal_reports.rs` | Written in Rust after the way Paseo's server shows terminals to its clients |
 | `crates/corso-daemon/src/terminal_worker.rs`, `crates/corso-daemon/src/terminal_worker` | Written in Rust after the terminal worker of Paseo's server, with its texts and the form of its records |
-| `crates/corso-core/src/project_config.rs`, `crates/corso-core/src/scripts.rs`, `crates/corso-core/src/scripts`, `crates/corso-daemon/src/project_configs.rs`, `crates/corso-daemon/src/scripts.rs`, `crates/corso-daemon/src/adapters/project_files.rs`, `crates/corso-daemon/src/adapters/service_ports.rs` | Written in Rust after the way Paseo's server reads `paseo.json` and runs the scripts and services in it, with its texts |
+| `crates/corso-core/src/project_config.rs`, `crates/corso-core/src/scripts.rs`, `crates/corso-core/src/scripts`, `crates/corso-daemon/src/project_configs.rs`, `crates/corso-daemon/src/scripts.rs`, `crates/corso-git/src/folders/project_files.rs`, `crates/corso-daemon/src/adapters/service_ports.rs` | Written in Rust after the way Paseo's server reads `paseo.json` and runs the scripts and services in it, with its texts |
 | `crates/corso-daemon/src/adapters/agent_hooks.rs` | Written in Rust after the way Paseo's server puts its hooks into agent programs, with their texts |
 | `crates/corso-daemon/src/adapters/agent_hooks/paseo-terminal-activity.js` | Paseo's plugin that tells what OpenCode does in a terminal, copied without changes |
 | `crates/corso-core/src/skills.rs`, `crates/corso-daemon/src/skills.rs`, `crates/corso-daemon/src/adapters/skills.rs`, `crates/corso-daemon/src/adapters/skills/copies.rs`, `crates/corso-daemon/src/adapters/skills/transaction.rs` | Written in Rust after the way Paseo's server installs its skills for agent programs, with its texts and the form of its records |
@@ -149,16 +149,16 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-daemon/src/adapters/github/batch.rs` | The questions about many pull requests at once, from Paseo's daemon |
 | `crates/corso-core/src/pull_requests/looks.rs` | Written in Rust after the times at which Paseo's daemon asks GitHub again |
 | `crates/corso-core/src/pull_requests/merging.rs`, `crates/corso-daemon/src/adapters/github/acting.rs` | Written in Rust after the way Paseo's daemon opens and merges pull requests, with its rules and texts |
-| `crates/corso-core/src/remotes/cloning.rs`, `crates/corso-daemon/src/adapters/git/cloning.rs`, `crates/corso-daemon/src/adapters/github/repositories.rs` | Written in Rust after the way Paseo's daemon finds and clones repositories, with its texts |
+| `crates/corso-core/src/remotes/cloning.rs`, `crates/corso-git/src/cloning.rs`, `crates/corso-daemon/src/adapters/github/repositories.rs` | Written in Rust after the way Paseo's daemon finds and clones repositories, with its texts |
 | `crates/corso-daemon/src/adapters/github/writing.rs` | The question about the timeline of a pull request, from Paseo's daemon |
 | `crates/corso-daemon/src/adapters/github/offered.rs` | The question about the branch of a pull request, from Paseo's daemon |
-| `crates/corso-core/src/git/offered.rs`, `crates/corso-core/src/git/provenance.rs`, `crates/corso-daemon/src/adapters/git/making/offered.rs` | Written in Rust after the way Paseo's daemon makes worktrees for pull requests, with its names, settings and texts |
+| `crates/corso-core/src/git/offered.rs`, `crates/corso-core/src/git/provenance.rs`, `crates/corso-git/src/making/offered.rs` | Written in Rust after the way Paseo's daemon makes worktrees for pull requests, with its names, settings and texts |
 | `crates/corso-daemon/src/adapters/github/checks.rs`, `crates/corso-daemon/src/adapters/github/pictures.rs`, `crates/corso-core/src/pull_requests/details.rs` | Written in Rust after the way Paseo's daemon reads checks and the addresses of pictures |
 | `crates/corso-daemon/src/adapters/gitlab.rs` and its folder, `crates/corso-core/src/pull_requests/gitlab.rs`, `crates/corso-core/src/pull_requests/pipelines.rs` | Written in Rust after the way Paseo's daemon asks GitLab about merge requests, with its texts |
 | `crates/corso-daemon/src/adapters/gitea.rs` and its folder, `crates/corso-core/src/pull_requests/gitea.rs` | Written in Rust after the way Paseo's daemon asks Gitea about pull requests, with its texts |
 | `crates/corso-core/src/tickets.rs`, `crates/corso-daemon/src/adapters/github/tickets.rs` | Written in Rust after the way Paseo's daemon searches issues and pull requests |
 | `docs/process-contract.md` | A description of the behavior of Paseo's daemon |
-| `crates/corso-daemon/src/adapters/git/removing.rs`, `crates/corso-daemon/src/adapters/git/making/again.rs`, `crates/corso-daemon/src/connections/clearing.rs`, `crates/corso-daemon/src/connections/worktree_archives.rs` | Written in Rust after the way Paseo deletes worktrees and makes them again, with its texts |
+| `crates/corso-git/src/removing.rs`, `crates/corso-git/src/making/again.rs`, `crates/corso-daemon/src/connections/clearing.rs`, `crates/corso-daemon/src/connections/worktree_archives.rs` | Written in Rust after the way Paseo deletes worktrees and makes them again, with its texts |
 | `crates/corso-core/src/asking.rs`, `crates/corso-core/src/git/wording.rs`, `crates/corso-daemon/src/connections/wording.rs` | Written in Rust after the way Paseo lets a small model write commit messages and pull requests, with its texts |
 | `crates/corso-core/src/git/wording/original.json` | What the published `@getpaseo/server` package asks a model for made up changes, recorded for tests |
 | `parity/daemon-tests/tests`, `parity/daemon-tests/support`, `parity/daemon-tests/stand-ins/replies.ts` | Paseo's own tests of its daemon and their helpers, changed so that the daemon is a separate program |
@@ -688,16 +688,16 @@ this project or endorses it. The license of this repository gives no right to th
 
 ## paseo-worktreeinclude
 
-`crates/corso-core/src/git/includes.rs` and `crates/corso-daemon/src/adapters/git/making/includes.rs` are written in Rust
+`crates/corso-core/src/git/includes.rs` and `crates/corso-git/src/making/includes.rs` are written in Rust
 after Paseo's plugin `worktree-include`, with its rules, texts and test cases. That plugin is derived from
 <https://github.com/cprecioso/paseo-worktreeinclude>. It is available under the MIT License, with the same text as above,
 Copyright (c) 2026 Carlos Precioso.
 
 ## Packages in the plugins for OpenCode
 
-Paseo's plugins for OpenCode in `crates/corso-daemon/src/adapters/opencode/plugin` contain these npm packages:
+Paseo's plugins for OpenCode in `crates/corso-opencode/src/plugin` contain these npm packages:
 `version-1.mjs` contains zod, and `server.js` the others. Their licenses are in
-[`LICENSES.txt`](crates/corso-daemon/src/adapters/opencode/plugin/LICENSES.txt) next to them.
+[`LICENSES.txt`](crates/corso-opencode/src/plugin/LICENSES.txt) next to them.
 
 | Package | License |
 | --- | --- |

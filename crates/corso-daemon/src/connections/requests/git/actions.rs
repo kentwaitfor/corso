@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
+use corso_git::NotDone;
 use corso_protocol::{
     CheckoutDiffGetResponsePayloadError as WireError,
     CheckoutDiffGetResponsePayloadErrorCode as Code,
 };
 
 use super::unknown;
-use crate::adapters::git::NotDone;
 use crate::connections::Daemon;
 use crate::workspaces::Looker;
 

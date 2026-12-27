@@ -26,14 +26,14 @@ use corso_protocol::{
     FileVersionMissing, FileVersionReady, FileVersionReadyKind, SessionOutboundMessage,
 };
 
+use corso_git::folders::folder::edit::EditError;
+use corso_git::folders::folder::{self, About, FolderError, Open, Place};
+use corso_git::folders::suggest::{self, Asked, Found};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use super::frames::{self, Begin, Encoding, Part};
 use super::outbox::Outbox;
 use super::{Daemon, subscription_id};
-use crate::adapters::folder::edit::EditError;
-use crate::adapters::folder::{self, About, FolderError, Open, Place};
-use crate::adapters::suggest::{self, Asked, Found};
 
 mod edits;
 mod offers;

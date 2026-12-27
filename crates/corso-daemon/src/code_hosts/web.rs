@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use corso_core::remotes::{Address, HostKind, ProjectPath, Transport};
+use corso_git::Report;
 use tokio::time::Instant;
 
 use super::{Chore, CodeHosts, Question, Said, Server, locked};
-use crate::adapters::git::Report;
 
 /// How long to wait after a failure.
 const LATER: Duration = Duration::from_secs(60);
