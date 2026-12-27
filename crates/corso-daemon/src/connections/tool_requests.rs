@@ -19,7 +19,8 @@ use crate::agents::{AgentError, Snapshot, When, ambiguous};
 use crate::followers::Follow;
 
 /// The tools that work so far.
-const READY: [&str; 46] = [
+const READY: [&str; 47] = [
+    "list_hosts",
     "create_workspace",
     "list_workspaces",
     "inspect_workspace",
@@ -68,9 +69,9 @@ const READY: [&str; 46] = [
     "respond_to_permission",
 ];
 
-const NEWS: &str = "You are subscribed to this agent and will be notified when it settles, errors, needs input, or closes while active.";
-const NO_NEWS: &str = "You are not subscribed to this agent and will not be notified automatically. Call subscribe_agent if you want lifecycle updates.";
-const DISPATCHED: &str = "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
+pub(super) const NEWS: &str = "You are subscribed to this agent and will be notified when it settles, errors, needs input, or closes while active.";
+pub(super) const NO_NEWS: &str = "You are not subscribed to this agent and will not be notified automatically. Call subscribe_agent if you want lifecycle updates.";
+pub(super) const DISPATCHED: &str = "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
 const FOLLOWS_ACTIVE: &str = "Subscribed. This agent is currently active; you will be notified when it settles, errors, needs input, or closes. Call unsubscribe_agent to stop receiving updates.";
 const FOLLOWS_IDLE: &str = "Subscribed. This agent is currently idle; you will be notified on future turns when it settles, errors, needs input, or closes while active. Call unsubscribe_agent to stop receiving updates.";
 
@@ -191,6 +192,11 @@ impl Toolbox for Tools {
     ) -> BoxFuture<'a, Result<Value, Failure>> {
         Box::pin(async move {
             let outcome = match tool {
+                "list_hosts" => {
+                    let directory = self.daemon.hosts.directory();
+                    let directory = directory.map_err(|fault| fault.message)?;
+                    serde_json::to_value(directory).map_err(|error| error.to_string())
+                }
                 "create_workspace" => return self.new_workspace(read(arguments)?).await,
                 "list_workspaces" => self.workspaces(read(arguments)?).await,
                 "inspect_workspace" => self.workspace(read(arguments)?).await,
@@ -264,6 +270,15 @@ impl Toolbox for Tools {
             };
             outcome.map_err(Failure::from)
         })
+    }
+
+    fn call_on<'a>(
+        &'a self,
+        server: &'a str,
+        tool: &'a str,
+        arguments: Map<String, Value>,
+    ) -> BoxFuture<'a, Result<Value, Failure>> {
+        Box::pin(async move { Ok(self.do_there(server, tool, arguments).await?) })
     }
 }
 
@@ -618,7 +633,7 @@ impl Tools {
 }
 
 /// An agent in a list, with what helps to choose one.
-fn row(agent: &corso_protocol::AgentSnapshotPayload) -> Value {
+pub(super) fn row(agent: &corso_protocol::AgentSnapshotPayload) -> Value {
     let running = agent.runtime_info.as_ref();
     let running = running.and_then(|info| info.model.clone().flatten());
     let provider = match running.or(agent.model.clone()).filter(|it| !it.is_empty()) {

@@ -14,6 +14,8 @@ mod describe_agent;
 mod describe_client;
 mod diagnostics;
 mod downloads;
+mod far;
+mod far_tools;
 mod file_requests;
 mod frames;
 mod guard;

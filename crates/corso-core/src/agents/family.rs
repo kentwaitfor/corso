@@ -16,6 +16,11 @@ pub fn parent_in(labels: &Map<String, Value>) -> Option<&str> {
     Some(parent).filter(|parent| !parent.is_empty())
 }
 
+/// The labels of an agent that works for `caller` on the daemon `server`.
+pub fn parent_labels(server: &str, caller: &str) -> [(String, Value); 2] {
+    [(PARENT_SERVER, server), (PARENT, caller)].map(|(name, value)| (name.into(), value.into()))
+}
+
 impl Plan {
     /// Lets the agent stand on its own, whatever its labels say.
     pub fn work_for_nobody(&mut self) {
@@ -25,8 +30,7 @@ impl Plan {
 
     /// Like [`Plan::work_for`], for a caller that uses the tools of this daemon.
     pub fn work_for_one_on(&mut self, server: &str, caller: &str) {
-        self.labels.insert(PARENT_SERVER.into(), server.into());
-        self.work_for(caller);
+        self.labels.extend(parent_labels(server, caller));
     }
 
     /// Makes the agent work for `caller`, which asks for it.

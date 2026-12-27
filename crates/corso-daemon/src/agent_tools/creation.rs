@@ -128,6 +128,7 @@ const COMMON: [&str; 8] = [
     "detached",
     "subscribe",
 ];
+const KEY: &str = "idempotencyKey";
 /// Fields that only the earlier forms have.
 const EARLIER: [&str; 8] = [
     "relationship",
@@ -217,6 +218,34 @@ pub fn read(mut given: Map<String, Value>, by_an_agent: bool) -> Result<Asked, S
     asked(from(given.into())?, detached, place)
 }
 
+/// Reads arguments for an agent on another daemon. Only one form is known there. The second value is the name that keeps
+/// a repeated request from making another agent.
+pub fn read_for_another(given: Map<String, Value>) -> Result<(Asked, Option<String>), String> {
+    let mut issues = Issues::default();
+    issues.kind(given.get("workspaceId"), &["workspaceId"], "string");
+    issues.is_filled(given.get("workspaceId"), &["workspaceId"]);
+    issues.optional(given.get(KEY), &[KEY], "string");
+    issues.only(&given, &[&COMMON[..], &["workspaceId", KEY]].concat(), &[]);
+    issues.check()?;
+    let key = given.get(KEY).and_then(text);
+    let given: Given = from(given.into())?;
+    let place = Place::Existing {
+        workspace: given.workspace_id.clone().unwrap_or_default(),
+        folder: None,
+    };
+    let detached = given.detached.unwrap_or_default();
+    Ok((asked(given, detached, place)?, key))
+}
+
+/// The folder that a new workspace on another daemon comes from.
+pub fn path_for_another(given: &Map<String, Value>) -> Result<String, String> {
+    let mut issues = Issues::default();
+    issues.kind(given.get("path"), &[], "string");
+    issues.is_filled(given.get("path"), &[]);
+    issues.check()?;
+    Ok(given.get("path").and_then(text).unwrap_or_default())
+}
+
 fn asked(given: Given, detached: bool, place: Place) -> Result<Asked, String> {
     let (provider, model) = split(&given.provider).ok_or(NO_MODEL)?;
     Ok(Asked {
@@ -301,6 +330,15 @@ impl Issues {
     fn optional(&mut self, value: Option<&Value>, path: &[&str], kind: &str) {
         if value.is_some() {
             self.kind(value, path, kind);
+        }
+    }
+
+    fn is_filled(&mut self, text: Option<&Value>, path: &[&str]) {
+        if text.is_some_and(|text| text == "") {
+            self.0.push(json!({
+                "origin": "string", "code": "too_small", "minimum": 1, "inclusive": true, "path": path,
+                "message": "Too small: expected string to have >=1 characters",
+            }));
         }
     }
 

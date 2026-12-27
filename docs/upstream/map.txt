@@ -1430,6 +1430,7 @@ ours  crates/corso-daemon/src/adapters/host_lines.rs
 ours  crates/corso-core/src/machines.rs
 ours  crates/corso-daemon/src/adapters/machine_file.rs
 ours  crates/corso-daemon/src/commands/machines.rs
+ours  crates/corso-daemon/src/connections/far*
 ours  crates/corso-daemon/src/connections/host_requests.rs
 ours  crates/corso-daemon/src/connections/machine_door.rs
 ours  crates/corso-daemon/src/machines.rs

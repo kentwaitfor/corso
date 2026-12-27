@@ -80,7 +80,7 @@ impl Filter {
 }
 
 /// The first values of the notes that others keep on a workspace, issues before all else.
-fn facts(notes: &Map<String, Value>) -> Vec<String> {
+pub fn facts(notes: &Map<String, Value>) -> Vec<String> {
     const MOST: usize = 64;
     fn collect(value: &Value, depth: u8, facts: &mut Vec<String>) {
         if facts.len() >= MOST {

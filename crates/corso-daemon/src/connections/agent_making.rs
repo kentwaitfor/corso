@@ -18,10 +18,10 @@ use crate::agent_tools::creation::{self, Asked, Place};
 use crate::agent_tools::{Arguments, Outcome};
 use crate::followers::Follow;
 
-const FOLLOWED: &str = "You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active.";
-const LEAVING: &str = "Call unsubscribe_agent to stop receiving updates.";
-const NOT_FOLLOWED: &str = "Creation acknowledged. You are not subscribed to this agent; call subscribe_agent if you want lifecycle updates, or check with get_agent_status/get_agent_activity.";
-const FOR_THE_USER: &str = "Creation acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
+pub(super) const FOLLOWED: &str = "You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active.";
+pub(super) const LEAVING: &str = "Call unsubscribe_agent to stop receiving updates.";
+pub(super) const NOT_FOLLOWED: &str = "Creation acknowledged. You are not subscribed to this agent; call subscribe_agent if you want lifecycle updates, or check with get_agent_status/get_agent_activity.";
+pub(super) const FOR_THE_USER: &str = "Creation acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
 
 /// Where a new agent works.
 struct Seat {

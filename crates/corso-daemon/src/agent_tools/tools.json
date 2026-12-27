@@ -1,5 +1,15 @@
 [
   {
+    "name": "list_hosts",
+    "title": "List hosts",
+    "description": "Discover this host and registered destination hosts for fleet tools.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
     "name": "create_workspace",
     "title": "Create workspace",
     "description": "Create a workspace using an existing local checkout, a new Paseo-managed worktree, or a standalone Paseo-managed directory without a project.",

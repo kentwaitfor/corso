@@ -25,7 +25,7 @@ const NEEDS_WORKTREE: &str = "Worktree options require isolation worktree";
 /// Where the files of a workspace are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Isolation {
+pub(super) enum Isolation {
     /// In a folder that was there before.
     Local,
     Worktree,
@@ -186,7 +186,7 @@ fn summary(workspace: &Workspace) -> Value {
 }
 
 /// The same for one in a list, which does not say who made its folder.
-fn isolation(workspace: &Listed) -> Isolation {
+pub(super) fn isolation(workspace: &Listed) -> Isolation {
     match workspace.workspace_kind {
         ListedKind::Worktree => Isolation::Worktree,
         _ if workspace.project_id.is_none() => Isolation::Managed,
@@ -194,20 +194,46 @@ fn isolation(workspace: &Listed) -> Isolation {
     }
 }
 
-fn branch(workspace: &Listed) -> Option<&str> {
+fn kind(workspace: &Listed) -> ListedKind {
+    match workspace.workspace_kind {
+        ListedKind::Checkout => ListedKind::LocalCheckout,
+        kind => kind,
+    }
+}
+
+/// What an agent hears about a workspace that it made or changed on another daemon.
+pub(super) fn far_summary(workspace: &Listed) -> Value {
+    let mut summary = json!({
+        "workspaceId": workspace.id,
+        "projectId": workspace.project_id,
+        "cwd": workspace.workspace_directory,
+        "isolation": isolation(workspace),
+        "kind": kind(workspace),
+    });
+    if let Some(title) = &workspace.title {
+        summary["title"] = json!(title);
+    }
+    if let Some(background) = workspace.background {
+        summary["background"] = background.into();
+    }
+    summary["metadata"] = json!(workspace.metadata.clone().unwrap_or_default());
+    summary
+}
+
+pub(super) fn branch(workspace: &Listed) -> Option<&str> {
     let git = workspace.git_runtime.as_ref().and_then(Option::as_ref);
     let current = git.and_then(|git| git.current_branch.as_ref()?.as_deref());
     current.or(workspace.branch.as_ref()?.as_deref())
 }
 
-fn folder(workspace: &Listed) -> &str {
+pub(super) fn folder(workspace: &Listed) -> &str {
     let folder = workspace.workspace_directory.as_deref();
     let folder = folder.or(workspace.project_root_path.as_deref());
     folder.unwrap_or_default()
 }
 
 /// A workspace in a list, with what an agent needs to choose one.
-fn row(workspace: &Listed) -> Value {
+pub(super) fn row(workspace: &Listed) -> Value {
     let mut row = json!({
         "workspaceId": workspace.id,
         "projectId": workspace.project_id,
@@ -239,11 +265,8 @@ fn row(workspace: &Listed) -> Value {
     row
 }
 
-fn details(workspace: &Listed) -> Value {
-    let kind = match workspace.workspace_kind {
-        ListedKind::Checkout => ListedKind::LocalCheckout,
-        kind => kind,
-    };
+pub(super) fn details(workspace: &Listed) -> Value {
+    let kind = kind(workspace);
     let mut details = json!({
         "workspaceId": workspace.id,
         "projectId": workspace.project_id,
@@ -270,7 +293,7 @@ fn details(workspace: &Listed) -> Value {
     details
 }
 
-fn text(asked: Option<String>) -> Option<String> {
+pub(super) fn text(asked: Option<String>) -> Option<String> {
     let text = asked.map(|text| text.trim().to_owned());
     text.filter(|text| !text.is_empty())
 }
@@ -398,7 +421,7 @@ impl Tools {
                 });
                 return Err(Failure {
                     text,
-                    facts: Some(facts),
+                    facts: Some(Box::new(facts)),
                     ..Failure::default()
                 });
             }
@@ -478,6 +501,7 @@ impl Tools {
 
 fn failure(error: OpenError) -> Failure {
     let code = Some(error.code()).filter(|code| *code != "unknown");
+    let code = code.map(Into::into);
     Failure {
         text: error.to_string(),
         code,

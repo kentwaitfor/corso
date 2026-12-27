@@ -29,7 +29,7 @@ mod roots;
 mod worktrees;
 
 pub use fetching::Kept;
-pub use filter::{Filter, Query};
+pub use filter::{Filter, Query, facts};
 use labels::Labels;
 pub use labels::{LabelNews, LabelsError};
 pub use managed::Cleared;

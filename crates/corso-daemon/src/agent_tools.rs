@@ -8,6 +8,7 @@ mod rules;
 mod scheduling;
 mod speech;
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use futures_util::future::BoxFuture;
@@ -58,9 +59,11 @@ pub type Outcome = Result<Value, String>;
 pub struct Failure {
     pub text: String,
     /// What programs tell the reasons apart by.
-    pub code: Option<&'static str>,
+    pub code: Option<Cow<'static, str>>,
+    /// Another daemon was asked for it, and nobody knows what became of it.
+    pub is_unknown: bool,
     /// All of it in a form that a program can read.
-    pub facts: Option<Value>,
+    pub facts: Option<Box<Value>>,
 }
 
 impl From<String> for Failure {
@@ -86,6 +89,14 @@ pub trait Toolbox: Sync {
     /// The arguments fit the tool's schema.
     fn call<'a>(
         &'a self,
+        tool: &'a str,
+        arguments: Map<String, Value>,
+    ) -> BoxFuture<'a, Result<Value, Failure>>;
+
+    /// The same on another daemon. Only the tools that work across daemons come here.
+    fn call_on<'a>(
+        &'a self,
+        server: &'a str,
         tool: &'a str,
         arguments: Map<String, Value>,
     ) -> BoxFuture<'a, Result<Value, Failure>>;
