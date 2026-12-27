@@ -1,5 +1,5 @@
 // Opens the settings of the original app and writes down where everything in them is. The Rust client has to put it in
-// the same places: see paseo-settings-view/tests/places.rs. Needs `npm ci` in parity. No window opens.
+// the same places: see corso-settings-view/tests/places.rs. Needs `npm ci` in parity. No window opens.
 //
 //   node measure-settings.mjs <file> [--pictures <folder>] [--browser <program>] [--only project,project-phone]
 //

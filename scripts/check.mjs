@@ -23,9 +23,9 @@ const EVERY_CRATE = /^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo\/.*|parit
 /** A change to the checks themselves runs all of them. */
 const CHECKS = /^(scripts\/.*|\.github\/(workflows|actions)\/.*)$/;
 /** The clients have a workspace of their own, and share only these crates with the daemon. */
-const CLIENTS = /^(clients\/.*|crates\/paseo-(highlight|protocol|screen)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
+const CLIENTS = /^(clients\/.*|crates\/corso-(highlight|protocol|screen)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
 /** The program that runs Chromium has one too, and shares its messages and pictures with the clients. */
-const BROWSER = /^(browser\/.*|clients\/paseo-browser-(link|surfaces)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
+const BROWSER = /^(browser\/.*|clients\/corso-browser-(link|surfaces)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
 const WEB = "wasm32-unknown-unknown";
 const PARITY = /^parity\/(src|captures)\/|^parity\/[^/]+\.json$/;
 
@@ -93,7 +93,7 @@ export const CHECKS_IN_ORDER = [
     name: "wire-schema",
     caches: ["daemon", "npm"],
     needs: "tools/protocol-gen/package.json",
-    when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/paseo-protocol\/.*|tools\/protocol-gen\/.*)$/,
+    when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-protocol\/.*|tools\/protocol-gen\/.*)$/,
     folder: "tools/protocol-gen",
     commands: ({ seed }) => [
       ["npm", "ci", "--no-audit", "--no-fund"],
@@ -140,7 +140,7 @@ export const CHECKS_IN_ORDER = [
     commands: () => [
       ["npm", "ci", "--no-audit", "--no-fund"],
       ["npm", "ci", "--no-audit", "--no-fund", "--prefix", "daemon-tests"],
-      ["cargo", "test", "--locked", "--manifest-path", "../Cargo.toml", "-p", "paseo-daemon", "--test", "random", "--", "--ignored"],
+      ["cargo", "test", "--locked", "--manifest-path", "../Cargo.toml", "-p", "corso-daemon", "--test", "random", "--", "--ignored"],
     ],
   },
   {
@@ -160,7 +160,7 @@ export const CHECKS_IN_ORDER = [
       ...librariesOfGpui(),
       ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"],
       // Only `npm run port-speed` in `parity` needs it.
-      ["cargo", "clippy", "--locked", "-p", "paseo-ui", "--features", "measure", "--", "-D", "warnings"],
+      ["cargo", "clippy", "--locked", "-p", "corso-ui", "--features", "measure", "--", "-D", "warnings"],
       // GitHub's machines start without the browser's target. On your own you decide.
       ...(process.env.GITHUB_ACTIONS ? [["rustup", "target", "add", WEB]] : []),
       ...(web || process.env.GITHUB_ACTIONS

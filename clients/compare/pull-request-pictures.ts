@@ -1,6 +1,6 @@
 // Takes pictures of the panel of a pull request in Paseo's web app, and writes down what is in them. The pull requests
 // are made up, and answered in place of the daemon, so no host of code is asked.
-// `paseo-pull-request-view/examples/pull-request-pictures.rs` draws the same in the port.
+// `corso-pull-request-view/examples/pull-request-pictures.rs` draws the same in the port.
 //
 //   node pull-request-pictures.ts <folder> [pattern of names]
 

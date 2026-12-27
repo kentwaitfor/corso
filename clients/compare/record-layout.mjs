@@ -1,7 +1,7 @@
-// Writes down how the original app divides random windows, for the tests of paseo-ui. Its app is in
+// Writes down how the original app divides random windows, for the tests of corso-ui. Its app is in
 // no package, so this needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-layout.mjs <clone> [--windows 300] [--seed 1] > ../paseo-ui/tests/original-layouts.jsonl
+//   node record-layout.mjs <clone> [--windows 300] [--seed 1] > ../corso-ui/tests/original-layouts.jsonl
 
 import { existsSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";

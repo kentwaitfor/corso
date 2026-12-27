@@ -1,5 +1,5 @@
 // Writes random texts with commands and files in the original's own code, and records what it finds in them and offers.
-// The Rust client has to say the same: see paseo-completion/tests/stories.rs.
+// The Rust client has to say the same: see corso-completion/tests/stories.rs.
 //
 //   node record-completion.mjs <Paseo's source, at the version of the port> <file> [--stories 300] [--seed 1]
 

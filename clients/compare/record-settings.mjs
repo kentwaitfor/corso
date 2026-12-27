@@ -1,8 +1,8 @@
 // Writes down how the original app reads, changes and writes back random choices of a person, for the
-// tests of paseo-settings. That code is in no package, so this needs a clone of
+// tests of corso-settings. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-settings.mjs <clone> [--stories 200] [--seed 1] > ../paseo-settings/tests/original-settings.jsonl
+//   node record-settings.mjs <clone> [--stories 200] [--seed 1] > ../corso-settings/tests/original-settings.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import { existsSync } from "node:fs";

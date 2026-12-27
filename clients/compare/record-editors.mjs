@@ -1,5 +1,5 @@
 // Asks the original app on made-up devices which editors are there and how it opens something in them. It starts none of
-// them. The Rust client has to say the same: see paseo-editors/tests/original.rs.
+// them. The Rust client has to say the same: see corso-editors/tests/original.rs.
 //
 //   node record-editors.mjs <Paseo's source, at the version of the port> <file> [--stories 80] [--seed 1]
 

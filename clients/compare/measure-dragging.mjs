@@ -1,5 +1,5 @@
 // Drags rows and projects in the original app's sidebar and writes down where everything is after each step. The Rust
-// client has to put it in the same places: see paseo-workspaces-view/tests/dragging.rs. The workspaces are those of
+// client has to put it in the same places: see corso-workspaces-view/tests/dragging.rs. The workspaces are those of
 // original-places.json, which measure-workspaces.mjs made. Needs `npm ci` in parity. No window opens.
 //
 //   node measure-dragging.mjs <file> [--pictures <folder>] [--browser <program>]
@@ -20,7 +20,7 @@ const { positionals, values } = parseArgs({
 });
 const [file] = positionals;
 const { now, projects, workspaces } = JSON.parse(
-  await readFile(path.join(import.meta.dirname, "../paseo-workspaces-view/tests/original-places.json"), "utf8"),
+  await readFile(path.join(import.meta.dirname, "../corso-workspaces-view/tests/original-places.json"), "utf8"),
 );
 
 const row = (id) => `sidebar-workspace-row-srv_parity:${id}`;

@@ -1,6 +1,6 @@
 //! What a page shows and tells.
 
-use paseo_browser_link::{PageAsk, PageId, PageTell, View};
+use corso_browser_link::{PageAsk, PageId, PageTell, View};
 
 #[cfg(target_os = "macos")]
 use crate::program::path;
@@ -50,7 +50,7 @@ fn a_page_has_a_picture_an_address_and_a_title() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_mac_can_give_files_too() {
-    let inbox = paseo_browser_surfaces::Inbox::open().unwrap();
+    let inbox = corso_browser_surfaces::Inbox::open().unwrap();
     let mut program = Program::start_plain(&path(), &[], inbox);
     program.open(ONE, &format!("http://127.0.0.1:{}/", serve(PAGE)));
     program.see(ONE, "both colors", |picture| {

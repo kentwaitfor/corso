@@ -4,7 +4,7 @@
 //   node record-mouse.mjs <file> [--stories 60] [--seed 1]
 //
 // The Rust side reads it with
-//   PASEO_MOUSE=<file> cargo test -p paseo-terminal --test mouse -- --ignored
+//   PASEO_MOUSE=<file> cargo test -p corso-terminal --test mouse -- --ignored
 
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

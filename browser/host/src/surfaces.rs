@@ -5,6 +5,8 @@
 use std::cell::OnceCell;
 use std::io;
 
+use corso_browser_link::{Buffer, PageId, PixelArea};
+use corso_browser_surfaces::{Label, Outbox, Surface};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
@@ -12,8 +14,6 @@ use objc2_metal::{
     MTLCreateSystemDefaultDevice, MTLDevice, MTLOrigin, MTLPixelFormat, MTLSize, MTLTexture,
     MTLTextureDescriptor, MTLTextureUsage,
 };
-use paseo_browser_link::{Buffer, PageId, PixelArea};
-use paseo_browser_surfaces::{Label, Outbox, Surface};
 
 /// One is shown, one is on its way, one may still be on the screen, and one is free to draw in.
 pub const COUNT: u8 = 4;
