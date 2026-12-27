@@ -14,11 +14,11 @@ use super::client::{NOT_READY, not_ready};
 use super::failure::Failure;
 use super::{Outcome, PAUSE, quoted};
 use crate::adapters::files;
+use crate::adapters::launch::How;
 use crate::adapters::lock_file::Instance;
-use crate::adapters::program::How;
+use crate::adapters::processes::{ProcessId, kill_tree};
 use crate::adapters::starting::Start;
 use crate::config::{SETTINGS_IN_VARIABLES, log_of};
-use crate::terminal_worker::processes::{ProcessId, kill_tree};
 
 /// The first argument of a daemon that starts in the background.
 pub const BACKGROUND: &str = "background";

@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::server::Refused;
 use super::tools::{Commands, Printed};
 use crate::adapters::child::{ProcessGroup, lock};
-use crate::adapters::program::{How, Launch};
+use crate::adapters::launch::{How, Launch};
 use crate::adapters::starting::Start;
 
 /// How long a command has to end by itself.

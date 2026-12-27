@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::adapters::files::TestFolder;
 use crate::adapters::host_program::HostProgram;
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 
 const URL: &str = "https://gitlab.com/Group/below/app/-/merge_requests/42";
 const REQUEST: &str = "projects/Group%2Fbelow%2Fapp/merge_requests/42";

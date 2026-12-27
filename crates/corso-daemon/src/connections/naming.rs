@@ -11,7 +11,8 @@ use corso_core::workspaces::{Checkout, Workspace};
 use super::Daemon;
 use crate::adapters::git;
 use crate::adapters::uploads::Words;
-use crate::agents::{Question, now};
+use crate::agents::Question;
+use crate::clock::now;
 
 /// The small and fast models that Paseo asks, the best first.
 const USUAL: [Hint; 4] = [

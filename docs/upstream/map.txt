@@ -37,6 +37,7 @@ paseo packages/server/src/server/wire-error*
 paseo packages/server/src/server/worker-owner-endpoint*
 ours  crates/corso-core/src/access.rs
 ours  crates/corso-core/src/copies.rs
+ours  crates/corso-daemon/src/adapters/http.rs
 ours  crates/corso-daemon/src/adapters/https.rs
 ours  crates/corso-daemon/src/adapters/listening.rs
 ours  crates/corso-daemon/src/adapters/owner_socket.rs
@@ -202,6 +203,7 @@ ours  crates/corso-daemon/src/adapters/catalog_file.rs
 ours  crates/corso-daemon/src/adapters/child.rs
 ours  crates/corso-daemon/src/adapters/configured.rs
 ours  crates/corso-daemon/src/adapters/installed.rs
+ours  crates/corso-daemon/src/adapters/launch.rs
 ours  crates/corso-daemon/src/adapters/leftovers.rs
 ours  crates/corso-daemon/src/adapters/mock*
 ours  crates/corso-daemon/src/adapters/program.rs
@@ -501,6 +503,9 @@ ours  crates/corso-daemon/src/connections/outbox/host.rs
 ours  crates/corso-daemon/src/connections/requests/daemon.rs
 ours  crates/corso-daemon/src/connections/server_info.rs
 ours  crates/corso-daemon/src/connections/settings.rs
+ours  crates/corso-daemon/src/adapters/processes.rs
+ours  crates/corso-daemon/src/clock.rs
+ours  crates/corso-daemon/src/digest.rs
 ours  crates/corso-daemon/src/lifecycle.rs
 ours  crates/corso-daemon/src/main.rs
 ours  crates/corso-daemon/src/open_files.rs

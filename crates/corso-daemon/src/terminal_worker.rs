@@ -11,7 +11,6 @@ mod link;
 mod member;
 mod messages;
 mod owner;
-pub mod processes;
 mod reaper;
 mod record;
 mod runtime;

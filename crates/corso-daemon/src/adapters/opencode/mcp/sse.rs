@@ -11,9 +11,9 @@ use serde_json::Value;
 use tokio::task::AbortHandle;
 
 use super::super::super::child::{Refusal, Replies};
-use super::super::http::{Api, Events, Failure, is_kind};
 use super::remote::{address, path};
 use super::{Heard, Problem, Way, canceled, hear, notice, request};
+use crate::adapters::http::{Api, Events, Failure, is_kind};
 
 /// The limits are with those who ask.
 const LONG: Duration = Duration::from_secs(365 * 24 * 60 * 60);

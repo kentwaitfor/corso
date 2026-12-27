@@ -18,9 +18,9 @@ use serde_json::{Map, Value, json};
 use tokio::task::AbortHandle;
 
 use super::super::child::lock;
-use super::http::Api;
 use super::mcp::{CALL_LIMIT, Client, Problem, Tool};
 use super::options::server_tool;
+use crate::adapters::http::Api;
 use crate::providers::ProviderError;
 
 /// The server of the daemon's own tools. The plugin gives them this name, too.
@@ -456,8 +456,8 @@ mod tests {
     use corso_core::agents::RemoteServer;
     use url::Url;
 
-    use super::super::http::collect;
     use super::*;
+    use crate::adapters::http::collect;
 
     /// A tool server whose tools say what they were given.
     async fn server(tool: &'static str) -> ToolServer {

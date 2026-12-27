@@ -24,7 +24,8 @@ use super::acp::server::{Errors, Incoming, Refused, Server};
 use super::acp::{Can, servers};
 use super::child::Refusal;
 use super::installed::Report;
-use super::program::{End, How, Launch};
+use super::launch::{How, Launch};
+use super::program::{End, for_agent};
 use crate::providers::{
     Installation, Opened, Opening, Pages, Past, Provider, ProviderError, Row, Search, What,
 };
@@ -191,7 +192,7 @@ impl Antigravity {
     }
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
-        let launch = self.needed()?.for_agent(&opening);
+        let launch = for_agent(&self.needed()?, &opening);
         let Opening {
             cwd,
             config,

@@ -20,7 +20,6 @@ use super::background::Shells;
 use super::catalog::{self, USUAL};
 use super::form;
 use super::history;
-use super::http::{Api, Failure};
 use super::images;
 use super::link::Binding;
 use super::options::{self, AUTO_ACCEPT};
@@ -28,6 +27,7 @@ use super::prompt::{Prepared, prepare};
 use super::requests::{Reply, Requests, dropped};
 use super::timeline::{CLIENT_ID, FORM, Step};
 use super::wire::{Answer as Data, End, Form, Kind, ModelRef, Permission, Problem, Session};
+use crate::adapters::http::{Api, Failure};
 use crate::providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 
 /// How long a stopped turn may go on.

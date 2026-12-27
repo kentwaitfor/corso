@@ -32,7 +32,6 @@ use corso_core::agents::{
 use corso_core::timeline::{Entry, Item, Part, Retirement};
 use futures_util::future::join_all;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
@@ -43,6 +42,8 @@ pub use self::live::{Refreshed, SwitchError};
 use crate::adapters::storage::{Conversation, Listed, Moving, Storage, digest};
 use crate::adapters::uploads::{Content, UploadError, Uploads, Words};
 use crate::catalogs::{Catalogs, Known, Offered, Providers};
+use crate::clock::now;
+use crate::digest::text_digest;
 use crate::providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use crate::updates::{Departure, Update, Updates};
 pub use asking::Question;
@@ -331,12 +332,6 @@ fn together(messages: &[Message]) -> (Prompt, Vec<Item>) {
         ..prompt
     };
     (prompt, rows)
-}
-
-/// The name of a message without one, as Paseo makes it.
-pub fn text_digest(text: &str) -> String {
-    let hash = Sha256::digest(text);
-    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 impl Message {
@@ -1160,10 +1155,6 @@ async fn in_time<T: Send + 'static>(
             Err(AgentError::NotBegun(provider))
         }
     }
-}
-
-pub fn now() -> String {
-    format!("{:.3}", jiff::Timestamp::now())
 }
 
 /// The time now, or just after `before`, so that clients see that an agent is newer.

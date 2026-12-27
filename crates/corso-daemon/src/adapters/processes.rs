@@ -4,17 +4,17 @@
 //! The times are what `ps` writes, because Paseo compares them as text too.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt;
 use std::io;
 use std::process::Stdio;
 use std::time::Duration;
 
 use rustix::io::Errno;
-use rustix::process::{Signal, kill_process};
+use rustix::process::{Pid, Signal, kill_process};
+use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 use crate::adapters::starting::output_of;
-
-pub use super::record::ProcessId;
 
 const LIMIT: Duration = Duration::from_secs(15);
 /// `ps` writes a time like this: `Sat Jun 20 10:30:40 2026`.
@@ -22,6 +22,42 @@ const TIME: usize = 24;
 
 /// Only Linux tells to which session a process belongs.
 pub const TELLS_SESSIONS: bool = cfg!(target_os = "linux");
+
+/// The number of a process, which is never one of the numbers that stand for several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "i32", into = "i32")]
+pub struct ProcessId(Pid);
+
+impl ProcessId {
+    pub fn own() -> Self {
+        Self(rustix::process::getpid())
+    }
+
+    pub fn get(self) -> Pid {
+        self.0
+    }
+}
+
+impl TryFrom<i32> for ProcessId {
+    type Error = &'static str;
+
+    fn try_from(number: i32) -> Result<Self, Self::Error> {
+        let pid = (number > 0).then(|| Pid::from_raw(number)).flatten();
+        pid.map(Self).ok_or("not the number of a process")
+    }
+}
+
+impl From<ProcessId> for i32 {
+    fn from(id: ProcessId) -> Self {
+        id.0.as_raw_nonzero().get()
+    }
+}
+
+impl fmt::Display for ProcessId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        i32::from(*self).fmt(f)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Inspected {

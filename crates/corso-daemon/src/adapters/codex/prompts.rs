@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use corso_core::agents::{Command, CommandKind};
 
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 
 /// What a message with one of the user's prompts begins with, after the slash.
 const PREFIX: &str = "prompts:";

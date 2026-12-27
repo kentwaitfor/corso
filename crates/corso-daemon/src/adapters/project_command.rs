@@ -7,7 +7,7 @@ use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use super::child::ProcessGroup;
-use super::program;
+use super::launch;
 use crate::adapters::starting::Start;
 
 /// How many characters of its output are kept, from the end.
@@ -30,7 +30,7 @@ pub enum End {
 /// Runs a command line in `folder` with these additional variables. After `limit`, it and everything it started
 /// are ended.
 pub async fn run(line: &str, folder: &str, variables: &[(&str, String)], limit: Duration) -> End {
-    let mut command = program::command("bash");
+    let mut command = launch::command("bash");
     command
         .args(["-c", line])
         .current_dir(folder)

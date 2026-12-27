@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use url::{Host, Url};
 
-use super::http::Api;
+use crate::adapters::http::Api;
 use crate::providers::ProviderError;
 
 const ADDRESS: &str = "PASEO_OPENCODE_SERVER_URL";

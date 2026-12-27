@@ -15,8 +15,8 @@ use tokio::process::Command;
 
 use super::child::ProcessGroup;
 use super::files::write_private;
-use crate::agents::now;
-use crate::terminal_worker::processes::{Inspected, ProcessId, inspect};
+use crate::adapters::processes::{Inspected, ProcessId, inspect};
+use crate::clock::now;
 
 /// How long a program has to end by itself.
 const LIMIT: Duration = Duration::from_secs(5);

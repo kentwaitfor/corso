@@ -13,8 +13,9 @@ use uuid::Uuid;
 
 use super::live::{Away, Live};
 use super::subagents::keep_subagents;
-use super::{Agent, AgentError, Agents, Plan, Snapshot, check_folder, text_digest};
+use super::{Agent, AgentError, Agents, Plan, Snapshot, check_folder};
 use crate::adapters::files::same_folder;
+use crate::digest::text_digest;
 use crate::providers::{Past, Row, Search};
 
 /// How many conversations to look at for a search.

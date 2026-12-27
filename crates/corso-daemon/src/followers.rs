@@ -18,7 +18,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
 use crate::adapters::storage::Storage;
-use crate::agents::{Snapshot, now};
+use crate::agents::Snapshot;
+use crate::clock::now;
 use crate::updates::{Departure, News, Stream, Update, Updates};
 
 /// The wait before something is tried again, and the longest one after many tries.

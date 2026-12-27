@@ -15,7 +15,8 @@ use uuid::Uuid;
 
 use crate::adapters::folder::is_secret;
 use crate::adapters::icons::{Chosen, find, from_base64};
-use crate::agents::{now, text_digest};
+use crate::clock::now;
+use crate::digest::text_digest;
 use crate::workspaces::Directory;
 
 /// How long to use what was found in a project's folder.
