@@ -1,5 +1,6 @@
 //! What a code host says about a workspace, in the form that clients read.
 
+use corso_code_hosts::Said;
 use corso_core::pull_requests::{Access, CheckResult, Checks, Mergeable, PullRequest, Review};
 use corso_protocol::{
     CreationSnapshotWorkspaceGithubRuntime as Runtime,
@@ -11,8 +12,6 @@ use corso_protocol::{
     CreationSnapshotWorkspaceGithubRuntimePullRequestMergeable as Fits,
     CreationSnapshotWorkspaceGithubRuntimePullRequestReviewDecision as Decision,
 };
-
-use crate::code_hosts::Said;
 
 pub fn runtime(said: Said) -> Runtime {
     Runtime {

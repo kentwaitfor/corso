@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use corso_code_hosts::CodeHosts;
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::{Agent, Plan, Visibility, title_from};
 use corso_core::workspaces::{Wishes, Workspace};
@@ -25,7 +26,6 @@ use super::{describe, describe_agent};
 use crate::adapters::storage::digest;
 use crate::adapters::uploads::{Content, Words};
 use crate::agents::{AgentError, Agents, When, modernize};
-use crate::code_hosts::CodeHosts;
 use crate::scripts::Scripts;
 use crate::updates::{Update, Updates};
 use crate::workspaces::{Directory, OpenError, resolved};

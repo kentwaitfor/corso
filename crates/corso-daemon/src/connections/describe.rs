@@ -1,5 +1,6 @@
 //! Workspaces in the form that clients read.
 
+use corso_code_hosts::{CodeHosts, Web};
 use corso_core::agents::{Standing, Visibility};
 use corso_core::git::Upstream;
 use corso_core::pull_requests::Trait;
@@ -16,7 +17,6 @@ use corso_protocol::{
     ProjectCheckoutLitePayloadOption2, ProjectCheckoutLitePayloadOption3, ProjectPlacementPayload,
 };
 
-use crate::code_hosts::{CodeHosts, Web};
 use crate::terminals::Shown;
 use crate::updates::Snapshot;
 use crate::workspaces::{Entry, folder_name};

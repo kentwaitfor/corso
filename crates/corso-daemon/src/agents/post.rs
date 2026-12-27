@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
+use corso_code_hosts::watches::{Audience, Watches};
 use corso_core::agents::following::Count;
 use corso_core::agents::letters::{Letter, Sender};
 use corso_core::agents::news::End;
@@ -16,7 +17,6 @@ use crate::adapters::uploads::Words;
 use crate::followers::{Followers, Post};
 use crate::schedules::{self, Schedules};
 use crate::updates::Update;
-use crate::watches::{Audience, Watches};
 
 /// Weak, because the task that sends the letters must not keep the agents.
 impl Post for Weak<Agents> {

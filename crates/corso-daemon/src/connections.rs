@@ -115,7 +115,6 @@ use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::host_lines;
 use crate::agents::Agents;
 use crate::catalogs::Known;
-use crate::code_hosts::CodeHosts;
 use crate::config::Settings;
 use crate::followers::Followers;
 use crate::icons::Icons;
@@ -129,7 +128,6 @@ use crate::scripts::Scripts;
 use crate::skills::Skills;
 use crate::terminals::Terminals;
 use crate::updates::Updates;
-use crate::watches::Watches;
 use crate::workspaces::Directory;
 pub use config_requests::follow_projects;
 pub use creations::Creations;
@@ -139,6 +137,8 @@ pub use downloads::Downloads;
 /// The turns of workspaces that are put away or brought back.
 pub type Lanes = lanes::Lanes<workspace_requests::Put>;
 
+use corso_code_hosts::CodeHosts;
+use corso_code_hosts::watches::Watches;
 use corso_git::live_diffs::LiveDiffs;
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;

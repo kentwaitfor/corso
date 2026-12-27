@@ -1,5 +1,6 @@
 //! News about repositories, for clients that want to hear of all of them.
 
+use corso_code_hosts::Said;
 use corso_protocol::{
     CheckoutStatusRequest, CheckoutStatusResponsePayload as Status, CheckoutStatusUpdate,
     CheckoutStatusUpdatePayload, CheckoutStatusUpdatePayloadMain as Main,
@@ -8,7 +9,6 @@ use corso_protocol::{
 };
 
 use super::Outbox;
-use crate::code_hosts::Said;
 use crate::connections::Daemon;
 use crate::connections::requests::{describe_pull_request, status_of};
 use crate::connections::server_info::session;

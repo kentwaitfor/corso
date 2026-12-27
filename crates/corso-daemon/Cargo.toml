@@ -18,6 +18,7 @@ jiff = "1.1.1"
 notify = "9.0.1"
 corso-acp = { path = "../corso-acp" }
 corso-claude = { path = "../corso-claude" }
+corso-code-hosts = { path = "../corso-code-hosts" }
 corso-codex = { path = "../corso-codex" }
 corso-core = { path = "../corso-core" }
 corso-git = { path = "../corso-git" }

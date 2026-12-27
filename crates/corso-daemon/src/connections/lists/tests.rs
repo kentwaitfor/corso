@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use corso_code_hosts::CodeHosts;
+use corso_code_hosts::watches::Watches;
 use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
 use corso_mock_provider::Mock;
@@ -19,7 +21,6 @@ use crate::adapters::storage::Storage;
 use crate::agents::post::AgentAudience;
 use crate::agents::{Agents, When};
 use crate::catalogs::{Catalogs, Known, Providers};
-use crate::code_hosts::CodeHosts;
 use crate::config::{Password, RelayPlace};
 use crate::connections::MoreAddresses;
 use crate::connections::outbox::{Inbox, Outgoing};
@@ -42,7 +43,6 @@ use crate::skills::Skills;
 use crate::terminal_worker::launch_inside;
 use crate::terminals::{self, Terminals};
 use crate::updates::{Notice, Updates};
-use crate::watches::Watches;
 use crate::workspaces::Directory;
 
 /// Keeps the test provider busy.

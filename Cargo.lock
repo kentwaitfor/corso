@@ -351,6 +351,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-code-hosts"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-git",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "corso-codex"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -390,6 +409,7 @@ dependencies = [
  "bcrypt",
  "corso-acp",
  "corso-claude",
+ "corso-code-hosts",
  "corso-codex",
  "corso-core",
  "corso-git",

@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_code_hosts::{Chore, Question, Server};
 use corso_core::pull_requests::{Looks, Outcome};
 use jiff::Timestamp;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep_until};
 
 use super::Daemon;
-use crate::code_hosts::{Chore, Question, Server};
 use crate::updates::Update;
 
 struct Target {

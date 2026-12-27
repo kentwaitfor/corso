@@ -1,5 +1,6 @@
 //! Requests about what people wrote about a pull request, and about its checks.
 
+use corso_code_hosts::{AskedCheck, There};
 use corso_core::pull_requests::{
     Access, Annotation, CheckDetails, Entry, Job, Kind, LogEnd, NoTimeline, NoTimelineReason,
     Pipeline, Remark, Stage, Standing, Timeline, Verdict,
@@ -29,7 +30,6 @@ use corso_protocol::{
 use serde_json::json;
 
 use super::{Reply, unknown};
-use crate::code_hosts::{AskedCheck, There};
 use crate::connections::Daemon;
 use crate::connections::describe::number;
 

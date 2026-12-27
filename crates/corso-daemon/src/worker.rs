@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use axum::{Extension, Router};
+use corso_code_hosts::CodeHosts;
+use corso_code_hosts::watches::Watches;
 use corso_git as git;
 use corso_opencode as opencode;
 use corso_system::leftovers::Leftovers;
@@ -27,7 +29,6 @@ use crate::adapters::storage::Storage;
 use crate::agents::Agents;
 use crate::agents::post::AgentAudience;
 use crate::catalogs::{self, Catalogs, Known};
-use crate::code_hosts::CodeHosts;
 use crate::config::{Config, Settings, catalog_limit};
 use crate::connections::far_watch::RemoteLookout;
 use crate::connections::{
@@ -47,7 +48,6 @@ use crate::skills::Skills;
 use crate::terminal_worker;
 use crate::terminals::{self, Terminals};
 use crate::updates::Updates;
-use crate::watches::Watches;
 use crate::workspaces::Directory;
 
 /// How long the end may take. The supervisor is about to use force then.

@@ -145,18 +145,18 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-ui/tests/original-layouts.jsonl` | How Paseo's app divides 300 windows, recorded from its source |
 | `clients/corso-terminal/src` | Written in Rust after the terminals of Paseo's app and the part of its protocol package about their input, with their texts |
 | `clients/corso-terminal/tests/original-paths.jsonl` | Which paths Paseo's app finds in random output of terminals, recorded from its source |
-| `crates/corso-daemon/src/adapters/github/finding.rs` | The question about merging, and the order of the others, from Paseo's daemon |
-| `crates/corso-daemon/src/adapters/github/batch.rs` | The questions about many pull requests at once, from Paseo's daemon |
+| `crates/corso-code-hosts/src/github/finding.rs` | The question about merging, and the order of the others, from Paseo's daemon |
+| `crates/corso-code-hosts/src/github/batch.rs` | The questions about many pull requests at once, from Paseo's daemon |
 | `crates/corso-core/src/pull_requests/looks.rs` | Written in Rust after the times at which Paseo's daemon asks GitHub again |
-| `crates/corso-core/src/pull_requests/merging.rs`, `crates/corso-daemon/src/adapters/github/acting.rs` | Written in Rust after the way Paseo's daemon opens and merges pull requests, with its rules and texts |
-| `crates/corso-core/src/remotes/cloning.rs`, `crates/corso-git/src/cloning.rs`, `crates/corso-daemon/src/adapters/github/repositories.rs` | Written in Rust after the way Paseo's daemon finds and clones repositories, with its texts |
-| `crates/corso-daemon/src/adapters/github/writing.rs` | The question about the timeline of a pull request, from Paseo's daemon |
-| `crates/corso-daemon/src/adapters/github/offered.rs` | The question about the branch of a pull request, from Paseo's daemon |
+| `crates/corso-core/src/pull_requests/merging.rs`, `crates/corso-code-hosts/src/github/acting.rs` | Written in Rust after the way Paseo's daemon opens and merges pull requests, with its rules and texts |
+| `crates/corso-core/src/remotes/cloning.rs`, `crates/corso-git/src/cloning.rs`, `crates/corso-code-hosts/src/github/repositories.rs` | Written in Rust after the way Paseo's daemon finds and clones repositories, with its texts |
+| `crates/corso-code-hosts/src/github/writing.rs` | The question about the timeline of a pull request, from Paseo's daemon |
+| `crates/corso-code-hosts/src/github/offered.rs` | The question about the branch of a pull request, from Paseo's daemon |
 | `crates/corso-core/src/git/offered.rs`, `crates/corso-core/src/git/provenance.rs`, `crates/corso-git/src/making/offered.rs` | Written in Rust after the way Paseo's daemon makes worktrees for pull requests, with its names, settings and texts |
-| `crates/corso-daemon/src/adapters/github/checks.rs`, `crates/corso-daemon/src/adapters/github/pictures.rs`, `crates/corso-core/src/pull_requests/details.rs` | Written in Rust after the way Paseo's daemon reads checks and the addresses of pictures |
-| `crates/corso-daemon/src/adapters/gitlab.rs` and its folder, `crates/corso-core/src/pull_requests/gitlab.rs`, `crates/corso-core/src/pull_requests/pipelines.rs` | Written in Rust after the way Paseo's daemon asks GitLab about merge requests, with its texts |
-| `crates/corso-daemon/src/adapters/gitea.rs` and its folder, `crates/corso-core/src/pull_requests/gitea.rs` | Written in Rust after the way Paseo's daemon asks Gitea about pull requests, with its texts |
-| `crates/corso-core/src/tickets.rs`, `crates/corso-daemon/src/adapters/github/tickets.rs` | Written in Rust after the way Paseo's daemon searches issues and pull requests |
+| `crates/corso-code-hosts/src/github/checks.rs`, `crates/corso-code-hosts/src/github/pictures.rs`, `crates/corso-core/src/pull_requests/details.rs` | Written in Rust after the way Paseo's daemon reads checks and the addresses of pictures |
+| `crates/corso-code-hosts/src/gitlab.rs` and its folder, `crates/corso-core/src/pull_requests/gitlab.rs`, `crates/corso-core/src/pull_requests/pipelines.rs` | Written in Rust after the way Paseo's daemon asks GitLab about merge requests, with its texts |
+| `crates/corso-code-hosts/src/gitea.rs` and its folder, `crates/corso-core/src/pull_requests/gitea.rs` | Written in Rust after the way Paseo's daemon asks Gitea about pull requests, with its texts |
+| `crates/corso-core/src/tickets.rs`, `crates/corso-code-hosts/src/github/tickets.rs` | Written in Rust after the way Paseo's daemon searches issues and pull requests |
 | `docs/process-contract.md` | A description of the behavior of Paseo's daemon |
 | `crates/corso-git/src/removing.rs`, `crates/corso-git/src/making/again.rs`, `crates/corso-daemon/src/connections/clearing.rs`, `crates/corso-daemon/src/connections/worktree_archives.rs` | Written in Rust after the way Paseo deletes worktrees and makes them again, with its texts |
 | `crates/corso-core/src/asking.rs`, `crates/corso-core/src/git/wording.rs`, `crates/corso-daemon/src/connections/wording.rs` | Written in Rust after the way Paseo lets a small model write commit messages and pull requests, with its texts |
