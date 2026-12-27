@@ -23,7 +23,8 @@ use crate::connections::provider_requests::{self, Form, Old};
 use crate::connections::sessions::Session;
 use crate::connections::workspace_requests::remove_project;
 use crate::connections::{
-    Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests, requests,
+    ConnectedHosts, Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests,
+    requests,
 };
 use crate::icons::Icons;
 use crate::installations::Installations;
@@ -109,6 +110,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         downloads: crate::connections::Downloads::default(),
         lanes: crate::connections::Lanes::default(),
         sessions: Sessions::new(Arc::default()),
+        hosts: ConnectedHosts::load(&folder.0, folder.0.clone(), "s", "h", Arc::default()),
         listen: String::new(),
         stopping: Stopping::new(),
         pairing: Pairing {
@@ -153,6 +155,7 @@ impl Client {
                     return answered["payload"].clone();
                 }
                 Outgoing::Text(_)
+                | Outgoing::Passed(..)
                 | Outgoing::Page(_)
                 | Outgoing::Frame(_)
                 | Outgoing::Bytes(..) => {

@@ -25,8 +25,8 @@ use crate::catalogs::{self, Catalogs, Known};
 use crate::code_hosts::CodeHosts;
 use crate::config::{Config, Settings, catalog_limit};
 use crate::connections::{
-    self, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay, Screens,
-    ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
+    self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
+    Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
 };
 use crate::icons::Icons;
 use crate::installations::Installations;
@@ -180,6 +180,13 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         creations: Creations::new(config.home.join("creations"), Arc::clone(&updates)),
         lists: Lists::default(),
         sessions: Sessions::new(Arc::clone(&updates)),
+        hosts: ConnectedHosts::load(
+            &config.home,
+            config.user_home.clone(),
+            &identity.server_id,
+            &identity.host_name,
+            Arc::clone(&updates),
+        ),
         updates,
         screens: Screens::default(),
         pushes: Pushes::load(&config.home, push_service),
@@ -204,6 +211,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             folder: config.web_app,
         },
     });
+    daemon.hosts.start();
     connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);
@@ -265,6 +273,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     begun(stopping.follow()).await;
     tracing::info!("stopping");
     daemon.schedules.stop();
+    daemon.hosts.stop();
     daemon.watches.close().await;
     daemon.followers.stop();
     daemon.agents.refuse_new();

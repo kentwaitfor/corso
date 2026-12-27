@@ -15,7 +15,7 @@ use super::agent_requests::ListError;
 use super::lists::{self, List};
 use super::outbox::Outbox;
 use super::server_info::{PASEO_VERSION, session, status};
-use super::{Daemon, subscription_id};
+use super::{Daemon, host_requests, subscription_id};
 use crate::agents::AgentError;
 use crate::terminal_worker::Newer;
 
@@ -111,6 +111,10 @@ async fn reply(
     let request = ask!(request, git);
     let request = ask!(request, terminals);
     let request = ask!(request, schedules);
+    let request = match host_requests::answer(daemon, request, text, outbox) {
+        Ok(reply) => return Ok(reply),
+        Err(request) => request,
+    };
     daemon::answer(daemon, request, text, outbox).await
 }
 
@@ -154,6 +158,7 @@ fn refused(text: &str, error: ListError) -> DaemonFrame {
             return status("error", Map::from_iter([("message".to_owned(), message)]));
         }
         ListError::Terminals(_) => Newer::CODE,
+        ListError::Host(ref fault) => fault.code,
     };
     failed(text, code, error.to_string())
 }
@@ -198,6 +203,7 @@ pub async fn subscribe(request: Request, text: &str, outbox: &Outbox) -> Option<
         Request::ProviderInstallationUpdateSubscribeRequest(request) => List::Program(request),
         Request::WorkspaceLabelListRequest(request) => List::Labels(request),
         Request::DaemonClientsListRequest(request) => List::Clients(request),
+        Request::HostsListRequest(request) => List::Hosts(request),
         Request::SubscriptionReleaseRequest(request) => List::Release(request),
         Request::SubscribeTerminalsRequest(request) => {
             let is_modern = outbox.form.old.is_none();
@@ -244,7 +250,7 @@ pub fn refuse(text: &str, error: &DecodeError) -> DaemonFrame {
     )
 }
 
-fn unknown(text: &str) -> DaemonFrame {
+pub fn unknown(text: &str) -> DaemonFrame {
     let error = format!("Unknown request, try upgrading the daemon (currently v{PASEO_VERSION})");
     failed(text, "unknown_schema", error)
 }
@@ -258,7 +264,7 @@ fn not_done(text: &str, error: &str) -> DaemonFrame {
     failed(text, "handler_error", format!("Request failed: {error}"))
 }
 
-fn failed(text: &str, code: &str, error: String) -> DaemonFrame {
+pub fn failed(text: &str, code: &str, error: String) -> DaemonFrame {
     let (request_id, request_type) = request_of(text).unwrap_or_default();
     rpc_error(request_id, request_type, code, error)
 }

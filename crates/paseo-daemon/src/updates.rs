@@ -91,6 +91,8 @@ pub enum Update {
     Password,
     /// A client came or went.
     Clients,
+    /// The daemons on other machines, or how one of them is, are not as before.
+    Hosts,
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.

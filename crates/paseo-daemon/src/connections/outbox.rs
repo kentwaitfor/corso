@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::extract::ws::Message;
 use paseo_core::agents::notices::Presence;
 use paseo_protocol::{
     CreationSnapshotKind, DaemonFrame, SessionEventSubscription as Event, SessionOutboundMessage,
@@ -14,7 +15,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use uuid::Uuid;
 
 use super::lists::List;
-use super::parcels::{Departures, Parcels};
+use super::parcels::{Departures, Done, Parcels};
 use super::pieces::Pieces;
 use super::provider_requests::{Form, Old};
 use super::server_info::session;
@@ -67,6 +68,8 @@ pub enum Outgoing {
     Update(Arc<Update>),
     /// Bytes, and whom to tell when they are out.
     Bytes(Vec<u8>, oneshot::Sender<()>),
+    /// A message between a client and another daemon, and what happens once it is out.
+    Passed(Waiting<Option<Message>>, Done),
     /// Answered when its turn comes, with the text of the request.
     List(Box<List>, String),
 }
@@ -147,6 +150,8 @@ struct Wanted {
     programs: Vec<programs::WantedProgram>,
     /// Lists of clients, and whether they have programs too.
     clients: Vec<(String, bool)>,
+    /// Lists of daemons on other machines.
+    hosts: Vec<String>,
     /// Copies of the labels, and the last change that each one has.
     labels: Vec<(String, u64)>,
     /// Dropped when the client wants no more news of a file.
@@ -280,6 +285,23 @@ impl Outbox {
         sent.is_ok() && out.await.is_ok()
     }
 
+    /// Passes on a message that is not from this daemon.
+    pub async fn pass(&self, message: Message, done: Done) {
+        let size = match &message {
+            Message::Text(text) => text.len(),
+            Message::Binary(bytes) => bytes.len(),
+            _ => 0,
+        };
+        let waiting = Waiting::new(Some(message), size, &self.waiting);
+        self.put(waiting.map(|message| Outgoing::Passed(message, done)))
+            .await;
+    }
+
+    /// How many bytes the client has not taken yet.
+    pub fn held(&self) -> usize {
+        self.waiting.load(Ordering::Relaxed) + self.leaving.load(Ordering::Relaxed)
+    }
+
     /// The way out for what is ready.
     pub fn parcels(&self) -> (Parcels, Departures) {
         Parcels::new(Arc::clone(&self.leaving), Arc::clone(&self.behind))
@@ -334,6 +356,7 @@ impl Outbox {
             wanted.setups.len(),
             wanted.programs.len(),
             wanted.clients.len(),
+            wanted.hosts.len(),
             wanted.files.len(),
             wanted.terminals.len(),
             wanted.shown.count(),
@@ -386,6 +409,7 @@ impl Outbox {
             .programs
             .retain(|one| one.subscription != subscription);
         wanted.clients.retain(|(id, _)| id != subscription);
+        wanted.hosts.retain(|id| id != subscription);
         wanted.timelines.retain(|(id, _)| id != subscription);
         wanted.files.retain(|(id, _)| id != subscription);
         wanted.terminals.retain(|one| one.id != subscription);
@@ -469,6 +493,7 @@ impl Outbox {
             Update::Password => self.password(daemon),
             Update::Retired(retired) => self.retired(retired, daemon).await,
             Update::Clients => self.client_list(daemon),
+            Update::Hosts => self.host_list(daemon),
             Update::Creation(at) => self.creation(at),
             Update::Setup(news) => self.setup(news),
             Update::Program(news) => self.program(news),

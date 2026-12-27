@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures_util::SinkExt;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc};
 
 use super::SendTo;
 use super::wire::Parcel;
@@ -15,6 +15,9 @@ const LIMIT: usize = 64 * 1024 * 1024;
 /// A message that goes in chunks waits for the client between them, so it counts for this at most
 /// while it goes out.
 const CHUNKS: usize = 32 * 1024 * 1024;
+
+/// What happens once all of a message is out. If the client goes first, this is dropped.
+pub type Done = Box<dyn FnOnce() + Send>;
 
 /// Puts messages on their way without waiting for the client.
 pub struct Parcels {
@@ -30,8 +33,7 @@ pub struct Departures(mpsc::UnboundedReceiver<Waiting>);
 struct Waiting {
     parcel: Parcel,
     held: Held,
-    /// Told when all of it is out.
-    sent: Option<oneshot::Sender<()>>,
+    done: Option<Done>,
 }
 
 /// Bytes that count as waiting until this is dropped.
@@ -66,7 +68,7 @@ impl Parcels {
     }
 
     /// Drops the message if the client is too far behind for it.
-    pub fn put(&self, parcel: Parcel, sent: Option<oneshot::Sender<()>>) {
+    pub fn put(&self, parcel: Parcel, done: Option<Done>) {
         let size = parcel.len();
         let before = self.held.fetch_add(size, Ordering::Relaxed);
         let held = Held {
@@ -79,7 +81,7 @@ impl Parcels {
             return self.behind.notify_one();
         }
         // Without a receiver the client is gone.
-        let _ = self.queue.send(Waiting { parcel, held, sent });
+        let _ = self.queue.send(Waiting { parcel, held, done });
     }
 }
 
@@ -99,7 +101,7 @@ impl Departures {
             let Waiting {
                 mut parcel,
                 mut held,
-                sent,
+                done,
             } = waiting;
             held.shrink(going(&parcel));
             while let Some(frame) = parcel.next() {
@@ -107,8 +109,8 @@ impl Departures {
                 held.shrink(going(&parcel).min(held.size));
             }
             drop(held);
-            if let Some(sent) = sent {
-                let _ = sent.send(());
+            if let Some(done) = done {
+                done();
             }
         }
         Ok(())

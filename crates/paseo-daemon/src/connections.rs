@@ -19,6 +19,8 @@ mod frames;
 mod guard;
 mod handshake;
 pub mod host_looks;
+mod host_requests;
+mod hosts;
 mod import_requests;
 mod keeping_requests;
 mod label_requests;
@@ -89,6 +91,7 @@ use axum::{Extension, Router};
 use futures_util::future::BoxFuture;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use paseo_core::access::Refusal;
+use paseo_core::hosts::source_through;
 use paseo_protocol::{
     ClientFrame, DaemonFrame, DaemonPermission as Permission, DecodeError, SessionInboundMessage,
     WSHelloMessageCapabilities, WSPongMessage, decode, encode,
@@ -130,6 +133,8 @@ pub use downloads::Downloads;
 pub type Lanes = lanes::Lanes<workspace_requests::Put>;
 
 pub use guard::Peer;
+use host_requests::Ways;
+pub use hosts::ConnectedHosts;
 pub use lists::Lists;
 use more_addresses::Ended;
 pub use more_addresses::MoreAddresses;
@@ -187,6 +192,8 @@ pub struct Daemon {
     pub downloads: Downloads,
     pub lanes: Lanes,
     pub sessions: Sessions,
+    /// Daemons on other machines.
+    pub hosts: Arc<ConnectedHosts>,
     /// The address that clients reach.
     pub listen: String,
     pub more_addresses: MoreAddresses,
@@ -250,6 +257,7 @@ async fn open(
         peer,
         address: address.map(|address| address.0.0.ip()),
         over_relay: false,
+        via: None,
         user_agent: agent.and_then(|agent| Some(agent.to_str().ok()?.to_owned())),
     };
     upgrade
@@ -281,6 +289,15 @@ struct Origin {
     address: Option<IpAddr>,
     over_relay: bool,
     user_agent: Option<String>,
+    via: Option<Via>,
+}
+
+/// The connection of another daemon that brings a client.
+struct Via {
+    session: String,
+    /// The client has no other rights than these.
+    most: Rights,
+    end: hosts::End,
 }
 
 /// Checks a password that came before the first message.
@@ -320,6 +337,11 @@ impl CutOff {
     /// Nobody has to know the password on the user's own socket.
     fn new(daemon: &Daemon, peer: Peer) -> Self {
         Self((peer != Peer::Owner).then(|| daemon.passwords.cuts()))
+    }
+
+    /// For a client whose connection depends on another one.
+    fn never() -> Self {
+        Self(None)
     }
 
     /// Returns when the connection has to end. `session` is `None` before the client is known.
@@ -364,6 +386,10 @@ impl Goodbye {
     const TOO_EARLY: Self = Self {
         code: 4002,
         reason: "Session message before hello",
+    };
+    const WRONG_ROUTE: Self = Self {
+        code: 1008,
+        reason: "Invalid host routing frame",
     };
     const SECOND_HELLO: Self = Self {
         code: 4002,
@@ -430,7 +456,17 @@ async fn serve(
     if let Some(asked) = &hello.session_permissions {
         rights = rights.limited_to(asked);
     }
+    if let Some(via) = &origin.via {
+        rights = rights.limited_to(via.most.list());
+    }
+    let routed = hello.routed == Some(true);
+    let source = hello.producer.filter(|_| routed);
+    let source = source.map(|by| source_through(&by.server_id, &by.source_id));
     let visit = Visit {
+        source: source.unwrap_or_else(|| sessions::OWNER.into()),
+        routed,
+        via: origin.via.as_ref().map(|via| via.session.clone()),
+        host_link: hello.host_link == Some(true),
         rights,
         kind: hello.client_type,
         info: hello.client_info,
@@ -446,6 +482,7 @@ async fn serve(
     let session = daemon
         .sessions
         .join(hello.client_id.trim().into(), origin.peer, visit);
+    let mut arrivals = session.arrivals();
     // Everybody hears who the daemon is.
     send(&mut socket, &server_info::message(daemon, &session, None)).await?;
 
@@ -488,6 +525,7 @@ async fn serve(
         },
     };
     let (outbox, mut inbox) = Outbox::new(&daemon.updates, Arc::clone(&session), form);
+    let ways = Ways::new(&outbox);
     let _screen = daemon.screens.open(&outbox);
     let mut receiving = Receiving::default();
     // Has a receiver for each request that is being answered.
@@ -527,6 +565,12 @@ async fn serve(
                     let text = match incoming.take(message?).await {
                         Err(Malformed) => break Some(Goodbye::MALFORMED),
                         // Only files and what the user types into terminals come this way.
+                        Ok(Some(Message::Binary(bytes))) if bytes.first() == Some(&hosts::MARK) => {
+                            match ways.take_bytes(&bytes).await {
+                                Ok(()) => continue,
+                                Err(goodbye) => break Some(goodbye),
+                            }
+                        }
                         Ok(Some(Message::Binary(bytes))) => {
                             if !outbox.session.rights().has(Permission::WorkspaceWrite) {
                                 continue;
@@ -540,7 +584,7 @@ async fn serve(
                         Ok(Some(Message::Text(text))) => text.as_str().to_owned(),
                         Ok(_) => continue,
                     };
-                    if let Err(goodbye) = read(daemon, text, &outbox, &mut receiving, &works).await {
+                    if let Err(goodbye) = read(daemon, text, &outbox, &ways, &mut receiving, &works).await {
                         break Some(goodbye);
                     }
                 }
@@ -560,9 +604,13 @@ async fn serve(
                     silence = Silence { until: silence.until + LAST_CHANCE, noticed: true };
                 }
                 goodbye = cut.comes(Some(&outbox.session.id)) => break Some(goodbye),
+                Ok(()) = arrivals.changed() => ways.revoke().await,
                 // It would get a goodbye only after everything that it did not take.
                 () = inbox.behind.notified() => {
                     tracing::warn!(client = &*outbox.session.client, "a slow client is cut off");
+                    if let Some(via) = &origin.via {
+                        via.end.is_full().await;
+                    }
                     return Ok(());
                 }
             }
@@ -607,7 +655,8 @@ async fn write(
         }
         Ok(())
     };
-    let written = tokio::try_join!(ready, departures.go(out));
+    // In this order, so that a message goes out in the same turn in which it gets ready.
+    let written = tokio::try_join!(biased; ready, departures.go(out));
     if written.is_err() {
         // Nobody takes what still comes.
         queue.close();
@@ -643,8 +692,17 @@ async fn deliver(
                 tell(out, wire, outbox, frame).await?;
             }
         }
+        Outgoing::Passed(mut message, done) => {
+            if let Some(message) = message.take() {
+                out.put(wire.pack(message).await?, Some(done));
+            }
+        }
         Outgoing::Bytes(bytes, sent) => {
-            out.put(wire.pack(Message::Binary(bytes.into())).await?, Some(sent));
+            let done = move || {
+                let _ = sent.send(());
+            };
+            let bytes = Message::Binary(bytes.into());
+            out.put(wire.pack(bytes).await?, Some(Box::new(done)));
         }
     }
     Ok(())
@@ -656,6 +714,7 @@ async fn read(
     daemon: &Arc<Daemon>,
     text: String,
     outbox: &Outbox,
+    ways: &Ways,
     receiving: &mut Receiving,
     works: &watch::Sender<()>,
 ) -> Result<(), Goodbye> {
@@ -685,6 +744,9 @@ async fn read(
         }
         return Ok(());
     }
+    let Some(request) = ways.take(daemon, request, &text, outbox).await else {
+        return Ok(());
+    };
     if let SessionInboundMessage::FileUploadRequest(request) = request {
         receiving.begin(daemon.agents.uploads(), *request, outbox);
         return Ok(());

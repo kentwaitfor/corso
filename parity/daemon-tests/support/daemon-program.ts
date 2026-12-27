@@ -150,7 +150,7 @@ export class TestDaemon {
         env: defined({
           PATH: [programs, withoutProviders("/usr/bin:/bin:/usr/sbin:/sbin")].join(path.delimiter),
           // Daemons that connect to each other need different names, and one that restarts needs the same.
-          PASEO_SERVER_ID: `srv_${createHash("sha256").update(userHome).digest("hex").slice(0, 12)}`,
+          PASEO_SERVER_ID: serverIdOf(userHome),
           ...CLOSED_NETWORK,
           // Git reaches no other machine, whatever the address of a remote is.
           GIT_ALLOW_PROTOCOL: "file",
@@ -171,6 +171,11 @@ export class TestDaemon {
 
   get port(): number {
     return this.#daemon.port;
+  }
+
+  /** What it calls itself for other daemons. */
+  get serverId(): string {
+    return serverIdOf(this.userHome);
   }
 
   get url(): string {
@@ -272,6 +277,10 @@ export class TestDaemon {
       else await rm(this.#root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }
+}
+
+function serverIdOf(userHome: string): string {
+  return `srv_${createHash("sha256").update(userHome).digest("hex").slice(0, 12)}`;
 }
 
 type Model = Awaited<ReturnType<typeof startModel>>;

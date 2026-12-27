@@ -184,6 +184,7 @@ impl Client {
                 self.got.extend(answer.map(message));
             }
             Outgoing::Bytes(..) => panic!("no file was asked for"),
+            Outgoing::Passed(..) => panic!("no host was asked for"),
         }
     }
 

@@ -30,14 +30,12 @@ const FEATURES: &str = include_str!("features.json");
 
 /// Those that this daemon does not have yet, so that clients do not offer them. Whoever adds one
 /// takes its line out.
-const MISSING: [&str; 35] = [
-    "connectedHosts",
+const MISSING: [&str; 33] = [
     "daemonSelfUpdate",
     "fxProvider",
     "gooseProvider",
     "hermesProvider",
     "hopliteProvider",
-    "hostMultiplexing",
     "hubAgentRpc",
     "hubRelationship",
     "mcpServer",
@@ -84,7 +82,7 @@ pub fn message(daemon: &Daemon, session: &Session, subscription: Option<String>)
         "serverId": daemon.identity.server_id,
         "hostname": daemon.identity.host_name,
         "version": PASEO_VERSION,
-        "sourceId": "owner",
+        "sourceId": session.source(),
         "permissions": session.rights().list(),
         "desktopManaged": daemon.identity.desktop,
         "passwordConfigured": daemon.passwords.is_set(),

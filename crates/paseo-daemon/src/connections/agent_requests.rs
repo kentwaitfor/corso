@@ -58,6 +58,7 @@ use uuid::Uuid;
 
 use super::creations::{FirstMessage, Location, NewAgent, NewWorkspace, Order, Said};
 use super::describe_agent;
+use super::hosts::Fault;
 use super::naming::{self, Namer};
 use super::new_worktrees::Wish;
 use super::order::{self, Basis, By, CursorError, Rank, Sorting, Way, Window};
@@ -89,6 +90,8 @@ pub enum ListError {
     Terminals(#[from] Newer),
     #[error(transparent)]
     Old(#[from] NeedsNewer),
+    #[error(transparent)]
+    Host(#[from] Fault),
 }
 
 pub async fn list(
