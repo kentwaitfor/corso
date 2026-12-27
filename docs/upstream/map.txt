@@ -206,6 +206,7 @@ ours  crates/corso-daemon/src/adapters/installed.rs
 ours  crates/corso-daemon/src/adapters/launch.rs
 ours  crates/corso-daemon/src/adapters/leftovers.rs
 ours  crates/corso-daemon/src/adapters/mock*
+ours  crates/corso-daemon/src/adapters/journal.rs
 ours  crates/corso-daemon/src/adapters/pictures.rs
 ours  crates/corso-daemon/src/adapters/program.rs
 ours  crates/corso-daemon/src/adapters/releases.rs

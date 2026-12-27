@@ -40,6 +40,10 @@ impl Instructions {
         Self { text, configured }
     }
 
+    pub fn are_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
     /// Adds them to what a conversation is started or loaded with.
     pub fn add_to(&self, params: &mut Value) {
         if self.text.is_empty() {

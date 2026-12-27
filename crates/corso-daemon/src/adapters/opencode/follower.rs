@@ -232,6 +232,7 @@ impl Follower {
 
     /// `true` if the turn has to be looked at.
     async fn hear(&mut self, event: Value) -> bool {
+        lock(&self.talk.state).hears(&event);
         let event: Event = match serde_json::from_value(event) {
             Ok(event) => event,
             Err(error) => {
