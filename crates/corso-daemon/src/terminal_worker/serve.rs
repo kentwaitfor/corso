@@ -23,11 +23,11 @@ use super::link::PATIENCE;
 use super::messages::{
     Asked, Hello, Known, Number, Reply, Request, Said, VERSION, VERSION_OVERRIDE, Welcome,
 };
-use super::processes::{Inspected, inspect};
-use super::record::{self, ProcessId, Record, RecordId, TerminalProgram, folder, path_of};
+use super::record::{self, Record, RecordId, TerminalProgram, folder, path_of};
 use super::{frames, socket};
 use crate::adapters::files;
 use crate::adapters::lock_file::boot_id;
+use crate::adapters::processes::{Inspected, ProcessId, inspect};
 
 /// How long a new worker waits for the daemon that started it.
 const FIRST_DAEMON: Duration = Duration::from_secs(30);

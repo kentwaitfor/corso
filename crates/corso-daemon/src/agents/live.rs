@@ -32,12 +32,14 @@ use super::snapshot::Snapshot;
 use super::subagents::{Subagents, keep_subagents};
 use super::{
     AgentError, Message, NotWaiting, Queued, When, check_enabled, check_folder, in_background,
-    is_command, now, now_after, text_digest, together,
+    is_command, now_after, together,
 };
 use crate::adapters::storage::{
     Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage,
 };
 use crate::catalogs::Catalogs;
+use crate::clock::now;
+use crate::digest::text_digest;
 use crate::followers::Seen;
 use crate::providers::{
     Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,

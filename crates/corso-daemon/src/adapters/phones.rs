@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::files;
-use super::opencode::http::Api;
+use super::http::Api;
 
 /// The service that Paseo's app uses. It passes messages on to Apple and Google.
 const SERVICE: &str = "https://exp.host/--/api/v2/push/send";

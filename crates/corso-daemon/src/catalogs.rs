@@ -15,7 +15,7 @@ use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::Instant;
 
 use crate::adapters::catalog_file::{CatalogFile, Saved};
-use crate::adapters::program::environment;
+use crate::adapters::launch::environment;
 use crate::providers::Provider;
 use crate::updates::{Update, Updates};
 

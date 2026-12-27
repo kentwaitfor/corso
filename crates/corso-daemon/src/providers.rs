@@ -15,9 +15,23 @@ use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use crate::adapters::http;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ProviderError(pub String);
+
+impl From<http::Failure> for ProviderError {
+    fn from(failure: http::Failure) -> Self {
+        Self(failure.to_string())
+    }
+}
+
+impl From<http::Unusable> for ProviderError {
+    fn from(why: http::Unusable) -> Self {
+        Self(why.to_string())
+    }
+}
 
 /// Something that happened in a turn. Every event names its turn, because the last events of an
 /// ended turn can arrive after the next one started.

@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::codex::Endpoint;
-use super::program::Launch;
+use super::launch::Launch;
 use super::{acp, antigravity, claude, codex, mock, omp, opencode};
 use crate::config::{ModelSettings, ProviderSettings};
 use crate::providers::{

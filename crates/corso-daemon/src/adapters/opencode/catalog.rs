@@ -6,8 +6,8 @@ use corso_core::agents::{Catalog, Command, CommandKind, Mode, Model, Thinking};
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, timeout_at};
 
-use super::http::{Api, Failure};
 use super::wire::{self, Answer, ModelRef};
+use crate::adapters::http::{Api, Failure};
 use crate::providers::ProviderError;
 
 /// A model's usual way of thinking. OpenCode wants to hear nothing then.

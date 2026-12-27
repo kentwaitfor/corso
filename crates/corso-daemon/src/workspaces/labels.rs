@@ -5,7 +5,7 @@ use corso_core::workspaces::labels::{Change, Color, Journal, Label, LabelError, 
 
 use super::Directory;
 use crate::adapters::registry::Unsaved;
-use crate::agents::now;
+use crate::clock::now;
 use crate::updates::Update;
 
 pub struct Labels {

@@ -13,9 +13,8 @@ use tokio::time::timeout;
 use url::{Position, Url};
 
 use super::super::super::child::lock;
-use super::super::http::{Api, Events, Failure, collect, is_kind};
 use super::{Heard, Problem, Way, canceled, hear, notice, request};
-use crate::providers::ProviderError;
+use crate::adapters::http::{Api, Events, Failure, Unusable, collect, is_kind};
 
 const SESSION: &str = "mcp-session-id";
 const VERSION: &str = "mcp-protocol-version";
@@ -23,7 +22,7 @@ const END_LIMIT: Duration = Duration::from_secs(2);
 
 /// Where a server is: its address, and the path with the query.
 pub fn address(server: &RemoteServer) -> Result<(Api, Url), Problem> {
-    let broken = |error: ProviderError| Problem::Broken(error.0);
+    let broken = |error: Unusable| Problem::Broken(error.to_string());
     let url = Url::parse(&server.url).map_err(|error| Problem::Broken(error.to_string()))?;
     let mut top = url.clone();
     top.set_path("");

@@ -32,7 +32,7 @@ use super::clearing::{self, Lost, Stopped};
 use super::lanes::{Cancel, Ended, Return};
 use super::outbox::Outbox;
 use crate::adapters::git;
-use crate::agents::now;
+use crate::clock::now;
 use crate::workspaces::Cleared;
 
 #[derive(Debug, thiserror::Error)]

@@ -17,7 +17,7 @@ use super::tool_requests::{Tools, given};
 use super::workspace_requests::{By, Put, UNDONE, Warn, put_away};
 use super::{requests, setup_requests};
 use crate::agent_tools::{Failure, Outcome};
-use crate::agents::now;
+use crate::clock::now;
 use crate::workspaces::{Cleared, Filter, OpenError, Query};
 
 const NEEDS_WORKTREE: &str = "Worktree options require isolation worktree";

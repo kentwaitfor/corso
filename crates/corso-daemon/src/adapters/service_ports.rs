@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::child::ProcessGroup;
-use super::program;
+use super::launch;
 use crate::adapters::starting::Start;
 
 /// How long a project's own program for ports may take.
@@ -101,7 +101,7 @@ async fn free_in(range: &RangeInclusive<u16>, unavailable: &HashSet<Port>) -> Re
 async fn ask(program: &str, place: Place<'_>) -> Result<String, String> {
     let branch = place.branch.unwrap_or_default();
     let arguments = [place.service, place.workspace, branch, place.folder];
-    let mut child = program::command(program)
+    let mut child = launch::command(program)
         .args(arguments)
         .current_dir(place.folder)
         .env("PASEO_SCRIPTNAME", place.service)

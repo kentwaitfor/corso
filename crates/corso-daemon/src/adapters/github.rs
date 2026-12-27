@@ -15,7 +15,7 @@ use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 
 use super::host_program::{Call, HostProgram};
-use super::program::Launch;
+use super::launch::Launch;
 use crate::code_hosts::{
     Answers, AskedCheck, CodeHost, Failure, Opened, Place, SearchRules, Tool, Wanted, Watching,
 };

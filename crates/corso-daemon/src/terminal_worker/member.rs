@@ -17,7 +17,8 @@ use super::link::{Link, PATIENCE};
 use super::messages::{Asked, Known, Number, Reply, Request, Said};
 use super::owner::{self, Worker};
 use super::reaper::reap;
-use super::record::{ProcessId, Record, path_of};
+use super::record::{Record, path_of};
+use crate::adapters::processes::ProcessId;
 
 /// How long a worker may take for a request.
 const LIMIT: Duration = Duration::from_secs(10);

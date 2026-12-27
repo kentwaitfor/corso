@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::adapters::child::Refusal;
-use crate::adapters::program::{End, How, Language, Launch, Line, Program};
+use crate::adapters::launch::{How, Launch};
+use crate::adapters::program::{End, Language, Line, Program};
 use crate::providers::ProviderError;
 
 /// Long enough for everything, because the program ends if it hangs and the user closes the agent.

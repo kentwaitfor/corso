@@ -24,7 +24,6 @@ use tokio::task::AbortHandle;
 use url::Url;
 
 use crate::adapters::https::Https;
-use crate::providers::ProviderError;
 
 /// How long an answer may take. Whoever cannot wait that long sets a limit of its own.
 const ANSWER_LIMIT: Duration = Duration::from_secs(300);
@@ -85,11 +84,10 @@ impl Failure {
     }
 }
 
-impl From<Failure> for ProviderError {
-    fn from(failure: Failure) -> Self {
-        Self(failure.to_string())
-    }
-}
+/// Why nothing can be asked with this address or header.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Unusable(String);
 
 /// Where the server is, and what it lets us in with.
 #[derive(Clone)]
@@ -121,13 +119,13 @@ impl Api {
     }
 
     /// The server at an address without letters for a password.
-    pub fn at(url: &Url) -> Result<Self, ProviderError> {
+    pub fn at(url: &Url) -> Result<Self, Unusable> {
         let https = match url.scheme() {
             "http" => None,
-            "https" => Some(Https::usual().map_err(|error| ProviderError(error.to_string()))?),
+            "https" => Some(Https::usual().map_err(|error| Unusable(error.to_string()))?),
             other => {
                 let why = format!("This daemon cannot reach {other} addresses");
-                return Err(ProviderError(why));
+                return Err(Unusable(why));
             }
         };
         let host = url.host_str().unwrap_or_default();
@@ -156,10 +154,10 @@ impl Api {
     }
 
     /// Sends this with every request.
-    pub fn add_header(&mut self, name: &str, value: &str) -> Result<(), ProviderError> {
+    pub fn add_header(&mut self, name: &str, value: &str) -> Result<(), Unusable> {
         let named = HeaderName::try_from(name).ok();
         let (Some(named), Ok(value)) = (named, HeaderValue::try_from(value)) else {
-            return Err(ProviderError(format!("The header {name} is not valid")));
+            return Err(Unusable(format!("The header {name} is not valid")));
         };
         self.headers.insert(named, value);
         Ok(())

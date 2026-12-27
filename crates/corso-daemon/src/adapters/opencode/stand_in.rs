@@ -14,7 +14,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use super::super::child::lock;
-use super::super::program::Launch;
+use super::super::launch::Launch;
 use crate::adapters::files::TestFolder;
 
 pub struct StandIn {

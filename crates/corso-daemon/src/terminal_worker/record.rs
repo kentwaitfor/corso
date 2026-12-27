@@ -1,58 +1,21 @@
 //! What a worker writes down about itself, for the daemons after the one that started it.
 
 use std::collections::HashSet;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use corso_terminals::Id;
-use rustix::process::Pid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::adapters::files;
 use crate::adapters::lock_file::{boot_id, started_since_boot};
+use crate::adapters::processes::ProcessId;
 
 /// Comes before the record's name in the arguments of a worker, so that no other process is taken
 /// for it.
 pub const MARKER: &str = "--paseo-terminal-worker";
-
-/// The number of a process, which is never one of the numbers that stand for several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "i32", into = "i32")]
-pub struct ProcessId(Pid);
-
-impl ProcessId {
-    pub fn own() -> Self {
-        Self(rustix::process::getpid())
-    }
-
-    pub fn get(self) -> Pid {
-        self.0
-    }
-}
-
-impl TryFrom<i32> for ProcessId {
-    type Error = &'static str;
-
-    fn try_from(number: i32) -> Result<Self, Self::Error> {
-        let pid = (number > 0).then(|| Pid::from_raw(number)).flatten();
-        pid.map(Self).ok_or("not the number of a process")
-    }
-}
-
-impl From<ProcessId> for i32 {
-    fn from(id: ProcessId) -> Self {
-        id.0.as_raw_nonzero().get()
-    }
-}
-
-impl fmt::Display for ProcessId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        i32::from(*self).fmt(f)
-    }
-}
 
 /// The name of a record, which is also part of file names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -9,7 +9,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
-use super::program::{How, Launch};
+use super::launch::{How, Launch};
 use crate::adapters::starting::Start;
 use crate::providers::{ProviderError, Report, Stop};
 

@@ -14,8 +14,8 @@ use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
 
 use super::host_program::{HostProgram, opened, says_any};
+use super::launch::Launch;
 use super::patience::Patience;
-use super::program::Launch;
 use crate::code_hosts::{
     AskedCheck, CodeHost, Failure, Opened, Place, SearchRules, Tool, Watching,
 };

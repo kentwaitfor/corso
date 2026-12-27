@@ -16,9 +16,9 @@ use tokio::signal::unix::{Signal as Incoming, SignalKind, signal};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::adapters::launch::How;
 use crate::adapters::lock_file::{Endpoints, LockFile};
 use crate::adapters::log_file::LogFile;
-use crate::adapters::program::How;
 use crate::adapters::starting::Start;
 use crate::adapters::{files, machine};
 use crate::config::LogPlace;

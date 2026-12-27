@@ -7,7 +7,7 @@ use corso_core::agents::{Config, Mode, Setting};
 use serde_json::{Map, Value, json};
 
 use super::models;
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 use crate::providers::ProviderError;
 
 /// The mode of an agent for which nobody chose one.

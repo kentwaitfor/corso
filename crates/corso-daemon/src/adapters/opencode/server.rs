@@ -16,16 +16,17 @@ use tokio::process::ChildStdout;
 use tokio::sync::watch;
 
 use super::super::child::ProcessGroup;
+use super::super::launch::Launch;
 use super::super::leftovers::{Noted, Started};
-use super::super::program::{Launch, installed};
 use super::bridge::Bridge;
-use super::http::Api;
 use super::link::{Link, reads_from};
 use super::plugin;
 use super::service::{BRIDGE_ADDRESS, Place, Surroundings, is_compatible};
+use crate::adapters::http::Api;
+use crate::adapters::processes::ProcessId;
+use crate::adapters::program::installed;
 use crate::adapters::starting::Start;
 use crate::providers::ProviderError;
-use crate::terminal_worker::processes::ProcessId;
 
 const START_LIMIT: Duration = Duration::from_secs(30);
 /// How long the server may take to end by itself.

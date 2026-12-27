@@ -15,7 +15,8 @@ use tokio::sync::mpsc;
 
 use crate::adapters::child::{ProcessGroup, Refusal, lock};
 use crate::adapters::files;
-use crate::adapters::program::{self, Language, Launch, Line, Program};
+use crate::adapters::launch::{self, Launch};
+use crate::adapters::program::{Language, Line, Program, installed};
 use crate::adapters::starting::output_of;
 use crate::providers::ProviderError;
 
@@ -133,12 +134,12 @@ fn node() -> Command {
     let own = files::own_folder()
         .ok()
         .and_then(|programs| own_node(&programs));
-    program::command(own.unwrap_or_else(|| "node".into()))
+    launch::command(own.unwrap_or_else(|| "node".into()))
 }
 
 fn own_node(programs: &Path) -> Option<PathBuf> {
     let beside = programs.join("node");
-    program::can_run(&beside).then_some(beside)
+    launch::can_run(&beside).then_some(beside)
 }
 
 /// Copies a saved conversation up to a message, and that one too. Gives the id of the copy, which
@@ -150,7 +151,7 @@ pub async fn fork(file: &Path, session: &str, last: &str) -> Result<String, Prov
     let copying = output_of(command.args([session, last]).kill_on_drop(true));
     let copied = tokio::time::timeout(REWIND_LIMIT, copying).await;
     let copied = copied.map_err(|_| ProviderError("Claude did not answer in time".into()))?;
-    let copied = program::installed("Claude's helper", copied)?
+    let copied = installed("Claude's helper", copied)?
         .ok_or_else(|| ProviderError("Claude needs Node.js, which is not installed".into()))?;
     let id = String::from_utf8_lossy(&copied.stdout).trim().to_owned();
     if copied.status.success() && !id.is_empty() {

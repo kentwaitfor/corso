@@ -12,7 +12,7 @@ use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::time::Instant;
 
 use super::child::ProcessGroup;
-use super::program;
+use super::launch;
 use crate::adapters::starting::Start;
 
 /// How long a command has to end by itself after it was asked to.
@@ -68,7 +68,7 @@ pub fn start(
     folder: &str,
     variables: &BTreeMap<String, String>,
 ) -> Result<Running, String> {
-    let mut child = program::command("bash")
+    let mut child = launch::command("bash")
         .args(["-c", line])
         .current_dir(folder)
         .envs(variables)

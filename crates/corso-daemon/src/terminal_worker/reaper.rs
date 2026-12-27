@@ -14,11 +14,11 @@ use rustix::process::{Signal, kill_process, kill_process_group};
 use tokio::time::{Instant, sleep};
 
 use super::owner::{self, Program, Worker};
-use super::processes::{self, TELLS_SESSIONS};
 use super::record::{
-    self, Closing, Found, ProcessId, Reason, Record, Role, TerminalProgram, Unreadable, Unresolved,
+    self, Closing, Found, Reason, Record, Role, TerminalProgram, Unreadable, Unresolved,
 };
 use super::{link, runtime};
+use crate::adapters::processes::{self, ProcessId, TELLS_SESSIONS};
 
 /// How long a worker has to end its terminals.
 pub const GRACE: Duration = Duration::from_secs(5);
@@ -403,11 +403,11 @@ mod tests {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    use super::super::processes::{Inspected, inspect};
     use super::super::record::tests::{program, record};
     use super::super::record::{MARKER, all, closing_path, folder, path_of, write};
     use super::*;
     use crate::adapters::files::TestFolder;
+    use crate::adapters::processes::{Inspected, inspect};
     use crate::adapters::starting::Start;
 
     /// Ends with the test, whatever happens.

@@ -125,7 +125,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_a_trusted_server_with_the_right_name_is_talked_to() {
-        use crate::adapters::opencode::http::Api;
+        use crate::adapters::http::Api;
         let (port, trusting) = serve().await;
         let at = |host: &str| Api::at(&format!("https://{host}:{port}").parse().unwrap()).unwrap();
         let ask = async |api: Api| api.get::<u8>("/", &[]).await.map_err(|e| e.to_string());

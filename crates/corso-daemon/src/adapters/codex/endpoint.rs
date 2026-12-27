@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::server::Server;
 use crate::adapters::child::Refusal;
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 
 /// What Codex itself calls some places where models run.
 const CODEX_OWN: [&str; 6] = [

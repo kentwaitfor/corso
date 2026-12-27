@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::adapters::files::TestFolder;
 use crate::adapters::host_program::HostProgram;
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 
 const ORIGIN: &str = "https://codeberg.org";
 const URL: &str = "https://codeberg.org/org/repo/pulls/1";
