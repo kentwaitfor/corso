@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use corso_core::agents::{Answer, Change, Outcome, Prompt, Request, Saved, Usage};
 use corso_core::timeline::{Item, Task, ToolCall, ToolStatus};
+use corso_providers::pictures;
+use corso_providers::{Event, ProviderError, Row, Unanswered, What};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -18,8 +20,6 @@ use super::rewind::Messages;
 use super::subagents::{Subagents, asked};
 use super::texts::Texts;
 use super::typing::Typing;
-use crate::adapters::pictures;
-use crate::providers::{Event, ProviderError, Row, Unanswered, What};
 
 pub struct Conversation {
     /// Codex's name for the conversation, which it calls a thread.

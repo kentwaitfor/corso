@@ -20,6 +20,9 @@ use corso_core::agents::{
     RequestKind, Session, Status, Visibility, notices, patch,
 };
 use corso_core::timeline::{Difference, Entry, Grouping, Item, Metric, ToolStatus};
+use corso_providers::{
+    Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
+};
 use corso_system::clock::now;
 use corso_system::digest::text_digest;
 use futures_util::FutureExt;
@@ -40,9 +43,6 @@ use crate::adapters::storage::{
 };
 use crate::catalogs::Catalogs;
 use crate::followers::Seen;
-use crate::providers::{
-    Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
-};
 use crate::updates::{Departure, News, Notice, Snapshot, Stream, Update, Updates};
 
 pub use rewind::RewindError;

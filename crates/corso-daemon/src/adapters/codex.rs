@@ -37,6 +37,17 @@ use corso_core::agents::{
 };
 use corso_core::names::by_language;
 use corso_core::program_updates::{self, Check};
+use corso_providers::installed;
+use corso_providers::journal::{self, Journal};
+use corso_providers::pictures::Album;
+use corso_providers::program::for_agent;
+use corso_providers::releases::Releases;
+use corso_providers::speed::rename_speed;
+use corso_providers::updater;
+use corso_providers::{
+    CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
+    Provider, ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER, Updater, What,
+};
 use corso_system::child::{Refusal, lock};
 use corso_system::launch::Launch;
 use corso_system::log_values::Json;
@@ -58,17 +69,6 @@ use self::questions::{QUESTIONS, Questions, Resolution};
 use self::server::{Incoming, Server, TURN_LIMIT, refused};
 use self::setup::{Defaults, Offer, Preset, Version, some_choice};
 use self::skills::Skill;
-use super::installed;
-use super::journal::{self, Journal};
-use super::pictures::Album;
-use super::program::for_agent;
-use super::releases::Releases;
-use super::updater;
-use crate::providers::speed::rename_speed;
-use crate::providers::{
-    CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
-    Provider, ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER, Updater, What,
-};
 
 pub const ID: &str = CODEX;
 /// The part of Paseo that starts Codex, as its log names it.

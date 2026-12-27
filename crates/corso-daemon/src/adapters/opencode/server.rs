@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use corso_providers::ProviderError;
+use corso_providers::program::installed;
 use corso_system::child::ProcessGroup;
 use corso_system::http::Api;
 use corso_system::launch::Launch;
@@ -25,8 +27,6 @@ use super::bridge::Bridge;
 use super::link::{Link, reads_from};
 use super::plugin;
 use super::service::{BRIDGE_ADDRESS, Place, Surroundings, is_compatible};
-use crate::adapters::program::installed;
-use crate::providers::ProviderError;
 
 const START_LIMIT: Duration = Duration::from_secs(30);
 /// How long the server may take to end by itself.

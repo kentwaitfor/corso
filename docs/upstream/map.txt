@@ -158,12 +158,12 @@ paseo packages/server/src/server/config-tools*
 paseo packages/server/src/server/loopback-agent-endpoint*
 paseo packages/server/src/server/tools-config*
 ours  crates/corso-daemon/src/adapters/equipped.rs
-ours  crates/corso-daemon/src/agent_keys.rs
 ours  crates/corso-daemon/src/agent_tools*
 ours  crates/corso-daemon/src/connections/agent_door.rs
 ours  crates/corso-daemon/src/connections/provider_tools.rs
 ours  crates/corso-daemon/src/connections/tool_requests.rs
 ours  crates/corso-daemon/src/connections/workspace_tools.rs
+ours  crates/corso-providers/src/agent_keys.rs
 
 ### Rules for all providers
 paseo packages/server/src/executable-resolution/
@@ -201,14 +201,6 @@ ours  crates/corso-core/src/pictures.rs
 ours  crates/corso-core/src/program_updates.rs
 ours  crates/corso-daemon/src/adapters/catalog_file.rs
 ours  crates/corso-daemon/src/adapters/configured.rs
-ours  crates/corso-daemon/src/adapters/installed.rs
-ours  crates/corso-daemon/src/adapters/journal.rs
-ours  crates/corso-daemon/src/adapters/mock*
-ours  crates/corso-daemon/src/adapters/pictures.rs
-ours  crates/corso-daemon/src/adapters/program.rs
-ours  crates/corso-daemon/src/adapters/releases.rs
-ours  crates/corso-daemon/src/adapters/shapes.rs
-ours  crates/corso-daemon/src/adapters/updater.rs
 ours  crates/corso-daemon/src/catalogs.rs
 ours  crates/corso-daemon/src/config/profiles.rs
 ours  crates/corso-daemon/src/config/providers.rs
@@ -218,7 +210,15 @@ ours  crates/corso-daemon/src/connections/provider_requests.rs
 ours  crates/corso-daemon/src/connections/requests/providers.rs
 ours  crates/corso-daemon/src/installations.rs
 ours  crates/corso-daemon/src/program_updates.rs
-ours  crates/corso-daemon/src/providers*
+ours  crates/corso-mock-provider/
+ours  crates/corso-providers/
+ours  crates/corso-providers/src/installed.rs
+ours  crates/corso-providers/src/journal.rs
+ours  crates/corso-providers/src/pictures.rs
+ours  crates/corso-providers/src/program.rs
+ours  crates/corso-providers/src/releases.rs
+ours  crates/corso-providers/src/shapes.rs
+ours  crates/corso-providers/src/updater.rs
 ours  crates/corso-system/src/child.rs
 ours  crates/corso-system/src/launch.rs
 ours  crates/corso-system/src/leftovers.rs
@@ -1413,7 +1413,7 @@ paseo plugins/hermes-provider/
 paseo plugins/hoplite-provider/
 paseo plugins/mistral-vibe-provider/
 paseo plugins/muse-provider/
-ours  crates/corso-daemon/src/adapters/omp.rs
+ours  crates/corso-mock-provider/src/omp.rs
 
 ### Connected hosts and tunnels
 paseo packages/app/src/devices/tailscale-*

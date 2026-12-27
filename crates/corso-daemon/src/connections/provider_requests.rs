@@ -29,6 +29,7 @@ use corso_protocol::{
     RefreshProvidersSnapshotResponseMessage, RefreshProvidersSnapshotResponseMessagePayload,
     SessionOutboundMessage,
 };
+use corso_providers::Installation;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
@@ -38,7 +39,6 @@ use super::{Daemon, describe_agent};
 use crate::adapters::storage::digest;
 use crate::agents::AgentError;
 use crate::installations;
-use crate::providers::Installation;
 use crate::updates::{Entry, Offer, Offered};
 
 /// How a client wants its answers.
@@ -662,9 +662,9 @@ fn compact(entries: Vec<ProviderSnapshotEntry>) -> CompactProviderSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::mock::Mock;
-    use crate::providers::Provider;
     use corso_core::agents::About;
+    use corso_mock_provider::Mock;
+    use corso_providers::Provider;
 
     #[tokio::test]
     async fn each_set_of_levels_is_named_once() {

@@ -4,12 +4,12 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use corso_core::timeline::{Item, ToolCall};
+use corso_providers::pictures::{self, Album, Picture, taken};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::details::{Call, Progress};
 use super::partial_json;
-use crate::adapters::pictures::{self, Album, Picture, taken};
 
 pub struct Tools {
     cwd: String,

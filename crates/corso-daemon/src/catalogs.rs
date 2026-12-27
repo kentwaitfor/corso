@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use corso_core::agents::Catalog;
+use corso_providers::Provider;
 use corso_system::launch::environment;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
@@ -16,7 +17,6 @@ use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::Instant;
 
 use crate::adapters::catalog_file::{CatalogFile, Saved};
-use crate::providers::Provider;
 use crate::updates::{Entry, Folder, Offer, Offered, Update, Updates};
 
 /// How long a provider may take to say what it offers, if the user chose nothing else.
@@ -662,13 +662,13 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use corso_core::agents::{About, Model};
+    use corso_providers::{Opened, Opening, ProviderError};
     use corso_system::files::TestFolder;
     use futures_util::future::BoxFuture;
     use serde_json::json;
     use tokio::sync::mpsc;
 
     use super::*;
-    use crate::providers::{Opened, Opening, ProviderError};
 
     /// Offers a model with the number of the question.
     #[derive(Default)]

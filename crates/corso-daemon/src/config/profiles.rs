@@ -1,9 +1,8 @@
 //! The user's profiles for new agents. Older clients and files name some of the fields differently.
 
+use corso_providers::speed::rename_speed;
+use corso_providers::{CLAUDE, CODEX, ProviderError};
 use serde_json::{Map, Value};
-
-use crate::providers::speed::rename_speed;
-use crate::providers::{CLAUDE, CODEX, ProviderError};
 
 type Fields = Map<String, Value>;
 

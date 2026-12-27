@@ -2,13 +2,13 @@
 
 use corso_core::agents::{Action, Answer, Request, RequestKind};
 use corso_core::timeline::{McpTool, ToolCall, ToolStatus};
+use corso_providers::What;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::conversation::text;
 use super::{ID, items};
-use crate::providers::What;
 
 /// Ways to allow more than one call of a server's tool: Codex's name, the button and its label.
 const LASTING: [(&str, &str, &str); 2] = [

@@ -1,10 +1,10 @@
 //! What the user can set for an agent that does not exist yet.
 
 use corso_core::agents::{Config, Setting};
+use corso_providers::{Opened, Opening};
 use serde_json::{Map, Value};
 
 use super::{AgentError, Agents, check_folder};
-use crate::providers::{Opened, Opening};
 
 impl Agents {
     /// The settings that a new agent would have, and its options. Some providers only say this

@@ -13,6 +13,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use corso_core::agents::{About, Capabilities, Catalog, Earlier, Session};
+use corso_providers::installed::Report;
+use corso_providers::program::{End, for_agent};
+use corso_providers::{
+    Installation, Opened, Opening, Pages, Past, Provider, ProviderError, Row, Search, What,
+};
 use corso_system::child::Refusal;
 use corso_system::launch::{How, Launch};
 use futures_util::future::BoxFuture;
@@ -24,11 +29,6 @@ use self::subagents::Subagents;
 use self::talk::{Start, Talk};
 use super::acp::server::{Errors, Incoming, Refused, Server};
 use super::acp::{Can, servers};
-use super::installed::Report;
-use super::program::{End, for_agent};
-use crate::providers::{
-    Installation, Opened, Opening, Pages, Past, Provider, ProviderError, Row, Search, What,
-};
 
 pub const ID: &str = "antigravity";
 /// The program and what makes it speak the protocol.
@@ -257,7 +257,7 @@ impl Antigravity {
             Ok(())
         };
         if let Err(error) = opened.await {
-            crate::providers::Handle::close(&*talk).await;
+            corso_providers::Handle::close(&*talk).await;
             return Err(error);
         }
         let (native, state) =

@@ -1,10 +1,10 @@
 //! The pictures of Codex: those that a tool gave back, that Codex made, and that it looked at.
 
 use corso_core::timeline::{ToolCall, ToolStatus};
+use corso_providers::pictures::{self, Album, Picture, taken};
 use serde_json::{Value, json};
 
 use super::conversation::text;
-use crate::adapters::pictures::{self, Album, Picture, taken};
 
 /// Keeps the pictures of a finished item, and notes in it how they are shown.
 pub async fn keep(album: &Album, item: &mut Value) {

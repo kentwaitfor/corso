@@ -4,10 +4,10 @@
 use std::ops::Range;
 
 use corso_core::agents::{Block, Command, CommandKind, Prompt, written};
+use corso_providers::ProviderError;
 use serde_json::{Value, json};
 
 use super::catalog::COMPACT;
-use crate::providers::ProviderError;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prepared {

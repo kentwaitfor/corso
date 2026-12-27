@@ -4,13 +4,12 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use corso_providers::ProviderError;
+use corso_providers::program::{End, Language, Line, Program};
 use corso_system::child::Refusal;
 use corso_system::launch::{How, Launch};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-
-use crate::adapters::program::{End, Language, Line, Program};
-use crate::providers::ProviderError;
 
 /// Long enough for everything, because the program ends if it hangs and the user closes the agent.
 const ANSWER_LIMIT: Duration = Duration::from_secs(14 * 24 * 60 * 60);

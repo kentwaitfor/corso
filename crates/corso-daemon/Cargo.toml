@@ -19,7 +19,9 @@ jiff = "1.1.1"
 notify = "9.0.1"
 corso-core = { path = "../corso-core" }
 corso-highlight = { path = "../corso-highlight" }
+corso-mock-provider = { path = "../corso-mock-provider" }
 corso-protocol = { path = "../corso-protocol" }
+corso-providers = { path = "../corso-providers" }
 corso-relay = { path = "../corso-relay" }
 corso-screen = { path = "../corso-screen" }
 corso-system = { path = "../corso-system" }

@@ -2,13 +2,13 @@
 
 use std::collections::BTreeSet;
 
+use corso_providers::ProviderError;
 use corso_system::child::lock;
 use serde_json::Value;
 
 use super::children::{active, session};
 use super::talk::Talk;
 use super::wire::{Answer, Page, Session, Shell};
-use crate::providers::ProviderError;
 
 /// `ends_server` tells that OpenCode ends with this conversation, and so does everything in it.
 pub async fn rests(talk: &Talk, ends_server: bool) -> Result<bool, ProviderError> {

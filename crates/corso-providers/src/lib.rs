@@ -1,5 +1,15 @@
 //! What the daemon needs from an AI provider. Each provider is an adapter behind this port.
 
+pub mod agent_keys;
+pub mod installed;
+pub mod journal;
+pub mod pictures;
+pub mod program;
+pub mod releases;
+pub mod shapes;
+pub mod speed;
+pub mod updater;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -15,8 +25,6 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 use uuid::Uuid;
-
-pub mod speed;
 
 /// Providers whose settings need more care than the others'.
 pub const CLAUDE: &str = "claude";

@@ -14,6 +14,11 @@ pub mod tools;
 use corso_core::agents::{
     About, Capabilities, Catalog, Config, Saved, Session, Setting, ToolServer, ToolServers,
 };
+use corso_providers::installed;
+use corso_providers::journal::Journal;
+use corso_providers::program::for_agent;
+use corso_providers::shapes::Shape::{self, Fields, Flag};
+use corso_providers::{Opened, Opening, Provider, ProviderError};
 use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
@@ -24,11 +29,6 @@ use self::conversation::{Conversation, Current};
 use self::offer::Offer;
 use self::server::{Errors, Incoming, Refused, Server, failed};
 use self::talk::{Start, Talk, read_file, write_file};
-use super::installed;
-use super::journal::Journal;
-use super::program::for_agent;
-use super::shapes::Shape::{self, Fields, Flag};
-use crate::providers::{Opened, Opening, Provider, ProviderError};
 
 /// What providers of this kind extend in the settings.
 pub const ID: &str = "acp";
@@ -275,7 +275,7 @@ impl Acp {
             talk.configure(&wanted, resume.is_some()).await
         };
         if let Err(error) = opened.await {
-            crate::providers::Handle::close(&*talk).await;
+            corso_providers::Handle::close(&*talk).await;
             return Err(error);
         }
 

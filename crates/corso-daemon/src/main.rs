@@ -4,7 +4,6 @@
 //! that has the programs of all terminals and outlives both.
 
 mod adapters;
-mod agent_keys;
 mod agent_tools;
 mod agents;
 mod catalogs;
@@ -23,7 +22,6 @@ mod older_agents;
 mod passwords;
 mod program_updates;
 mod project_configs;
-mod providers;
 mod pushes;
 mod schedules;
 mod scripts;

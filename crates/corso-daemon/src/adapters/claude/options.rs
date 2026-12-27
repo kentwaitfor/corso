@@ -1,13 +1,13 @@
 //! The options that Paseo lets a user set for Claude, and what may be in each of them.
 
+use corso_providers::ProviderError;
+use corso_providers::shapes::Shape::{
+    self, Count, Fields, Flag, Named, Needs, Text, TextOrNull, Texts,
+};
 use serde_json::{Map, Value};
 
 use super::setup::FAST;
 use super::{ID, models};
-use crate::adapters::shapes::Shape::{
-    self, Count, Fields, Flag, Named, Needs, Text, TextOrNull, Texts,
-};
-use crate::providers::ProviderError;
 
 const NETWORK: Shape = Fields(&[
     ("allowedDomains", Texts),

@@ -5,14 +5,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use corso_core::agents::subagents::{Change, Description, Status};
 use corso_core::timeline::{Item, ToolCall, ToolStatus};
+use corso_providers::What;
+use corso_providers::pictures;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
 use super::conversation::text;
 use super::items;
 use super::texts::{Texts, compaction};
-use crate::adapters::pictures;
-use crate::providers::What;
 
 /// As much as Paseo keeps of threads whose start was not told yet.
 const WAITING_THREADS: usize = 32;

@@ -30,6 +30,7 @@ use corso_core::agents::{
     Target, ToolPolicy, Visibility, is_full_id, parent_in,
 };
 use corso_core::timeline::{Entry, Item, Part, Retirement};
+use corso_providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use corso_system::clock::now;
 use corso_system::digest::text_digest;
 use futures_util::future::join_all;
@@ -44,7 +45,6 @@ pub use self::live::{Refreshed, SwitchError};
 use crate::adapters::storage::{Conversation, Listed, Moving, Storage, digest};
 use crate::adapters::uploads::{Content, UploadError, Uploads, Words};
 use crate::catalogs::{Catalogs, Known, Providers};
-use crate::providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use crate::updates::{Departure, Offered, Snapshot, Update, Updates};
 pub use asking::Question;
 pub use idling::stop_idle;
@@ -1240,7 +1240,7 @@ mod tests {
     use crate::followers::Follow;
     use corso_core::agents::Earlier;
 
-    use crate::providers::{Changed, Event, Handle, Past, Row, Search, What};
+    use corso_providers::{Changed, Event, Handle, Past, Row, Search, What};
     use corso_system::files::TestFolder;
     use serde_json::{Map, Value};
 

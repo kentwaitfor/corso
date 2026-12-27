@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use corso_core::agents::subagents::{Change, Description, Status};
 use corso_core::timeline::Item;
+use corso_providers::What;
 use corso_system::child::lock;
 use corso_system::http::Failure;
 use futures_util::future::BoxFuture;
@@ -18,7 +19,6 @@ use super::history::{self, is_settled};
 use super::talk::Talk;
 use super::timeline::{Step, Timeline, Voice};
 use super::wire::{Answer, End, Event, Kind, Message, Page, Session};
-use crate::providers::What;
 
 /// How long to wait for more news of a helper, and for more pieces of what it says.
 const SOON: Duration = Duration::from_millis(25);

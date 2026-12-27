@@ -7,13 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use corso_providers::ProviderError;
 use corso_system::child::lock;
 use corso_system::files::write_private;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
-
-use crate::providers::ProviderError;
 
 /// The plugin for OpenCode 1.
 const FIRST: &[u8] = include_bytes!("plugin/version-1.mjs");

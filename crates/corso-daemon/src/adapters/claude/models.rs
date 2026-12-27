@@ -3,10 +3,10 @@
 use std::path::Path;
 
 use corso_core::agents::{Model, Thinking};
+use corso_providers::Levels;
 use serde_json::{Map, Value, json};
 
 use super::setup::Version;
-use crate::providers::Levels;
 
 const MILLION: u64 = 1_000_000;
 const SMALL: u64 = 200_000;

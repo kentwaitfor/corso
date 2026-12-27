@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::providers::{ProviderError, invalid_at, option_in};
+use crate::{ProviderError, invalid_at, option_in};
 
 /// What an option may be.
 pub enum Shape {

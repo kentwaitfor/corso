@@ -4,11 +4,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use corso_core::agents::{Config, Mode, Setting};
+use corso_providers::ProviderError;
 use corso_system::launch::Launch;
 use serde_json::{Map, Value, json};
 
 use super::models;
-use crate::providers::ProviderError;
 
 /// The mode of an agent for which nobody chose one.
 pub const DEFAULT_MODE: &str = "default";
