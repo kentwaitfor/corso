@@ -12,7 +12,6 @@ mod keeping;
 mod live;
 mod post;
 mod restart;
-mod snapshot;
 mod subagents;
 
 use std::collections::HashMap;
@@ -41,15 +40,14 @@ use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
 use crate::adapters::storage::{Conversation, Listed, Moving, Storage, digest};
 use crate::adapters::uploads::{Content, UploadError, Uploads, Words};
-use crate::catalogs::{Catalogs, Known, Offered, Providers};
+use crate::catalogs::{Catalogs, Known, Providers};
 use crate::clock::now;
 use crate::digest::text_digest;
 use crate::providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
-use crate::updates::{Departure, Update, Updates};
+use crate::updates::{Departure, Offered, Snapshot, Update, Updates};
 pub use asking::Question;
 pub use idling::stop_idle;
 pub use import::Resumption;
-pub use snapshot::Snapshot;
 pub use subagents::SubagentReading;
 
 /// How long whoever sent a message waits until the turn begins. Codex alone may take 90 seconds.

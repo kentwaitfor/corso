@@ -3,33 +3,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use corso_core::program_updates::{Operation, Outcome, Piece, ProgramUpdate};
+use corso_core::program_updates::{Outcome, Piece, ProgramUpdate};
 use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::clock::now;
 use crate::providers::Provider;
+use crate::updates::programs::{Told, UpdateNews};
 use crate::updates::{Update, Updates};
-
-/// What clients hear that follow the updates of a provider.
-#[derive(Debug, Clone, PartialEq)]
-pub struct UpdateNews {
-    pub provider: String,
-    /// Later news have a higher number.
-    pub number: u64,
-    pub what: Told,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Told {
-    /// It started, wrote something or ended.
-    Came {
-        operation: Operation,
-        wrote: Option<Piece>,
-    },
-    /// The failed update with this id is forgotten.
-    Cleared(String),
-}
 
 /// What came of the wish to update a program.
 pub enum Started {

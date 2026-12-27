@@ -8,9 +8,9 @@ use corso_protocol::{
 use uuid::Uuid;
 
 use super::Outbox;
-use crate::catalogs::Offer;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, describe_client, provider_requests, server_info, settings};
+use crate::updates::Offer;
 
 impl Outbox {
     /// Tells a client that asked for it about an error, beside the answer to its request.

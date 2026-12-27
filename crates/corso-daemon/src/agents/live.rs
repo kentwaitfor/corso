@@ -28,7 +28,6 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use super::import::each_letter;
-use super::snapshot::Snapshot;
 use super::subagents::{Subagents, keep_subagents};
 use super::{
     AgentError, Message, NotWaiting, Queued, When, check_enabled, check_folder, in_background,
@@ -44,7 +43,7 @@ use crate::followers::Seen;
 use crate::providers::{
     Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
 };
-use crate::updates::{Departure, News, Notice, Stream, Update, Updates};
+use crate::updates::{Departure, News, Notice, Snapshot, Stream, Update, Updates};
 
 pub use rewind::RewindError;
 pub use switch::SwitchError;

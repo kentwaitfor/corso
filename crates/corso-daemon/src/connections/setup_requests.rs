@@ -23,7 +23,8 @@ use super::creations::Prepare;
 use super::outbox::Outbox;
 use super::provider_requests::Form;
 use crate::clock::now;
-use crate::setups::{self, SetupNews, Tools};
+use crate::setups::{self, Tools};
+use crate::updates::SetupNews;
 
 /// What clients hear that do not know that a setup can wait for the user.
 const BLOCKED: &str = "Workspace setup is blocked pending approval of code from a fork pull request. \

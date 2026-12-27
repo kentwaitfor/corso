@@ -10,8 +10,8 @@ use futures_util::future::join_all;
 use serde_json::{Map, Value};
 
 use super::live::{Away, Live, Refreshed, lock};
-use super::{AgentError, Agents, Snapshot, in_background, now_after};
-use crate::updates::Update;
+use super::{AgentError, Agents, in_background, now_after};
+use crate::updates::{Snapshot, Update};
 
 impl Agents {
     /// The id of the agent that somebody means by an id, the start of one, or a title.

@@ -9,10 +9,10 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared, join_all};
 use tokio::time::Instant;
 
-use crate::catalogs::{Catalogs, LIMIT, Offered};
+use crate::catalogs::{Catalogs, LIMIT};
 use crate::program_updates::{ProgramUpdates, Started, cannot_update};
 use crate::providers::{Installation, Pages, Provider};
-use crate::updates::Updates;
+use crate::updates::{Offered, Updates};
 use corso_core::program_updates::{Check, Outcome, ProgramUpdate};
 
 /// How long a provider may look for its program.
