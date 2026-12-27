@@ -15,6 +15,7 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `crates/corso-core` | The rules for agents, timelines, projects and workspaces, without any provider or storage |
 | `crates/corso-daemon` | The daemon, so far with agents on Claude and Codex |
 | `crates/corso-system` | What the daemon needs from the machine: files, processes, sockets, HTTP and time |
+| `crates/corso-storage` | What the daemon keeps on disk, in the files and tables that Paseo uses |
 | `crates/corso-git` | Git, and what happens in folders |
 | `crates/corso-code-hosts` | GitHub, GitLab and Gitea, and the pull requests that agents watch |
 | `crates/corso-providers` | The port for AI providers, and what the adapters behind it share |

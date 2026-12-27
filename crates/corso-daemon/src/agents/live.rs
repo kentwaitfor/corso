@@ -4,7 +4,6 @@
 mod rewind;
 mod switch;
 
-use crate::adapters::uploads::Words;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, PoisonError};
@@ -23,6 +22,8 @@ use corso_core::timeline::{Difference, Entry, Grouping, Item, Metric, ToolStatus
 use corso_providers::{
     Changed, Event, Handle, Opened, Opening, Past, Provider, ProviderError, Row, Unanswered, What,
 };
+use corso_storage::uploads::Words;
+use corso_storage::{Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage};
 use corso_system::clock::now;
 use corso_system::digest::text_digest;
 use futures_util::FutureExt;
@@ -37,9 +38,6 @@ use super::subagents::{Subagents, keep_subagents};
 use super::{
     AgentError, Message, NotWaiting, Queued, When, check_enabled, check_folder, in_background,
     is_command, journal, now_after, together,
-};
-use crate::adapters::storage::{
-    Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage,
 };
 use crate::catalogs::Catalogs;
 use crate::followers::Seen;

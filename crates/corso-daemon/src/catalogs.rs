@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use corso_core::agents::Catalog;
 use corso_providers::Provider;
+use corso_storage::catalog_file::{CatalogFile, Saved};
 use corso_system::launch::environment;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
@@ -16,7 +17,6 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::Instant;
 
-use crate::adapters::catalog_file::{CatalogFile, Saved};
 use crate::updates::{Entry, Folder, Offer, Offered, Update, Updates};
 
 /// How long a provider may take to say what it offers, if the user chose nothing else.

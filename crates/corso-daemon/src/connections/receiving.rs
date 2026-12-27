@@ -6,12 +6,12 @@ use std::time::Duration;
 use corso_protocol::{
     FileUploadRequest, FileUploadResponse, FileUploadResponsePayload, SessionOutboundMessage,
 };
+use corso_storage::uploads::{PieceError, Upload, Uploads};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
 use super::frames::{self, Part};
 use super::outbox::Outbox;
-use crate::adapters::uploads::{PieceError, Upload, Uploads};
 
 /// A file that stops coming for this long is given up.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);

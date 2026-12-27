@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use corso_core::agents::news::End;
 use corso_core::agents::{Agent, Status, Visibility};
+use corso_storage::WaitingMessage;
+use corso_storage::uploads::Content;
 use uuid::Uuid;
 
 use super::live::lock;
 use super::{AgentError, Agents, Message};
-use crate::adapters::storage::WaitingMessage;
-use crate::adapters::uploads::Content;
 use crate::updates::{Departure, Update};
 
 impl Agents {

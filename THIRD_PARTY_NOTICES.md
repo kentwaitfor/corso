@@ -14,7 +14,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `parity/captures` | Messages recorded from the published `@getpaseo/server` package, with some values masked |
 | `docs/scope/scope.tsv`, `docs/scope/later-tests.tsv`, `docs/scope/upstream-e2e-files.txt` | Paths and titles of Paseo's test files. The phases and notes were added here |
 | `docs/upstream/paseo-files.txt` | The names of Paseo's files, without what is in them |
-| `crates/corso-daemon/src/adapters/storage/tables` | The statements that make the tables of Paseo's database, copied without changes from its server so that both can open the same file |
+| `crates/corso-storage/src/tables` | The statements that make the tables of Paseo's database, copied without changes from its server so that both can open the same file |
 | `crates/corso-daemon/src/adapters/claude` | Written in Rust after Paseo's Claude adapter, with its lists of models and modes |
 | `crates/corso-codex/src/rewind.rs`, `crates/corso-claude/claude-helper/fork.mjs` | Written after the way Paseo rewinds conversations with Codex and Claude |
 | `crates/corso-core/src/program_updates.rs`, `crates/corso-daemon/src/program_updates.rs`, `crates/corso-daemon/src/adapters/releases.rs`, `crates/corso-daemon/src/adapters/updater.rs` | Written in Rust after the way Paseo's server updates the programs of providers, with its texts and addresses |
@@ -25,7 +25,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-core/src/agents/news.rs` | Written in Rust after Paseo, with its texts for agents |
 | `crates/corso-core/src/agents/following.rs`, `crates/corso-core/src/agents/reported.rs` | Written in Rust after Paseo's subscriptions between agents |
 | `crates/corso-core/src/agents/mailbox.rs` | Written in Rust after Paseo's delivery of messages that wait |
-| `crates/corso-core/src/agents/switching.rs`, `crates/corso-core/src/timeline/handing_over.rs`, `crates/corso-daemon/src/agents/live/switch.rs`, `crates/corso-daemon/src/adapters/storage/moving.rs` | Written in Rust after the way Paseo moves a conversation to another provider, with its texts |
+| `crates/corso-core/src/agents/switching.rs`, `crates/corso-core/src/timeline/handing_over.rs`, `crates/corso-daemon/src/agents/live/switch.rs`, `crates/corso-storage/src/moving.rs` | Written in Rust after the way Paseo moves a conversation to another provider, with its texts |
 | `crates/corso-core/src/agents/caller.rs` | Written in Rust after Paseo's rules for agents that use its tools, with its texts |
 | `crates/corso-core/src/agents/creating.rs`, `crates/corso-daemon/src/agent_tools/creation.rs`, `crates/corso-daemon/src/connections/agent_making.rs`, `crates/corso-daemon/src/connections/provider_tools.rs` | Written in Rust after Paseo's tools that create agents and show providers, with their texts |
 | `crates/corso-daemon/src/agent_tools/keys.rs`, `crates/corso-daemon/src/connections/terminal_tools.rs` | Written in Rust after Paseo's tools for terminals and scripts, with their texts |

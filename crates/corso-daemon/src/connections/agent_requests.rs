@@ -1,6 +1,5 @@
 //! Answers to requests about agents.
 
-use crate::adapters::uploads::Words;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,6 +50,7 @@ use corso_protocol::{
     WorkspaceCreateResponsePayload, WorkspaceCreationUpdate, WorkspaceCreationUpdatePayload,
 };
 use corso_providers::Extent;
+use corso_storage::uploads::Words;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde::Serialize;

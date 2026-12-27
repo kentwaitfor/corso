@@ -420,6 +420,7 @@ dependencies = [
  "corso-providers",
  "corso-relay",
  "corso-screen",
+ "corso-storage",
  "corso-system",
  "corso-terminals",
  "flate2",
@@ -563,6 +564,26 @@ dependencies = [
  "rio-vt",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "corso-storage"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-system",
+ "image",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
