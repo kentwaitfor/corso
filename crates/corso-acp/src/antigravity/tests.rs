@@ -7,7 +7,7 @@ use corso_core::timeline::Item;
 use corso_providers::What;
 
 use super::*;
-use crate::adapters::acp::tests::{PROGRAM as SCRIPTED, opening, said, turn};
+use crate::tests::{PROGRAM as SCRIPTED, opening, said, turn};
 
 /// Says which version it is, like the real program.
 const VERSION: &str = r#"if [ "$2" = --version ]; then echo "$SAYS"; exit; fi"#;

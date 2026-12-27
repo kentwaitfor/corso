@@ -17,7 +17,7 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `crates/corso-system` | What the daemon needs from the machine: files, processes, sockets, HTTP and time |
 | `crates/corso-providers` | The port for AI providers, and what the adapters behind it share |
 | `crates/corso-mock-provider` | The provider for tests, which answers without an AI service |
-| `crates/corso-claude`, `crates/corso-codex` | The adapters for Claude and Codex |
+| `crates/corso-claude`, `crates/corso-codex`, `crates/corso-opencode`, `crates/corso-acp` | An adapter for each AI provider. Antigravity is in `corso-acp` |
 | `crates/corso-highlight` | Which part of code is what, and its colors, for the daemon and the clients. Languages are still being added |
 | `crates/corso-protocol` | The messages between Paseo's clients and daemon, as Rust types |
 | `clients/corso-client` | The rules for a client's connection to a daemon, without any network or interface |

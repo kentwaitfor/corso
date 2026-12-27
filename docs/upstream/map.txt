@@ -237,7 +237,7 @@ paseo packages/server/src/server/agent/opencode-reasoning*
 paseo packages/server/src/server/agent/providers/opencode-bridge*
 paseo packages/server/src/server/agent/providers/opencode-v2*
 paseo packages/server/src/server/agent/providers/opencode/
-ours  crates/corso-daemon/src/adapters/opencode*
+ours  crates/corso-opencode/
 
 ### ACP and Antigravity
 paseo packages/plugin/src/server/acp*
@@ -245,8 +245,8 @@ paseo packages/server/src/server/agent/providers/acp-*
 paseo packages/server/src/server/agent/providers/generic-acp-agent*
 paseo packages/server/src/server/agent/respectful-acp-probing*
 paseo plugins/antigravity-provider/
-ours  crates/corso-daemon/src/adapters/acp*
-ours  crates/corso-daemon/src/adapters/antigravity*
+ours  crates/corso-acp/
+ours  crates/corso-acp/src/antigravity*
 
 ### Workspaces and worktrees
 paseo packages/server/src/server/archive/

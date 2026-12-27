@@ -17,9 +17,9 @@ use super::setup::{ASKS, FULL_ACCESS, decorated};
 use super::subagents::Subagents;
 use super::tools::Tool;
 use super::{ID, failure};
-use crate::adapters::acp::form::{self, Form};
-use crate::adapters::acp::offer::{MODEL, Offer, THINKING};
-use crate::adapters::acp::requests::chosen;
+use crate::form::{self, Form};
+use crate::offer::{MODEL, Offer, THINKING};
+use crate::requests::chosen;
 
 /// How long after its last words a turn is over that went on in the background.
 const SETTLED: Duration = Duration::from_millis(500);

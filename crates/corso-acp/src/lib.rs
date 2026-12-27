@@ -1,6 +1,8 @@
 //! Agents that speak the Agent Client Protocol over standard input and output. The user names the
 //! program in the settings.
 
+pub mod antigravity;
+
 mod commands;
 mod conversation;
 pub mod form;
