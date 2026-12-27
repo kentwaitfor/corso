@@ -1,6 +1,8 @@
 //! What Codex offers to choose from, and what each choice means in its own words.
 
 use corso_core::agents::{Catalog, Change, Choice, Mode, Model, Setting, Thinking, patch};
+use corso_providers::speed::{NORMAL, OLD_SPEED, SPEED, rename_speed};
+use corso_providers::{ProviderError, refuse_fixed_options};
 use corso_system::child::Refusal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -8,8 +10,6 @@ use serde_json::{Map, Value, json};
 use super::ID;
 use super::options;
 use super::server::{Server, refused};
-use crate::providers::speed::{NORMAL, OLD_SPEED, SPEED, rename_speed};
-use crate::providers::{ProviderError, refuse_fixed_options};
 
 /// The mode of an agent for which nobody chose one. Codex's own settings apply then.
 pub const DEFAULT_MODE: &str = "auto";

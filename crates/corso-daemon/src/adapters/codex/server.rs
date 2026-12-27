@@ -6,14 +6,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use corso_providers::ProviderError;
+use corso_providers::program::{self, End, Language, Line, Program};
 use corso_system::child::{Refusal, lock};
 use corso_system::launch::{How, Launch};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::prompts;
-use crate::adapters::program::{self, End, Language, Line, Program};
-use crate::providers::ProviderError;
 
 /// As long as Paseo waits. A new conversation starts its tool servers first, which can take long.
 const ANSWER_LIMIT: Duration = Duration::from_secs(14 * 24 * 60 * 60);

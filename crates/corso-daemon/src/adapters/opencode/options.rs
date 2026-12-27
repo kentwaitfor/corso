@@ -1,11 +1,11 @@
 //! The options that a user can set for OpenCode, and the permissions that they stand for.
 
 use corso_core::agents::{Setting, ToolPolicy, Unmatched};
+use corso_providers::ProviderError;
+use corso_providers::shapes::Shape::{self, Either, Fields, Flag, Named, OneOf};
 use serde_json::{Map, Value, json};
 
-use super::super::shapes::Shape::{self, Either, Fields, Flag, Named, OneOf};
 use super::ID;
-use crate::providers::ProviderError;
 
 /// The agent works on without asking for permissions.
 pub const AUTO_ACCEPT: &str = "auto_accept";

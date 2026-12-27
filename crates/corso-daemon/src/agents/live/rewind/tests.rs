@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use corso_core::agents::{About, Answer, Catalog, Change, Outcome, Prompt, Session};
 use corso_core::timeline::Part;
+use corso_providers::{Changed, Event, Opened, Opening, Provider, ProviderError, What};
 use corso_system::files::TestFolder;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
@@ -11,7 +12,6 @@ use super::*;
 use crate::adapters::storage::Storage;
 use crate::agents::{Agents, Plan, When};
 use crate::catalogs::{Catalogs, Known};
-use crate::providers::{Changed, Event, Opened, Opening, Provider, ProviderError, What};
 
 /// Keeps the messages also when the daemon restarts, and never says what a rewind removed.
 #[derive(Clone, Default)]

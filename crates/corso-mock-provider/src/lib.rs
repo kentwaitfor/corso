@@ -1,6 +1,8 @@
 //! Paseo's own test provider. It answers without an AI service, so tests cost nothing and give
 //! the same result every time. It is only there when `PASEO_NODE_ENV` is `development`.
 
+pub mod omp;
+
 mod catalog;
 mod play;
 mod requests;
@@ -16,6 +18,10 @@ use corso_core::agents::{
     Session,
 };
 use corso_core::timeline::{Cut, Item};
+use corso_providers::{
+    Changed, Event, Extent, Handle, Opened, Opening, Past, Provider, ProviderError, Rewound, Row,
+    Search, What, refuse_fixed_options,
+};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, mpsc};
@@ -25,10 +31,6 @@ use uuid::Uuid;
 use self::catalog::{DEFAULT_MODE, DEFAULT_MODEL, models, modes, pace};
 use self::play::{Out, play};
 use self::script::{Replies, Script, delay};
-use crate::providers::{
-    Changed, Event, Extent, Handle, Opened, Opening, Past, Provider, ProviderError, Rewound, Row,
-    Search, What, refuse_fixed_options,
-};
 
 pub const ID: &str = "mock";
 const DEFAULT_PAUSE: Duration = Duration::from_millis(40);

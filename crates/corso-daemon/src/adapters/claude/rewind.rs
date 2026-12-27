@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use corso_core::agents::{Block, Outcome, Prompt};
 use corso_core::timeline::{Cut, Item};
+use corso_providers::{Extent, ProviderError, Rewound};
 use indexmap::IndexMap;
 use serde_json::Value;
 use tokio::sync::OwnedMutexGuard;
@@ -15,7 +16,6 @@ use uuid::{Uuid, Variant};
 use super::replay::{self, Replayed};
 use super::transcripts::{is_own, is_true, records};
 use super::{Talk, helper, transcripts, unreadable};
-use crate::providers::{Extent, ProviderError, Rewound};
 
 /// The user's messages that began a turn, in order. Each has the name of the last thing that
 /// Claude said before the next one, if it said anything.

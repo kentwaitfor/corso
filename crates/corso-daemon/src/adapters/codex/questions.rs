@@ -5,12 +5,12 @@ use std::collections::HashSet;
 
 use corso_core::agents::{Answer, Request, RequestKind};
 use corso_core::timeline::{Item, ToolCall, ToolStatus};
+use corso_providers::ProviderError;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::ID;
-use crate::providers::ProviderError;
 
 /// Where the questions are in what is saved about a conversation.
 pub const QUESTIONS: &str = "asyncQuestions";

@@ -1,9 +1,8 @@
 //! Oh My Pi, which this daemon cannot run yet. It is in the list, switched off, as in Paseo.
 
 use corso_core::agents::{About, Catalog};
+use corso_providers::{Opened, Opening, Provider, ProviderError};
 use futures_util::future::BoxFuture;
-
-use crate::providers::{Opened, Opening, Provider, ProviderError};
 
 pub const ID: &str = "omp";
 

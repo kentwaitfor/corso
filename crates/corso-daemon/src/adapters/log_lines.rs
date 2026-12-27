@@ -16,7 +16,12 @@ use crate::config::LogFormat;
 pub const FATAL: &str = "fatal";
 
 /// The crates that the daemon is made of. Their modules have the names that they had when it was one crate.
-const PARTS: [&str; 2] = ["corso_daemon", "corso_system"];
+const PARTS: [&str; 4] = [
+    "corso_daemon",
+    "corso_mock_provider",
+    "corso_providers",
+    "corso_system",
+];
 
 /// Paseo leaves these out wherever a request could bring them.
 const HIDDEN: [&str; 2] = ["authorization", "sec-websocket-protocol"];

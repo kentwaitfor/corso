@@ -4,13 +4,13 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use corso_core::agents::Work;
+use corso_providers::ProviderError;
 use corso_system::http::Api;
 use serde_json::Value;
 use tokio::sync::{Notify, watch};
 use tokio::time::timeout;
 
 use super::wire::{Kind, Message, Part, Progress, Shell};
-use crate::providers::ProviderError;
 
 /// How long a command may take to end, and to go away after that.
 const END_LIMIT: Duration = Duration::from_secs(10);

@@ -919,13 +919,13 @@ fn wanted<'a>(
 
 #[cfg(test)]
 mod tests {
+    use corso_mock_provider::Mock;
+    use corso_providers::Provider;
     use corso_system::files::TestFolder;
 
     use super::*;
-    use crate::adapters::mock::Mock;
     use crate::adapters::storage::Storage;
     use crate::catalogs::{Catalogs, Known, Providers};
-    use crate::providers::Provider;
     use crate::workspaces::Filter;
 
     fn agent(id: &str, cwd: &str, text: Option<&str>) -> NewAgent {

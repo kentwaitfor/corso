@@ -17,7 +17,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
 
-use crate::providers::{Opening, ProviderError};
+use crate::{Opening, ProviderError};
 
 /// How to start the program for one agent. What it starts can find out where it belongs.
 pub fn for_agent(launch: &Launch, opening: &Opening) -> Launch {

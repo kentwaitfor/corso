@@ -9,6 +9,8 @@ use corso_core::agents::{
     Answer, Change, Outcome, Prompt, Request, RequestKind, Saved, Usage, patch,
 };
 use corso_core::timeline::Item;
+use corso_providers::pictures::Album;
+use corso_providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 use corso_system::child::lock;
 use corso_system::http::{Api, Failure};
 use hyper::Method;
@@ -26,8 +28,6 @@ use super::prompt::{Prepared, prepare};
 use super::requests::{Reply, Requests, dropped};
 use super::timeline::{CLIENT_ID, FORM, Step};
 use super::wire::{Answer as Data, End, Form, Kind, ModelRef, Permission, Problem, Session};
-use crate::adapters::pictures::Album;
-use crate::providers::{Changed, Event, ProviderError, Rewound, What, refuse_fixed_options};
 
 /// How long a stopped turn may go on.
 const REST_LIMIT: Duration = Duration::from_secs(30);

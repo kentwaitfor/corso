@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corso_core::agents::idling::{Clocks, Open, family};
+use corso_providers::ProviderError;
 
 use super::Agents;
 use super::live::Live;
-use crate::providers::ProviderError;
 
 /// How often the agents are looked at.
 const AGAIN: Duration = Duration::from_mins(1);

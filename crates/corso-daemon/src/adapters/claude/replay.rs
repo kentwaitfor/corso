@@ -6,6 +6,8 @@ use std::path::Path;
 
 use corso_core::agents::subagents::Change;
 use corso_core::timeline::Item;
+use corso_providers::Row;
+use corso_providers::pictures::{self, Album};
 use serde_json::Value;
 
 use super::background::Notice;
@@ -17,8 +19,6 @@ use super::tasks::Tasks;
 use super::text::is_noise;
 use super::tools::{self, Tools};
 use super::transcripts::{is_own, is_true, records, words};
-use crate::adapters::pictures::{self, Album};
-use crate::providers::Row;
 
 /// What is in a saved conversation.
 #[derive(Default)]

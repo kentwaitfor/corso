@@ -36,6 +36,15 @@ use corso_core::agents::{
     Prompt, Session, Setting, written,
 };
 use corso_core::program_updates::{self, Check};
+use corso_providers::installed::{self, Printed};
+use corso_providers::pictures::Album;
+use corso_providers::program::{for_agent, installed};
+use corso_providers::releases::Releases;
+use corso_providers::updater;
+use corso_providers::{
+    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
+    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
+};
 use corso_system::launch::Launch;
 use corso_system::starting::output_of;
 use futures_util::future::BoxFuture;
@@ -52,15 +61,6 @@ use self::journal::Claudes;
 use self::replay::Replayed;
 use self::requests::Ask;
 use self::setup::Version;
-use super::installed::{self, Printed};
-use super::pictures::Album;
-use super::program::{for_agent, installed};
-use super::releases::Releases;
-use super::updater;
-use crate::providers::{
-    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
-    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
-};
 
 /// How long Claude Code has to stop something in the background.
 const WORK_STOP_LIMIT: Duration = Duration::from_secs(15);

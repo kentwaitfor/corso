@@ -6,19 +6,21 @@ use std::sync::Arc;
 use corso_core::agents::{
     About, Catalog, Config, Earlier, Model, OwnModel, Session, Setting, Thinking,
 };
+use corso_mock_provider as mock;
+use corso_mock_provider::omp;
+use corso_providers::pictures::Album;
+use corso_providers::{
+    Checker, Installation, Levels, Opened, Opening, Pages, Past, Provider, ProviderError, Search,
+    Updater,
+};
 use corso_system::launch::Launch;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::codex::Endpoint;
-use super::pictures::Album;
-use super::{acp, antigravity, claude, codex, mock, omp, opencode};
+use super::{acp, antigravity, claude, codex, opencode};
 use crate::config::{ModelSettings, ProviderSettings};
-use crate::providers::{
-    Checker, Installation, Levels, Opened, Opening, Pages, Past, Provider, ProviderError, Search,
-    Updater,
-};
 
 /// Every provider that this daemon can run: its own ones first, then the user's. Their agents get
 /// `instructions` besides the provider's own. `home` is the daemon's folder.

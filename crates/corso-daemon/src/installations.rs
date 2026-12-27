@@ -11,9 +11,9 @@ use tokio::time::Instant;
 
 use crate::catalogs::{Catalogs, LIMIT};
 use crate::program_updates::{ProgramUpdates, Started, cannot_update};
-use crate::providers::{Installation, Pages, Provider};
 use crate::updates::{Offered, Updates};
 use corso_core::program_updates::{Check, Outcome, ProgramUpdate};
+use corso_providers::{Installation, Pages, Provider};
 
 /// How long a provider may look for its program.
 const LOOK_LIMIT: Duration = Duration::from_secs(20);
@@ -317,12 +317,12 @@ mod tests {
 
     use corso_core::agents::{About, Catalog};
     use corso_core::program_updates::{Operation, Outcome};
+    use corso_providers::{Checker, Opened, Opening, ProviderError, Report, Stop, Updater};
     use indexmap::IndexMap;
     use tokio::sync::Notify;
 
     use super::*;
     use crate::catalogs::Known;
-    use crate::providers::{Checker, Opened, Opening, ProviderError, Report, Stop, Updater};
 
     /// Its program tells the version in here, and its latest release is always `2.0.0`.
     #[derive(Default)]

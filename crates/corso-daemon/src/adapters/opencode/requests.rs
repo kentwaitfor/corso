@@ -3,13 +3,13 @@
 use std::collections::HashSet;
 
 use corso_core::agents::{Action, Answer, Request, RequestKind};
+use corso_providers::ProviderError;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use super::ID;
 use super::bridge::Tools;
 use super::wire::{Form, Permission, Question};
-use crate::providers::ProviderError;
 
 const ALWAYS: &str = "always";
 

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use corso_core::agents::subagents::Status;
 use corso_core::agents::{Answer, Change, Outcome, Request, RequestKind, Saved};
 use corso_core::timeline::Item;
+use corso_providers::{Event, ProviderError, What};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
@@ -26,7 +27,6 @@ use super::tools::{self, Tools};
 use super::transcripts::is_own;
 use super::usage::{Meter, Tokens};
 use super::{ID, models, setup};
-use crate::providers::{Event, ProviderError, What};
 
 const INTERRUPTED: &str = "Interrupted";
 const REQUEST_CANCELED: &str = "Permission request canceled";

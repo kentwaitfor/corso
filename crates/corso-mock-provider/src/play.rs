@@ -7,6 +7,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use corso_core::agents::{Outcome, Usage, Work};
 use corso_core::timeline::{Item, Task, ToolCall, ToolStatus};
+use corso_providers::{Event, What};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep};
@@ -16,7 +17,6 @@ use super::catalog::Pace;
 use super::script::{Large, Script, Update};
 use super::texts::{Piece, round, tokens, written_round};
 use super::{FOLDER, Said, lock};
-use crate::providers::{Event, What};
 
 const CONTEXT_WINDOW: u64 = 128_000;
 /// A picture of one pixel.

@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 
 use corso_core::agents::subagents::{Change, Description, Status};
 use corso_core::timeline::{Item, ToolCall, ToolStatus};
+use corso_providers::What;
 use indexmap::IndexMap;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::tools::{self, Tool};
 use super::transcript::{self, Message, Transcript, content};
-use crate::providers::What;
 
 /// How often the files are read while a helper works.
 const PAUSE: Duration = Duration::from_millis(250);

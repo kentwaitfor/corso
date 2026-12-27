@@ -3,10 +3,10 @@
 use std::fmt;
 
 use corso_core::agents::{Config, ToolRef, ToolServer};
+use corso_providers::TOOL_SERVER;
 use serde_json::{Map, Value, json};
 
 use super::setup::Version;
-use crate::providers::TOOL_SERVER;
 
 /// The first version that takes tool servers without having them on its command line, where other
 /// programs could see their keys.

@@ -11,7 +11,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
-use crate::providers::{ProviderError, Report, Stop};
+use crate::{ProviderError, Report, Stop};
 
 /// The most that is read at once, as in Node.
 const PIECE: usize = 64 * 1024;

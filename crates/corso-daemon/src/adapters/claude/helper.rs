@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use corso_providers::ProviderError;
+use corso_providers::program::{Language, Line, Program, installed};
 use corso_system::child::{ProcessGroup, Refusal, lock};
 use corso_system::files;
 use corso_system::launch::{self, Launch};
@@ -16,9 +18,6 @@ use rustix::process::Pid;
 use serde_json::{Map, Value, json};
 use tokio::process::Command;
 use tokio::sync::mpsc;
-
-use crate::adapters::program::{Language, Line, Program, installed};
-use crate::providers::ProviderError;
 
 const HELPER: &str = "claude-helper";
 /// Claude Code reads the project and starts its MCP servers before it answers.

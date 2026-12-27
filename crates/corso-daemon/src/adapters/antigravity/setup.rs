@@ -3,12 +3,12 @@
 use std::path::PathBuf;
 
 use corso_core::agents::Mode;
+use corso_providers::ProviderError;
+use corso_providers::installed::{self, Failure};
 use corso_system::launch::Launch;
 use serde_json::Value;
 
 use super::PROGRAM;
-use crate::adapters::installed::{self, Failure};
-use crate::providers::ProviderError;
 
 /// Older ones keep models from programs that use this protocol.
 const OLDEST: [u64; 3] = [1, 5, 1];

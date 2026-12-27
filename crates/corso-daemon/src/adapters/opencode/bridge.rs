@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use corso_core::agents::{ToolServer, ToolServers};
 use corso_core::timeline::McpTool;
+use corso_providers::ProviderError;
 use corso_system::child::lock;
 use corso_system::http::Api;
 use hyper::Method;
@@ -21,7 +22,6 @@ use tokio::task::AbortHandle;
 
 use super::mcp::{CALL_LIMIT, Client, Problem, Tool};
 use super::options::server_tool;
-use crate::providers::ProviderError;
 
 /// The server of the daemon's own tools. The plugin gives them this name, too.
 const OWN: &str = "paseo";

@@ -9,7 +9,7 @@ use hyper::{Method, StatusCode};
 use serde_json::Value;
 use url::{Position, Url};
 
-use crate::providers::ProviderError;
+use crate::ProviderError;
 
 /// How often an answer may lead to another place, as in Node.
 const TURNS: usize = 20;

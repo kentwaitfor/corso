@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use corso_core::agents::{Answer, Block, Change, Command, Outcome, Prompt, Saved, written};
 use corso_core::timeline::Item;
+use corso_providers::journal::Journal;
+use corso_providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
 use corso_system::child::{Refusal, lock};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
@@ -17,8 +19,6 @@ use super::conversation::{Conversation, Happened};
 use super::offer::{MODE, MODEL, THINKING, names};
 use super::server::{INVALID_PARAMS, Incoming, Refused, Server, disconnected, failed};
 use super::{ACCEPT, Can, ID, check, settings};
-use crate::adapters::journal::Journal;
-use crate::providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
 
 /// How long the agent may take to stop a turn before it is ended by force.
 const STOP_LIMIT: Duration = Duration::from_secs(10);

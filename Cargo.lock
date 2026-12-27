@@ -334,7 +334,9 @@ dependencies = [
  "bcrypt",
  "corso-core",
  "corso-highlight",
+ "corso-mock-provider",
  "corso-protocol",
+ "corso-providers",
  "corso-relay",
  "corso-screen",
  "corso-system",
@@ -371,6 +373,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-mock-provider"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "corso-core",
+ "corso-providers",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "corso-protocol"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -379,6 +394,27 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "corso-providers"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-system",
+ "futures-util",
+ "hyper",
+ "rand 0.10.5",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]

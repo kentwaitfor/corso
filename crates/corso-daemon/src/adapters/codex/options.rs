@@ -1,14 +1,14 @@
 //! The options that Paseo lets a user set for Codex, and what may be in each of them.
 
+use corso_providers::ProviderError;
+use corso_providers::shapes::Shape::{
+    self, Either, Fields, Flag, Named, Needs, OneOf, Text, Texts,
+};
+use corso_providers::speed::SPEED;
 use serde_json::{Map, Value};
 
 use super::ID;
 use super::setup::PLAN;
-use crate::adapters::shapes::Shape::{
-    self, Either, Fields, Flag, Named, Needs, OneOf, Text, Texts,
-};
-use crate::providers::ProviderError;
-use crate::providers::speed::SPEED;
 
 const RULE: Shape = OneOf(&["allow", "deny"]);
 

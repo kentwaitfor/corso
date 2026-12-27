@@ -2,6 +2,7 @@
 //! A new conversation gets them when it begins. A later change is added to the conversation, and
 //! a receipt remembers which instructions it has.
 
+use corso_providers::ProviderError;
 use corso_system::child::Refusal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -10,7 +11,6 @@ use sha2::{Digest, Sha256};
 use super::UNKNOWN_METHOD;
 use super::server::{Server, refused};
 use super::setup::Version;
-use crate::providers::ProviderError;
 
 /// The version that can add something to a conversation.
 const CHANGES_SINCE: Version = Version(0, 121, 0);

@@ -7,8 +7,8 @@ use corso_core::agents::{Config, Helper, Offer, Outcome};
 use corso_core::timeline::History;
 
 use super::Agents;
-use crate::providers::{Event, Handle, Opened, Opening, ProviderError, What};
 use crate::updates::Offered;
+use corso_providers::{Event, Handle, Opened, Opening, ProviderError, What};
 use corso_system::clock::now;
 use tokio::sync::mpsc;
 use uuid::Uuid;

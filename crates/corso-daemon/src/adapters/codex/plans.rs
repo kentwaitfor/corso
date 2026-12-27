@@ -3,11 +3,11 @@
 
 use corso_core::agents::{Action, Answer, Request, RequestKind};
 use corso_core::timeline::{Item, ToolCall, ToolStatus};
+use corso_providers::{Event, Unanswered, What};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::ID;
-use crate::providers::{Event, Unanswered, What};
 
 /// A plan that waits for the user.
 pub struct Plan {

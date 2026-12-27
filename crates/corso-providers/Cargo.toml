@@ -1,0 +1,27 @@
+[package]
+name = "corso-providers"
+version.workspace = true
+description = "The port for AI providers, and what the adapters behind it share."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+futures-util = "0.3.34"
+hyper = { version = "1.13.1", default-features = false, features = ["client", "http1"] }
+corso-core = { path = "../corso-core" }
+corso-system = { path = "../corso-system" }
+rand = "0.10.5"
+rustix = { version = "1.1.7", features = ["process", "time", "fs", "stdio", "system"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "fs", "process", "io-util"] }
+tracing = "0.1.45"
+url = "2.5.9"
+uuid = { version = "1.30.0", features = ["v4"] }
+
+[dev-dependencies]
+corso-system = { path = "../corso-system", features = ["test-helpers"] }
+axum = { version = "0.8.9", features = ["ws"] }

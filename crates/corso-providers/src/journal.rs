@@ -4,7 +4,7 @@
 use corso_system::log_values::Shared;
 use serde_json::{Value, json};
 
-use crate::providers::Event;
+use crate::Event;
 
 /// The part of Paseo that such lines come from.
 pub const MODULE: &str = "agent";
