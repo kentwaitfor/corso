@@ -5,10 +5,12 @@
 //   0.22.4 also sends the folder, the workspace and more.
 // - The raw connections give one message at a time. When two come together, a test that waits for the first and then for
 //   the second would miss the second.
+// - The program for the slow client writes 32 MiB and not 8, and the test waits until all of it is written. The system can
+//   hold several MiB of a connection itself, and then a client with 8 MiB is not always behind.
 // - The size of a terminal is read from the start of a replay. Paseo asks the daemon's own object.
 import { Terminal as HeadlessTerminal } from "@xterm/headless";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { mkdtempSync, rmSync } from "fs";
+import { existsSync, mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { WebSocket } from "ws";
@@ -1250,10 +1252,11 @@ test("fast output to a slow websocket client falls back to a snapshot", async ()
   rawSocket!.pause();
   ctx.client.sendTerminalInput(terminalId, {
     type: "input",
-    data: `node -e 'process.stdout.write("A".repeat(${8 * 1024 * 1024}))'\r`,
+    data: `node -e 'process.stdout.write("A".repeat(${32 * 1024 * 1024}))'; touch written\r`,
   });
 
   await new Promise((resolve) => setTimeout(resolve, 750));
+  await waitForCondition(() => existsSync(path.join(cwd, "written")), 15000);
   const catchUpFramePromise = waitForRawBinaryFrame(
     ws,
     (frame) => frame.opcode === TerminalStreamOpcode.Restore,

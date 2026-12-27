@@ -24,6 +24,12 @@ npm test -- --original                    # only the original, to check the test
 npm test -- --daemon <program>            # another daemon
 ```
 
+A run of all files against one daemon takes about 7 minutes with eight cores. Up to six files run side by side. The
+slowest one takes about 4 minutes, so splitting files would not make a run shorter.
+
+If pull requests are stacked, run `node scripts/check.mjs` on each, but all files only on the last one, which contains the
+others. On the others, run the files about what they change.
+
 On a Mac, `npm test` runs everything in `sandbox.mjs`: the tests reach nothing but localhost, and not your own Paseo or
 provider sign-ins.
 
