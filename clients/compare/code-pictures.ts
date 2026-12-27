@@ -1,5 +1,5 @@
 // Shows what tool calls read, wrote and changed in the chat of the original 0.22.4, and saves where the parts of each
-// are and pictures of it, also with something selected. The example `code` of paseo-ui draws the same, and `markdown-compare.mjs` compares them. Needs `npm ci` in parity. No window opens.
+// are and pictures of it, also with something selected. The example `code` of corso-ui draws the same, and `markdown-compare.mjs` compares them. Needs `npm ci` in parity. No window opens.
 //
 //   node code-pictures.ts <folder for the pictures> [--themes light,dark] [--only read-rust]
 
@@ -20,7 +20,7 @@ const { values, positionals } = parseArgs({
 });
 const folder = path.resolve(positionals[0]);
 mkdirSync(folder, { recursive: true });
-const all: Record<string, Call> = JSON.parse(readFileSync(path.join(import.meta.dirname, "../paseo-ui/tests/calls.json"), "utf8"));
+const all: Record<string, Call> = JSON.parse(readFileSync(path.join(import.meta.dirname, "../corso-ui/tests/calls.json"), "utf8"));
 const calls = Object.fromEntries(Object.entries(all).filter(([name]) => !values.only || values.only.split(",").includes(name)));
 
 await withChats(calls, async (open) => {

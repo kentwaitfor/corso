@@ -1,0 +1,19 @@
+[package]
+name = "corso-profiles-view"
+description = "Draws the agent profiles of a daemon, and the form that makes and changes them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+corso-client = { path = "../corso-client" }
+corso-composer = { path = "../corso-composer" }
+corso-composer-view = { path = "../corso-composer-view" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-ui = { path = "../corso-ui" }
+
+[dev-dependencies]
+corso-ui = { path = "../corso-ui", features = ["driver"] }
+serde_json = "1"

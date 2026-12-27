@@ -1,5 +1,5 @@
 // Imports made-up sessions with the sheet of the original app, and writes down what it shows after each step. The Rust
-// client has to show the same: see paseo-workspaces/tests/importing.rs. No provider and no daemon is asked.
+// client has to show the same: see corso-workspaces/tests/importing.rs. No provider and no daemon is asked.
 //
 //   node record-importing.mjs <Paseo's source, at the version of the port> <file> [--stories 60] [--seed 1]
 

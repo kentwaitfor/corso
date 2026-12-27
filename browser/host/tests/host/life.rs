@@ -1,6 +1,6 @@
 //! How it ends, and what it leaves behind.
 
-use paseo_browser_link::{Ask, PageAsk, PageId, PageTell};
+use corso_browser_link::{Ask, PageAsk, PageId, PageTell};
 
 use crate::program::{Program, serve};
 

@@ -274,6 +274,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-browser-host"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "cef",
+ "corso-browser-link",
+ "corso-browser-surfaces",
+ "memmap2",
+ "objc2",
+ "objc2-metal",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
+name = "corso-browser-link"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "corso-browser-surfaces"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-browser-link",
+ "mach2",
+ "objc2-core-foundation",
+ "objc2-io-surface",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -800,38 +832,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "paseo-browser-host"
-version = "0.22.4-alpha.1"
-dependencies = [
- "cef",
- "memmap2",
- "objc2",
- "objc2-metal",
- "paseo-browser-link",
- "paseo-browser-surfaces",
- "rustix",
- "serde_json",
-]
-
-[[package]]
-name = "paseo-browser-link"
-version = "0.22.4-alpha.1"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "paseo-browser-surfaces"
-version = "0.22.4-alpha.1"
-dependencies = [
- "mach2",
- "objc2-core-foundation",
- "objc2-io-surface",
- "paseo-browser-link",
-]
 
 [[package]]
 name = "percent-encoding"

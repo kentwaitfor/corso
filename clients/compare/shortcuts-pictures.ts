@@ -2,7 +2,7 @@
 //
 //   node shortcuts-pictures.ts <folder>
 //
-// The example `shortcuts` of paseo-ui draws ours with the same names.
+// The example `shortcuts` of corso-ui draws ours with the same names.
 
 import { mkdirSync } from "node:fs";
 import path from "node:path";

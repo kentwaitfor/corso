@@ -1,7 +1,7 @@
 // From Paseo 0.22.4, packages/server/src/server/connected-hosts/hosts.e2e.test.ts. The daemons are programs here, so a
 // long history is written while the daemon is stopped, and a daemon that starts late is one whose door opens late. The
 // tests of what is inside the original are in the Rust daemon's own tests: those of `channels.rs`, and the limit of saved
-// hosts in `paseo-core`.
+// hosts in `corso-core`.
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, stat, writeFile } from "node:fs/promises";

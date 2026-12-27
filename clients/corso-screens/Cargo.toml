@@ -1,0 +1,33 @@
+[package]
+name = "corso-screens"
+description = "The screens of the app, and what they show of a daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-attachments = { path = "../corso-attachments" }
+corso-attachments-view = { path = "../corso-attachments-view" }
+corso-chat = { path = "../corso-chat" }
+corso-chat-view = { path = "../corso-chat-view" }
+corso-client = { path = "../corso-client" }
+corso-completion = { path = "../corso-completion" }
+corso-composer = { path = "../corso-composer" }
+corso-composer-view = { path = "../corso-composer-view" }
+corso-profiles-view = { path = "../corso-profiles-view" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-terminal = { path = "../corso-terminal" }
+corso-terminal-view = { path = "../corso-terminal-view" }
+corso-ui = { path = "../corso-ui" }
+corso-workspaces = { path = "../corso-workspaces" }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+web-time = "1.1"
+
+[dev-dependencies]
+serde = "1"
+corso-ui = { path = "../corso-ui", features = ["driver"] }

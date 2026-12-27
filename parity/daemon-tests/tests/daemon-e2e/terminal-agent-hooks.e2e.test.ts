@@ -14,7 +14,7 @@ import { TestDaemon, type TestDaemonOptions } from "../../support/daemon-program
 const CLI = path.join(import.meta.dirname, "../../../node_modules/@getpaseo/cli/bin/paseo");
 const PLUGIN = path.join(
   import.meta.dirname,
-  "../../../../crates/paseo-daemon/src/adapters/agent_hooks/paseo-terminal-activity.js",
+  "../../../../crates/corso-daemon/src/adapters/agent_hooks/paseo-terminal-activity.js",
 );
 const CLAUDE = ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "Notification", "PostToolUse"];
 const CODEX = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"];

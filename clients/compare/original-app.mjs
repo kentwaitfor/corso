@@ -90,7 +90,7 @@ export async function buildApp(source, exports, standIns = {}, screens = [], hid
       });
     },
   };
-  const folder = mkdtempSync(path.join(os.tmpdir(), "paseo-app-"));
+  const folder = mkdtempSync(path.join(os.tmpdir(), "corso-app-"));
   const outfile = path.join(folder, "app.mjs");
   await require("esbuild").build({
     stdin: {

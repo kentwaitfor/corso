@@ -1,5 +1,5 @@
 // Lets the original app draw its panel of a worktree's setup for made-up commands, opens and closes them, and writes down
-// what it shows after each step. The Rust client has to show the same: see paseo-workspaces/tests/worktree_setup.rs.
+// what it shows after each step. The Rust client has to show the same: see corso-workspaces/tests/worktree_setup.rs.
 //
 //   node record-worktree-setup.mjs <Paseo's source, at the version of the port> <file> [--stories 40] [--seed 1]
 

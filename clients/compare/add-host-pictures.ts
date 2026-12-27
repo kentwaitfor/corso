@@ -1,5 +1,5 @@
 // Opens the ways to add a host in the original app, saves pictures and writes down where everything is. The Rust client
-// has to look the same: see `add-host-pictures.rs` and the tests of `paseo-hosts-view`. No window opens, and nothing
+// has to look the same: see `add-host-pictures.rs` and the tests of `corso-hosts-view`. No window opens, and nothing
 // connects.
 //
 //   node add-host-pictures.ts <folder>

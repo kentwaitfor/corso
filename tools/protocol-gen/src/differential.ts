@@ -59,7 +59,7 @@ for (const seed of options.seed) {
   }
 }
 
-const run = spawnSync("cargo", ["run", "--quiet", "-p", "paseo-protocol", "--example", "check_lines"], {
+const run = spawnSync("cargo", ["run", "--quiet", "-p", "corso-protocol", "--example", "check_lines"], {
   cwd: new URL("../../../", import.meta.url).pathname,
   input: samples.map((sample) => `${sample.root}\t${sample.json}\n`).join(""),
   maxBuffer: 2 ** 31 - 1,

@@ -1,5 +1,5 @@
 // Goes through the first setup of the original app, saves pictures and writes down where everything is. The Rust client
-// has to look the same: see `setup-pictures.rs` and the tests of `paseo-setup-view`. No window opens, and no provider
+// has to look the same: see `setup-pictures.rs` and the tests of `corso-setup-view`. No window opens, and no provider
 // starts.
 //
 //   node setup-pictures.ts <folder>

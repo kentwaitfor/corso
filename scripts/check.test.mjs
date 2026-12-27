@@ -31,13 +31,13 @@ test("a crate outside the protocol leaves wire-schema and the other checks of pa
 
 test("the protocol crate and the lock file also call for wire-schema", () => {
   const expected = ["format", "lint", "test", "wire-schema", "daemon-random"];
-  assert.deepEqual(names(["crates/paseo-protocol/src/lib.rs"]), [...expected, ...CLIENT]);
-  assert.ok(CLIENT.every((name) => names(["crates/paseo-screen/src/lib.rs"]).includes(name)));
+  assert.deepEqual(names(["crates/corso-protocol/src/lib.rs"]), [...expected, ...CLIENT]);
+  assert.ok(CLIENT.every((name) => names(["crates/corso-screen/src/lib.rs"]).includes(name)));
   assert.deepEqual(names(["Cargo.lock"]), expected);
 });
 
 test("the clients have checks of their own", () => {
-  assert.deepEqual(names(["clients/paseo-client/src/lib.rs"]), CLIENT);
+  assert.deepEqual(names(["clients/corso-client/src/lib.rs"]), CLIENT);
   assert.deepEqual(names(["clients/Cargo.lock"]), CLIENT);
   assert.ok(names(["parity/package.json"]).includes("client-original"));
 });
@@ -46,7 +46,7 @@ test("the program with Chromium has checks of its own, and shares its messages w
   const browser = ["browser-format", "browser-lint"];
   assert.deepEqual(names(["browser/host/src/main.rs"]), browser);
   for (const shared of ["link", "surfaces"]) {
-    assert.deepEqual(names([`clients/paseo-browser-${shared}/src/lib.rs`]), [...CLIENT, ...browser]);
+    assert.deepEqual(names([`clients/corso-browser-${shared}/src/lib.rs`]), [...CLIENT, ...browser]);
   }
 });
 
@@ -119,8 +119,8 @@ test("on GitHub every check that builds the clients first gets the libraries tha
 test("a run loads only the build caches that its checks can use", () => {
   const caches = (changed) => cachesOf(choose(changed, { system: "linux" })).join(" ");
   assert.equal(caches(["docs/port-plan.md"]), "");
-  assert.equal(caches(["crates/paseo-daemon/src/main.rs"]), "daemon npm");
-  assert.equal(caches(["clients/paseo-ui/src/lib.rs"]), "clients npm");
+  assert.equal(caches(["crates/corso-daemon/src/main.rs"]), "daemon npm");
+  assert.equal(caches(["clients/corso-ui/src/lib.rs"]), "clients npm");
   assert.equal(caches(["parity/src/rules.ts"]), "daemon npm");
   assert.equal(caches(null), "clients daemon npm");
 });
