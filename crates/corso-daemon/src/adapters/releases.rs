@@ -8,7 +8,7 @@ use hyper::{Method, StatusCode};
 use serde_json::Value;
 use url::{Position, Url};
 
-use super::opencode::http::{Api, collect};
+use super::http::{Api, collect};
 use crate::providers::ProviderError;
 
 /// How often an answer may lead to another place, as in Node.

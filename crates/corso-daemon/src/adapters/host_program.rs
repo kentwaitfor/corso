@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use url::Url;
 
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 use crate::adapters::starting::Start;
 use crate::code_hosts::{Failure, Opened, Tool};
 

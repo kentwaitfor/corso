@@ -17,7 +17,7 @@ use corso_protocol::{
 };
 
 use super::unknown;
-use crate::agents::now;
+use crate::clock::now;
 use crate::connections::new_worktrees::{self, Goal, Place, Wish};
 use crate::connections::{Daemon, agent_requests, describe, naming, setup_requests};
 

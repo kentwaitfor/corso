@@ -13,7 +13,7 @@ use corso_terminals::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::record::ProcessId;
+use crate::adapters::processes::ProcessId;
 
 /// What changes when a message changes. Paseo's own workers have higher numbers, so the two never
 /// use each other's.

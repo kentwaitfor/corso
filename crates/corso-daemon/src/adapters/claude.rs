@@ -49,7 +49,8 @@ use self::replay::Replayed;
 use self::requests::Ask;
 use self::setup::Version;
 use super::installed::{self, Printed};
-use super::program::{self, Launch};
+use super::launch::Launch;
+use super::program::{for_agent, installed};
 use super::releases::Releases;
 use super::updater;
 use crate::adapters::starting::output_of;
@@ -271,7 +272,7 @@ impl Installed {
             return Ok(None);
         };
         let printed = output_of(launch.command().arg("--version"));
-        let printed = program::installed(NAME, printed.await)?;
+        let printed = installed(NAME, printed.await)?;
         Ok(printed.map(|printed| Self {
             program,
             version: Version::of_claude_itself(&format!(
@@ -332,7 +333,7 @@ impl Claude {
     }
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
-        let launch = self.launch.for_agent(&opening);
+        let launch = for_agent(&self.launch, &opening);
         let Opening {
             cwd,
             config,

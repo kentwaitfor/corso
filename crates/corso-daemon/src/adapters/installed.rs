@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
-use super::program::{Launch, command};
+use super::launch::{Launch, command};
 use crate::adapters::starting::Start;
 
 /// How long a program may take to print something short.

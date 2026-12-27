@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 
 use super::host_program::{HostProgram, opened, says_any};
 use super::kept::Kept;
-use super::program::Launch;
+use super::launch::Launch;
 use super::response::{self, Response};
 use crate::code_hosts::{AskedCheck, CodeHost, Failure, Opened, Place, Tool, Watching};
 

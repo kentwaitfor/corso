@@ -21,7 +21,7 @@ use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
 
 use crate::adapters::files::{read_optional, write_private};
-use crate::agents::now;
+use crate::clock::now;
 use crate::code_hosts::{AskedRequest, Failure, Pace, Pause};
 
 /// The first look waits a moment, so that one question can be about several pull requests.

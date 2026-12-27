@@ -10,8 +10,8 @@ use rustix::io::Errno;
 use rustix::process::test_kill_process;
 
 use super::link::{Link, Probed, probe};
-use super::processes::{Inspected, inspect};
 use super::record::{MARKER, Record, TerminalProgram};
+use crate::adapters::processes::{Inspected, inspect};
 
 /// `ps` tells the time without its zone, and the clock can have changed.
 const MARGIN: Duration = Duration::from_hours(2);
@@ -144,9 +144,9 @@ fn by_birth(recorded: Option<&str>, inspected: Inspected) -> Program {
 mod tests {
     use std::path::Path;
 
-    use super::super::record::ProcessId;
     use super::super::record::tests::record;
     use super::*;
+    use crate::adapters::processes::ProcessId;
 
     #[test]
     fn a_worker_that_does_not_listen_is_known_by_its_command() {

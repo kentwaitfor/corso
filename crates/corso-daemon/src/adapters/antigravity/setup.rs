@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::PROGRAM;
 use crate::adapters::installed::{self, Failure};
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 use crate::providers::ProviderError;
 
 /// Older ones keep models from programs that use this protocol.

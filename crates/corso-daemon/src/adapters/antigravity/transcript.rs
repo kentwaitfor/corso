@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use url::Url;
 
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 
 /// Longer lines are left out.
 const LONGEST_LINE: usize = 8 * 1024 * 1024;

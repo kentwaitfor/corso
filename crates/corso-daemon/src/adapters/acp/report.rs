@@ -13,7 +13,7 @@ use super::offer::Offer;
 use super::server::{Errors, Incoming, Server};
 use super::{Acp, abilities, leave, opened};
 use crate::adapters::installed::{Report, shortened};
-use crate::adapters::program::Launch;
+use crate::adapters::launch::Launch;
 use crate::providers::ProviderError;
 
 /// How long each step may take.

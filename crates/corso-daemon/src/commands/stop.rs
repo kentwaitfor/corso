@@ -13,8 +13,8 @@ use super::failure::Failure;
 use super::options::How;
 use super::{Outcome, PAUSE};
 use crate::adapters::lock_file::Instance;
+use crate::adapters::processes::{ProcessId, kill_tree};
 use crate::lifecycle::TerminalFate;
-use crate::terminal_worker::processes::{ProcessId, kill_tree};
 use crate::terminal_worker::{GRACE, reap};
 
 pub async fn stop(home: &Path, limit: Duration, how: How) -> Result<Outcome, Failure> {

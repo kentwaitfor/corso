@@ -14,10 +14,10 @@ use tokio::time::Instant;
 use super::super::child::lock;
 use super::follower::place;
 use super::history::{self, is_settled};
-use super::http::Failure;
 use super::talk::Talk;
 use super::timeline::{Step, Timeline, Voice};
 use super::wire::{Answer, End, Event, Kind, Message, Page, Session};
+use crate::adapters::http::Failure;
 use crate::providers::What;
 
 /// How long to wait for more news of a helper, and for more pieces of what it says.

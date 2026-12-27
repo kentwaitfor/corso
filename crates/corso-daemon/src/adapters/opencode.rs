@@ -10,7 +10,6 @@ mod details;
 mod follower;
 mod form;
 mod history;
-pub(super) mod http;
 mod images;
 mod link;
 mod mcp;
@@ -49,15 +48,16 @@ use uuid::Uuid;
 
 use self::bridge::Tools;
 use self::follower::Follower;
-use self::http::{Api, Failure};
 use self::link::Binding;
 use self::server::Server;
 use self::service::{Choice, Surroundings};
 use self::talk::{State, Talk};
 use self::timeline::{Step, Timeline};
 use super::child::lock;
+use super::http::{Api, Failure};
 use super::installed as program_text;
-use super::program::{Launch, installed};
+use super::launch::Launch;
+use super::program::{for_agent, installed};
 use super::updater;
 use crate::adapters::starting::output_of;
 use crate::providers::{
@@ -287,7 +287,7 @@ impl OpenCode {
     }
 
     async fn converse(&self, mut opening: Opening) -> Result<Opened, ProviderError> {
-        let environment = environment(&self.launch.for_agent(&opening));
+        let environment = environment(&for_agent(&self.launch, &opening));
         let servers = opening.config.tool_servers.take().unwrap_or_default();
         let tools = Tools::connect(servers, &opening.cwd, &environment).await?;
         let tools = Arc::new(tools);

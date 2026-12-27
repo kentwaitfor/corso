@@ -15,7 +15,7 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
-use super::program::command;
+use super::launch::command;
 use crate::adapters::starting::{Start, output_of};
 
 const LIMIT: Duration = Duration::from_secs(5);

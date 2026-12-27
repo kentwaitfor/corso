@@ -125,9 +125,10 @@ fn remove_all(place: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::super::record::tests::record;
-    use super::super::record::{ProcessId, path_of, write};
+    use super::super::record::{path_of, write};
     use super::*;
     use crate::adapters::files::TestFolder;
+    use crate::adapters::processes::ProcessId;
 
     #[test]
     fn a_program_keeps_its_name() {

@@ -10,7 +10,7 @@ use corso_protocol::{
 
 use super::Daemon;
 use super::outbox::Outbox;
-use crate::agents::now;
+use crate::clock::now;
 use crate::workspaces::OpenError;
 
 mod cloning;

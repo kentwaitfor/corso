@@ -24,7 +24,8 @@ use self::offer::Offer;
 use self::server::{Errors, Incoming, Refused, Server, failed};
 use self::talk::{Start, Talk, read_file, write_file};
 use super::installed;
-use super::program::Launch;
+use super::launch::Launch;
+use super::program::for_agent;
 use super::shapes::Shape::{self, Fields, Flag};
 use crate::providers::{Opened, Opening, Provider, ProviderError};
 
@@ -221,7 +222,7 @@ impl Acp {
     }
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
-        let launch = self.launch.for_agent(&opening);
+        let launch = for_agent(&self.launch, &opening);
         let Opening {
             cwd,
             config,

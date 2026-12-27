@@ -54,7 +54,8 @@ use self::setup::{Defaults, Offer, Preset, Version, some_choice};
 use self::skills::Skill;
 use super::child::{Refusal, lock};
 use super::installed;
-use super::program::Launch;
+use super::launch::Launch;
+use super::program::for_agent;
 use super::releases::Releases;
 use super::updater;
 use crate::adapters::starting::output_of;
@@ -399,7 +400,7 @@ impl Codex {
     }
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
-        let launch = self.launch.for_agent(&opening);
+        let launch = for_agent(&self.launch, &opening);
         let Opening {
             agent,
             cwd,

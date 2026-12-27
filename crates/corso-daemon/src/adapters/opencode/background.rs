@@ -8,8 +8,8 @@ use serde_json::Value;
 use tokio::sync::{Notify, watch};
 use tokio::time::timeout;
 
-use super::http::Api;
 use super::wire::{Kind, Message, Part, Progress, Shell};
+use crate::adapters::http::Api;
 use crate::providers::ProviderError;
 
 /// How long a command may take to end, and to go away after that.

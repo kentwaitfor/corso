@@ -12,8 +12,9 @@ use rustix::process::getuid;
 use sha2::{Digest, Sha256};
 use tokio::net::UnixListener;
 
-use super::record::{ProcessId, RecordId, folder, remove};
+use super::record::{RecordId, folder, remove};
 use crate::adapters::files;
+use crate::adapters::processes::ProcessId;
 
 /// How long the path of a socket can be.
 const LONGEST: usize = if cfg!(target_os = "linux") { 107 } else { 103 };

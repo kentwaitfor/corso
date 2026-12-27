@@ -11,7 +11,8 @@ use tokio::sync::mpsc;
 
 use super::prompts;
 use crate::adapters::child::{Refusal, lock};
-use crate::adapters::program::{self, End, How, Language, Launch, Line, Program};
+use crate::adapters::launch::{How, Launch};
+use crate::adapters::program::{self, End, Language, Line, Program};
 use crate::providers::ProviderError;
 
 /// As long as Paseo waits. A new conversation starts its tool servers first, which can take long.

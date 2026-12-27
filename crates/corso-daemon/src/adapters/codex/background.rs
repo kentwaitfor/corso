@@ -255,7 +255,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::adapters::program::Launch;
+    use crate::adapters::launch::Launch;
 
     /// A Codex with the threads "own" and "other". `$1` is what it says about the commands of the
     /// other one.

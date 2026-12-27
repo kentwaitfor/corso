@@ -7,7 +7,7 @@ use corso_core::program_updates::{Operation, Outcome, Piece, ProgramUpdate};
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::agents::now;
+use crate::clock::now;
 use crate::providers::Provider;
 use crate::updates::{Update, Updates};
 
