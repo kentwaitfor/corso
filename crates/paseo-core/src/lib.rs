@@ -10,6 +10,7 @@ pub mod files;
 pub mod git;
 pub mod hosts;
 pub mod icons;
+pub mod machines;
 pub mod names;
 pub mod pictures;
 pub mod program_updates;

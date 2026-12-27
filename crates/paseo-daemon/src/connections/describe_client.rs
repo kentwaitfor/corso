@@ -46,6 +46,7 @@ fn client(session: &Session, current: bool) -> DaemonSessionSummary {
         Proof::OwnerSocket => "local_credential",
         Proof::Header => "header_bearer",
         Proof::Hello => "password",
+        Proof::Key => "machine_key",
         Proof::None => "unprotected",
     };
     let device = Device::of(&visit);

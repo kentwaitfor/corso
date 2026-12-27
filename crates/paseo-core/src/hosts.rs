@@ -332,12 +332,17 @@ impl Hosts {
         }
     }
 
-    /// From now on the key says who the host is, and nothing secret has to be kept for it.
-    pub fn knows(&mut self, id: &HostId, key: HostKey) {
-        if let Ok(host) = self.find_mut(id) {
-            host.key = Some(key);
-            host.connection = host.connection.without_secrets();
-        }
+    /// From now on the key says who the host is, and nothing secret has to be kept for it. Returns whether that is
+    /// news.
+    pub fn knows(&mut self, id: &HostId, key: HostKey) -> bool {
+        let Ok(host) = self.find_mut(id) else {
+            return false;
+        };
+        let connection = host.connection.without_secrets();
+        let is_news = host.key.as_ref() != Some(&key)
+            || connection.secret_text() != host.connection.secret_text();
+        (host.key, host.connection) = (Some(key), connection);
+        is_news
     }
 }
 
@@ -411,7 +416,8 @@ mod tests {
         assert_eq!(add(noted, &owner), Err(HostError::Taken));
         assert_eq!(add(same(), &actor("other", false)), Ok(Added::New));
         // The password is gone by then, and whoever adds the host again still has it.
-        hosts.knows(&id("a"), HostKey("key".into()));
+        assert!(hosts.knows(&id("a"), HostKey("key".into())));
+        assert!(!hosts.knows(&id("a"), HostKey("key".into())));
         let kept = hosts.find(&id("a")).unwrap().connection.secret_text();
         assert_eq!(kept, "tcp://b:1");
         let again = hosts.add(same(), &owner, id("n"), "x".into());

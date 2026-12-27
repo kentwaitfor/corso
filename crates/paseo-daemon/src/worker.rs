@@ -15,6 +15,7 @@ use crate::adapters::equipped::{self, Door};
 use crate::adapters::leftovers::Leftovers;
 use crate::adapters::listening::{Address, Listener, without_delay};
 use crate::adapters::lock_file::Endpoints;
+use crate::adapters::machine_file::{self, MachineFile};
 use crate::adapters::owner_socket::{self, OwnerSocket};
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
@@ -31,6 +32,7 @@ use crate::connections::{
 use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Notice, Stopping, TerminalFate, begun};
+use crate::machines::KnownMachines;
 use crate::older_agents;
 use crate::passwords::Passwords;
 use crate::pushes::Pushes;
@@ -59,7 +61,17 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         started_at: format!("{:.3}", jiff::Timestamp::now()),
     };
     let server_id = identity.server_id.clone();
-    let passwords = Passwords::new(config.password)?;
+    let machine_file = MachineFile::new(&config.home);
+    let known_machines = machine_file.load();
+    if let Err(error) = &known_machines {
+        tracing::error!("Cannot read the known machines: {error:#}");
+    }
+    let known_machines = known_machines.ok();
+    let mark = known_machines
+        .as_ref()
+        .and_then(|known| known.mark().clone());
+    let passwords = Passwords::after(config.password, &mark)?;
+    let machine_keys = machine_file::own_keys(&config.home)?;
     let push_service = PushService::new(config.push_service.as_deref())
         .context("PASEO_PUSH_URL is not an address")?;
     git::limit(config.git);
@@ -185,8 +197,10 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             config.user_home.clone(),
             &identity.server_id,
             &identity.host_name,
+            machine_keys.clone(),
             Arc::clone(&updates),
         ),
+        machines: KnownMachines::new(machine_keys, machine_file, known_machines),
         updates,
         screens: Screens::default(),
         pushes: Pushes::load(&config.home, push_service),

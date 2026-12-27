@@ -4,6 +4,8 @@
 //! The relay passes messages on and must not be able to read, change, repeat or reorder them. The
 //! encryption that Paseo had before 0.13.0 let it repeat them, so it is left out here, and whoever
 //! offers nothing else is refused. In Paseo a setting can still allow it.
+//!
+//! Two daemons that connect directly use the same encryption, with keys on both sides.
 
 use std::fmt;
 
@@ -11,6 +13,7 @@ mod address;
 mod channel;
 mod handshake;
 mod keys;
+mod mutual;
 mod noise;
 mod offer;
 mod records;
@@ -19,6 +22,7 @@ pub use address::{Address, AddressError};
 pub use channel::{Channel, Received};
 pub use handshake::{Answer, ClientHandshake, Refused, accept};
 pub use keys::{DaemonKeys, PublicKey, WrongKey};
+pub use mutual::{Answering, Arrived, Calling, MachineKey, MachineKeys, Met, Unmet};
 pub use offer::{Offer, OfferError, Relay, RouteId};
 pub use records::longest_sealed_in;
 

@@ -26,6 +26,7 @@ mod keeping_requests;
 mod label_requests;
 mod lanes;
 mod lists;
+pub mod machine_door;
 pub mod merge_archives;
 mod more_addresses;
 mod naming;
@@ -84,7 +85,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Extension, Router};
@@ -105,6 +106,7 @@ use self::receiving::Receiving;
 use self::rights::Rights;
 use self::wire::{Incoming, Malformed, Wire};
 use crate::adapters::agent_hooks::AgentHooks;
+use crate::adapters::host_lines;
 use crate::agent_keys::AgentKeys;
 use crate::agents::Agents;
 use crate::catalogs::Known;
@@ -115,6 +117,7 @@ use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Stopping, TerminalFate, begun};
 use crate::live_diffs::LiveDiffs;
+use crate::machines::{KnownMachines, Stay};
 use crate::passwords::{Cut, Passwords};
 use crate::pushes::Pushes;
 use crate::schedules::Schedules;
@@ -192,8 +195,10 @@ pub struct Daemon {
     pub downloads: Downloads,
     pub lanes: Lanes,
     pub sessions: Sessions,
-    /// Daemons on other machines.
+    /// Daemons on other machines that this one uses.
     pub hosts: Arc<ConnectedHosts>,
+    /// Those that use this one.
+    pub machines: Arc<KnownMachines>,
     /// The address that clients reach.
     pub listen: String,
     pub more_addresses: MoreAddresses,
@@ -221,6 +226,7 @@ pub fn routes(daemon: Arc<Daemon>) -> Router {
         .route("/api/status", get(server_info::http_status))
         .route("/api/files/download", get(downloads::download))
         .route(agent_door::PATH, agent_door::route())
+        .route(machine_door::PATH, any(machine_door::open))
         .route(
             terminal_reports::PATH,
             terminal_reports::route().fallback(web_app::serve),
@@ -260,12 +266,18 @@ async fn open(
         via: None,
         user_agent: agent.and_then(|agent| Some(agent.to_str().ok()?.to_owned())),
     };
-    upgrade
+    let has_keys = host_lines::has_keys(&headers);
+    let mut response = upgrade
         .protocols(protocol)
         .max_message_size(wire::LARGEST)
         .max_frame_size(wire::LARGEST)
         .on_upgrade(move |socket| async move {
-            let serve = welcome(&daemon, socket, origin, password, cut, stopping);
+            let serve = async {
+                match has_keys {
+                    true => welcome_daemon(&daemon, socket, origin, cut, stopping).await,
+                    false => welcome(&daemon, socket, origin, password, cut, stopping).await,
+                }
+            };
             let over = async {
                 match ended {
                     Some(Extension(ended)) => ended.over().await,
@@ -279,7 +291,13 @@ async fn open(
                 },
                 () = over => {}
             }
-        })
+        });
+    if has_keys {
+        let (name, value) = host_lines::KEYS;
+        let headers = response.headers_mut();
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 /// Where a connection comes from.
@@ -298,6 +316,50 @@ struct Via {
     /// The client has no other rights than these.
     most: Rights,
     end: hosts::End,
+}
+
+/// Takes another daemon, which shows its key before anything else.
+async fn welcome_daemon(
+    daemon: &Arc<Daemon>,
+    mut socket: WebSocket,
+    origin: Origin,
+    mut cut: CutOff,
+    stopping: watch::Receiver<Option<TerminalFate>>,
+) -> Result<(), axum::Error> {
+    let greeting = async {
+        let answered = hosts::keyed::answer(&mut socket, &daemon.machines.keys).await?;
+        let Some((shown, channel)) = answered else {
+            return Ok(None);
+        };
+        let is_owner = origin.peer == Peer::Owner;
+        let admitted = daemon.machines.admit(shown, &daemon.passwords, is_owner);
+        Ok::<_, axum::Error>(Some((admitted.await, channel)))
+    };
+    let greeted = tokio::select! {
+        goodbye = cut.comes(None) => Err(goodbye),
+        greeted = tokio::time::timeout(HELLO_LIMIT, greeting) => {
+            greeted.map_err(|_| Goodbye::HELLO_TIMEOUT)
+        }
+    };
+    let (admitted, channel) = match greeted {
+        Err(goodbye) => return close(socket, goodbye).await,
+        Ok(greeted) => match greeted? {
+            None => return close(socket, Goodbye::INVALID_HELLO).await,
+            Some(greeted) => greeted,
+        },
+    };
+    let socket = hosts::keyed::decide(socket, channel, admitted.as_ref().map(drop)).await?;
+    match admitted {
+        Ok(stay) => {
+            cut.machine = Some(stay);
+            serve(daemon, socket, origin, Some(Proof::Key), cut, stopping).await
+        }
+        Err(refused) => {
+            let address = origin.address.map(tracing::field::display);
+            tracing::warn!(address, "Rejected another daemon: {refused}");
+            end(socket, None).await
+        }
+    }
 }
 
 /// Checks a password that came before the first message.
@@ -331,22 +393,49 @@ async fn welcome(
 }
 
 /// Ends a connection that came in without the password that counts now.
-struct CutOff(Option<watch::Receiver<Option<Cut>>>);
+struct CutOff {
+    passwords: Option<watch::Receiver<Option<Cut>>>,
+    /// For a daemon on another machine, which can be taken away.
+    machine: Option<Stay>,
+}
 
 impl CutOff {
     /// Nobody has to know the password on the user's own socket.
     fn new(daemon: &Daemon, peer: Peer) -> Self {
-        Self((peer != Peer::Owner).then(|| daemon.passwords.cuts()))
+        Self {
+            passwords: (peer != Peer::Owner).then(|| daemon.passwords.cuts()),
+            machine: None,
+        }
     }
 
     /// For a client whose connection depends on another one.
     fn never() -> Self {
-        Self(None)
+        Self {
+            passwords: None,
+            machine: None,
+        }
     }
 
     /// Returns when the connection has to end. `session` is `None` before the client is known.
     async fn comes(&mut self, session: Option<&str>) -> Goodbye {
-        while let Some(cuts) = &mut self.0
+        let Self { passwords, machine } = self;
+        let removed = async {
+            match machine {
+                Some(machine) => machine.is_over().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            goodbye = Self::other_password(passwords, session) => goodbye,
+            () = removed => Goodbye::REMOVED,
+        }
+    }
+
+    async fn other_password(
+        cuts: &mut Option<watch::Receiver<Option<Cut>>>,
+        session: Option<&str>,
+    ) -> Goodbye {
+        while let Some(cuts) = cuts
             && cuts.changed().await.is_ok()
         {
             let cut = cuts.borrow_and_update().clone();
@@ -390,6 +479,10 @@ impl Goodbye {
     const WRONG_ROUTE: Self = Self {
         code: 1008,
         reason: "Invalid host routing frame",
+    };
+    const REMOVED: Self = Self {
+        code: 4401,
+        reason: "Access removed",
     };
     const SECOND_HELLO: Self = Self {
         code: 4002,

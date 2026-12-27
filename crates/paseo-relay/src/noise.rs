@@ -1,5 +1,5 @@
 //! The handshake `Noise_NK_25519_ChaChaPoly_SHA256`: the client knows the daemon's key from the
-//! pairing link, and the daemon does not know the client.
+//! pairing link, and the daemon does not know the client. For two daemons it is the pattern `XX`.
 
 use snow::params::{CipherChoice, DHChoice, HashChoice, NoiseParams};
 use snow::resolvers::{CryptoResolver, DefaultResolver};
@@ -10,20 +10,22 @@ use crate::Random;
 use crate::keys::{DaemonKeys, PublicKey};
 
 const NAME: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
+const MUTUAL: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
 /// Ties the keys to this use of them.
 const PROLOGUE: &[u8] = b"paseo-relay-e2ee/1";
+const MUTUAL_PROLOGUE: &[u8] = b"paseo-rs-daemons/1";
 /// What the authentication adds to a message.
 pub const TAG: usize = 16;
 /// The longest message with its tag.
 pub const LONGEST: usize = 65535;
 
 pub fn client(daemon: &PublicKey, random: Random) -> Result<HandshakeState, Error> {
-    let builder = builder(random)?.prologue(PROLOGUE)?;
+    let builder = builder(NAME, random)?.prologue(PROLOGUE)?;
     builder.remote_public_key(&daemon.0)?.build_initiator()
 }
 
 pub fn daemon(keys: &DaemonKeys, random: Random) -> Result<HandshakeState, Error> {
-    let builder = builder(random)?.prologue(PROLOGUE)?;
+    let builder = builder(NAME, random)?.prologue(PROLOGUE)?;
     builder.local_private_key(&keys.secret)?.build_responder()
 }
 
@@ -36,8 +38,23 @@ pub fn public_key(secret: &[u8; 32]) -> PublicKey {
     PublicKey(public)
 }
 
-fn builder(random: Random) -> Result<Builder<'static>, Error> {
-    let name: NoiseParams = NAME.parse()?;
+/// Which side of a connection between two daemons this is.
+pub enum Role {
+    Calls,
+    Answers,
+}
+
+pub fn mutual(keys: &DaemonKeys, role: Role, random: Random) -> Result<HandshakeState, Error> {
+    let builder = builder(MUTUAL, random)?.prologue(MUTUAL_PROLOGUE)?;
+    let builder = builder.local_private_key(&keys.secret)?;
+    match role {
+        Role::Calls => builder.build_initiator(),
+        Role::Answers => builder.build_responder(),
+    }
+}
+
+fn builder(name: &str, random: Random) -> Result<Builder<'static>, Error> {
+    let name: NoiseParams = name.parse()?;
     Ok(Builder::with_resolver(name, Box::new(Parts(random))))
 }
 

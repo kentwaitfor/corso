@@ -18,6 +18,7 @@ mod import;
 mod installations;
 mod lifecycle;
 mod live_diffs;
+mod machines;
 mod older_agents;
 mod open_files;
 mod passwords;

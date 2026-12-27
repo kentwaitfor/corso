@@ -5,6 +5,7 @@ mod budget;
 mod calls;
 mod channels;
 mod frames;
+pub mod keyed;
 mod link;
 mod route;
 
@@ -14,11 +15,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use paseo_core::hosts::{Actor, Added, Change, Host, HostError, HostId, Hosts, NewHost, Trouble};
+use paseo_core::hosts::{
+    Actor, Added, Change, Host, HostError, HostId, HostKey, Hosts, NewHost, Trouble,
+};
 use paseo_protocol::{
     DaemonPermission, HostDirectory, HostDirectorySelf, HostSummary, HostSummaryError,
     HostSummarySource, HostSummaryStatus as Status,
 };
+use paseo_relay::MachineKeys;
 use thiserror::Error;
 use tokio::sync::Semaphore;
 use tokio::task::AbortHandle;
@@ -80,6 +84,7 @@ pub struct ConnectedHosts {
     user_home: PathBuf,
     server: String,
     label: String,
+    keys: MachineKeys,
     updates: Arc<Updates>,
     held: Arc<Budget>,
     places: Arc<Semaphore>,
@@ -127,6 +132,7 @@ impl ConnectedHosts {
         user_home: PathBuf,
         server: &str,
         label: &str,
+        keys: MachineKeys,
         updates: Arc<Updates>,
     ) -> Arc<Self> {
         let file = HostFile::new(home);
@@ -139,6 +145,7 @@ impl ConnectedHosts {
             user_home,
             server: server.into(),
             label: label.into(),
+            keys,
             updates,
             held: Budget::new(HELD),
             places: Arc::new(Semaphore::new(ROUTES)),
@@ -301,21 +308,27 @@ impl ConnectedHosts {
         let card = Card {
             client: format!("host-link-{}-{id}", self.server),
             label: self.label.clone(),
+            keys: self.keys.clone(),
         };
         // Hosts that are away and hosts that are not fit for this are asked again at a pace of their own.
         let (mut lost, mut unfit) = (0, 0);
         loop {
-            let Ok(target) = self.known().host(&id).map(|host| host.connection.clone()) else {
+            let Ok(host) = self.known().host(&id).cloned() else {
                 return;
             };
-            let met = meet(target.target(), &self.user_home, &card).await;
+            let target = host.connection.target();
+            let met = meet(target, host.key.as_ref(), &self.user_home, &card).await;
             let (trouble, tries) = match met {
+                Err(Trouble::Itself) => (self.met_itself(&id, number), &mut lost),
                 Err(trouble) => (trouble, &mut lost),
                 Ok(met) => {
                     lost = 0;
-                    let info = met.info.clone();
+                    let (info, key) = (met.info.clone(), met.key.clone());
+                    if key.is_none() {
+                        tracing::info!(registration = %id, "Connected host has no key to show");
+                    }
                     let (link, work) = Link::new(met, Arc::clone(&self.held));
-                    match self.accept(&id, number, info, &link) {
+                    match self.accept(&id, number, info, key, &link) {
                         Err(trouble) => (trouble, &mut unfit),
                         Ok(()) => {
                             unfit = 0;
@@ -346,12 +359,29 @@ impl ConnectedHosts {
         }
     }
 
+    /// The address leads back here.
+    fn met_itself(&self, id: &HostId, number: u64) -> Trouble {
+        let mut known = self.known();
+        let known = &mut *known;
+        if known.line(id, number).is_some()
+            && let Some(mut hosts) = known.hosts.clone()
+        {
+            match hosts.met(id, &self.server) {
+                Ok(true) => drop(self.save(known, hosts)),
+                Ok(false) => {}
+                Err(trouble) => return trouble,
+            }
+        }
+        Trouble::Itself
+    }
+
     /// Takes the daemon that answered, if it is the right one.
     fn accept(
         &self,
         id: &HostId,
         number: u64,
         info: Info,
+        key: Option<HostKey>,
         link: &Arc<Link>,
     ) -> Result<(), Trouble> {
         let unsaved = |_| Trouble::Unreachable;
@@ -361,7 +391,11 @@ impl ConnectedHosts {
             return Err(Trouble::Unreachable);
         }
         let mut hosts = known.hosts.clone().ok_or(Trouble::Unreachable)?;
-        if hosts.met(id, &info.server)? {
+        let mut is_news = hosts.met(id, &info.server)?;
+        if let Some(key) = key {
+            is_news |= hosts.knows(id, key);
+        }
+        if is_news {
             // It stays known also if it cannot be used.
             self.save(known, hosts.clone()).map_err(unsaved)?;
         }
@@ -538,7 +572,14 @@ mod tests {
         let file = folder.0.join("hosts.json");
         std::fs::write(&file, "{").unwrap();
         let home = folder.0.clone();
-        let hosts = ConnectedHosts::load(&folder.0, home, "s", "h", Arc::default());
+        let hosts = ConnectedHosts::load(
+            &folder.0,
+            home,
+            "s",
+            "h",
+            MachineKeys::make(rand::fill),
+            Arc::default(),
+        );
         let owner = Actor {
             source: "owner".into(),
             manages: true,
@@ -553,7 +594,14 @@ mod tests {
     async fn a_host_is_there_until_it_is_removed() {
         let folder = TestFolder::new();
         let home = folder.0.clone();
-        let hosts = ConnectedHosts::load(&folder.0, home, "s", "h", Arc::default());
+        let hosts = ConnectedHosts::load(
+            &folder.0,
+            home,
+            "s",
+            "h",
+            MachineKeys::make(rand::fill),
+            Arc::default(),
+        );
         let actor = |source: &str, manages| Actor {
             source: source.into(),
             manages,

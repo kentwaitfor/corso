@@ -1427,7 +1427,12 @@ paseo plugins/tailscale-funnel/
 ours  crates/paseo-core/src/hosts*
 ours  crates/paseo-daemon/src/adapters/host_file.rs
 ours  crates/paseo-daemon/src/adapters/host_lines.rs
+ours  crates/paseo-core/src/machines.rs
+ours  crates/paseo-daemon/src/adapters/machine_file.rs
+ours  crates/paseo-daemon/src/commands/machines.rs
 ours  crates/paseo-daemon/src/connections/host_requests.rs
+ours  crates/paseo-daemon/src/connections/machine_door.rs
+ours  crates/paseo-daemon/src/machines.rs
 ours  crates/paseo-daemon/src/connections/hosts*
 
 ### Languages
