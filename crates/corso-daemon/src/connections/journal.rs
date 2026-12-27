@@ -15,9 +15,10 @@ use serde_json::json;
 use tracing::field::debug;
 
 use super::describe_agent;
-use super::sessions::{SESSION, Session};
-use crate::agents::AgentError;
+use super::sessions::{SESSION, Session, Sessions};
+use crate::agents::{AgentError, journal as agent_log};
 use crate::log_values::Json;
+use crate::updates::{Update, Updates};
 
 /// How much of a message to an agent the log shows, in letters as JavaScript counts them.
 const START_OF_TEXT: usize = 80;
@@ -514,6 +515,64 @@ pub fn has_workspaces(session: &Session, answer: &FetchWorkspacesResponseMessage
         payload = ?Json(&payload),
         "fetch_workspaces_response_ready"
     );
+}
+
+/// Follows what all agents do, whether or not a client looks at them.
+pub fn follow(updates: &Updates, sessions: Sessions) {
+    updates.listen(move |update| {
+        if tracing::enabled!(tracing::Level::TRACE) {
+            told(update, &sessions);
+        }
+        true
+    });
+}
+
+/// Each client gets a line of its own. As in Paseo, that is before anybody looks at what it wants.
+fn told(update: &Update, sessions: &Sessions) {
+    match update {
+        Update::Agent(agent) | Update::AsSaved(agent) => {
+            agent_log::shows(agent);
+            for session in sessions.all() {
+                say!(
+                    trace,
+                    session,
+                    agentId = agent.id,
+                    provider = agent.provider,
+                    providerSessionId = Some(&*agent.session.id).filter(|id| !id.is_empty()),
+                    turnId = agent.turn().map(|turn| &*turn.id),
+                    lifecycle = ?Json(agent.status()),
+                    "agent.session.forward_update"
+                );
+            }
+        }
+        Update::Stream(news) => {
+            let Ok(told) = describe_agent::stream(news, None, true) else {
+                return;
+            };
+            let told = &told.payload;
+            let place = json!({
+                "seq": told.seq,
+                "epoch": told.epoch,
+                "timestamp": told.timestamp,
+            });
+            let (turn, event) = (news.turn.as_deref(), json!(told.event));
+            agent_log::tells(&news.agent, &news.provider, turn, &place, &event);
+            for session in sessions.all() {
+                say!(
+                    trace,
+                    session,
+                    agentId = news.agent,
+                    provider = news.provider,
+                    turnId = turn,
+                    seq = told.seq,
+                    epoch = told.epoch,
+                    event = ?Json(&event),
+                    "agent.session.forward_stream"
+                );
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The start of a message, cut as in Paseo. Half of a letter at the end is left out.
