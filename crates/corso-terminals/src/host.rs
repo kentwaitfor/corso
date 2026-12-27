@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 use corso_screen::{Palette, Size};
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
+use tokio::sync::watch;
 
 use crate::activity::{Activity, Reported};
 use crate::command;
@@ -101,6 +102,7 @@ pub enum CannotStart {
 pub struct Host {
     starter: Starter,
     listener: Listener,
+    is_behind: watch::Receiver<bool>,
     /// With those that are closed while their programs still end.
     terminals: Arc<Mutex<Vec<Arc<Terminal>>>>,
 }
@@ -122,10 +124,17 @@ impl Started {
 }
 
 impl Host {
-    pub fn new(starter: Starter, listener: impl Fn(News) + Send + Sync + 'static) -> Self {
+    /// The terminals take no more output from their programs while `is_behind` says that the
+    /// listener has not passed on enough of it. The programs wait then.
+    pub fn new(
+        starter: Starter,
+        listener: impl Fn(News) + Send + Sync + 'static,
+        is_behind: watch::Receiver<bool>,
+    ) -> Self {
         Self {
             starter,
             listener: Arc::new(listener),
+            is_behind,
             terminals: Arc::default(),
         }
     }
@@ -192,8 +201,9 @@ impl Host {
             Terminal::new(opened, pty, child, request.size, request.palette, title);
         let terminal = Arc::new(terminal);
         let (terminals, running_terminal) = (Arc::clone(&self.terminals), Arc::clone(&terminal));
+        let is_behind = self.is_behind.clone();
         tokio::spawn(async move {
-            running_terminal.run(running).await;
+            running_terminal.run(running, is_behind).await;
             lock(&terminals).retain(|one| !Arc::ptr_eq(one, &running_terminal));
         });
         tokio::time::sleep(PROMPT).await;
