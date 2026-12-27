@@ -1088,6 +1088,7 @@ dependencies = [
  "ashpd 0.13.13",
  "corso-client",
  "corso-composer",
+ "corso-content",
  "corso-diagnostics",
  "corso-help-view",
  "corso-hosts",
@@ -1360,6 +1361,7 @@ dependencies = [
 name = "corso-diagnostics"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "corso-content",
  "regex",
  "serde_json",
 ]

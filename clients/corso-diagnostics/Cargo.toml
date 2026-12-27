@@ -10,4 +10,5 @@ publish.workspace = true
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
 
 [dev-dependencies]
+corso-content = { path = "../corso-content" }
 serde_json = "1"

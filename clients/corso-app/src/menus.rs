@@ -1,6 +1,7 @@
 //! The menu bar of macOS. Its keys are the system's own: a page of the app hears them first, as in
 //! Paseo, and the menu only gets what is left.
 
+use corso_content::own::NAME;
 use gpui::{
     Action, App, KeyBinding, Keystroke, Menu, MenuItem, OsAction, SystemMenuType, Window, actions,
 };
@@ -84,16 +85,16 @@ fn keep_one_full_screen() {
 fn menus() -> [Menu; 4] {
     [
         // macOS shows the name of the app instead.
-        Menu::new("Corso").items([
-            MenuItem::action("About Corso", About),
+        Menu::new(NAME).items([
+            MenuItem::action(format!("About {NAME}"), About),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide Corso", Hide),
+            MenuItem::action(format!("Hide {NAME}"), Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::action("Show All", ShowAll),
             MenuItem::separator(),
-            MenuItem::action("Quit Corso", Quit),
+            MenuItem::action(format!("Quit {NAME}"), Quit),
         ]),
         Menu::new("Edit").items([
             MenuItem::os_action("Undo", Undo, OsAction::Undo),
