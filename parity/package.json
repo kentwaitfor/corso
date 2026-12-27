@@ -31,5 +31,8 @@
     "@types/ws": "8.18.1",
     "playwright": "1.63.0",
     "typescript": "5.9.2"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }
