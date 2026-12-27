@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 
@@ -10,6 +11,7 @@ use axum::Error;
 use axum::body::Bytes;
 use axum::extract::ws::Message;
 use futures_util::future::BoxFuture;
+use futures_util::task::AtomicWaker;
 use futures_util::{Sink, Stream, sink};
 use paseo_protocol::{
     ClientFrame, HostsLinkAck, HostsLinkOpenRequest, HostsLinkOpenResponse,
@@ -17,7 +19,7 @@ use paseo_protocol::{
     SessionOutboundMessage, decode, encode,
 };
 use serde_json::{Map, Value, json};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 use uuid::Uuid;
 
 use super::frames::{self, Passed};
@@ -51,6 +53,50 @@ struct Channel {
     feed: mpsc::UnboundedSender<Message>,
     greeted: bool,
     window: Option<Arc<Window>>,
+    turns: Arc<Turns>,
+}
+
+/// Keeps the messages of all channels and of the connection itself in the order in which they came. A channel gets its
+/// turn for each message, and the connection goes on when the channel has done all that it can do without waiting.
+#[derive(Default)]
+struct Turns {
+    asked: AtomicU64,
+    channel: AtomicWaker,
+    done: watch::Sender<u64>,
+}
+
+impl Turns {
+    /// Returns when the channel had its turn, or when it is over.
+    async fn give(self: Arc<Self>) {
+        let turn = self.asked.fetch_add(1, Ordering::AcqRel) + 1;
+        let mut done = self.done.subscribe();
+        self.channel.wake();
+        // The sender is here, so this always works.
+        let _ = done.wait_for(|done| *done >= turn).await;
+    }
+
+    /// Works for the channel. Nobody waits for it once it is over.
+    async fn take(&self, work: impl Future<Output = ()>) {
+        let _over = Over(self);
+        let mut work = std::pin::pin!(work);
+        std::future::poll_fn(|context| {
+            self.channel.register(context.waker());
+            let turn = self.asked.load(Ordering::Acquire);
+            let worked = work.as_mut().poll(context);
+            self.done.send_replace(turn);
+            worked
+        })
+        .await;
+    }
+}
+
+/// Also when a channel ends in a panic.
+struct Over<'a>(&'a Turns);
+
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        self.0.done.send_replace(u64::MAX);
+    }
 }
 
 /// What the client behind the other daemon did not take yet.
@@ -128,6 +174,7 @@ impl Channels {
         let counts = request.flow_control == Some(true);
         let window = counts.then(|| Arc::new(Window::new()));
         let (feed, comes) = mpsc::unbounded_channel();
+        let turns = Arc::new(Turns::default());
         let id = Uuid::new_v4().to_string();
         {
             let mut all = self.0.all();
@@ -139,6 +186,7 @@ impl Channels {
                 feed,
                 greeted: false,
                 window: window.clone(),
+                turns: Arc::clone(&turns),
             };
             all.insert(id.clone(), channel);
         }
@@ -154,7 +202,8 @@ impl Channels {
             end: end.clone(),
         };
         let socket = ChannelSocket::new(comes, end, window);
-        tokio::spawn(attend(Arc::clone(daemon), socket, via, visit.proof));
+        let work = attend(Arc::clone(daemon), socket, via, visit.proof);
+        tokio::spawn(async move { turns.take(work).await });
         let answer = HostsLinkOpenResponse {
             r#type: Default::default(),
             payload: HostsLinkOpenResponsePayload {
@@ -170,7 +219,7 @@ impl Channels {
 
     /// Takes a message for a channel. Gives it back if there is no such channel.
     pub async fn take(&self, id: &str, passed: Passed) -> Result<(), Passed> {
-        let wrong = {
+        let taken = {
             let mut all = self.0.all();
             let Some(channel) = all.get_mut(id) else {
                 return Err(passed);
@@ -188,12 +237,15 @@ impl Channels {
             match message {
                 Ok(message) => {
                     let _ = channel.feed.send(message);
-                    return Ok(());
+                    Ok(Arc::clone(&channel.turns))
                 }
-                Err(wrong) => wrong,
+                Err(wrong) => Err(wrong),
             }
         };
-        self.end(id).now(1008, wrong).await;
+        match taken {
+            Ok(turns) => turns.give().await,
+            Err(wrong) => self.end(id).now(1008, wrong).await,
+        }
         Ok(())
     }
 
@@ -584,6 +636,51 @@ mod tests {
         assert_eq!(refused.code, "unsupported_capability");
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_comes_first_is_answered_first() {
+        let folder = TestFolder::new();
+        let daemon = Arc::new(daemon(&folder).await);
+        let (channels, mut inbox) = channels(Session::of("link"));
+        let id = opened(&channels, &daemon, &mut inbox).await;
+        let hello = json!({
+            "type": "hello", "clientId": "c", "clientType": "cli", "protocolVersion": 1,
+        });
+        channels
+            .take(&id, Passed::Text(hello.to_string()))
+            .await
+            .unwrap();
+        heard(&mut inbox).await;
+        for round in 0..100 {
+            let ping = Passed::Text(r#"{"type":"ping"}"#.into());
+            channels.take(&id, ping).await.unwrap();
+            // The answer is there before the connection gets to its next message.
+            let answer = heard(&mut inbox).now_or_never();
+            let answer = answer.unwrap_or_else(|| panic!("{round}"));
+            let data = &answer["message"]["payload"]["data"];
+            assert_eq!(*data, r#"{"type":"pong"}"#);
+        }
+        channels.close(&close("one")).await;
+    }
+
+    #[tokio::test]
+    async fn a_channel_that_waits_or_ends_holds_nobody_up() {
+        let turns = Arc::new(Turns::default());
+        let channel = Arc::clone(&turns);
+        let (end, ended) = oneshot::channel::<()>();
+        let working = tokio::spawn(async move {
+            channel
+                .take(async {
+                    let _ = ended.await;
+                })
+                .await;
+        });
+        Arc::clone(&turns).give().await;
+        Arc::clone(&turns).give().await;
+        end.send(()).unwrap();
+        working.await.unwrap();
+        turns.give().await;
+    }
+
     /// A channel without the daemon behind it.
     fn bare(channels: &Channels, id: &str) -> ChannelSocket {
         let (feed, comes) = mpsc::unbounded_channel();
@@ -593,6 +690,7 @@ mod tests {
             feed,
             greeted: true,
             window: window.clone(),
+            turns: Arc::default(),
         };
         channels.0.all().insert(id.into(), channel);
         ChannelSocket::new(comes, channels.end(id), window)

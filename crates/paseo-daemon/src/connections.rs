@@ -748,7 +748,8 @@ async fn write(
         }
         Ok(())
     };
-    let written = tokio::try_join!(ready, departures.go(out));
+    // In this order, so that a message goes out in the same turn in which it gets ready.
+    let written = tokio::try_join!(biased; ready, departures.go(out));
     if written.is_err() {
         // Nobody takes what still comes.
         queue.close();
