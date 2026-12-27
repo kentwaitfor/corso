@@ -1,5 +1,5 @@
 // Switches between random workspaces with the parts of the original app that do it, and writes down what one can switch
-// to and what opens. The Rust client has to do the same: see paseo-workspaces/tests/switched.rs.
+// to and what opens. The Rust client has to do the same: see corso-workspaces/tests/switched.rs.
 //
 //   node record-switcher.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 

@@ -4,7 +4,7 @@
 //   node record-links.mjs <file> [--stories 60] [--seed 1]
 //
 // The Rust side reads it with
-//   PASEO_LINKS=<file> cargo test -p paseo-terminal --test links -- --ignored
+//   PASEO_LINKS=<file> cargo test -p corso-terminal --test links -- --ignored
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

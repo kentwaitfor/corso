@@ -23,7 +23,7 @@ home is `~/.paseo-rs`, at `127.0.0.1:6869`. Tests use temporary folders and port
 - Split the work by domain. A domain does not depend on another one, on GPUI, or on any vendor or storage.
 - Add a port only where there are two or more real implementations, or where a test needs a stand-in.
 - Match Paseo 0.22.4 first, faults included. Improve in a separate, later change.
-- Never edit `crates/paseo-protocol/src/generated` by hand. Use `tools/protocol-gen`.
+- Never edit `crates/corso-protocol/src/generated` by hand. Use `tools/protocol-gen`.
 - Do not copy code from Zed's GPL crates. Record adapted code in `THIRD_PARTY_NOTICES.md`.
 
 ## Providers

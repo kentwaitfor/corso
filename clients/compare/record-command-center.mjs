@@ -1,5 +1,5 @@
 // Types and turns in the command center with the parts of the original app that decide what is listed, and writes down
-// the lines and the marked row. The Rust client has to do the same: see paseo-command-center/tests/listed.rs.
+// the lines and the marked row. The Rust client has to do the same: see corso-command-center/tests/listed.rs.
 //
 //   node record-command-center.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 

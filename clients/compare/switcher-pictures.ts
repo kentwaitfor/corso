@@ -2,7 +2,7 @@
 //
 //   node switcher-pictures.ts <folder>
 //
-// The example `switcher-pictures` of paseo-workspaces-view draws ours with the same names.
+// The example `switcher-pictures` of corso-workspaces-view draws ours with the same names.
 
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +16,7 @@ const [folder] = process.argv.slice(2);
 if (!folder) throw new Error("Usage: node switcher-pictures.ts <folder>");
 mkdirSync(folder, { recursive: true });
 
-const tests = path.join(import.meta.dirname, "../paseo-workspaces-view/tests");
+const tests = path.join(import.meta.dirname, "../corso-workspaces-view/tests");
 const read = (name: string) => JSON.parse(readFileSync(path.join(tests, name), "utf8"));
 const { now, projects, workspaces } = read("original-places.json");
 const { branches, looks } = read("switched-looks.json");

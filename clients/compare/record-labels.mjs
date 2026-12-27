@@ -1,5 +1,5 @@
 // Follows random labels of workspaces with the original app, and chooses some for a workspace, and writes down what it
-// has and shows after each step. The Rust client has to have the same: see paseo-workspaces/tests/labels.rs.
+// has and shows after each step. The Rust client has to have the same: see corso-workspaces/tests/labels.rs.
 //
 //   node record-labels.mjs <Paseo's source, at the version of the port> <file> [--stories 60] [--seed 1]
 
@@ -30,7 +30,7 @@ const some = (all, share) => all.filter(() => often(share));
 
 /**
  * Several ways to write some of them, with every kind of space. None has an accent, because ours does not sort those as
- * a browser does: see paseo-workspaces/src/collation.rs.
+ * a browser does: see corso-workspaces/src/collation.rs.
  */
 const NAMES = [
   "Urgent", "urgent", " URGENT ", "Needs review", "needs\u00a0 review", "Needs\ufeffreview", "emile",

@@ -26,7 +26,7 @@ embedded in other programs, as xterm.js is, and that it needs no build tools bey
   their own words. rio-vt sits behind that in an adapter, and none of its types appear outside of it.
 - **The version is pinned exactly**, with its default features off. An update is its own pull request and has to pass
   the comparison below.
-- **The port puts the engine right from the outside.** One crate, `crates/paseo-screen`, wraps rio-vt for the daemon and
+- **The port puts the engine right from the outside.** One crate, `crates/corso-screen`, wraps rio-vt for the daemon and
   the clients. It decides which queries are answered and how, and writes the saved terminal. It also gives the result of
   0.22.4 where rio-vt alone gives another one: for clearing the screen, wrapping lines anew after a resize, the width
   of emoji, tabs, origin mode, and inserting and deleting lines. It works around one plain fault in rio-vt as well:
@@ -79,7 +79,7 @@ scripts, lone combining marks, characters without width, the soft hyphen, and ch
 
 - The check `terminal-screen` runs the 71 scenarios through the engine and compares replies, titles, saved terminals and
   screens with what 0.22.4 gave. All of them have to be the same.
-- `rio_vt` is named only in `crates/paseo-screen`.
+- `rio_vt` is named only in `crates/corso-screen`.
 - `Cargo.toml` pins the version with `=` and turns the default features off.
 
 ### What the trial showed

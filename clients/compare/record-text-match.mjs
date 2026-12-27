@@ -1,5 +1,5 @@
 // Looks for random words in random texts with the original's own search, and writes down how well they fit. The Rust
-// client has to say the same: see paseo-text-match/tests/found.rs.
+// client has to say the same: see corso-text-match/tests/found.rs.
 //
 //   node record-text-match.mjs <Paseo's source, at the version of the port> <file> [--stories 300] [--seed 1]
 

@@ -1,8 +1,8 @@
 // Writes down how the original app reads random texts for "Remote SSH" and random kept connections of
-// that kind, and what it gives to `ssh`, for the tests of paseo-hosts and paseo-client. That code is
+// that kind, and what it gives to `ssh`, for the tests of corso-hosts and corso-client. That code is
 // in no package, so this needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-ssh.mjs <clone> [--stories 400] [--seed 1] > ../paseo-hosts/tests/original-ssh.jsonl
+//   node record-ssh.mjs <clone> [--stories 400] [--seed 1] > ../corso-hosts/tests/original-ssh.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";

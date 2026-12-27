@@ -4,7 +4,7 @@
 //
 // The port speaks only the newer encryption, also if `requireProtectedSecurity` is `false`. The maintainer decided that.
 // So clients use the newer one here, except where a test is about refusing the older one. The test of an unsupported key
-// is about the older one, and `crates/paseo-relay` has it for the newer one. The test of connected hosts belongs to a
+// is about the older one, and `crates/corso-relay` has it for the newer one. The test of connected hosts belongs to a
 // later phase.
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";

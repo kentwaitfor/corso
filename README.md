@@ -12,24 +12,24 @@ Early. There is nothing to install or use yet. So far the repository holds:
 
 | Folder | What it is |
 | --- | --- |
-| `crates/paseo-core` | The rules for agents, timelines, projects and workspaces, without any provider or storage |
-| `crates/paseo-daemon` | The daemon, so far with agents on Claude and Codex |
-| `crates/paseo-highlight` | Which part of code is what, and its colors, for the daemon and the clients. Languages are still being added |
-| `crates/paseo-protocol` | The messages between Paseo's clients and daemon, as Rust types |
-| `clients/paseo-client` | The rules for a client's connection to a daemon, without any network or interface |
-| `clients/paseo-content` | What the clients show and copy of markdown, and which links are in it, without drawing it |
-| `clients/paseo-hosts` | What a person types to reach a daemon, and the daemons that the app knows, without any interface |
-| `clients/paseo-hosts-view` | The form for a direct connection to a daemon |
-| `clients/paseo-network` | The same connection over real WebSockets, on Mac, Linux, iOS and in the browser |
-| `clients/paseo-own-daemon` | Starts the desktop app's own daemon, and knows which one the app may stop. The app does not use it yet |
-| `clients/paseo-second-start` | What happens when the desktop app is started while it runs. The app does not use it yet |
-| `clients/paseo-settings` | What a person chose for the app, as Paseo keeps it, without any interface |
-| `clients/paseo-settings-view` | The settings, drawn. Only the choice of a theme works yet |
-| `clients/paseo-ui` | The interface, drawn with GPUI: themes, names for elements, screens, chat text, and a driver for its tests |
-| `clients/paseo-app` | The app for Mac, Linux, iOS and the browser |
-| `clients/paseo-terminal` | What a terminal of the clients does: keys, mouse reports, its size, following the daemon, and what to draw where |
-| `clients/paseo-terminal-view` | Draws a terminal with GPUI |
-| `clients/paseo-browser-link` | What the app and the program that runs Chromium say to each other |
+| `crates/corso-core` | The rules for agents, timelines, projects and workspaces, without any provider or storage |
+| `crates/corso-daemon` | The daemon, so far with agents on Claude and Codex |
+| `crates/corso-highlight` | Which part of code is what, and its colors, for the daemon and the clients. Languages are still being added |
+| `crates/corso-protocol` | The messages between Paseo's clients and daemon, as Rust types |
+| `clients/corso-client` | The rules for a client's connection to a daemon, without any network or interface |
+| `clients/corso-content` | What the clients show and copy of markdown, and which links are in it, without drawing it |
+| `clients/corso-hosts` | What a person types to reach a daemon, and the daemons that the app knows, without any interface |
+| `clients/corso-hosts-view` | The form for a direct connection to a daemon |
+| `clients/corso-network` | The same connection over real WebSockets, on Mac, Linux, iOS and in the browser |
+| `clients/corso-own-daemon` | Starts the desktop app's own daemon, and knows which one the app may stop. The app does not use it yet |
+| `clients/corso-second-start` | What happens when the desktop app is started while it runs. The app does not use it yet |
+| `clients/corso-settings` | What a person chose for the app, as Paseo keeps it, without any interface |
+| `clients/corso-settings-view` | The settings, drawn. Only the choice of a theme works yet |
+| `clients/corso-ui` | The interface, drawn with GPUI: themes, names for elements, screens, chat text, and a driver for its tests |
+| `clients/corso-app` | The app for Mac, Linux, iOS and the browser |
+| `clients/corso-terminal` | What a terminal of the clients does: keys, mouse reports, its size, following the daemon, and what to draw where |
+| `clients/corso-terminal-view` | Draws a terminal with GPUI |
+| `clients/corso-browser-link` | What the app and the program that runs Chromium say to each other |
 | `browser` | [The program that runs Chromium](browser/README.md) for the browser pane on Mac and Linux. The app does not use it yet |
 | `tools/protocol-gen` | Generates those types from Paseo's published package, and compares the two |
 | `parity` | Recorded sessions of the original Paseo 0.22.4 daemon, and the tool that compares another daemon with them |
@@ -55,15 +55,15 @@ node scripts/check.mjs all     # every check
 To run Claude agents from the source, install the daemon's helper first, which runs Anthropic's Agent SDK:
 
 ```sh
-npm ci --prefix crates/paseo-daemon/claude-helper
+npm ci --prefix crates/corso-daemon/claude-helper
 ```
 
 Then build the daemon and start it in the background. It keeps its data in `~/.paseo-rs` and listens on
 `127.0.0.1:6869`:
 
 ```sh
-cargo build --release -p paseo-daemon
-target/release/paseo-daemon start     # also: status, restart, stop
+cargo build --release -p corso-daemon
+target/release/corso-daemon start     # also: status, restart, stop
 ```
 
 No check calls a paid model or touches your own `~/.paseo`.

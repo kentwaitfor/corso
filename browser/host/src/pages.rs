@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use cef::quit_message_loop;
-use paseo_browser_link::{Ask, PageAsk, PageId, PageTell};
+use corso_browser_link::{Ask, PageAsk, PageId, PageTell};
 
 use crate::page::Page;
 use crate::tell::tell_of;

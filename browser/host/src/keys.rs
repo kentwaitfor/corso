@@ -1,6 +1,6 @@
 //! What Chromium calls the keys.
 
-use paseo_browser_link::{Button, Held};
+use corso_browser_link::{Button, Held};
 
 /// The number that pages see as `keyCode`, which is the one that Windows gives the key.
 pub fn code(key: &str) -> i32 {

@@ -12,7 +12,7 @@ const HERE = import.meta.dirname;
 const LATER = /\(phase \d+\)$/;
 const USAGE = `Usage: npm test -- [--daemon <program>] [--original] [name...]
 
-  --daemon <program>   the daemon to test. Without it: target/debug/paseo-daemon
+  --daemon <program>   the daemon to test. Without it: target/debug/corso-daemon
   --original           only run the original, as a check of the tests themselves
   name                 run only the test files with this in their path`;
 
@@ -77,10 +77,10 @@ async function main(): Promise<void> {
     options: { daemon: { type: "string" }, original: { type: "boolean", default: false }, help: { type: "boolean" } },
   });
   if (values.help) return console.log(USAGE);
-  const usual = path.join(HERE, "..", "..", "target", "debug", "paseo-daemon");
+  const usual = path.join(HERE, "..", "..", "target", "debug", "corso-daemon");
   const program = values.original ? undefined : path.resolve(values.daemon ?? usual);
   if (program && !existsSync(program)) {
-    throw new Error(`No daemon at ${program}. Build it with "cargo build --locked -p paseo-daemon".`);
+    throw new Error(`No daemon at ${program}. Build it with "cargo build --locked -p corso-daemon".`);
   }
   const folder = await mkdtemp(path.join(os.tmpdir(), "paseo-daemon-tests-results-"));
   try {

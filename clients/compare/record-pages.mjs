@@ -1,5 +1,5 @@
 // Asks the original app for the page of random branches and files on the website of their host. The Rust client has to
-// open the same: see paseo-references/tests/pages.rs.
+// open the same: see corso-references/tests/pages.rs.
 //
 //   node record-pages.mjs <Paseo's source, at the version of the port> <file> [--stories 400] [--seed 1]
 

@@ -28,7 +28,7 @@ moved.
 note A sentence that the look-up shows too.
 paseo packages/app/src/push-notifications/
 paseo packages/app/src/utils/os-notifications*
-ours  clients/paseo-notifications/
+ours  clients/corso-notifications/
 ```
 
 `##` starts an area and `###` a part. A path is one of three things:
@@ -55,7 +55,7 @@ A part counts as ported once its code is in `main`. So "Usage of accounts" stays
 there, and then moves to App.
 
 Name folders where you can, so that new files need no new line. Some folders hold files of many parts, such as Paseo's
-`packages/app/src/utils` and our `crates/paseo-daemon/src/adapters`. There, name the files. Never give such a folder of
+`packages/app/src/utils` and our `crates/corso-daemon/src/adapters`. There, name the files. Never give such a folder of
 Paseo to one part as a whole, because new files in it would then go unnoticed.
 
 ## When the check fails

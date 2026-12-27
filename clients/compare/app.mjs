@@ -1,4 +1,4 @@
-// Runs the app that `paseo-app/bundle.mjs` built with the original daemon, and sees whether it
+// Runs the app that `corso-app/bundle.mjs` built with the original daemon, and sees whether it
 // connects, and connects again after the daemon restarts. No window opens. Needs `npm ci` in parity.
 //
 //   node app.mjs web <bundle> [--picture <png>] [--browser <program>]

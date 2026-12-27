@@ -1,5 +1,5 @@
 // Runs Paseo's web app and ours beside each other, both with the same daemon, and does the same things in both. Needs
-// Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p paseo-app` in clients. No window opens on the user's
+// Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p corso-app` in clients. No window opens on the user's
 // screen.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { BROWSER_KEEPS_AWAY } from "../../parity/src/sandbox.ts";
 const { chromium } = await import(import.meta.resolve("../../parity/node_modules/playwright/index.mjs"));
 
 const SCALE = 2;
-const APP = path.join(import.meta.dirname, "../target/debug/paseo-app");
+const APP = path.join(import.meta.dirname, "../target/debug/corso-app");
 
 type Size = { width: number; height: number };
 

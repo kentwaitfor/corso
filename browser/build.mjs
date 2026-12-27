@@ -2,7 +2,7 @@
 // Builds the program that runs Chromium, and puts Chromium's files beside it. On a Mac both become an app bundle.
 //
 //   node browser/build.mjs
-//   --into <folder>    put it there and not in browser/target/paseo-browser-host
+//   --into <folder>    put it there and not in browser/target/corso-browser-host
 //   --test             also run its tests, which start the real Chromium
 //   --apparmor         only print the file that Ubuntu needs in /etc/apparmor.d to allow its sandbox
 
@@ -16,7 +16,7 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 
 const TARGET = path.join(import.meta.dirname, "target");
-const PROGRAM = "paseo-browser-host";
+const PROGRAM = "corso-browser-host";
 const FRAMEWORK = "Chromium Embedded Framework.framework";
 
 /** CEF, which is Chromium as a library, built by its own project. New ones come out about every week. */
@@ -144,7 +144,7 @@ async function bundle(cef, folder) {
   await cp(path.join(cef, "Release", FRAMEWORK), path.join(inside, FRAMEWORK), { recursive: true, verbatimSymlinks: true });
   for (const kind of HELPERS) {
     const name = `${PROGRAM} Helper${kind}`;
-    await add(path.join(inside, `${name}.app`), name, "paseo-browser-helper", `${identifier}.helper`);
+    await add(path.join(inside, `${name}.app`), name, "corso-browser-helper", `${identifier}.helper`);
   }
   const resources = path.join(app, "Contents/Resources");
   await mkdir(resources);
