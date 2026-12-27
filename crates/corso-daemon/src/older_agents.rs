@@ -46,11 +46,11 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use corso_storage::Storage;
     use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::adapters::storage::Storage;
     use crate::catalogs::{Catalogs, Known, Providers};
     use crate::updates::Updates;
 

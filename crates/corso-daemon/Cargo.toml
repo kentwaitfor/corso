@@ -28,6 +28,7 @@ corso-protocol = { path = "../corso-protocol" }
 corso-providers = { path = "../corso-providers" }
 corso-relay = { path = "../corso-relay" }
 corso-screen = { path = "../corso-screen" }
+corso-storage = { path = "../corso-storage" }
 corso-system = { path = "../corso-system" }
 corso-terminals = { path = "../corso-terminals" }
 qrcode = { version = "0.14.1", default-features = false }

@@ -1,13 +1,16 @@
-//! What agents leave on disk, in the files and tables that Paseo uses.
+//! What the daemon keeps on disk, in the files and tables that Paseo uses.
 
+pub mod catalog_file;
 mod conversations;
 mod copying;
 mod database;
 mod moving;
 mod receipts;
 mod records;
+pub mod registry;
 mod subagents;
 mod subscriptions;
+pub mod uploads;
 mod waiting;
 
 use std::path::Path;
@@ -15,7 +18,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 
-use super::uploads::Uploads;
+use crate::uploads::Uploads;
 pub use conversations::{Conversation, Conversations};
 pub use copying::Moved;
 pub use database::Database;

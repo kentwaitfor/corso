@@ -31,6 +31,8 @@ use corso_core::agents::{
 };
 use corso_core::timeline::{Entry, Item, Part, Retirement};
 use corso_providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
+use corso_storage::uploads::{Content, UploadError, Uploads, Words};
+use corso_storage::{Conversation, Listed, Moving, Storage, digest};
 use corso_system::clock::now;
 use corso_system::digest::text_digest;
 use futures_util::future::join_all;
@@ -42,8 +44,6 @@ pub use self::callers::ambiguous;
 pub use self::live::failure as turn_failure;
 use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
-use crate::adapters::storage::{Conversation, Listed, Moving, Storage, digest};
-use crate::adapters::uploads::{Content, UploadError, Uploads, Words};
 use crate::catalogs::{Catalogs, Known, Providers};
 use crate::updates::{Departure, Offered, Snapshot, Update, Updates};
 pub use asking::Question;
@@ -1236,11 +1236,11 @@ mod tests {
     use tokio::sync::mpsc;
 
     use super::*;
-    use crate::adapters::storage::WaitingMessage;
     use crate::followers::Follow;
     use corso_core::agents::Earlier;
 
     use corso_providers::{Changed, Event, Handle, Past, Row, Search, What};
+    use corso_storage::WaitingMessage;
     use corso_system::files::TestFolder;
     use serde_json::{Map, Value};
 

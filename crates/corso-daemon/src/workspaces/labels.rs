@@ -2,10 +2,10 @@
 
 use corso_core::workspaces::Workspaces;
 use corso_core::workspaces::labels::{Change, Color, Journal, Label, LabelError, News};
+use corso_storage::registry::Unsaved;
 use corso_system::clock::now;
 
 use super::Directory;
-use crate::adapters::registry::Unsaved;
 use crate::updates::{LabelNews, Update};
 
 pub struct Labels {

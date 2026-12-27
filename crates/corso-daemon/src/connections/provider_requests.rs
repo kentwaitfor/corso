@@ -30,13 +30,13 @@ use corso_protocol::{
     SessionOutboundMessage,
 };
 use corso_providers::Installation;
+use corso_storage::digest;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use super::agent_requests::options;
 use super::describe_agent::same_form;
 use super::{Daemon, describe_agent};
-use crate::adapters::storage::digest;
 use crate::agents::AgentError;
 use crate::installations;
 use crate::updates::{Entry, Offer, Offered};

@@ -3,13 +3,13 @@ use std::sync::Mutex;
 use corso_core::agents::{About, Answer, Catalog, Change, Outcome, Prompt, Session};
 use corso_core::timeline::Part;
 use corso_providers::{Changed, Event, Opened, Opening, Provider, ProviderError, What};
+use corso_storage::Storage;
 use corso_system::files::TestFolder;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::adapters::storage::Storage;
 use crate::agents::{Agents, Plan, When};
 use crate::catalogs::{Catalogs, Known};
 

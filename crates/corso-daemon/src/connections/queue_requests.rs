@@ -11,9 +11,9 @@ use corso_protocol::{
     QueuedMessageSenderAgentNotification, QueuedMessageSenderAgentNotificationEvent,
     QueuedMessageSenderChangeRequestUpdate, QueuedMessageSenderUser, SessionOutboundMessage,
 };
+use corso_storage::Listed;
 
 use super::{Daemon, agent_requests};
-use crate::adapters::storage::Listed;
 use crate::agents::{NotWaiting, When};
 
 /// Takes a waiting message back.

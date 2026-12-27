@@ -9,9 +9,9 @@ use corso_protocol::{
     AgentQueueSyncResponseMessagePayloadSnapshotMeta, AgentQueueUpdateMessage,
     AgentQueueUpdateMessagePayload, SessionOutboundMessage, VersionedRemoval,
 };
+use corso_storage::Listed;
 
 use super::{Lists, number};
-use crate::adapters::storage::Listed;
 use crate::agents::AgentError;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, queue_requests, subscription_id};

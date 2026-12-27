@@ -14,11 +14,11 @@ use std::process::ExitCode;
 use anyhow::{Context, bail, ensure};
 use corso_core::workspaces::Workspaces;
 use corso_core::workspaces::labels::Label;
+use corso_storage::registry::Registry;
+use corso_storage::{Moved, Records, Storage};
 use corso_system::files::{private_folder, same_file};
 use corso_system::lock_file::LockFile;
 
-use crate::adapters::registry::Registry;
-use crate::adapters::storage::{Moved, Records, Storage};
 use crate::config::Places;
 
 /// The first option when this program copies instead of serving.

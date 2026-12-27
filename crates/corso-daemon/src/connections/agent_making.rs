@@ -8,12 +8,12 @@ use corso_core::agents::following::Beginning;
 use corso_core::agents::news::about_waiting;
 use corso_core::agents::{Agent, Config, Plan, Variables, Visibility, title_from};
 use corso_core::workspaces::Wishes;
+use corso_storage::uploads::Words;
 use serde_json::{Map, json};
 use uuid::Uuid;
 
 use super::tool_requests::Tools;
 use super::{describe_agent, naming};
-use crate::adapters::uploads::Words;
 use crate::agent_tools::creation::{self, Asked, Place};
 use crate::agent_tools::{Arguments, Outcome};
 use crate::followers::Follow;
