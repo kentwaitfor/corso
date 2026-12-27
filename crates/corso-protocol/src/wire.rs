@@ -86,6 +86,26 @@ pub mod maybe_null {
     }
 }
 
+/// What a field that tells variants apart can hold.
+pub trait Tag {
+    fn text(self) -> &'static str;
+}
+
+impl Tag for &'static str {
+    fn text(self) -> &'static str {
+        self
+    }
+}
+
+impl Tag for bool {
+    fn text(self) -> &'static str {
+        match self {
+            true => "true",
+            false => "false",
+        }
+    }
+}
+
 /// An enum told apart by one field, which each variant's struct also holds.
 macro_rules! tagged_union {
     (
@@ -97,6 +117,15 @@ macro_rules! tagged_union {
         #[serde(untagged)]
         pub enum $name {
             $($variant($type),)+
+        }
+
+        impl $name {
+            /// What the field that tells them apart says.
+            pub fn tag(&self) -> &'static str {
+                match self {
+                    $($name::$variant(_) => $crate::wire::Tag::text([$($value),+][0]),)+
+                }
+            }
         }
 
         impl<'de> Deserialize<'de> for $name {

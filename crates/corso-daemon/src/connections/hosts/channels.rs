@@ -28,7 +28,7 @@ use crate::connections::outbox::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::sessions::Proof;
 use crate::connections::wire;
-use crate::connections::{CutOff, Daemon, Origin, Via, serve};
+use crate::connections::{CutOff, Daemon, Origin, Via, marks, serve};
 
 /// How many channels one connection can have.
 const MOST: usize = 128;
@@ -341,6 +341,7 @@ fn attend(
             over_relay: false,
             user_agent: None,
             via: Some(via),
+            mark: marks::channel(),
         };
         let stopping = daemon.stopping.follow();
         // A new password ends the connection, and so all of its channels.

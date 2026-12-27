@@ -49,7 +49,7 @@ pub async fn clone(source: &Source, parent: &str, root: &str) -> Result<(), NotC
             args.push("--");
         }
         args.extend([&*source.address, &*unfinished]);
-        let clone = Call::new(parent, &args).changes_within(LIMIT);
+        let clone = Call::new(parent, &args).changes_within(LIMIT).traced();
         clone.run().await?;
         let moved = fs::rename(&unfinished, path).await;
         moved.map_err(failed("rename", Path::new(&unfinished)))

@@ -33,25 +33,35 @@ impl Pushes {
 
     /// Notes that a phone is still there, and what its user wants to hear if it says so.
     pub fn renew(&self, token: &str, preferences: Option<&Value>) -> anyhow::Result<()> {
-        self.change(|phones| phones.renewed(token, preferences, now()))
+        let changed = self.change(|phones| phones.renewed(token, preferences, now()))?;
+        note(changed, "Renewed token");
+        Ok(())
     }
 
     /// Sends no more messages to a phone.
     pub fn forget(&self, token: &str) -> anyhow::Result<()> {
-        self.change(|phones| phones.without(token))
+        note(
+            self.change(|phones| phones.without(token))?,
+            "Revoked token",
+        );
+        Ok(())
     }
 
-    /// Changes nothing if it cannot be saved.
-    fn change(&self, change: impl FnOnce(&Phones) -> Option<Phones>) -> anyhow::Result<()> {
+    /// Changes nothing if it cannot be saved. Returns how many phones there are after a change.
+    fn change(
+        &self,
+        change: impl FnOnce(&Phones) -> Option<Phones>,
+    ) -> anyhow::Result<Option<usize>> {
         // Phones are only replaced as a whole, so they are whole after a panic.
         let mut phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(changed) = change(&phones) {
-            self.file.save(&changed).inspect_err(|error| {
-                tracing::warn!(%error, "the phones that get messages were not saved");
-            })?;
-            *phones = changed;
-        }
-        Ok(())
+        let Some(changed) = change(&phones) else {
+            return Ok(None);
+        };
+        self.file.save(&changed).inspect_err(|error| {
+            tracing::warn!(%error, "the phones that get messages were not saved");
+        })?;
+        *phones = changed;
+        Ok(Some(phones.all().len()))
     }
 
     pub async fn send(&self, message: &Message, kind: Kind) {
@@ -72,6 +82,13 @@ impl Pushes {
         let phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
         let active = phones.active(now);
         active.as_ref().unwrap_or(&phones).addressed(message, kind)
+    }
+}
+
+/// Says it with Paseo's names, if something changed.
+fn note(total: Option<usize>, what: &str) {
+    if let Some(total) = total {
+        tracing::debug!(module = "push", component = "token-store", total, "{what}");
     }
 }
 

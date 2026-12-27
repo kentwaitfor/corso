@@ -59,6 +59,7 @@ use uuid::Uuid;
 use super::creations::{FirstMessage, Location, NewAgent, NewWorkspace, Order, Said};
 use super::describe_agent;
 use super::hosts::Fault;
+use super::journal;
 use super::naming::{self, Namer};
 use super::new_worktrees::Wish;
 use super::order::{self, Basis, By, CursorError, Rank, Sorting, Way, Window};
@@ -66,6 +67,7 @@ use super::outbox::{Outbox, placement};
 use super::provider_requests::Form;
 use super::retiring::Retiring;
 use super::server_info::status;
+use super::sessions::Session;
 use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
 use crate::agents::{AgentError, SwitchError, When, failure};
@@ -437,6 +439,9 @@ pub async fn create(
     let created = daemon.creations.create(daemon.makers(), order, &tell).await;
     let (agent, error, creation) = match created {
         Ok(at) if at.phase == CreationSnapshotPhase::Completed => {
+            if let Some(agent) = &at.agent {
+                journal::created(&outbox.session, &agent.id, &agent.provider);
+            }
             (at.agent.clone(), None, Some(at))
         }
         Ok(at) => (None, at.error.clone(), Some(at)),
@@ -464,6 +469,7 @@ pub async fn create_as_before(
     let request_id = Value::from(&*request.request_id);
     match create_and_describe(daemon, request, outbox).await {
         Ok(agent) => {
+            journal::created(&outbox.session, &agent.id, &agent.provider);
             let fields = json!({ "agentId": agent.id, "requestId": request_id, "agent": agent });
             outbox.frame(status("agent_created", object(fields))).await;
         }
@@ -1130,8 +1136,13 @@ pub async fn stop_work(
 pub async fn cancel(
     daemon: &Daemon,
     request: CancelAgentRequestMessage,
+    session: &Session,
 ) -> Option<SessionOutboundMessage> {
-    let canceled = daemon.agents.cancel(&request.agent_id).await;
+    let id = &request.agent_id;
+    let before = daemon.agents.get(id).await.ok();
+    let canceling = journal::Canceling::of(session, id, before.as_ref());
+    let canceled = daemon.agents.cancel(id).await;
+    canceling.done(&canceled);
     if let Err(error) = &canceled {
         tracing::warn!(%error, agent = request.agent_id, "an agent could not be stopped");
     }

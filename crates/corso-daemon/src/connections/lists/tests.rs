@@ -163,14 +163,16 @@ impl Client {
     /// Sends a request and takes everything up to its answer.
     async fn ask(&mut self, daemon: &Daemon, request: Value) -> Value {
         let request = serde_json::from_value(request).unwrap();
-        let left = requests::subscribe(request, "", &self.outbox).await;
+        let session = &self.outbox.session;
+        let working = session.load.begin(session, &request);
+        let left = requests::subscribe(request, "", &self.outbox, working).await;
         assert!(left.is_none());
         loop {
             match self.inbox.queue.recv().await.unwrap() {
                 Outgoing::Update(update) => {
                     self.outbox.messages(&update, daemon).await;
                 }
-                Outgoing::List(list, _) => {
+                Outgoing::List(list, ..) => {
                     let answered = answer(daemon, *list, &self.outbox).await.unwrap().unwrap();
                     let answered = serde_json::to_value(answered).unwrap();
                     return answered["payload"].clone();

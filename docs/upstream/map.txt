@@ -494,6 +494,7 @@ paseo packages/server/src/utils/tree-kill*
 ours  crates/corso-daemon/src/adapters/lock_file.rs
 ours  crates/corso-daemon/src/adapters/log_file.rs
 ours  crates/corso-daemon/src/adapters/log_lines.rs
+ours  crates/corso-daemon/src/log_values.rs
 ours  crates/corso-daemon/src/adapters/machine.rs
 ours  crates/corso-daemon/src/adapters/starting.rs
 ours  crates/corso-daemon/src/commands*

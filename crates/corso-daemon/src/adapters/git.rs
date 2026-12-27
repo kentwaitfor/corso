@@ -37,7 +37,7 @@ pub use branches::{
 };
 pub use cloning::{NotCloned, clone};
 pub use command::Failure;
-use command::run;
+use command::{Call, run};
 pub use commits::commits;
 pub use committed::committed;
 pub use committing::commit;
@@ -75,7 +75,7 @@ async fn read_refs(folder: &str) -> Result<Refs, Failure> {
 async fn print_refs(folder: &str) -> Result<String, Failure> {
     let format = format!("--format={}", Refs::FORMAT);
     let refs = ["for-each-ref", &format, "refs/heads/", "refs/remotes/"];
-    Ok(run(folder, &refs).await?.text())
+    Ok(Call::new(folder, &refs).traced().run().await?.text())
 }
 
 /// The same for a checkout, which can have a base of its own.
