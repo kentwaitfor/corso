@@ -701,3 +701,39 @@ async fn clients_hear_when_the_list_of_providers_changes() {
     folders.sort();
     assert_eq!(folders, [None, Some("/".into())]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_is_behind_gets_older_states_with_their_own_numbers() {
+    let folder = TestFolder::new();
+    let daemon = daemon(&folder).await;
+    agent(&daemon, &folder, "a").await;
+    let name = async |title: &str| {
+        let labels = Default::default();
+        let named = daemon.agents.describe("a", Some(title), &labels);
+        named.await.unwrap();
+        daemon.agents.now("a").await.unwrap()
+    };
+    let title = |(entry, _): &(Option<super::Agent>, i64)| {
+        let entry = entry.as_ref().unwrap();
+        entry.agent.title.clone().unwrap()
+    };
+    let (one, two) = (name("One").await, name("Two").await);
+
+    // One connection hears of both, and then a slower one does.
+    let first = daemon.lists.agent(&daemon, &one).await;
+    let second = daemon.lists.agent(&daemon, &two).await;
+    assert_eq!(
+        (title(&first), title(&second)),
+        ("One".into(), "Two".into())
+    );
+    assert!(first.1 < second.1);
+    assert_eq!(daemon.lists.agent(&daemon, &one).await, first);
+    assert_eq!(daemon.lists.agent(&daemon, &two).await, second);
+
+    // Nobody noted the third before the fourth, so the fourth takes its place.
+    let (three, four) = (name("Three").await, name("Four").await);
+    let fourth = daemon.lists.agent(&daemon, &four).await;
+    let late = daemon.lists.agent(&daemon, &three).await;
+    assert_eq!(title(&late), "Four");
+    assert_eq!(late, fourth);
+}

@@ -74,7 +74,7 @@ type Meta = ProjectListResponseMessagePayloadSync;
 pub struct Lists {
     /// Its name, which is another one after a restart.
     count: String,
-    agents: Mutex<Tracked<Agent>>,
+    agents: Mutex<agents::Numbered>,
     workspaces: Mutex<Tracked<Workspace>>,
     projects: Mutex<Tracked<Project>>,
     /// Only the queues that somebody asked for, by agent.

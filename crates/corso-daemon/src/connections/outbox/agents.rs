@@ -12,6 +12,7 @@ use corso_protocol::{
 use super::Outbox;
 use crate::connections::server_info::session;
 use crate::connections::{Daemon, agent_requests};
+use crate::updates::Snapshot;
 
 pub struct WantedAgents {
     pub subscription: String,
@@ -74,7 +75,7 @@ impl Outbox {
 
     pub(super) async fn agent(
         &self,
-        agent: &Agent,
+        agent: &Snapshot,
         is_saved: bool,
         daemon: &Daemon,
     ) -> Vec<DaemonFrame> {
@@ -99,9 +100,8 @@ impl Outbox {
             None => None,
         };
         let workspace = workspace.as_ref();
-        // The numbered list has the agent as it is now, which can be newer than this update.
         let (mut numbered, seq) = match counted {
-            true => daemon.lists.agent(daemon, &agent.id).await,
+            true => daemon.lists.agent(daemon, agent).await,
             false => (None, 0),
         };
         if !is_saved {
@@ -133,7 +133,7 @@ impl Outbox {
     }
 
     pub(super) async fn removed(&self, agent: &str, daemon: &Daemon) -> Vec<DaemonFrame> {
-        let (_, seq) = daemon.lists.agent(daemon, agent).await;
+        let seq = daemon.lists.removed_agent(agent).await;
         let mut wanted = self.wanted();
         let agents = wanted.agents.iter_mut();
         agents
