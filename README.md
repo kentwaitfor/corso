@@ -72,7 +72,7 @@ To run Claude agents from the source, install the daemon's helper first, which r
 npm ci --prefix crates/corso-claude/claude-helper
 ```
 
-The Node program for plugins has an installer of its own. The daemon does not start it yet:
+The Node program that compiles and runs plugins has an installer of its own:
 
 ```sh
 node crates/corso-plugins/plugin-host/install.mjs
