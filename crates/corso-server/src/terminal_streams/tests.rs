@@ -239,6 +239,16 @@ impl Client {
         !self.got.drain(..).any(|got| matches!(got, Got::Frame(..)))
     }
 
+    /// Waits until the terminal has a line, also if the client does not follow it.
+    async fn until_line(&mut self, terminal: &Value, line: &str) {
+        let shown = async {
+            while !self.lines(terminal).await.iter().any(|it| it == line) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(LONG, shown).await.unwrap();
+    }
+
     async fn lines(&mut self, terminal: &Value) -> Vec<String> {
         self.ask(json!({"type": "capture_terminal_request", "requestId": "z",
             "terminalId": terminal["id"]}))
@@ -259,6 +269,8 @@ async fn a_client_sees_the_screen_and_then_what_comes() {
     let expected = json!({"id": terminal["id"], "name": "Terminal 1", "cwd": cwd,
         "workspaceId": place.workspace, "title": terminal["title"], "activity": null});
     assert_eq!(terminal, expected);
+    // What the client gets first is the screen with this on it, and not an empty one.
+    client.until_line(&terminal, "before").await;
 
     let seat = client.show(&terminal, Value::Null).await;
     assert_eq!(seat["terminalId"], terminal["id"]);
