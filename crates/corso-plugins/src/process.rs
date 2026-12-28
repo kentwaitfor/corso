@@ -39,9 +39,18 @@ pub enum Stream {
     Stderr,
 }
 
+impl Stream {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
-pub enum News {
-    Said(FromPlugin),
+pub enum News<M = FromPlugin> {
+    Said(M),
     Unreadable(Unreadable),
     Printed(Stream, Vec<u8>),
     /// Always the last one. It has ended, and nobody can print to its log any more.
@@ -64,7 +73,11 @@ pub struct Process {
 }
 
 impl Process {
-    pub fn start(launch: Launch) -> io::Result<(Self, mpsc::UnboundedReceiver<News>)> {
+    /// `M` is what the program says.
+    pub fn start<M>(launch: Launch) -> io::Result<(Self, mpsc::UnboundedReceiver<News<M>>)>
+    where
+        M: TryFrom<Parcel, Error = Unreadable> + Send + 'static,
+    {
         let (ours, theirs) = alone(Socket::pair)?;
         ours.set_nonblocking(true)?;
         let (mut from, mut to) = UnixStream::from_std(ours)?.into_split();
@@ -139,19 +152,23 @@ impl Process {
     }
 
     /// Whether it can still hear it.
-    pub fn tell(&self, message: ToPlugin) -> io::Result<bool> {
+    pub fn tell(&self, message: impl Into<Parcel>) -> io::Result<bool> {
         self.send(message, None)
     }
 
     /// Returns once the message is in the pipe, and says whether it got there.
-    pub async fn hand_over(&self, message: ToPlugin) -> io::Result<bool> {
+    pub async fn hand_over(&self, message: impl Into<Parcel>) -> io::Result<bool> {
         let (written, done) = oneshot::channel();
         self.send(message, Some(written))?;
         Ok(done.await.is_ok())
     }
 
-    fn send(&self, message: ToPlugin, written: Option<oneshot::Sender<()>>) -> io::Result<bool> {
-        let parcel = Parcel::from(message).pack()?;
+    fn send(
+        &self,
+        message: impl Into<Parcel>,
+        written: Option<oneshot::Sender<()>>,
+    ) -> io::Result<bool> {
+        let parcel = message.into().pack()?;
         Ok(self.outgoing.send(Outgoing { parcel, written }).is_ok())
     }
 
@@ -183,10 +200,10 @@ impl Process {
     }
 }
 
-async fn print(
+async fn print<M>(
     stream: Option<impl AsyncRead + Unpin>,
     name: Stream,
-    news: mpsc::UnboundedSender<News>,
+    news: mpsc::UnboundedSender<News<M>>,
 ) {
     let Some(mut stream) = stream else { return };
     let mut chunk = vec![0; 1 << 14];

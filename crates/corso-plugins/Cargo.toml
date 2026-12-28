@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 corso-system = { path = "../corso-system" }
+jiff = "1.1.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.24"

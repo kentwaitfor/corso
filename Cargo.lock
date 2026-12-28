@@ -576,6 +576,7 @@ name = "corso-plugins"
 version = "0.22.4-alpha.1"
 dependencies = [
  "corso-system",
+ "jiff",
  "rustix",
  "serde",
  "serde_json",

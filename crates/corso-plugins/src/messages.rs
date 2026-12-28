@@ -74,7 +74,7 @@ pub enum FromPlugin {
 /// Why a message cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
-pub struct Unreadable(String);
+pub struct Unreadable(pub(crate) String);
 
 #[derive(Deserialize)]
 #[serde(tag = "type")]
