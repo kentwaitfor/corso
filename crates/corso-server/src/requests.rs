@@ -32,6 +32,8 @@ mod workspaces;
 
 pub use git::worktree;
 pub use terminals::typed;
+#[cfg(test)]
+pub use tunnels::tests::stand_in as cloudflared;
 pub use tunnels::{changed as tunnel_changed, list as list_tunnels};
 pub use workspaces::{fetch_workspaces, first as first_workspaces, wanted};
 

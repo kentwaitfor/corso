@@ -2,15 +2,30 @@
 
 use corso_core::scripts::Shown;
 use corso_protocol::{
-    WorkspaceScriptHealth, WorkspaceScriptLifecycle, WorkspaceScriptPayload,
-    WorkspaceScriptPayloadType,
+    TunnelExposure, TunnelExposureState, WorkspaceScriptHealth, WorkspaceScriptLifecycle,
+    WorkspaceScriptPayload, WorkspaceScriptPayloadType, WorkspaceScriptTunnel,
 };
+use corso_tunnels::{Service, Tunnels};
 
-pub fn scripts(scripts: Vec<Shown>) -> Vec<WorkspaceScriptPayload> {
-    scripts.into_iter().map(script).collect()
+/// The scripts of one workspace.
+pub fn scripts(
+    workspace: &str,
+    scripts: Vec<Shown>,
+    tunnels: &Tunnels,
+) -> Vec<WorkspaceScriptPayload> {
+    let scripts = scripts.into_iter().map(|one| {
+        let runs = one.is_service && one.is_running;
+        let tunnel = runs.then(|| Service::new(workspace, &one.name));
+        let tunnel = tunnel.and_then(|service| tunnels.of_service(&service));
+        script(one, tunnel)
+    });
+    scripts.collect()
 }
 
-fn script(script: Shown) -> WorkspaceScriptPayload {
+fn script(script: Shown, tunnel: Option<TunnelExposure>) -> WorkspaceScriptPayload {
+    let ready = tunnel.as_ref();
+    let ready = ready.filter(|tunnel| tunnel.state == TunnelExposureState::Ready);
+    let address = ready.and_then(|tunnel| tunnel.url.clone());
     WorkspaceScriptPayload {
         hostname: script.name.clone(),
         script_name: script.name,
@@ -19,11 +34,18 @@ fn script(script: Shown) -> WorkspaceScriptPayload {
             false => WorkspaceScriptPayloadType::Script,
         }),
         port: script.port.map(|port| port.0),
-        // There are no tunnels yet, which would also fill the addresses.
         local_proxy_url: Some(None),
-        public_proxy_url: Some(None),
-        proxy_url: Some(None),
-        tunnel: Some(None),
+        public_proxy_url: Some(address.clone()),
+        proxy_url: Some(address),
+        tunnel: Some(tunnel.map(|tunnel| WorkspaceScriptTunnel {
+            exposure_id: tunnel.id,
+            provider_id: tunnel.provider_id,
+            state: tunnel.state,
+            url: tunnel.url,
+            stability: tunnel.stability,
+            detail: tunnel.detail,
+            error: tunnel.error,
+        })),
         lifecycle: match script.is_running {
             true => WorkspaceScriptLifecycle::Running,
             false => WorkspaceScriptLifecycle::Stopped,

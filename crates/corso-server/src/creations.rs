@@ -18,6 +18,7 @@ use corso_protocol::{
 use corso_storage::digest;
 use corso_storage::uploads::{Content, Words};
 use corso_system::files;
+use corso_tunnels::Tunnels;
 use corso_workspaces::scripts::Scripts;
 use corso_workspaces::{Directory, OpenError, resolved};
 use serde::{Deserialize, Serialize};
@@ -411,6 +412,7 @@ pub struct Makers<'a> {
     pub agents: &'a Agents,
     pub workspaces: &'a Directory,
     pub scripts: &'a Scripts,
+    pub tunnels: &'a Tunnels,
     pub hosts: &'a CodeHosts,
 }
 
@@ -497,6 +499,7 @@ impl Run<'_, '_> {
             let scripts = self.makers.scripts.of(&entry.workspace).await;
             let workspace = entry.workspace.clone();
             let id = workspace.workspace_id.clone();
+            let scripts = describe::scripts(&id, scripts, self.makers.tunnels);
             let described = describe(entry, scripts, self.makers.hosts);
             self.record.in_flight = None;
             let source = workspace.untrusted_source();
@@ -956,6 +959,7 @@ mod tests {
         agents: Agents,
         workspaces: Directory,
         scripts: Scripts,
+        tunnels: Tunnels,
         hosts: CodeHosts,
         creations: Creations,
         folder: TestFolder,
@@ -978,6 +982,7 @@ mod tests {
             workspaces: Directory::load(&folder.0, "s".into(), folder.0.clone(), Arc::default())
                 .unwrap(),
             scripts: Scripts::new(Arc::default()),
+            tunnels: Tunnels::new(vec![], Arc::default()),
             hosts: CodeHosts::default(),
             creations: Creations::new(folder.0.join("creations"), Arc::default()),
             folder,
@@ -1014,6 +1019,7 @@ mod tests {
                 agents: &self.agents,
                 workspaces: &self.workspaces,
                 scripts: &self.scripts,
+                tunnels: &self.tunnels,
                 hosts: &self.hosts,
             };
             let phases = std::sync::Mutex::new(vec![]);
@@ -1074,6 +1080,7 @@ mod tests {
                 agents: &test.agents,
                 workspaces: &test.workspaces,
                 scripts: &test.scripts,
+                tunnels: &test.tunnels,
                 hosts: &test.hosts,
             };
             test.creations

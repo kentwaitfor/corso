@@ -46,7 +46,8 @@ impl NewName {
     }
 }
 
-fn simplify(text: &str) -> String {
+/// Small letters, digits and lines, as Paseo names worktrees and projects. It can be empty.
+pub fn simplify(text: &str) -> String {
     let text = text.to_lowercase();
     let is_other = |letter: char| !letter.is_ascii_lowercase() && !letter.is_ascii_digit();
     let parts: Vec<&str> = text

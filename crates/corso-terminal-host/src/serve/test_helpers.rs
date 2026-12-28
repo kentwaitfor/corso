@@ -3,6 +3,10 @@
 use super::*;
 use crate::launch::Launch;
 
+/// Goes to a folder and becomes a program there. It gets both as arguments.
+const IN_A_SESSION: &str =
+    "POSIX::setsid(); chdir shift or exit 127; exec { $ARGV[0] } @ARGV or exit 127";
+
 /// A worker without a process of its own. It ends with the test.
 pub fn launch_inside(home: &Path) -> Launch {
     let home = home.to_owned();
@@ -13,10 +17,11 @@ pub fn launch_inside(home: &Path) -> Launch {
                 home,
                 record: RecordId::new(),
                 runtime: None,
-                // The daemon's own program is not there for unit tests.
+                // The daemon's own program is not there for unit tests. As with that one, each terminal gets a session
+                // of its own. Without it, a shell that is asked to end passes that on to the whole test run.
                 starter: Starter {
-                    program: "/bin/sh".into(),
-                    arguments: vec!["-c".into(), "cd \"$0\" && exec \"$@\"".into()],
+                    program: "/usr/bin/perl".into(),
+                    arguments: vec!["-MPOSIX".into(), "-e".into(), IN_A_SESSION.into()],
                 },
             })?;
             let worker = Arc::new(worker);

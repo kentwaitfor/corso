@@ -112,9 +112,8 @@ pub fn changed(exposure: TunnelExposure, subscription_id: String) -> SessionOutb
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
 
     use corso_system::files::TestFolder;
     use serde_json::{Value, json};
@@ -127,11 +126,9 @@ mod tests {
     use crate::sessions::Session;
 
     /// Puts a stand-in for `cloudflared` where the user's settings say.
-    fn stand_in(folder: &TestFolder) {
-        let program = folder.0.join("cloudflared");
-        let text = "#!/bin/sh\necho https://a.trycloudflare.com\nexec sleep 60\n";
-        fs::write(&program, text).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    pub fn stand_in(folder: &TestFolder) {
+        let text = "echo https://a.trycloudflare.com\nexec sleep 60";
+        let program = folder.program("cloudflared", text);
         let settings = folder.0.join("plugin-settings/cloudflared-tunnel");
         fs::create_dir_all(&settings).unwrap();
         let chosen = json!({ "version": 1, "values": { "binaryPath": program } });

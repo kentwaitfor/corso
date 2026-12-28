@@ -34,7 +34,7 @@ pub use fetching::{Fetched, Fetching, Next};
 pub use heads::{Head, head};
 pub use includes::{BadPath, INCLUDES, Includes, steps};
 pub use lines::{Lines, count_lines, looks_binary};
-pub use making::{Wanted, folder_name, free_name};
+pub use making::{Wanted, folder_name, free_name, simplify};
 pub use metadata::{Followed, SILENT};
 pub use news::{BadNews, Moved, News};
 pub use note::{BadNote, LONGEST_NOTE, NOTE, Note, Source};

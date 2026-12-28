@@ -172,7 +172,6 @@ pub fn unavailable(reason: String, install: Option<&str>, hint: Option<&str>) ->
 #[cfg(test)]
 pub(crate) mod stand_ins {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::sync::Arc;
 
@@ -185,10 +184,7 @@ pub(crate) mod stand_ins {
 
     /// Puts a shell script in the place of a program and returns its path.
     pub fn program(folder: &TestFolder, name: &str, text: &str) -> String {
-        let program = folder.0.join(name);
-        fs::write(&program, format!("#!/bin/sh\n{text}\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        program.to_str().unwrap().to_owned()
+        folder.program(name, text).to_str().unwrap().to_owned()
     }
 
     pub fn lines(file: &Path) -> Vec<String> {

@@ -121,7 +121,7 @@ impl Outbox {
             return vec![];
         };
         let scripts = daemon.scripts.of(&entry.workspace).await;
-        let scripts = describe::scripts(scripts);
+        let scripts = describe::scripts(workspace, scripts, &daemon.tunnels);
         let update = |subscription_id| {
             let update = ScriptStatusUpdateMessage {
                 r#type: Default::default(),
