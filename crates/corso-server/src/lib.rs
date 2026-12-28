@@ -147,6 +147,7 @@ use corso_config::Settings;
 use corso_config::passwords::{Cut, Passwords};
 use corso_events::EventBus;
 use corso_git::live_diffs::LiveDiffs;
+use corso_plugins::service::Plugins;
 use corso_plugins::sessions::{PluginId, is_plugins};
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;
@@ -213,6 +214,7 @@ pub struct Daemon {
     pub skills: Skills,
     pub scripts: Scripts,
     pub tunnels: Arc<Tunnels>,
+    pub plugins: Arc<Plugins>,
     pub tunnel_tickets: TunnelTickets,
     pub updates: Arc<EventBus>,
     pub screens: Screens,

@@ -469,6 +469,7 @@ dependencies = [
  "corso-git",
  "corso-mock-provider",
  "corso-opencode",
+ "corso-plugins",
  "corso-providers",
  "corso-server",
  "corso-storage",

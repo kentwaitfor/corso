@@ -23,6 +23,7 @@ corso-events = { path = "../corso-events" }
 corso-git = { path = "../corso-git" }
 corso-mock-provider = { path = "../corso-mock-provider" }
 corso-opencode = { path = "../corso-opencode" }
+corso-plugins = { path = "../corso-plugins" }
 corso-providers = { path = "../corso-providers" }
 corso-server = { path = "../corso-server" }
 corso-storage = { path = "../corso-storage" }

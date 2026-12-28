@@ -11,7 +11,7 @@ use corso_plugins::service::{Plugins, Setup};
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
 use corso_protocol::PluginStatus;
 use corso_system::files::TestFolder;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::mpsc;
 
 /// Lets every plugin in, and tells it nothing more.
@@ -55,6 +55,7 @@ impl Test {
         let updates = Arc::<EventBus>::default();
         let plugins = Plugins::new(Setup {
             version: "0.22.4".into(),
+            user_home: folder.0.clone(),
             settings_folder: folder.0.join("plugin-settings"),
             built_in: vec![PluginId::new("built-in")],
             settings: Arc::clone(&settings),
@@ -90,6 +91,13 @@ impl Test {
         lines.into_iter().map(|line| line.text).collect()
     }
 
+    async fn switch(&self, is_on: bool) {
+        let patch = [("pluginsEnabled".to_owned(), is_on.into())];
+        let changed = self.settings.change(patch.into_iter().collect());
+        assert!(changed.await.unwrap());
+        self.plugins.follow_switch();
+    }
+
     async fn status(&self) -> PluginStatus {
         self.plugins.list().await[0].status
     }
@@ -115,6 +123,21 @@ async fn a_plugin_is_installed_turned_off_and_on_and_removed() {
     assert_eq!(again, taken);
     let reserved = test.install("built-in", GOOD).await.unwrap_err();
     assert!(reserved.ends_with("is reserved for a built-in plugin"));
+
+    let folder = test.folder.0.join("small");
+    let bad = plugins.install(folder.to_str().unwrap(), Some("../up".into()));
+    let bad = bad.await.unwrap_err();
+    assert_eq!(bad.to_string(), "Invalid plugin ID: ../up");
+    let from = |place, id: &str| plugins.install_from(place, Some(id.into()), None);
+    let twin = from("~/.:small", "twin").await.unwrap();
+    assert_eq!(twin.path, folder.to_str().unwrap());
+    plugins.remove("twin").await.unwrap();
+    let missing = from("~/none", "twin").await.unwrap_err();
+    assert!(
+        missing
+            .to_string()
+            .starts_with("Plugin directory does not exist: ")
+    );
 
     let off = plugins.disable("small").await.unwrap();
     assert_eq!((off.enabled, off.status), (false, PluginStatus::Disabled));
@@ -171,29 +194,51 @@ async fn a_plugin_that_fails_says_why_until_it_is_right() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_that_is_turned_off_while_it_starts_does_not_run() {
+    let test = Test::new().await;
+    test.install("small", GOOD).await.unwrap();
+    test.plugins.disable("small").await.unwrap();
+    let (on, off) = tokio::join!(test.plugins.enable("small"), async {
+        while !test
+            .printed("small")
+            .ends_with(&["[paseo] Loading plugin".into()])
+        {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        test.plugins.disable("small").await
+    });
+    assert_eq!(on.unwrap_err().to_string(), "Plugin start cancelled: small");
+    assert_eq!(off.unwrap().status, PluginStatus::Disabled);
+    assert_eq!(test.plugins.catalog().len(), 1);
+    // The other way round it runs.
+    test.plugins.enable("small").await.unwrap();
+    let (off, on) = tokio::join!(test.plugins.disable("small"), test.plugins.enable("small"));
+    assert_eq!(off.unwrap().id, on.unwrap().id);
+    assert_eq!(test.status().await, PluginStatus::Running);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
 async fn the_switch_for_all_plugins_stops_and_starts_them() {
     let test = Test::new().await;
     test.install("small", GOOD).await.unwrap();
-    for (is_on, status) in [
-        (false, PluginStatus::Disabled),
-        (true, PluginStatus::Running),
-    ] {
-        let patch = json!({ "pluginsEnabled": is_on });
-        let Value::Object(patch) = patch else {
-            unreachable!()
-        };
-        test.settings.change(patch).await.unwrap();
-        test.plugins.follow_switch();
-        let settles = async {
-            while test.status().await != status
-                || test.plugins.catalog().len() != 1 + usize::from(is_on)
-            {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        };
-        let limit = Duration::from_secs(20);
-        tokio::time::timeout(limit, settles).await.unwrap();
-    }
+    test.switch(false).await;
+    // It is gone at once, and not only when its process has ended.
+    assert_eq!(test.plugins.catalog().len(), 1);
+    assert_eq!(test.status().await, PluginStatus::Disabled);
+    test.switch(true).await;
+    let settles = async {
+        while test.status().await != PluginStatus::Running {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, settles).await.unwrap();
+    let own = |line: &String| line.starts_with("[paseo]");
+    let printed: Vec<_> = test.printed("small").into_iter().filter(own).collect();
+    let started = ["[paseo] Loading plugin", "[paseo] Plugin ready"];
+    let stopped = ["[paseo] Stopping plugin", "[paseo] Plugin stopped"];
+    assert_eq!(printed, [started, stopped, started].concat());
     test.plugins.stop().await;
     assert_eq!(test.plugins.catalog().len(), 1);
     let refused = test.plugins.reload("small").await.unwrap_err();

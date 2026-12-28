@@ -1,7 +1,7 @@
 //! The process that does the work: it opens the data folder, listens, and ends in good order.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -19,6 +19,8 @@ use corso_config::{Config, Settings, catalog_limit};
 use corso_events::EventBus;
 use corso_git as git;
 use corso_opencode as opencode;
+use corso_plugins::service::{Plugins, Setup};
+use corso_plugins::sessions::PluginId;
 use corso_server as connections;
 use corso_server::agent_hooks::AgentHooks;
 use corso_server::far_watch::RemoteLookout;
@@ -29,8 +31,9 @@ use corso_server::pushes::Pushes;
 use corso_server::skill_folders::SkillFolders;
 use corso_server::skills::Skills;
 use corso_server::{
-    ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
-    Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
+    ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, PASEO_VERSION, Pairing,
+    Peer, PluginDoor, Relay, Screens, ServerIdentity, Sessions, WebApp, agent_door, settings,
+    terminal_reports,
 };
 use corso_storage::Storage;
 use corso_storage::catalog_file::CatalogFile;
@@ -187,15 +190,26 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     agent_hooks
         .follow(|| config.settings.wants_agent_hooks())
         .await;
-    let daemon = Arc::new(Daemon {
-        terminals: terminals.await,
+    let terminals = terminals.await;
+    let tunnels = corso_tunnels::built_in(&config.home);
+    let built_in = tunnels.iter().map(|it| PluginId::new(&*it.about().plugin));
+    let built_in = built_in.collect();
+    let settings = Arc::new(config.settings);
+    let daemon = Arc::new_cyclic(|daemon| Daemon {
+        plugins: Plugins::new(Setup {
+            version: PASEO_VERSION.into(),
+            user_home: config.user_home.clone(),
+            settings_folder: config.home.join("plugin-settings"),
+            built_in,
+            settings: Arc::clone(&settings),
+            server: Arc::new(PluginDoor(Weak::clone(daemon))),
+            updates: Arc::clone(&updates),
+        }),
+        terminals,
         agent_hooks,
         skills: Skills::new(SkillFolders::new(&config.user_home)),
         scripts: Scripts::new(Arc::clone(&updates)),
-        tunnels: Arc::new(Tunnels::new(
-            corso_tunnels::built_in(&config.home),
-            Arc::clone(&updates),
-        )),
+        tunnels: Arc::new(Tunnels::new(tunnels, Arc::clone(&updates))),
         tunnel_tickets: Default::default(),
         agents,
         followers,
@@ -226,7 +240,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         identity,
         passwords,
         agent_keys,
-        settings: Arc::new(config.settings),
+        settings,
         providers: Box::new(make),
         workspaces,
         listen: listen.clone(),
@@ -247,7 +261,6 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     daemon
         .followers
         .look_out(Arc::new(RemoteLookout(Arc::downgrade(&daemon))));
-    connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);
     tokio::spawn(async move { own.scripts.look_after().await });
@@ -288,6 +301,12 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         stopping.clone(),
     );
     let servers = tokio::spawn(async { tokio::try_join!(strangers, owner) });
+    let own = Arc::clone(&daemon);
+    tokio::spawn(async move {
+        own.plugins.start().await;
+        // The agents of a schedule may need a plugin.
+        connections::schedule_runs::begin(&own);
+    });
     if let Some(own_door) = own_door {
         let routes = agent_door::alone(Arc::clone(&daemon));
         let routes = routes.into_make_service_with_connect_info::<SocketAddr>();
@@ -340,7 +359,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         };
         let updates = daemon.installations.updates.stop();
         let tunnels = daemon.tunnels.close_all();
-        tokio::join!(daemon.agents.close(), terminals, updates, tunnels);
+        let plugins = daemon.plugins.stop();
+        tokio::join!(daemon.agents.close(), terminals, updates, tunnels, plugins);
     };
     let ended = tokio::time::timeout(LIMIT, end).await;
     drop((notice, socket));

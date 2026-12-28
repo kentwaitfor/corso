@@ -23,6 +23,13 @@ impl PluginId {
         &self.0
     }
 
+    /// Whether a plugin of the user can have this name.
+    pub fn is_valid(&self) -> bool {
+        let is_small = |byte: u8| byte.is_ascii_lowercase();
+        let is_fine = |byte: u8| is_small(byte) || byte.is_ascii_digit() || byte == b'-';
+        self.0.bytes().next().is_some_and(is_small) && self.0.bytes().all(is_fine)
+    }
+
     /// The name that the plugin has as a client.
     pub fn client(&self) -> String {
         format!("{CLIENT}{self}")

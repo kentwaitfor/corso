@@ -20,6 +20,32 @@ use crate::node::NodeHost;
 use crate::process::{Launch, Stream};
 use crate::running::{Note, Plugin};
 use crate::sessions::{PluginId, Server};
+use crate::source::Source;
+
+/// The plugins that Paseo brings with it. No other plugin can have their names, also where this daemon lacks one.
+const PASEOS: [&str; 21] = [
+    "antigravity-provider",
+    "claude-usage-source",
+    "cloudflared-tunnel",
+    "codex-usage-source",
+    "copilot-usage-source",
+    "cursor-usage-source",
+    "fx-provider",
+    "goose-provider",
+    "grok-usage-source",
+    "hermes-provider",
+    "hoplite-provider",
+    "kimi-usage-source",
+    "minimax-usage-source",
+    "mistral-vibe-provider",
+    "muse-provider",
+    "omp-usage-source",
+    "opencode-go-usage-source",
+    "openrouter-host-usage-source",
+    "tailscale-funnel",
+    "worktree-include",
+    "zai-usage-source",
+];
 
 /// Why something was not done with a plugin, in Paseo's words.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -43,9 +69,10 @@ pub struct ClientPart {
 pub struct Setup {
     /// The daemon's version, as plugins see it.
     pub version: String,
+    pub user_home: PathBuf,
     /// Has a folder for the settings of each plugin.
     pub settings_folder: PathBuf,
-    /// Plugins of Paseo's that are a part of this daemon. They always run, and nobody else can have their names.
+    /// Plugins of Paseo's that are a part of this daemon. They always run.
     pub built_in: Vec<PluginId>,
     pub settings: Arc<Settings>,
     pub server: Arc<dyn Server>,
@@ -66,8 +93,12 @@ pub struct Plugins {
     turn: tokio::sync::Mutex<()>,
     /// Whether the switch for all plugins was on when we looked last.
     are_on: Mutex<bool>,
+    /// While plugins still end because all were turned off.
+    ending: Mutex<Option<watch::Receiver<()>>>,
     /// Nothing starts now, whatever the settings say.
     is_blocked: AtomicBool,
+    /// The daemon is ending.
+    is_over: AtomicBool,
     count: AtomicU64,
 }
 
@@ -117,7 +148,9 @@ impl Plugins {
             leaving: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
             are_on: Mutex::new(false),
+            ending: Mutex::default(),
             is_blocked: AtomicBool::new(true),
+            is_over: AtomicBool::new(false),
             count: AtomicU64::new(1),
             setup,
         })
@@ -153,7 +186,7 @@ impl Plugins {
 
     /// Ends all, and starts none any more.
     pub async fn stop(self: &Arc<Self>) {
-        self.is_blocked.store(true, Ordering::SeqCst);
+        self.is_over.store(true, Ordering::SeqCst);
         self.stop_all().await;
         let _turn = self.turn.lock().await;
         self.stop_all().await;
@@ -169,6 +202,10 @@ impl Plugins {
         if now {
             tokio::spawn(async move {
                 let _turn = own.turn.lock().await;
+                let ending = lock(&own.ending).clone();
+                if let Some(ending) = ending {
+                    gone(ending).await;
+                }
                 own.is_blocked.store(false, Ordering::SeqCst);
                 for id in own.ids() {
                     if own.is_on(&id) {
@@ -179,8 +216,12 @@ impl Plugins {
             });
         } else {
             self.is_blocked.store(true, Ordering::SeqCst);
+            let (told, hears) = watch::channel(());
+            *lock(&self.ending) = Some(hears);
+            let running = std::mem::take(&mut *lock(&self.running));
             tokio::spawn(async move {
-                own.stop_all().await;
+                own.end_all(running).await;
+                drop(told);
             });
             for id in self.ids() {
                 self.tell(&id);
@@ -264,13 +305,7 @@ impl Plugins {
         let version = &self.setup.version;
         let manifest = self.compiler.manifest(&folder, version).await;
         let id = PluginId::new(wanted.unwrap_or(manifest.map_err(not_done)?.id));
-        if id.as_str() == "paseo" {
-            return Err(NotDone(format!("Plugin ID \"{id}\" is reserved for Paseo")));
-        }
-        if self.setup.built_in.contains(&id) {
-            let why = format!("Plugin ID \"{id}\" is reserved for a built-in plugin");
-            return Err(NotDone(why));
-        }
+        self.can_be_taken(&id)?;
         let taken =
             format!("Plugin ID \"{id}\" is already configured; choose another ID with --id");
         self.change(&id, |before| match before {
@@ -292,6 +327,42 @@ impl Plugins {
             ));
         }
         Ok(item)
+    }
+
+    /// Installs from a place as the user writes it, such as `~/plugins:mine`.
+    pub async fn install_from(
+        self: &Arc<Self>,
+        place: &str,
+        id: Option<String>,
+        revision: Option<String>,
+    ) -> Result<PluginListItem, NotDone> {
+        if let Some(id) = &id {
+            self.can_be_taken(&PluginId::new(&**id))?;
+        }
+        let Source::Folder { folder, inside } = Source::read(place) else {
+            let why = "This daemon can install plugins only from a folder yet";
+            return Err(NotDone(why.into()));
+        };
+        let home = &self.setup.user_home;
+        let folder = match folder.strip_prefix('~') {
+            Some("") => home.clone(),
+            Some(rest) if rest.starts_with('/') => home.join(&rest[1..]),
+            _ => folder.into(),
+        };
+        let folder = resolved(&folder.to_string_lossy());
+        let is_there = tokio::fs::metadata(&folder).await;
+        if !is_there.is_ok_and(|it| it.is_dir()) {
+            let folder = folder.display();
+            return Err(NotDone(format!(
+                "Plugin directory does not exist: {folder}"
+            )));
+        }
+        if revision.is_some_and(|it| !it.is_empty()) {
+            return Err(NotDone("Plugin --ref is only valid for Git sources".into()));
+        }
+        // It has no `..`, so it stays inside.
+        let folder = folder.join(inside.unwrap_or_default());
+        self.install(&folder.to_string_lossy(), id).await
     }
 
     pub async fn reload(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
@@ -369,6 +440,19 @@ impl Plugins {
         }
     }
 
+    fn can_be_taken(&self, id: &PluginId) -> Result<(), NotDone> {
+        let why = match id.as_str() {
+            "paseo" => format!("Plugin ID \"{id}\" is reserved for Paseo"),
+            name if PASEOS.contains(&name) || self.setup.built_in.contains(id) => {
+                format!("Plugin ID \"{id}\" is reserved for a built-in plugin")
+            }
+            // It is also the name of a folder.
+            _ if !id.is_valid() => format!("Invalid plugin ID: {id}"),
+            _ => return Ok(()),
+        };
+        Err(NotDone(why))
+    }
+
     fn ids(&self) -> Vec<PluginId> {
         let plugins = self.setup.settings.plugins();
         plugins.keys().map(PluginId::new).collect()
@@ -389,7 +473,8 @@ impl Plugins {
 
     /// Whether the user still wants it to run, which can change while it starts.
     fn may_run(&self, id: &PluginId) -> bool {
-        !self.is_blocked.load(Ordering::SeqCst)
+        !self.is_over.load(Ordering::SeqCst)
+            && !self.is_blocked.load(Ordering::SeqCst)
             && !lock(&self.leaving).contains_key(id)
             && self.setup.settings.runs_plugins()
             && self.is_on(id)
@@ -489,11 +574,21 @@ impl Plugins {
             let text = format!("Plugin failed to load: {error}");
             self.log(id, Stream::Stderr, &text);
         })?;
-        if !self.may_run(id) {
+        let unwanted = {
+            // Whoever turns it off changes the settings first and looks here then, so one of the two sees the other.
+            let mut running = lock(&self.running);
+            match self.may_run(id) {
+                true => {
+                    running.insert(id.clone(), loaded);
+                    None
+                }
+                false => Some(loaded),
+            }
+        };
+        if let Some(loaded) = unwanted {
             self.end(id, loaded).await;
             return Err(cancelled(id));
         }
-        lock(&self.running).insert(id.clone(), loaded);
         self.log(id, Stream::Stdout, "Plugin ready");
         Ok(())
     }
@@ -592,6 +687,10 @@ impl Plugins {
 
     async fn stop_all(&self) {
         let running = std::mem::take(&mut *lock(&self.running));
+        self.end_all(running).await;
+    }
+
+    async fn end_all(&self, running: BTreeMap<PluginId, Loaded>) {
         let ends = running
             .into_iter()
             .map(async |(id, loaded)| self.end(&id, loaded).await);
