@@ -221,6 +221,7 @@ ours  crates/corso-server/src/requests/providers.rs
 ours  crates/corso-storage/src/catalog_file.rs
 ours  crates/corso-system/src/child.rs
 ours  crates/corso-system/src/launch.rs
+ours  crates/corso-system/src/node.rs
 ours  crates/corso-system/src/leftovers.rs
 ours  crates/corso-system/src/shrink.rs
 
@@ -1388,6 +1389,7 @@ paseo plugin-examples/
 paseo plugins/package.json
 paseo plugins/tsconfig.json
 paseo plugins/worktree-include/
+ours  crates/corso-plugins/
 
 ### Other providers
 paseo packages/app/src/components/provider-catalog-search*

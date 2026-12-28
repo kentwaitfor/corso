@@ -189,6 +189,12 @@ async function addHelper(folder) {
   return packages;
 }
 
+/** What plugins in TypeScript run on. */
+async function addPluginHost(folder) {
+  run("node", [path.join(ROOT, "crates/corso-plugins/plugin-host/install.mjs"), "--into", folder]);
+  return [...npmPackages(path.join(folder, "node_modules"))];
+}
+
 /** Gives Node's program and its license. */
 async function node(chosen, work) {
   if (chosen) return { program: path.resolve(chosen), texts: ["This Node was chosen by hand. Its license is in Node's own package."] };
@@ -258,6 +264,7 @@ async function fill({ own = ALL, programs, resources, options, work }) {
   const packages = [
     ...Object.entries(own).flatMap(([name, workspace]) => crates(workspace, name)),
     ...(await addHelper(path.join(resources, "claude-helper"))),
+    ...(await addPluginHost(path.join(resources, "plugin-host"))),
     { name: "Node.js", version: options.node ? "chosen by hand" : NODE.version, license: "MIT", texts },
   ];
   const entries = new Set(packages.map(licenseEntry));

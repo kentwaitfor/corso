@@ -1,4 +1,13 @@
 {
+  "@esbuild/darwin-arm64@0.25.12": [
+    "esbuild-license.txt"
+  ],
+  "@esbuild/linux-arm64@0.25.12": [
+    "esbuild-license.txt"
+  ],
+  "@esbuild/linux-x64@0.25.12": [
+    "esbuild-license.txt"
+  ],
   "accesskit@0.24.1": [
     "accesskit-license-apache.txt",
     "accesskit-license-mit.txt",

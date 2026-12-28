@@ -72,6 +72,12 @@ To run Claude agents from the source, install the daemon's helper first, which r
 npm ci --prefix crates/corso-claude/claude-helper
 ```
 
+The Node program for plugins has an installer of its own. The daemon does not start it yet:
+
+```sh
+node crates/corso-plugins/plugin-host/install.mjs
+```
+
 Then build the daemon and start it in the background. It keeps its data in `~/.corso`, or in
 the folder in `CORSO_HOME`, and listens on `127.0.0.1:6869`:
 

@@ -572,6 +572,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-plugins"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-system",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "corso-protocol"
 version = "0.22.4-alpha.1"
 dependencies = [

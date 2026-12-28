@@ -1,0 +1,310 @@
+//! The process of a plugin, whichever language it is in. It finds the pipe as its file 3, as a Node program finds Node's
+//! own channel in Paseo. What it prints goes to its log.
+
+use std::io;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream as Socket;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use corso_system::starting::{Start, alone};
+use rustix::process::{Pid, Signal, kill_process};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::UnixStream;
+use tokio::process::{Child, Command};
+use tokio::sync::{mpsc, watch};
+
+use crate::messages::{FromPlugin, ToPlugin, Unreadable};
+use crate::parcels::Parcel;
+
+/// How long a plugin has to end by itself, and then again after it was asked by the system. As in Paseo.
+const END_LIMIT: Duration = Duration::from_secs(2);
+/// Moves the pipe from file 0, the only place where Rust can put it safely, and becomes the program. The program reads
+/// nothing from its file 0, as in Paseo.
+const MOVE_PIPE: &str = "exec 3<&0 </dev/null; exec \"$@\"";
+
+/// How to start a plugin.
+#[derive(Debug, Clone)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub arguments: Vec<PathBuf>,
+    /// What the program needs to hear before Paseo's messages, if it is one of ours.
+    pub first: Option<Parcel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    Stdout,
+    Stderr,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum News {
+    Said(FromPlugin),
+    Unreadable(Unreadable),
+    Printed(Stream, Vec<u8>),
+    /// Always the last one. It has ended, and nobody can print to its log any more.
+    Ended,
+}
+
+/// A plugin that runs. It ends when this is dropped.
+#[derive(Debug)]
+pub struct Process {
+    outgoing: mpsc::UnboundedSender<Vec<u8>>,
+    signals: mpsc::UnboundedSender<Signal>,
+    ended: watch::Receiver<bool>,
+}
+
+impl Process {
+    pub fn start(launch: Launch) -> io::Result<(Self, mpsc::UnboundedReceiver<News>)> {
+        let (ours, theirs) = alone(Socket::pair)?;
+        ours.set_nonblocking(true)?;
+        let (mut from, mut to) = UnixStream::from_std(ours)?.into_split();
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", MOVE_PIPE, "sh"]).arg(&launch.program);
+        let mut child = command
+            .args(&launch.arguments)
+            .stdin(OwnedFd::from(theirs))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .start()?;
+        // It holds the other end of the pipe, which would never close.
+        drop(command);
+
+        let (outgoing, mut parcels) = mpsc::unbounded_channel::<Vec<u8>>();
+        if let Some(first) = launch.first {
+            let _ = outgoing.send(first.pack()?);
+        }
+        tokio::spawn(async move {
+            while let Some(parcel) = parcels.recv().await {
+                if to.write_all(&parcel).await.is_err() {
+                    break;
+                }
+            }
+        });
+
+        let (news, incoming) = mpsc::unbounded_channel();
+        let said = {
+            let news = news.clone();
+            tokio::spawn(async move {
+                let mut from = BufReader::new(&mut from);
+                loop {
+                    let next = match Parcel::read(&mut from).await {
+                        Ok(Some(parcel)) => {
+                            parcel.try_into().map_or_else(News::Unreadable, News::Said)
+                        }
+                        Ok(None) => break,
+                        Err(error) => {
+                            tracing::debug!(%error, "the pipe of a plugin broke");
+                            break;
+                        }
+                    };
+                    let _ = news.send(next);
+                }
+            })
+        };
+        let stdout = tokio::spawn(print(child.stdout.take(), Stream::Stdout, news.clone()));
+        let stderr = tokio::spawn(print(child.stderr.take(), Stream::Stderr, news.clone()));
+        let (signals, wanted) = mpsc::unbounded_channel();
+        let (tell_ended, ended) = watch::channel(false);
+        tokio::spawn(async move {
+            watch_over(child, wanted).await;
+            for part in [said, stdout, stderr] {
+                let _ = part.await;
+            }
+            let _ = news.send(News::Ended);
+            tell_ended.send_replace(true);
+        });
+        let process = Self {
+            outgoing,
+            signals,
+            ended,
+        };
+        Ok((process, incoming))
+    }
+
+    /// Whether it can still hear it.
+    pub fn tell(&self, message: ToPlugin) -> io::Result<bool> {
+        let packed = Parcel::from(message).pack()?;
+        Ok(self.outgoing.send(packed).is_ok())
+    }
+
+    /// Asks the plugin to end, and ends it by force if it does not. Returns once it has ended.
+    pub async fn stop(&self) {
+        let _ = self.tell(ToPlugin::Shutdown);
+        for signal in [Signal::TERM, Signal::KILL] {
+            if tokio::time::timeout(END_LIMIT, self.has_ended())
+                .await
+                .is_ok()
+            {
+                return;
+            }
+            let _ = self.signals.send(signal);
+        }
+        self.has_ended().await;
+    }
+
+    async fn has_ended(&self) {
+        let mut ended = self.ended.clone();
+        // An error says that whoever watched over it is gone, and the process with it.
+        let _ = ended.wait_for(|ended| *ended).await;
+    }
+}
+
+async fn print(
+    stream: Option<impl AsyncRead + Unpin>,
+    name: Stream,
+    news: mpsc::UnboundedSender<News>,
+) {
+    let Some(mut stream) = stream else { return };
+    let mut chunk = vec![0; 1 << 14];
+    while let Ok(length @ 1..) = stream.read(&mut chunk).await {
+        let _ = news.send(News::Printed(name, chunk[..length].to_vec()));
+    }
+}
+
+/// Waits for the end of the program and passes signals on until then. If nobody has the [`Process`] any more, it kills it.
+async fn watch_over(mut child: Child, mut wanted: mpsc::UnboundedReceiver<Signal>) {
+    loop {
+        tokio::select! {
+            _ = child.wait() => return,
+            signal = wanted.recv() => {
+                let id = child.id().and_then(|id| Pid::from_raw(id.cast_signed()));
+                // The id is still the program's, because this is who waits for it.
+                let sent = id.map(|id| kill_process(id, signal.unwrap_or(Signal::KILL)));
+                if let Some(Err(error)) = sent {
+                    tracing::debug!(%error, "a plugin ended by itself");
+                }
+                if signal.is_none() {
+                    let _ = child.wait().await;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use corso_system::files::TestFolder;
+    use serde_json::json;
+
+    use super::*;
+    use crate::messages::{Content, Frame, Initialize, Ready};
+
+    /// A plugin in Perl, which knows nothing of Node. It answers a call with what it got, a frame with the same frame, and
+    /// may not want to end.
+    const PLUGIN: &str = r#"
+        use strict; use JSON::PP;
+        open(my $pipe, "+<&=", 3) or die; binmode $pipe; $| = 1;
+        my $json = JSON::PP->new->utf8;
+        sub get { my $n = shift; my $all = ""; while (length $all < $n) {
+            sysread($pipe, $all, $n - length $all, length $all) or exit } $all }
+        sub put { my ($message, $bytes) = @_; my $text = $json->encode($message);
+            syswrite($pipe, pack("NN", length $text, length $bytes) . $text . $bytes) }
+        $SIG{TERM} = "IGNORE" if $ARGV[0] eq "stubborn";
+        print "input: ", (defined(<STDIN>) ? "something" : "nothing"), "\n";
+        while (1) {
+            my ($long, $more) = unpack("NN", get(8));
+            my ($message, $bytes) = ($json->decode(get($long)), get($more));
+            my $type = $message->{type};
+            put({ type => "ready", methods => [$message->{pluginId}] }, "") if $type eq "initialize";
+            put({ type => "result", requestId => $message->{requestId}, '$bytes' => "output" }, $bytes) if $type eq "invoke";
+            put($message, $bytes) if $type eq "paseo_frame";
+            exit if $type eq "shutdown" and $ARGV[0] ne "stubborn";
+        }
+    "#;
+
+    fn start(folder: &TestFolder, manner: &str) -> (Process, mpsc::UnboundedReceiver<News>) {
+        let file = folder.0.join("plugin.pl");
+        std::fs::write(&file, PLUGIN).unwrap();
+        Process::start(Launch {
+            program: "/usr/bin/perl".into(),
+            arguments: vec![file, manner.into()],
+            first: None,
+        })
+        .unwrap()
+    }
+
+    /// The next thing it says, and not what it prints.
+    async fn said(news: &mut mpsc::UnboundedReceiver<News>) -> News {
+        loop {
+            match news.recv().await.unwrap() {
+                News::Printed(..) => {}
+                news => return news,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plugin_in_another_language_can_use_the_pipe() {
+        let folder = TestFolder::new();
+        let (plugin, mut news) = start(&folder, "");
+        // It is not left to read what belongs to the pipe.
+        let printed = News::Printed(Stream::Stdout, b"input: nothing\n".to_vec());
+        assert_eq!(news.recv().await, Some(printed));
+
+        let first = ToPlugin::Initialize(Initialize {
+            plugin_id: "pearl".into(),
+            app_version: "0.22.4".into(),
+            plugin_directory: "/".into(),
+            settings_directory: None,
+        });
+        assert!(plugin.tell(first).unwrap());
+        let ready = Ready {
+            methods: vec!["pearl".into()],
+            ..Ready::default()
+        };
+        assert_eq!(said(&mut news).await, News::Said(FromPlugin::Ready(ready)));
+
+        // Larger than what a pipe holds.
+        let large: Vec<u8> = (0..=255).cycle().take(1 << 20).collect();
+        plugin
+            .tell(ToPlugin::Invoke {
+                request: "1".into(),
+                method: "pearl".into(),
+                input: Content::Bytes(large.clone()),
+            })
+            .unwrap();
+        let answer = FromPlugin::Answer {
+            request: "1".into(),
+            answer: Ok(Content::Bytes(large)),
+        };
+        assert_eq!(said(&mut news).await, News::Said(answer));
+        for frame in [
+            Frame::Text(json!({"é": 1}).to_string()),
+            Frame::Binary(vec![]),
+        ] {
+            plugin.tell(ToPlugin::Frame(frame.clone())).unwrap();
+            assert_eq!(said(&mut news).await, News::Said(FromPlugin::Frame(frame)));
+        }
+
+        plugin.stop().await;
+        assert_eq!(said(&mut news).await, News::Ended);
+        assert_eq!(news.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_plugin_that_does_not_want_to_end_is_ended() {
+        let folder = TestFolder::new();
+        let (plugin, mut news) = start(&folder, "stubborn");
+        news.recv().await.unwrap();
+        let started = tokio::time::Instant::now();
+        plugin.stop().await;
+        assert!(started.elapsed() >= 2 * END_LIMIT);
+        assert_eq!(said(&mut news).await, News::Ended);
+    }
+
+    #[tokio::test]
+    async fn a_plugin_ends_with_the_one_who_has_it() {
+        let folder = TestFolder::new();
+        let (plugin, mut news) = start(&folder, "stubborn");
+        news.recv().await.unwrap();
+        drop(plugin);
+        let limit = Duration::from_secs(10);
+        let ended = tokio::time::timeout(limit, said(&mut news)).await;
+        assert_eq!(ended.unwrap(), News::Ended);
+    }
+}

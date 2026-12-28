@@ -90,6 +90,17 @@ export const CHECKS_IN_ORDER = [
     commands: ({ crates }) => [["cargo", "test", "--locked", ...crates]],
   },
   {
+    // Plugins in Node, on Paseo's own code.
+    name: "plugin-host",
+    caches: ["daemon"],
+    needs: "crates/corso-plugins/plugin-host/install.mjs",
+    when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-(plugins|system)\/.*)$/,
+    commands: () => [
+      ["node", "crates/corso-plugins/plugin-host/install.mjs"],
+      ["cargo", "test", "--locked", "-p", "corso-plugins", "--test", "node", "--", "--ignored"],
+    ],
+  },
+  {
     name: "wire-schema",
     caches: ["daemon", "npm"],
     needs: "tools/protocol-gen/package.json",
