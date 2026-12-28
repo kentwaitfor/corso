@@ -110,6 +110,14 @@ impl Scripts {
         lock(&self.runs).has_terminal(workspace, &terminal.to_string())
     }
 
+    /// Where a service runs. `None` if it does not, or if it is no service.
+    pub fn port(&self, workspace: &str, name: &str) -> Option<Port> {
+        match lock(&self.runs).get(workspace, name)?.stage {
+            Stage::Running(Work::Service { port, .. }) => Some(port),
+            _ => None,
+        }
+    }
+
     /// Starts a script and returns its terminal. `alone` says that only this computer reaches the
     /// daemon. `usual` is how the user wants ports to be chosen if the project does not say it.
     pub async fn start(
@@ -260,12 +268,14 @@ impl Scripts {
         Ok(lock(&self.ports).finish(draft)?)
     }
 
-    /// Ends the terminal of a script. Returns when its programs have ended.
+    /// Ends the terminal of a script. Returns when its programs have ended. `first` is done before that, once it is
+    /// certain that there is something to end.
     pub async fn stop(
         &self,
         terminals: &Terminals,
         workspace: &str,
         name: &str,
+        first: impl Future<Output = ()>,
     ) -> Result<(), ScriptError> {
         let run = lock(&self.runs).get(workspace, name).cloned();
         let run = run.filter(Run::is_running);
@@ -274,6 +284,7 @@ impl Scripts {
         if !terminals.has(&terminal) {
             return Err(ScriptError::NoTerminal(name.into()));
         }
+        first.await;
         // No client asked to see it end sooner.
         terminals.end(&terminal, "").await?;
         self.changed(workspace);

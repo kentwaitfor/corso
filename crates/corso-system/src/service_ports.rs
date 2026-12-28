@@ -162,18 +162,21 @@ async fn up_to_limit(name: &str, from: Option<impl AsyncRead + Unpin>) -> Result
 
 /// Whether somebody listens on the port on this computer.
 pub async fn listens(port: Port) -> bool {
-    let Some(port) = port.real() else {
-        return false;
-    };
+    listener(port).await.is_some()
+}
+
+/// The address of this computer where somebody listens on the port.
+pub async fn listener(port: Port) -> Option<IpAddr> {
+    let port = port.real()?;
     let reach = async |address: IpAddr| {
         let connected = tokio::time::timeout(PATIENCE, TcpStream::connect((address, port))).await;
-        matches!(connected, Ok(Ok(_)))
+        matches!(connected, Ok(Ok(_))).then_some(address)
     };
     let (first, second) = tokio::join!(
         reach(Ipv4Addr::LOCALHOST.into()),
         reach(Ipv6Addr::LOCALHOST.into())
     );
-    first || second
+    first.or(second)
 }
 
 #[cfg(test)]

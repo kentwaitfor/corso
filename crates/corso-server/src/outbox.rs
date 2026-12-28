@@ -501,7 +501,7 @@ impl Outbox {
             Event::Retired(retired) => self.retired(retired, daemon).await,
             Event::Clients => self.client_list(daemon),
             Event::Hosts => self.host_list(daemon),
-            Event::Tunnel(tunnel) => self.tunnel(tunnel),
+            Event::Tunnel(tunnel) => self.tunnel(tunnel, daemon).await,
             Event::Creation(at) => self.creation(at),
             Event::Setup(news) => self.setup(news),
             Event::Program(news) => self.program(news),

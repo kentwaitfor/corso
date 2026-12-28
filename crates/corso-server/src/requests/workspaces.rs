@@ -180,6 +180,8 @@ async fn open_project(
             workspaces.look(&entry.workspace.cwd, outbox.looker());
             let entry = recoveries::with_agents(daemon, entry).await;
             let scripts = daemon.scripts.of(&entry.workspace).await;
+            let id = &entry.workspace.workspace_id;
+            let scripts = describe::scripts(id, scripts, &daemon.tunnels);
             (
                 Some(describe::workspace(entry, scripts, &daemon.code_hosts)),
                 None,
@@ -282,6 +284,8 @@ async fn ranked(daemon: &Daemon, wanted: &Filter, standings: &Standings) -> Vec<
             continue;
         };
         let scripts = daemon.scripts.shown(&configured, &entry.workspace);
+        let id = &entry.workspace.workspace_id;
+        let scripts = describe::scripts(id, scripts, &daemon.tunnels);
         let hosts = &daemon.code_hosts;
         let row = describe::listed(entry, scripts, &agents, &terminals, standings, hosts);
         rows.push((Rank::of_workspace(&row, closeness), row));

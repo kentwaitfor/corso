@@ -7,11 +7,13 @@ use std::sync::Arc;
 mod cloudflare;
 mod port;
 mod programs;
+mod services;
 mod tailscale;
 mod target;
 mod tunnels;
 
 pub use port::{About, Broken, Hold, News, Report, Stop, TunnelProvider};
+pub use services::{Place, Service};
 pub use target::{Host, Target};
 pub use tunnels::{TunnelError, Tunnels, Wish};
 

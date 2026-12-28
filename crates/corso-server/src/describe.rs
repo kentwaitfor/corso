@@ -4,7 +4,6 @@ use corso_code_hosts::{CodeHosts, Web};
 use corso_core::agents::{Standing, Visibility};
 use corso_core::git::Upstream;
 use corso_core::pull_requests::Trait;
-use corso_core::scripts::Shown as Script;
 use corso_core::workspaces::setup::Stage;
 use corso_core::workspaces::{Project, ProjectKind, Workspace, WorkspaceKind};
 use corso_events::Snapshot;
@@ -16,6 +15,7 @@ use corso_protocol::{
     CreationSnapshotWorkspaceStatus, CreationSnapshotWorkspaceWorkspaceKind, ForgeWeb, Number,
     ProjectCheckoutLitePayload, ProjectCheckoutLitePayloadOption,
     ProjectCheckoutLitePayloadOption2, ProjectCheckoutLitePayloadOption3, ProjectPlacementPayload,
+    WorkspaceScriptPayload as Script,
 };
 use corso_terminal_host::terminals::Shown;
 use corso_workspaces::{Entry, folder_name};
@@ -134,7 +134,7 @@ fn alone(entry: Entry, own: Vec<Script>) -> CreationSnapshotWorkspace {
             additions: number(lines.added),
             deletions: number(lines.deleted),
         })),
-        scripts: Some(scripts(own)),
+        scripts: Some(own),
         github_runtime: None,
         git_runtime: git.map(|git| Some(git_runtime(git))),
         forge: None,

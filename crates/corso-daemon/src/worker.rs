@@ -250,6 +250,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);
     tokio::spawn(async move { own.scripts.look_after().await });
+    connections::script_requests::close_tunnels_of_ended(Arc::clone(&daemon));
     let own = Arc::clone(&daemon);
     tokio::spawn(corso_agents::stop_idle(
         Arc::clone(&daemon.agents),

@@ -6,6 +6,7 @@ use corso_protocol::{
     DaemonClientsChangedPayload, DaemonFrame, DaemonSessionSummary, HostsChanged,
     HostsChangedPayload, SessionEventSubscription as Event, SessionOutboundMessage, TunnelExposure,
 };
+use corso_tunnels::Service;
 use uuid::Uuid;
 
 use super::Outbox;
@@ -89,10 +90,19 @@ impl Outbox {
         self.wanted().tunnels.push(subscription);
     }
 
-    pub(super) fn tunnel(&self, tunnel: &TunnelExposure) -> Vec<DaemonFrame> {
+    /// A tunnel, and the scripts of the workspace if it leads to one of them.
+    pub(super) async fn tunnel(
+        &self,
+        tunnel: &TunnelExposure,
+        daemon: &Daemon,
+    ) -> Vec<DaemonFrame> {
         let wanted = self.wanted().tunnels.clone().into_iter();
         let changed = |id| requests::tunnel_changed(tunnel.clone(), id);
-        wanted.map(changed).map(session).collect()
+        let mut messages: Vec<_> = wanted.map(changed).map(session).collect();
+        if let Some(service) = Service::of(&tunnel.id) {
+            messages.extend(self.scripts(&service.workspace, daemon).await);
+        }
+        messages
     }
 
     pub(super) fn settings(&self, daemon: &Daemon) -> Vec<DaemonFrame> {

@@ -27,6 +27,7 @@ use corso_protocol::{
     WorkspaceTitleSetResponsePayload,
 };
 use corso_system::clock::now;
+use corso_tunnels::Service;
 use corso_workspaces::Cleared;
 use indexmap::IndexMap;
 
@@ -274,6 +275,8 @@ pub async fn put_record_away(
         return Ok(None);
     }
     daemon.workspaces.archive(id, at, by.merged()).await?;
+    let is_elsewhere = |service: &Service| service.workspace != id;
+    daemon.tunnels.keep_services(is_elsewhere).await;
     daemon.scripts.put_away(id);
     Ok(Some(agents))
 }

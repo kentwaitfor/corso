@@ -11,6 +11,7 @@ futures-util = "0.3.34"
 corso-events = { path = "../corso-events" }
 corso-protocol = { path = "../corso-protocol" }
 corso-system = { path = "../corso-system" }
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 rustix = { version = "1.1.7", features = ["process", "time", "fs", "stdio", "system"] }
 serde_json = "1.0.157"
 thiserror = "2.0.24"
