@@ -4,13 +4,13 @@ use corso_events::Offer;
 use corso_protocol::{
     ActivityLogMessage, ActivityLogPayload, ActivityLogPayloadType, DaemonClientsChanged,
     DaemonClientsChangedPayload, DaemonFrame, DaemonSessionSummary, HostsChanged,
-    HostsChangedPayload, SessionEventSubscription as Event, SessionOutboundMessage,
+    HostsChangedPayload, SessionEventSubscription as Event, SessionOutboundMessage, TunnelExposure,
 };
 use uuid::Uuid;
 
 use super::Outbox;
 use crate::server_info::session;
-use crate::{Daemon, describe_client, provider_requests, server_info, settings};
+use crate::{Daemon, describe_client, provider_requests, requests, server_info, settings};
 
 impl Outbox {
     /// Tells a client that asked for it about an error, beside the answer to its request.
@@ -83,6 +83,16 @@ impl Outbox {
             session(SessionOutboundMessage::HostsChanged(Box::new(changed)))
         };
         wanted.into_iter().map(message).collect()
+    }
+
+    pub fn follow_tunnels(&self, subscription: String) {
+        self.wanted().tunnels.push(subscription);
+    }
+
+    pub(super) fn tunnel(&self, tunnel: &TunnelExposure) -> Vec<DaemonFrame> {
+        let wanted = self.wanted().tunnels.clone().into_iter();
+        let changed = |id| requests::tunnel_changed(tunnel.clone(), id);
+        wanted.map(changed).map(session).collect()
     }
 
     pub(super) fn settings(&self, daemon: &Daemon) -> Vec<DaemonFrame> {

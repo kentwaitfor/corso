@@ -152,6 +152,8 @@ struct Wanted {
     clients: Vec<(String, bool)>,
     /// Lists of daemons on other machines.
     hosts: Vec<String>,
+    /// Lists of tunnels.
+    tunnels: Vec<String>,
     /// Copies of the labels, and the last change that each one has.
     labels: Vec<(String, u64)>,
     /// Dropped when the client wants no more news of a file.
@@ -360,6 +362,7 @@ impl Outbox {
             wanted.programs.len(),
             wanted.clients.len(),
             wanted.hosts.len(),
+            wanted.tunnels.len(),
             wanted.files.len(),
             wanted.terminals.len(),
             wanted.shown.count(),
@@ -413,6 +416,7 @@ impl Outbox {
             .retain(|one| one.subscription != subscription);
         wanted.clients.retain(|(id, _)| id != subscription);
         wanted.hosts.retain(|id| id != subscription);
+        wanted.tunnels.retain(|id| id != subscription);
         wanted.timelines.retain(|(id, _)| id != subscription);
         wanted.files.retain(|(id, _)| id != subscription);
         wanted.terminals.retain(|one| one.id != subscription);
@@ -497,6 +501,7 @@ impl Outbox {
             Event::Retired(retired) => self.retired(retired, daemon).await,
             Event::Clients => self.client_list(daemon),
             Event::Hosts => self.host_list(daemon),
+            Event::Tunnel(tunnel) => self.tunnel(tunnel),
             Event::Creation(at) => self.creation(at),
             Event::Setup(news) => self.setup(news),
             Event::Program(news) => self.program(news),

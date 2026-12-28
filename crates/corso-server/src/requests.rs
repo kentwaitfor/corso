@@ -27,10 +27,12 @@ mod git;
 mod providers;
 mod schedules;
 mod terminals;
+mod tunnels;
 mod workspaces;
 
 pub use git::worktree;
 pub use terminals::typed;
+pub use tunnels::{changed as tunnel_changed, list as list_tunnels};
 pub use workspaces::{fetch_workspaces, first as first_workspaces, wanted};
 
 /// What the client gets for a request.
@@ -112,6 +114,7 @@ async fn reply(
     let request = ask!(request, git);
     let request = ask!(request, terminals);
     let request = ask!(request, schedules);
+    let request = ask!(request, tunnels);
     let request = match host_requests::answer(daemon, request, text, outbox) {
         Ok(reply) => return Ok(reply),
         Err(request) => request,
@@ -210,6 +213,7 @@ pub async fn subscribe(
         Request::WorkspaceLabelListRequest(request) => List::Labels(request),
         Request::DaemonClientsListRequest(request) => List::Clients(request),
         Request::HostsListRequest(request) => List::Hosts(request),
+        Request::TunnelExposuresListRequest(request) => List::Tunnels(request),
         Request::SubscriptionReleaseRequest(request) => List::Release(request),
         Request::SubscribeTerminalsRequest(request) => {
             let is_modern = outbox.form.old.is_none();

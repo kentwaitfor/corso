@@ -22,6 +22,7 @@ use corso_system::identity::PublicKey;
 use corso_system::machine_file::MachineFile;
 use corso_terminal_host::launch_inside;
 use corso_terminal_host::terminals::{self, Terminals};
+use corso_tunnels::Tunnels;
 use corso_workspaces::Directory;
 use corso_workspaces::icons::Icons;
 use corso_workspaces::scripts::Scripts;
@@ -109,6 +110,10 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         agent_hooks: AgentHooks::new(&folder.0, |_| None),
         skills: Skills::new(SkillFolders::new(&folder.0)),
         scripts: Scripts::new(Arc::clone(&updates)),
+        tunnels: Arc::new(Tunnels::new(
+            corso_tunnels::built_in(&folder.0),
+            Arc::clone(&updates),
+        )),
         updates,
         screens: Screens::default(),
         // Nobody listens there.

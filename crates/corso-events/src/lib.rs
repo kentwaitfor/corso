@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use corso_core::agents::Going;
 use corso_core::agents::letters::Sender;
-use corso_protocol::CreationSnapshot;
+use corso_protocol::{CreationSnapshot, TunnelExposure};
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
@@ -98,6 +98,8 @@ pub enum Event {
     Clients,
     /// The daemons on other machines, or how one of them is, are not as before.
     Hosts,
+    /// A tunnel is new, not as before, or gone.
+    Tunnel(Box<TunnelExposure>),
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.
