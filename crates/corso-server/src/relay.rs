@@ -138,6 +138,7 @@ impl Service for Door {
             };
             let origin = Origin {
                 peer: Peer::Network,
+                plugin: None,
                 address: None,
                 over_relay: true,
                 user_agent: None,

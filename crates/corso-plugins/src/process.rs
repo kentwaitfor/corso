@@ -13,7 +13,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::messages::{FromPlugin, ToPlugin, Unreadable};
 use crate::parcels::Parcel;
@@ -48,10 +48,17 @@ pub enum News {
     Ended,
 }
 
+#[derive(Debug)]
+struct Outgoing {
+    parcel: Vec<u8>,
+    /// Told once the parcel is in the pipe, and dropped if it never gets there.
+    written: Option<oneshot::Sender<()>>,
+}
+
 /// A plugin that runs. It ends when this is dropped.
 #[derive(Debug)]
 pub struct Process {
-    outgoing: mpsc::UnboundedSender<Vec<u8>>,
+    outgoing: mpsc::UnboundedSender<Outgoing>,
     signals: mpsc::UnboundedSender<Signal>,
     ended: watch::Receiver<bool>,
 }
@@ -73,14 +80,20 @@ impl Process {
         // It holds the other end of the pipe, which would never close.
         drop(command);
 
-        let (outgoing, mut parcels) = mpsc::unbounded_channel::<Vec<u8>>();
+        let (outgoing, mut parcels) = mpsc::unbounded_channel::<Outgoing>();
         if let Some(first) = launch.first {
-            let _ = outgoing.send(first.pack()?);
+            let _ = outgoing.send(Outgoing {
+                parcel: first.pack()?,
+                written: None,
+            });
         }
         tokio::spawn(async move {
-            while let Some(parcel) = parcels.recv().await {
-                if to.write_all(&parcel).await.is_err() {
+            while let Some(next) = parcels.recv().await {
+                if to.write_all(&next.parcel).await.is_err() {
                     break;
+                }
+                if let Some(written) = next.written {
+                    let _ = written.send(());
                 }
             }
         });
@@ -127,8 +140,24 @@ impl Process {
 
     /// Whether it can still hear it.
     pub fn tell(&self, message: ToPlugin) -> io::Result<bool> {
-        let packed = Parcel::from(message).pack()?;
-        Ok(self.outgoing.send(packed).is_ok())
+        self.send(message, None)
+    }
+
+    /// Returns once the message is in the pipe, and says whether it got there.
+    pub async fn hand_over(&self, message: ToPlugin) -> io::Result<bool> {
+        let (written, done) = oneshot::channel();
+        self.send(message, Some(written))?;
+        Ok(done.await.is_ok())
+    }
+
+    fn send(&self, message: ToPlugin, written: Option<oneshot::Sender<()>>) -> io::Result<bool> {
+        let parcel = Parcel::from(message).pack()?;
+        Ok(self.outgoing.send(Outgoing { parcel, written }).is_ok())
+    }
+
+    /// Asks the system to end the plugin.
+    pub fn terminate(&self) {
+        let _ = self.signals.send(Signal::TERM);
     }
 
     /// Asks the plugin to end, and ends it by force if it does not. Returns once it has ended.
@@ -146,7 +175,8 @@ impl Process {
         self.has_ended().await;
     }
 
-    async fn has_ended(&self) {
+    /// Returns once it has ended.
+    pub async fn has_ended(&self) {
         let mut ended = self.ended.clone();
         // An error says that whoever watched over it is gone, and the process with it.
         let _ = ended.wait_for(|ended| *ended).await;

@@ -49,6 +49,7 @@ mod parcels;
 mod password_requests;
 pub mod phones;
 mod pieces;
+mod plugin_door;
 mod program_requests;
 mod project_requests;
 mod projectless;
@@ -146,6 +147,7 @@ use corso_config::Settings;
 use corso_config::passwords::{Cut, Passwords};
 use corso_events::EventBus;
 use corso_git::live_diffs::LiveDiffs;
+use corso_plugins::sessions::{PluginId, is_plugins};
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;
 use corso_terminal_host::terminals::Terminals;
@@ -161,6 +163,7 @@ use more_addresses::Ended;
 pub use more_addresses::MoreAddresses;
 use network_tunnels::TunnelTickets;
 pub use pairing::Pairing;
+pub use plugin_door::PluginDoor;
 pub use relay::Relay;
 pub use screens::Screens;
 use serde::Serialize;
@@ -285,6 +288,7 @@ async fn open(
     let address = address.map(|address| address.0.0.ip());
     let origin = Origin {
         peer,
+        plugin: None,
         address,
         mark: marks::direct(address, &headers),
         over_relay: false,
@@ -328,6 +332,7 @@ async fn open(
 /// Where a connection comes from.
 struct Origin {
     peer: Peer,
+    plugin: Option<PluginId>,
     /// `None` if it did not come over a network, or over a relay that does not tell.
     address: Option<IpAddr>,
     over_relay: bool,
@@ -506,6 +511,10 @@ impl Goodbye {
         code: 4002,
         reason: "Invalid hello",
     };
+    const WRONG_PLUGIN: Self = Self {
+        code: 4002,
+        reason: "Invalid plugin clientId",
+    };
     const TOO_EARLY: Self = Self {
         code: 4002,
         reason: "Session message before hello",
@@ -614,6 +623,15 @@ async fn serve(
         tracing::warn!("Rejected hello with empty clientId");
         return refuse(socket, pending, Goodbye::INVALID_HELLO).await;
     }
+    let client = hello.client_id.trim().to_owned();
+    let may_have_it = match &origin.plugin {
+        Some(plugin) => client == plugin.client(),
+        None => !is_plugins(&client),
+    };
+    if !may_have_it {
+        tracing::warn!(clientId = client, "Rejected reserved plugin clientId");
+        return refuse(socket, pending, Goodbye::WRONG_PLUGIN).await;
+    }
     let mut rights = Rights::owner();
     if let Some(asked) = &hello.session_permissions {
         rights = rights.limited_to(asked);
@@ -625,7 +643,10 @@ async fn serve(
     let source = hello.producer.filter(|_| routed);
     let source = source.map(|by| source_through(&by.server_id, &by.source_id));
     let visit = Visit {
-        source: source.unwrap_or_else(|| sessions::OWNER.into()),
+        source: match &origin.plugin {
+            Some(plugin) => plugin.client(),
+            None => source.unwrap_or_else(|| sessions::OWNER.into()),
+        },
         routed,
         via: origin.via.as_ref().map(|via| via.session.clone()),
         host_link: hello.host_link == Some(true),
@@ -647,9 +668,7 @@ async fn serve(
         },
     };
     pending.becomes_known();
-    let session = daemon
-        .sessions
-        .join(hello.client_id.trim().into(), origin.peer, visit);
+    let session = daemon.sessions.join(client, origin.peer, visit);
     let mut arrivals = session.arrivals();
     // Everybody hears who the daemon is.
     send(&mut socket, &server_info::message(daemon, &session, None)).await?;
@@ -768,7 +787,8 @@ async fn serve(
                         can_write = false;
                     }
                 },
-                () = tokio::time::sleep_until(silence.until) => {
+                // The daemon sees for itself whether a plugin still runs.
+                () = tokio::time::sleep_until(silence.until), if origin.plugin.is_none() => {
                     if silence.noticed {
                         tracing::warn!(client = &*outbox.session.client, "a silent client is cut off");
                         return Ok(());

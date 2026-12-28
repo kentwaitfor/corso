@@ -338,6 +338,7 @@ fn attend(
         let peer = end.shared.outbox.session.peer();
         let origin = Origin {
             peer,
+            plugin: None,
             address: None,
             over_relay: false,
             user_agent: None,

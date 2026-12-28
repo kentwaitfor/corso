@@ -653,6 +653,7 @@ dependencies = [
  "corso-git",
  "corso-highlight",
  "corso-mock-provider",
+ "corso-plugins",
  "corso-protocol",
  "corso-providers",
  "corso-relay",

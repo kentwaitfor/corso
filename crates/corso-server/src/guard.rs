@@ -26,6 +26,8 @@ pub enum Peer {
     Socket,
     /// The socket that only the user can open.
     Owner,
+    /// The pipe to a plugin.
+    Plugin,
 }
 
 /// These check for themselves who may use them, or tell nothing.
