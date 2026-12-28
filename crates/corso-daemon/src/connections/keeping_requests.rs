@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_agents::{AgentError, Refreshed};
 use corso_core::agents::Status;
 use corso_protocol::{
     AgentArchivedMessage, AgentArchivedMessagePayload, AgentDeletedMessage,
@@ -22,7 +23,6 @@ use serde_json::{Map, Value};
 use super::outbox::Outbox;
 use super::server_info::status;
 use super::{Daemon, recoveries};
-use crate::agents::{AgentError, Refreshed};
 
 /// Agents that one request archives at the same time.
 const AT_ONCE: usize = 5;

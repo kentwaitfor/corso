@@ -2,6 +2,7 @@
 
 use std::ops::ControlFlow;
 
+use corso_agents::Reading;
 use corso_core::timeline::Part;
 use corso_protocol::{
     AgentTimelineCursor, FetchAgentTimelineRequestMessage,
@@ -17,7 +18,6 @@ use super::provider_requests::Form;
 use super::server_info::session;
 use super::written::{LONGEST_TEXT, Written};
 use super::{Daemon, describe_agent};
-use crate::agents::Reading;
 
 /// Entries in a page when the client does not say.
 const PAGE: usize = 200;

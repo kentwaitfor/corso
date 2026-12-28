@@ -1,9 +1,8 @@
 //! Gives agents from before every agent had a workspace the one that they belong to.
 
+use corso_agents::{AgentError, Agents};
 use corso_core::workspaces::Resident;
 use corso_workspaces::{Directory, OpenError};
-
-use crate::agents::{AgentError, Agents};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlacingError {
@@ -46,13 +45,13 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use corso_agents::catalogs::{Catalogs, Known, Providers};
     use corso_events::EventBus;
     use corso_storage::Storage;
     use corso_system::files::TestFolder;
     use serde_json::json;
 
     use super::*;
-    use crate::catalogs::{Catalogs, Known, Providers};
 
     async fn start(home: &Path) -> (Agents, Directory) {
         let updates = Arc::new(EventBus::default());

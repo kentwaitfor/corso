@@ -15,7 +15,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::{Live, Opens};
-use crate::agents::AgentError;
+use crate::AgentError;
 
 #[derive(Debug, Clone, Error)]
 pub enum RewindError {

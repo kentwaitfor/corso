@@ -18,7 +18,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::{Given, Live, Place, State};
-use crate::agents::{AgentError, Message, Queued, When, check_enabled, prepare};
+use crate::{AgentError, Message, Queued, When, check_enabled, prepare};
 
 #[derive(Debug, Clone, Error)]
 pub enum SwitchError {

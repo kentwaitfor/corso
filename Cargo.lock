@@ -332,6 +332,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-agents"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "corso-code-hosts",
+ "corso-core",
+ "corso-events",
+ "corso-protocol",
+ "corso-providers",
+ "corso-screen",
+ "corso-storage",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "corso-claude"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -433,6 +461,7 @@ dependencies = [
  "base64 0.23.1",
  "bcrypt",
  "corso-acp",
+ "corso-agents",
  "corso-claude",
  "corso-code-hosts",
  "corso-codex",
@@ -462,7 +491,6 @@ dependencies = [
  "proptest",
  "qrcode",
  "rand 0.10.5",
- "rusqlite",
  "rustix",
  "serde",
  "serde_json",

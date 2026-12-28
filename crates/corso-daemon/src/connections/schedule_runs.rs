@@ -2,6 +2,8 @@
 
 use std::sync::{Arc, Weak};
 
+use corso_agents::schedules::{Newcomer, Place, Runner, Trouble};
+use corso_agents::{Agents, When, turn_failure};
 use corso_core::agents::creating::Beginner;
 use corso_core::agents::letters::Letter;
 use corso_core::agents::{Config, Outcome, Plan, Status, Variables, Visibility, title_from};
@@ -22,8 +24,6 @@ use super::lanes::Ended;
 use super::new_worktrees::{self, Goal, Wish};
 use super::workspace_requests::{By, Put, Warn, put_away, summary};
 use super::{Daemon, naming, setup_requests};
-use crate::agents::{Agents, When, turn_failure};
-use crate::schedules::{Newcomer, Place, Runner, Trouble};
 
 /// Weak, because the task that looks for due schedules must not keep the daemon.
 struct Runs(Weak<Daemon>);

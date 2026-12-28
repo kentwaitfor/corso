@@ -67,7 +67,7 @@ crates/corso-storage/src/tables/mcp_server_1.sql	packages/server/src/server/mcp-
 crates/corso-storage/src/tables/mcp_server_2.sql	packages/server/src/server/mcp-server/internal/schema.ts	ff55ddbb83005302f090cbdf15a6282ad86a9402	part
 crates/corso-storage/src/tables/timeline_1.sql	packages/server/src/server/agent/timeline/internal/sqlite-backend.ts	a5de5d8a41a839cef97ca9c7702fca2f6b5d86b5	part
 crates/corso-storage/src/tables/timeline_2.sql	packages/server/src/server/agent/timeline/internal/sqlite-backend.ts	a5de5d8a41a839cef97ca9c7702fca2f6b5d86b5	part
-crates/corso-daemon/src/agent_tools/tools-of-the-user.json	packages/server/src/server/agent/tools/paseo-tools.ts	ec547106d2e8f43991001016460fbc22a427d1f5	part
-crates/corso-daemon/src/agent_tools/tools.json	packages/server/src/server/agent/tools/paseo-tools.ts	ec547106d2e8f43991001016460fbc22a427d1f5	part
+crates/corso-agents/src/agent_tools/tools-of-the-user.json	packages/server/src/server/agent/tools/paseo-tools.ts	ec547106d2e8f43991001016460fbc22a427d1f5	part
+crates/corso-agents/src/agent_tools/tools.json	packages/server/src/server/agent/tools/paseo-tools.ts	ec547106d2e8f43991001016460fbc22a427d1f5	part
 crates/corso-terminals/src/zsh/paseo-integration.zsh	packages/server/src/terminal/shell-integration/zsh/paseo-integration.zsh	254c2db4f1f0eaf861f7b420b3a62f86992a6c45	whole
 crates/corso-terminals/src/zsh/zshenv	packages/server/src/terminal/shell-integration/zsh/.zshenv	2150c66e384a26fc58df2501be9edcd7d708f3c4	whole

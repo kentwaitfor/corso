@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_agents::{AgentError, SwitchError, When, failure};
 use corso_core::agents::letters::{self, Sender};
 use corso_core::agents::mailbox::Haste;
 use corso_core::agents::{
@@ -74,7 +75,6 @@ use super::server_info::status;
 use super::sessions::Session;
 use super::setup_requests::NeedsNewer;
 use super::{Daemon, describe_agent as describe, queue_requests, setup_requests};
-use crate::agents::{AgentError, SwitchError, When, failure};
 
 /// Entries in a page when the client does not say.
 const PAGE: usize = 200;

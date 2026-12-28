@@ -4,6 +4,8 @@ mod old_lists;
 
 use std::time::Duration;
 
+use corso_agents::agent_tools::{Arguments, Failure, creation};
+use corso_agents::followers::Follow;
 use corso_core::agents::caller::check_labels;
 use corso_core::agents::following::Beginning;
 use corso_core::agents::news::QUEUED;
@@ -22,8 +24,6 @@ use super::far::{Setback, Visit};
 use super::far_watch::view_of;
 use super::tool_requests::{DISPATCHED, Target, Tools, row};
 use super::workspace_tools::{self, details, far_summary};
-use crate::agent_tools::{Arguments, Failure, creation};
-use crate::followers::Follow;
 
 /// How long the other daemon may take until an agent has a message.
 const DELIVERY: Duration = Duration::from_secs(150);

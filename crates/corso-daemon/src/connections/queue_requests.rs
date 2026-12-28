@@ -1,5 +1,6 @@
 //! Requests about messages that wait for an agent.
 
+use corso_agents::{NotWaiting, When};
 use corso_core::agents::Visibility;
 use corso_core::agents::letters::{Event, From, Sender};
 use corso_protocol::{
@@ -14,7 +15,6 @@ use corso_protocol::{
 use corso_storage::Listed;
 
 use super::{Daemon, agent_requests};
-use crate::agents::{NotWaiting, When};
 
 /// Takes a waiting message back.
 pub async fn withdraw(

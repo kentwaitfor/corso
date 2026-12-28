@@ -2,6 +2,9 @@
 
 use std::sync::Arc;
 
+use corso_agents::agent_tools::{Failure, Outcome, Rules, Toolbox};
+use corso_agents::followers::Follow;
+use corso_agents::{AgentError, When, ambiguous};
 use corso_core::agents::caller::check_labels;
 use corso_core::agents::following::{Beginning, Following};
 use corso_core::agents::news::{QUEUED, about_waiting};
@@ -15,9 +18,6 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::{Daemon, agent_requests, describe_agent};
-use crate::agent_tools::{Failure, Outcome, Rules, Toolbox};
-use crate::agents::{AgentError, When, ambiguous};
-use crate::followers::Follow;
 
 /// The tools that work so far.
 const READY: [&str; 47] = [

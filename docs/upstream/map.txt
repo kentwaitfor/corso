@@ -109,11 +109,12 @@ paseo packages/server/src/server/session/agent-config/
 paseo packages/server/src/server/session/agent-queue-source*
 paseo packages/server/src/server/session/agent-updates/
 paseo packages/server/src/server/session/legacy-rewind-epoch/
+ours  crates/corso-agents/
+ours  crates/corso-agents/src/followers.rs
 ours  crates/corso-code-hosts/src/watches*
 ours  crates/corso-core/src/agents*
 ours  crates/corso-core/src/asking.rs
 ours  crates/corso-core/src/watches*
-ours  crates/corso-daemon/src/agents*
 ours  crates/corso-daemon/src/connections/agent_making.rs
 ours  crates/corso-daemon/src/connections/agent_requests.rs
 ours  crates/corso-daemon/src/connections/change_requests.rs
@@ -126,7 +127,6 @@ ours  crates/corso-daemon/src/connections/queue_requests.rs
 ours  crates/corso-daemon/src/connections/requests/agents.rs
 ours  crates/corso-daemon/src/connections/retiring.rs
 ours  crates/corso-daemon/src/connections/subagent_requests.rs
-ours  crates/corso-daemon/src/followers.rs
 ours  crates/corso-daemon/src/older_agents.rs
 ours  crates/corso-storage/src/moving.rs
 
@@ -157,8 +157,8 @@ paseo packages/server/src/server/agent/tools/
 paseo packages/server/src/server/config-tools*
 paseo packages/server/src/server/loopback-agent-endpoint*
 paseo packages/server/src/server/tools-config*
+ours  crates/corso-agents/src/agent_tools*
 ours  crates/corso-daemon/src/adapters/equipped.rs
-ours  crates/corso-daemon/src/agent_tools*
 ours  crates/corso-daemon/src/connections/agent_door.rs
 ours  crates/corso-daemon/src/connections/provider_tools.rs
 ours  crates/corso-daemon/src/connections/tool_requests.rs
@@ -197,18 +197,18 @@ paseo packages/server/src/server/bootstrap-provider-availability*
 paseo packages/server/src/server/session/provider/
 paseo packages/server/src/utils/launch-wrap*
 paseo packages/server/src/utils/tool-call-parsers*
+ours  crates/corso-agents/src/catalogs.rs
+ours  crates/corso-agents/src/installations.rs
+ours  crates/corso-agents/src/program_updates.rs
 ours  crates/corso-config/src/profiles.rs
 ours  crates/corso-config/src/providers.rs
 ours  crates/corso-core/src/pictures.rs
 ours  crates/corso-core/src/program_updates.rs
 ours  crates/corso-daemon/src/adapters/configured.rs
-ours  crates/corso-daemon/src/catalogs.rs
 ours  crates/corso-daemon/src/connections/outbox/programs.rs
 ours  crates/corso-daemon/src/connections/program_requests.rs
 ours  crates/corso-daemon/src/connections/provider_requests.rs
 ours  crates/corso-daemon/src/connections/requests/providers.rs
-ours  crates/corso-daemon/src/installations.rs
-ours  crates/corso-daemon/src/program_updates.rs
 ours  crates/corso-mock-provider/
 ours  crates/corso-providers/
 ours  crates/corso-providers/src/installed.rs
@@ -457,11 +457,11 @@ ours  crates/corso-storage/src/uploads.rs
 paseo packages/server/src/server/schedule-run-lifecycle*
 paseo packages/server/src/server/schedule/
 paseo packages/server/src/server/session/schedule/
+ours  crates/corso-agents/src/agent_tools/scheduling.rs
+ours  crates/corso-agents/src/schedules*
 ours  crates/corso-core/src/schedules*
-ours  crates/corso-daemon/src/agent_tools/scheduling.rs
 ours  crates/corso-daemon/src/connections/requests/schedules.rs
 ours  crates/corso-daemon/src/connections/schedule_*
-ours  crates/corso-daemon/src/schedules*
 
 ### Start, stop, settings and logs
 paseo packages/server/scripts/supervis*

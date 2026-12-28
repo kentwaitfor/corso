@@ -4,20 +4,13 @@
 //! that has the programs of all terminals and outlives both.
 
 mod adapters;
-mod agent_tools;
-mod agents;
-mod catalogs;
 mod commands;
 mod connections;
-mod followers;
 mod import;
-mod installations;
 mod lifecycle;
 mod machines;
 mod older_agents;
-mod program_updates;
 mod pushes;
-mod schedules;
 mod skills;
 mod supervisor;
 mod worker;

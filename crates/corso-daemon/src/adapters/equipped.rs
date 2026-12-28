@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use corso_agents::agent_tools::{Rules, Switches};
+use corso_agents::catalogs::Providers;
 use corso_core::agents::{
     About, Answer, Catalog, Change, Command, Config, Earlier, Prompt, RemoteServer, Request,
     Session, Setting, ToolServer,
@@ -15,9 +17,6 @@ use corso_providers::{
 };
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
-
-use crate::agent_tools::{Rules, Switches};
-use crate::catalogs::Providers;
 
 /// Where the tools are, and the secrets for them.
 #[derive(Clone)]

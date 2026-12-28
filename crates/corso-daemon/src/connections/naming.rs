@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use corso_agents::Question;
 use corso_core::agents::{Config, Helper, Hint, helpers, title_from, written};
 use corso_core::asking::ask_again;
 use corso_core::workspaces::naming::{self, Beginning, Names, Style};
@@ -12,7 +13,6 @@ use corso_storage::uploads::Words;
 use corso_system::clock::now;
 
 use super::Daemon;
-use crate::agents::Question;
 
 /// The small and fast models that Paseo asks, the best first.
 const USUAL: [Hint; 4] = [

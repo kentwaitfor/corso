@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::sync::Weak;
 use std::time::Duration;
 
+use corso_agents::followers::{LONGEST_RETRY, Lookout, RETRY, Show};
 use corso_core::agents::following::{FarEvent, FarView, First, How, Shown};
 use corso_core::agents::{Status, parent_and_server};
 use corso_protocol::{AgentSnapshotPayload, AgentStatus};
@@ -18,7 +19,6 @@ use tokio::time::{Instant, sleep, timeout_at};
 use super::Daemon;
 use super::describe_agent::same_form;
 use super::far::{PATIENCE, Setback, Visit, answer};
-use crate::followers::{LONGEST_RETRY, Lookout, RETRY, Show};
 
 /// How long the other daemon looks whether a new turn begins, after an agent seems to rest. The
 /// answer can take [`SLOW`] longer.

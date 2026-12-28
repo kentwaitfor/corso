@@ -1,5 +1,6 @@
 //! Answers to requests about conversations that a provider has from before.
 
+use corso_agents::{AgentError, Resumption};
 use corso_core::agents::{Agent, Config, Earlier, Plan, Session};
 use corso_core::workspaces::Wishes;
 use corso_protocol::{
@@ -17,7 +18,6 @@ use super::agent_requests::{options, tool_policy, tool_servers};
 use super::outbox::Outbox;
 use super::server_info::status;
 use super::{Daemon, describe_agent, recoveries};
-use crate::agents::{AgentError, Resumption};
 
 /// Entries in a list when the client does not say.
 const PAGE: usize = 20;

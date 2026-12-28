@@ -1,5 +1,6 @@
 //! Answers to requests that change how an agent works.
 
+use corso_agents::AgentError;
 use corso_core::agents::Change;
 use corso_protocol::{
     AgentConfigApply, AgentConfigApplyRequestMessage, AgentConfigApplyResponseMessage,
@@ -13,7 +14,6 @@ use serde_json::{Map, Value, json};
 use super::Daemon;
 use super::describe_agent::same_form;
 use super::outbox::Outbox;
-use crate::agents::AgentError;
 
 type Notice = Option<&'static str>;
 

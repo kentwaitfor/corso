@@ -6,6 +6,11 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use axum::{Extension, Router};
+use corso_agents::Agents;
+use corso_agents::catalogs::{self, Catalogs, Known};
+use corso_agents::installations::Installations;
+use corso_agents::post::AgentAudience;
+use corso_agents::schedules::Schedules;
 use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
 use corso_config::listening::{Address, Listener, without_delay};
@@ -34,20 +39,15 @@ use crate::adapters::configured;
 use crate::adapters::equipped::{self, Door};
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
-use crate::agents::Agents;
-use crate::agents::post::AgentAudience;
-use crate::catalogs::{self, Catalogs, Known};
 use crate::connections::far_watch::RemoteLookout;
 use crate::connections::{
     self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
     Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
 };
-use crate::installations::Installations;
 use crate::lifecycle::{Notice, Stopping, TerminalFate, begun};
 use crate::machines::KnownMachines;
 use crate::older_agents;
 use crate::pushes::Pushes;
-use crate::schedules::Schedules;
 use crate::skills::Skills;
 
 /// How long the end may take. The supervisor is about to use force then.
@@ -245,7 +245,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let own = Arc::clone(&daemon);
     tokio::spawn(async move { own.scripts.look_after().await });
     let own = Arc::clone(&daemon);
-    tokio::spawn(crate::agents::stop_idle(
+    tokio::spawn(corso_agents::stop_idle(
         Arc::clone(&daemon.agents),
         move || own.settings.stops_idle_agents(),
     ));

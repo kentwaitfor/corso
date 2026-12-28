@@ -4,6 +4,7 @@ pub use git::{describe_pull_request, status_of};
 
 use std::sync::Arc;
 
+use corso_agents::AgentError;
 use corso_protocol::{
     DaemonFrame, DecodeError, RpcErrorMessage, RpcErrorMessagePayload,
     SessionEventsSetSubscriptionResponse, SessionEventsSetSubscriptionResponsePayload,
@@ -18,7 +19,6 @@ use super::load::Working;
 use super::outbox::Outbox;
 use super::server_info::{PASEO_VERSION, session, status};
 use super::{Daemon, host_requests, subscription_id};
-use crate::agents::AgentError;
 
 mod agents;
 mod daemon;
