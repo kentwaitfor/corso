@@ -38,6 +38,8 @@ pub enum Proof {
     Hello,
     /// It is a daemon that showed its key.
     Key,
+    /// It is a plugin that the daemon started.
+    Plugin,
     /// The daemon has no password.
     None,
 }
@@ -139,6 +141,10 @@ impl Session {
     /// Whether it came through the socket that only the user can open.
     pub fn is_local(&self) -> bool {
         self.peer == Peer::Owner
+    }
+
+    pub fn is_plugin(&self) -> bool {
+        self.peer == Peer::Plugin
     }
 
     pub fn rights(&self) -> Rights {
@@ -369,7 +375,10 @@ impl Sessions {
         let visited = visit.clone();
         let (session, resumed, total) = {
             let mut all = lock(&self.0.all);
-            let same = |session: &&Arc<Session>| session.client == client && session.peer == peer;
+            // A plugin that comes again begins anew.
+            let same = |session: &&Arc<Session>| {
+                session.client == client && session.peer == peer && !session.is_plugin()
+            };
             let known = all.iter().find(same).cloned();
             let resumed = known.is_some();
             let session = known.unwrap_or_else(|| {
@@ -429,7 +438,9 @@ impl Sessions {
     /// Returns how many there were.
     pub fn cut_off(&self, except: Option<&str>) -> usize {
         let mut all = lock(&self.0.all);
-        let stays = |session: &Arc<Session>| session.is_local() || Some(&*session.id) == except;
+        let stays = |session: &Arc<Session>| {
+            session.is_local() || session.is_plugin() || Some(&*session.id) == except
+        };
         let gone: Vec<_> = all.extract_if(.., |session| !stays(session)).collect();
         let left = connections(&all);
         drop(all);
@@ -462,7 +473,7 @@ impl Sessions {
     }
 
     /// Takes a client off the list, unless it came back since.
-    fn forget(&self, gone: &Arc<Session>, visits: u64) {
+    fn forget(&self, gone: &Arc<Session>, visits: u64, why: &str) {
         let mut all = lock(&self.0.all);
         let before = all.len();
         all.retain(|session| {
@@ -473,7 +484,7 @@ impl Sessions {
             let left = connections(&all);
             drop(all);
             self.tell();
-            left_the_list(gone, left, "Client disconnected (grace timeout)");
+            left_the_list(gone, left, why);
         }
     }
 }
@@ -501,6 +512,12 @@ impl Drop for Connection {
             (state.connections, last.then_some(state.visits))
         };
         self.sessions.tell();
+        if let Some(visits) = left
+            && self.session.is_plugin()
+        {
+            let why = "Plugin session disconnected";
+            return self.sessions.forget(&self.session, visits, why);
+        }
         // Nobody waits for a client that a new password took off the list.
         let listed = lock(&self.sessions.0.all)
             .iter()
@@ -537,7 +554,7 @@ impl Drop for Connection {
         let (sessions, session) = (self.sessions.clone(), Arc::clone(&self.session));
         runtime.spawn(async move {
             tokio::time::sleep(PATIENCE).await;
-            sessions.forget(&session, visits);
+            sessions.forget(&session, visits, "Client disconnected (grace timeout)");
         });
     }
 }

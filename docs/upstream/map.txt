@@ -1390,6 +1390,7 @@ paseo plugins/package.json
 paseo plugins/tsconfig.json
 paseo plugins/worktree-include/
 ours  crates/corso-plugins/
+ours  crates/corso-server/src/plugin_door*
 
 ### Other providers
 paseo packages/app/src/components/provider-catalog-search*

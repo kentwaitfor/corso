@@ -18,11 +18,13 @@ pub fn clients<'a>(
 ) -> Vec<DaemonSessionSummary> {
     let mut clients: Vec<_> = all
         .into_iter()
-        .map(|session| client(session, session.id == reader))
-        .filter(|client| {
-            let program = matches!(client.client_type, Kind::Cli | Kind::Mcp);
+        .map(|session| (session, client(session, session.id == reader)))
+        .filter(|(session, client)| {
+            let program =
+                matches!(client.client_type, Kind::Cli | Kind::Mcp) || session.is_plugin();
             programs || client.is_current_session || !program || client.serves_host_link.is_some()
         })
+        .map(|(_, client)| client)
         .collect();
     clients.sort_by(|a, b| {
         let place = |one: &DaemonSessionSummary| (!one.is_current_session, one.socket_count == 0);
@@ -47,6 +49,7 @@ fn client(session: &Session, current: bool) -> DaemonSessionSummary {
         Proof::Header => "header_bearer",
         Proof::Hello => "password",
         Proof::Key => "machine_key",
+        Proof::Plugin => "plugin",
         Proof::None => "unprotected",
     };
     let device = Device::of(&visit);
@@ -127,6 +130,7 @@ impl Device {
         }
         let app = match visit.kind {
             Kind::Hub => Some("hub"),
+            _ if visit.proof == Proof::Plugin => Some("plugin"),
             _ if visit.host_link => Some("daemon"),
             Kind::Cli => Some("cli"),
             Kind::Mcp => Some("mcp"),
