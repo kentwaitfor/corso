@@ -1,6 +1,6 @@
 // From Paseo 0.22.4, packages/server/src/server/websocket-server.daemon-password.test.ts. Changed are the setup and how
-// the file is read. The network tunnels and the agents' tools are left out, because later phases build them. So are the
-// tests that reach into Paseo's own code.
+// the file is read. The agents' tools are left out, because a later phase builds them. So are the tests that
+// reach into Paseo's own code.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { hashSync } from "bcryptjs";
@@ -83,7 +83,7 @@ describe("live daemon password management and session eviction", () => {
     return saved.daemon?.auth?.password;
   }
 
-  test("sets, changes, and removes password live with targeted eviction, HTTP/MCP enforcement, and IPC recovery", async () => {
+  test("sets, changes, and removes password live with targeted eviction, tunnel revocation, HTTP/MCP enforcement, and IPC recovery", async () => {
     const testDaemon = await start({ mcpEnabled: true });
     const wsUrl = `ws://127.0.0.1:${testDaemon.port}/ws`;
     const httpBase = `http://127.0.0.1:${testDaemon.port}`;
@@ -122,6 +122,54 @@ describe("live daemon password management and session eviction", () => {
     });
     const clientBClosePromise = waitForClose(clientBWs);
 
+    // Also open a network tunnel from Client B AND one from Client A to verify session-scoped revocation.
+    const ticketB = await new Promise<string>((resolve, reject) => {
+      const onMsg = (raw: WebSocket.RawData) => {
+        const parsed = JSON.parse(raw.toString("utf8")) as {
+          type: string;
+          message?: { type: string; payload?: { requestId?: string; ticket?: string } };
+        };
+        if (
+          parsed.type === "session" &&
+          parsed.message?.type === "network.tunnel.create_ticket.response" &&
+          parsed.message.payload?.requestId === "tkt-b"
+        ) {
+          clientBWs.off("message", onMsg);
+          resolve(parsed.message.payload.ticket!);
+        }
+      };
+      clientBWs.on("message", onMsg);
+      clientBWs.send(
+        JSON.stringify({
+          type: "session",
+          message: { type: "network.tunnel.create_ticket.request", requestId: "tkt-b" },
+        }),
+      );
+      setTimeout(() => reject(new Error("Timed out creating tunnel ticket for B")), 3_000);
+    });
+
+    const tunnelBWs = await openRawWs(wsUrl);
+    await new Promise<void>((resolve, reject) => {
+      tunnelBWs.once("message", (raw) => {
+        const parsed = JSON.parse(raw.toString("utf8")) as { type: string };
+        if (parsed.type === "tunnel_ready") resolve();
+        else reject(new Error(`Unexpected tunnel frame: ${parsed.type}`));
+      });
+      tunnelBWs.send(JSON.stringify({ type: "tunnel_hello", ticket: ticketB }));
+    });
+    const tunnelBClosePromise = waitForClose(tunnelBWs);
+
+    const ticketA = await clientA.createNetworkTunnelTicket();
+    const tunnelAWs = await openRawWs(wsUrl);
+    await new Promise<void>((resolve, reject) => {
+      tunnelAWs.once("message", (raw) => {
+        const parsed = JSON.parse(raw.toString("utf8")) as { type: string };
+        if (parsed.type === "tunnel_ready") resolve();
+        else reject(new Error(`Unexpected tunnel frame: ${parsed.type}`));
+      });
+      tunnelAWs.send(JSON.stringify({ type: "tunnel_hello", ticket: ticketA.ticket }));
+    });
+
     // 3. Open Client C then drop its socket so it sits in the 90s retained externalSessionsByKey table.
     const clientCWs = await openRawWs(wsUrl);
     await rawHello(clientCWs, {
@@ -139,11 +187,13 @@ describe("live daemon password management and session eviction", () => {
     // Client B (active) and Client C (retained in 90s grace window) were both evicted; Client A and Local survived.
     expect(setResult.disconnectedSessionCount).toBe(2);
 
-    // Client B is immediately closed with 4401.
-    const closeB = await clientBClosePromise;
+    // Client B and its network tunnel are immediately closed with 4401.
+    const [closeB, closeTunnelB] = await Promise.all([clientBClosePromise, tunnelBClosePromise]);
     expect(closeB).toEqual({ code: 4401, reason: "Password required" });
+    expect(closeTunnelB.code).toBe(4401);
 
-    // Client A and localClient both stay alive and receive live server_info updates!
+    // Client A, its tunnel, and localClient all stay alive and receive live server_info updates!
+    expect(tunnelAWs.readyState).toBe(WebSocket.OPEN);
     await waitForCondition(
       () =>
         clientA.getLastServerInfoMessage()?.passwordConfigured === true &&
@@ -253,6 +303,7 @@ describe("live daemon password management and session eviction", () => {
     expect(openInfo.passwordConfigured).toBe(false);
 
     openWs.close();
+    tunnelAWs.close();
     await clientA.close();
     await localClient.close();
   }, 30_000);

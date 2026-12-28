@@ -759,11 +759,13 @@ dependencies = [
 name = "corso-tunnels"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "corso-events",
  "corso-protocol",
  "corso-system",
  "futures-util",
  "icu_normalizer",
+ "rand 0.10.5",
  "rustix",
  "serde_json",
  "thiserror",

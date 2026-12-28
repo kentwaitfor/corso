@@ -13,6 +13,7 @@ use corso_system::log_values::{Json, Shared};
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use super::CutOff;
 use super::describe::Standings;
 use super::guard::Peer;
 use super::load::{Counters, Load};
@@ -63,6 +64,8 @@ pub struct Visit {
     pub host_link: bool,
     /// What the log says about the connection.
     pub mark: Shared,
+    /// Tells when the client may not be here any more.
+    pub(super) cut: CutOff,
 }
 
 /// A client, however many connections it has.
@@ -148,6 +151,11 @@ impl Session {
 
     pub fn is_routed(&self) -> bool {
         lock(&self.state).visit.routed
+    }
+
+    /// Tells when it may not be here any more, also if it is gone already.
+    pub(super) fn cut(&self) -> CutOff {
+        lock(&self.state).visit.cut.clone()
     }
 
     /// Changes when the client comes again.
@@ -551,6 +559,7 @@ impl Visit {
             via: None,
             host_link: false,
             mark: Shared::default(),
+            cut: CutOff::never(),
         }
     }
 }

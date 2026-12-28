@@ -196,6 +196,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             corso_tunnels::built_in(&config.home),
             Arc::clone(&updates),
         )),
+        tunnel_tickets: Default::default(),
         agents,
         followers,
         icons: Icons::new(&config.home),

@@ -1,10 +1,13 @@
 //! Tunnels that make a local port reachable from the internet. Cloudflare's and Tailscale's are built in. Whoever
 //! opens others comes in through the port.
+//!
+//! The [network tunnel](network) goes the other way: through it a client reaches what this computer reaches.
 
 use std::path::Path;
 use std::sync::Arc;
 
 mod cloudflare;
+pub mod network;
 mod port;
 mod programs;
 mod services;

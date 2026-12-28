@@ -14,8 +14,8 @@ use corso_tunnels::Wish;
 use uuid::Uuid;
 
 use super::{Reply, failed};
-use crate::Daemon;
 use crate::outbox::Outbox;
+use crate::{Daemon, network_tunnels};
 
 /// Gives the request back if it is about something else.
 pub async fn answer(
@@ -73,6 +73,9 @@ pub async fn answer(
                     payload,
                 },
             ))
+        }
+        Request::NetworkTunnelCreateTicketRequest(request) => {
+            network_tunnels::issue(daemon, request.request_id, outbox)
         }
         request => return Err(request),
     };

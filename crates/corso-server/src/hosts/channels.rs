@@ -199,6 +199,7 @@ impl Channels {
         let via = Via {
             session: outbox.session.id.clone(),
             most: visit.rights,
+            cut: visit.cut,
             end: end.clone(),
         };
         let socket = ChannelSocket::new(comes, end, window);

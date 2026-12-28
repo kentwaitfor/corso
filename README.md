@@ -24,7 +24,7 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `crates/corso-server` | Connections, and what clients ask for on them |
 | `crates/corso-git` | Git, and what happens in folders |
 | `crates/corso-code-hosts` | GitHub, GitLab and Gitea, and the pull requests that agents watch |
-| `crates/corso-tunnels` | Tunnels that make a local port reachable from the internet: Cloudflare's, Tailscale's, and the port for others |
+| `crates/corso-tunnels` | Tunnels that make a local port reachable from the internet: Cloudflare's, Tailscale's, and the port for others. Also the network tunnel, through which the desktop app's browser reaches what the daemon's computer reaches |
 | `crates/corso-providers` | The port for AI providers, and what the adapters behind it share |
 | `crates/corso-mock-provider` | The provider for tests, which answers without an AI service |
 | `crates/corso-claude`, `crates/corso-codex`, `crates/corso-opencode`, `crates/corso-acp` | An adapter for each AI provider. Antigravity is in `corso-acp` |
