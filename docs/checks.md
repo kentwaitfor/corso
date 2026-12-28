@@ -24,6 +24,18 @@ On a machine with eight or more cores, the checks of the daemon, the clients and
 
 It needs Node 22.18 or later and Rust. `git fetch origin main` first, so that it compares with the current `main`.
 
+## Side by side on GitHub
+
+A run for a pull request, the queue or `main` has three steps. `plan` searches the text for private details, looks for an
+earlier run on the same files and shares the checks out. Then each group of checks gets a machine of its own, all at the
+same time. Last, `pr-ok` passes only if `plan` and every machine passed. `main` requires `pr-ok` and no other name, so
+groups can change without a change to the repository's rules.
+
+`job` in `CHECKS_IN_ORDER` names the group. A check without one runs on the machine named `others`, so none can be
+forgotten. Give a check that builds or takes over a minute a group. Checks that use the same build belong together.
+`node scripts/check.mjs --jobs` shows the groups for your changes. The nightly run keeps the checks on one machine,
+because it fills the build caches.
+
 ## How it decides
 
 - `CHECKS_IN_ORDER` in `scripts/check.mjs` says which files call for which check. **Add new checks there**, not
