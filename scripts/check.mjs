@@ -96,6 +96,7 @@ export const CHECKS_IN_ORDER = [
   {
     // Plugins in Node, on Paseo's own code.
     name: "plugin-host",
+    job: "daemon-random",
     caches: ["daemon"],
     needs: "crates/corso-plugins/plugin-host/install.mjs",
     when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-(plugins|system)\/.*)$/,
