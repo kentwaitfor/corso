@@ -67,10 +67,17 @@ struct Known {
 }
 
 /// Tells a connection when its daemon may not be here any more.
+#[derive(Clone)]
 pub struct Stay {
     machines: Arc<KnownMachines>,
     id: MachineId,
     removals: watch::Receiver<()>,
+}
+
+impl std::fmt::Debug for Stay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Stay").field(&self.id).finish()
+    }
 }
 
 impl Stay {

@@ -1442,6 +1442,7 @@ ours  crates/corso-server/src/machine_door.rs
 ours  crates/corso-server/src/machines.rs
 ours  crates/corso-system/src/host_file.rs
 ours  crates/corso-system/src/machine_file.rs
+ours  crates/corso-server/src/network_tunnels.rs
 ours  crates/corso-server/src/requests/tunnels.rs
 ours  crates/corso-tunnels/
 

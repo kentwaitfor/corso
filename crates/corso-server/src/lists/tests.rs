@@ -114,6 +114,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
             corso_tunnels::built_in(&folder.0),
             Arc::clone(&updates),
         )),
+        tunnel_tickets: Default::default(),
         updates,
         screens: Screens::default(),
         // Nobody listens there.

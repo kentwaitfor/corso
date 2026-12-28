@@ -40,6 +40,7 @@ mod marks;
 pub mod merge_archives;
 mod more_addresses;
 mod naming;
+mod network_tunnels;
 mod new_worktrees;
 mod order;
 mod outbox;
@@ -108,7 +109,8 @@ use corso_core::access::Refusal;
 use corso_core::hosts::source_through;
 use corso_protocol::{
     ClientFrame, DaemonFrame, DaemonPermission as Permission, DecodeError, SessionInboundMessage,
-    WSHelloMessageCapabilities, WSPongMessage, decode, encode,
+    WSHelloMessage, WSHelloMessageCapabilities, WSPongMessage, WSTunnelHelloMessage, decode,
+    encode,
 };
 use futures_util::future::BoxFuture;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
@@ -157,9 +159,11 @@ pub use hosts::ConnectedHosts;
 pub use lists::Lists;
 use more_addresses::Ended;
 pub use more_addresses::MoreAddresses;
+use network_tunnels::TunnelTickets;
 pub use pairing::Pairing;
 pub use relay::Relay;
 pub use screens::Screens;
+use serde::Serialize;
 pub use server_info::PASEO_VERSION;
 pub use server_info::ServerIdentity;
 pub use sessions::Sessions;
@@ -206,6 +210,7 @@ pub struct Daemon {
     pub skills: Skills,
     pub scripts: Scripts,
     pub tunnels: Arc<Tunnels>,
+    pub tunnel_tickets: TunnelTickets,
     pub updates: Arc<EventBus>,
     pub screens: Screens,
     pub pushes: Pushes,
@@ -337,6 +342,8 @@ struct Via {
     session: String,
     /// The client has no other rights than these.
     most: Rights,
+    /// Tells when that connection has to end.
+    cut: CutOff,
     end: hosts::End,
 }
 
@@ -415,6 +422,7 @@ async fn welcome(
 }
 
 /// Ends a connection that came in without the password that counts now.
+#[derive(Debug, Clone)]
 struct CutOff {
     passwords: Option<watch::Receiver<Option<Cut>>>,
     /// For a daemon on another machine, which can be taken away.
@@ -539,6 +547,13 @@ impl<S: Stream<Item = Result<Message, axum::Error>> + SendTo + Send + 'static> S
 trait SendTo: Sink<Message, Error = axum::Error> + Unpin {}
 impl<S: Sink<Message, Error = axum::Error> + Unpin> SendTo for S {}
 
+/// What a client wants with a connection.
+enum Greeting {
+    Hello(Box<WSHelloMessage>),
+    /// To open connections from here, with a ticket that it got before.
+    Tunnel(Box<WSTunnelHelloMessage>),
+}
+
 async fn serve(
     daemon: &Arc<Daemon>,
     mut socket: impl Socket,
@@ -559,7 +574,7 @@ async fn serve(
         pending.refuse(goodbye.farewell());
         close(socket, goodbye).await
     };
-    let hello = match welcome {
+    let greeting = match welcome {
         Err(_) => {
             tracing::warn!(
                 module = SERVER,
@@ -571,7 +586,19 @@ async fn serve(
         }
         Ok(Err(goodbye)) => return refuse(socket, pending, goodbye).await,
         Ok(Ok(None)) => return Ok(()),
-        Ok(Ok(Some(hello))) => hello,
+        Ok(Ok(Some(greeting))) => greeting,
+    };
+    let hello = match greeting {
+        Greeting::Hello(hello) => hello,
+        Greeting::Tunnel(hello) => {
+            let guest = network_tunnels::Guest {
+                origin,
+                pending,
+                machine: cut.machine,
+                stopping,
+            };
+            return network_tunnels::serve(daemon, socket, &hello.ticket, guest).await;
+        }
     };
     if let Err(refusal) = handshake::check(&hello, &daemon.passwords, proof.is_some()).await {
         if refusal == Refusal::IncompatibleProtocol {
@@ -614,6 +641,10 @@ async fn serve(
         address: origin.address,
         over_relay: origin.over_relay,
         mark: origin.mark,
+        cut: match &origin.via {
+            Some(via) => via.cut.clone(),
+            None => cut.clone(),
+        },
     };
     pending.becomes_known();
     let session = daemon
@@ -939,7 +970,7 @@ async fn read(
 async fn first_message(
     socket: &mut impl Socket,
     pending: &mut Pending,
-) -> Result<Option<Box<corso_protocol::WSHelloMessage>>, Goodbye> {
+) -> Result<Option<Greeting>, Goodbye> {
     while let Some(Ok(message)) = socket.next().await {
         if let Message::Close(frame) = &message {
             pending.ends(Farewell::of_client(frame.as_ref()));
@@ -956,7 +987,8 @@ async fn first_message(
         };
         return match decode::<ClientFrame>(&text) {
             Ok(decoded) => match decoded.message {
-                ClientFrame::Hello(hello) => Ok(Some(hello)),
+                ClientFrame::Hello(hello) => Ok(Some(Greeting::Hello(hello))),
+                ClientFrame::TunnelHello(hello) => Ok(Some(Greeting::Tunnel(hello))),
                 _ => {
                     pending.count(|it| it.pending_message_rejected_before_hello += 1);
                     Err(Goodbye::TOO_EARLY)
@@ -996,7 +1028,7 @@ async fn tell(
     Ok(())
 }
 
-async fn send(socket: &mut impl SendTo, message: &DaemonFrame) -> Result<(), axum::Error> {
+async fn send(socket: &mut impl SendTo, message: &impl Serialize) -> Result<(), axum::Error> {
     let text = encode(message).map_err(axum::Error::new)?;
     socket.send(Message::Text(text.into())).await
 }
