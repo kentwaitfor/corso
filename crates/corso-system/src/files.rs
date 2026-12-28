@@ -102,6 +102,27 @@ pub struct TestFolder(pub PathBuf);
 
 #[cfg(any(test, feature = "test-helpers"))]
 impl TestFolder {
+    /// Puts a shell script in the place of a program and returns its path.
+    ///
+    /// Another program writes it. If this one did, a test beside it could start something at that moment, which
+    /// would hold the file open as well, and Linux runs no file that somebody can write.
+    pub fn program(&self, name: &str, text: &str) -> PathBuf {
+        use crate::starting::Start;
+
+        let path = self.0.join(name);
+        let written = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                r#"printf '#!/bin/sh\n%s\n' "$1" > "$0" && chmod 755 "$0""#,
+            ])
+            .arg(&path)
+            .arg(text)
+            .start()
+            .and_then(|mut shell| shell.wait());
+        assert!(written.unwrap().success());
+        path
+    }
+
     pub fn new() -> Self {
         Self::below(&std::env::temp_dir())
     }
