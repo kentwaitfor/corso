@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CHECKS_IN_ORDER, cachesOf, choose, crateOptions } from "./check.mjs";
+import { CHECKS_IN_ORDER, cachesOf, choose, crateOptions, jobsOf } from "./check.mjs";
 
 const all = (changed, options) => choose(changed, { system: "linux", ...options }).map(({ name }) => name);
 const ALWAYS = ["private-details", "upstream-map"];
@@ -135,4 +135,23 @@ test("a run loads only the build caches that its checks can use", () => {
 test("every check that compiles or installs says which build cache it can use", () => {
   const none = CHECKS_IN_ORDER.filter(({ caches }) => !caches).map(({ name }) => name);
   assert.deepEqual(none, ["check-script", "private-details", "decisions", "upstream-map", "format", "client-format", "browser-format", "browser-lint", "browser-test"]);
+});
+
+test("GitHub's machines together run every check that a change calls for, each once", () => {
+  for (const changed of [null, ["docs/port-plan.md"], ["crates/corso-protocol/src/lib.rs"], ["clients/Cargo.lock"], ["parity/src/rules.ts"]]) {
+    const chosen = choose(changed, { system: "linux" });
+    const shared = jobsOf(chosen).flatMap(({ only }) => only.split(","));
+    assert.deepEqual(shared.toSorted(), chosen.map(({ name }) => name).toSorted());
+    // What a machine is told to run is also what it picks for itself.
+    for (const { only } of jobsOf(chosen)) {
+      assert.deepEqual(choose(changed, { system: "linux", only: only.split(",") }).map(({ name }) => name), only.split(","));
+    }
+  }
+});
+
+test("a check that names no machine still runs, with the others", () => {
+  assert.deepEqual(jobsOf([{ name: "new" }, { name: "slow", job: "slow" }, { name: "newer" }]), [
+    { name: "others", only: "new,newer" },
+    { name: "slow", only: "slow" },
+  ]);
 });
