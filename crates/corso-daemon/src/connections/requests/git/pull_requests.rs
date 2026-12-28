@@ -13,12 +13,12 @@ use corso_protocol::{
     CheckoutPrStatusMergeable, CheckoutPrStatusRequest, CheckoutPrStatusResponse,
     CheckoutPrStatusResponsePayload as Payload,
 };
+use corso_workspaces::Looker;
 use serde_json::{Map, Value, json};
 
 use super::unknown;
 use crate::connections::Daemon;
 use crate::connections::describe::{number, traits};
-use crate::workspaces::Looker;
 
 pub async fn status(
     daemon: &Daemon,

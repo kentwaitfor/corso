@@ -1,9 +1,9 @@
 //! Gives agents from before every agent had a workspace the one that they belong to.
 
 use corso_core::workspaces::Resident;
+use corso_workspaces::{Directory, OpenError};
 
 use crate::agents::{AgentError, Agents};
-use crate::workspaces::{Directory, OpenError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlacingError {

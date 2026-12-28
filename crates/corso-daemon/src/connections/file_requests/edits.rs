@@ -14,9 +14,9 @@ use corso_protocol::{
     FileWriteResult, FileWriteResultConflict, FileWriteResultError, FileWriteResultWritten,
     SessionOutboundMessage as Answer,
 };
+use corso_workspaces::icon_files::from_base64;
 
 use super::{Places, Refusal, aside};
-use crate::adapters::icons::from_base64;
 use crate::connections::Daemon;
 use crate::connections::outbox::Outbox;
 

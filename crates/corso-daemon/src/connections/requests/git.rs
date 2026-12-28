@@ -20,6 +20,7 @@ use corso_protocol::{
     CheckoutWorktreesListRequest, CheckoutWorktreesListResponse,
     CheckoutWorktreesListResponsePayload, SessionInboundMessage as Request, SessionOutboundMessage,
 };
+use corso_workspaces::Looker;
 
 mod actions;
 mod branches;
@@ -41,7 +42,6 @@ use crate::connections::agent_requests::on_screen;
 use crate::connections::describe::forge_web;
 use crate::connections::outbox::Outbox;
 use crate::connections::{Daemon, worktree_archives};
-use crate::workspaces::Looker;
 
 /// Gives the request back if it is about something else.
 pub async fn answer(

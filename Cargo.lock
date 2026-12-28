@@ -451,6 +451,7 @@ dependencies = [
  "corso-system",
  "corso-terminal-host",
  "corso-terminals",
+ "corso-workspaces",
  "flate2",
  "futures-util",
  "hyper",
@@ -690,6 +691,31 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "corso-workspaces"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-events",
+ "corso-git",
+ "corso-storage",
+ "corso-system",
+ "corso-terminal-host",
+ "corso-terminals",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

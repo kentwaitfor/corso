@@ -17,6 +17,8 @@ use corso_protocol::{
 use corso_storage::digest;
 use corso_storage::uploads::{Content, Words};
 use corso_system::files;
+use corso_workspaces::scripts::Scripts;
+use corso_workspaces::{Directory, OpenError, resolved};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -27,8 +29,6 @@ use super::new_worktrees::{self, Wish};
 use super::retiring::Retiring;
 use super::{describe, describe_agent};
 use crate::agents::{AgentError, Agents, When, modernize};
-use crate::scripts::Scripts;
-use crate::workspaces::{Directory, OpenError, resolved};
 
 pub struct Creations {
     folder: PathBuf,
@@ -923,10 +923,10 @@ mod tests {
     use corso_providers::Provider;
     use corso_storage::Storage;
     use corso_system::files::TestFolder;
+    use corso_workspaces::Filter;
 
     use super::*;
     use crate::catalogs::{Catalogs, Known, Providers};
-    use crate::workspaces::Filter;
 
     fn agent(id: &str, cwd: &str, text: Option<&str>) -> NewAgent {
         NewAgent {

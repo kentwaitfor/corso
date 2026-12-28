@@ -16,8 +16,8 @@ use corso_system::digest::text_digest;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::adapters::icons::{Chosen, find, from_base64};
-use crate::workspaces::Directory;
+use crate::Directory;
+use crate::icon_files::{Chosen, find, from_base64};
 
 /// How long to use what was found in a project's folder.
 const FRESH: Duration = Duration::from_secs(5 * 60);

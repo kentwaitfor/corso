@@ -6,8 +6,7 @@ use corso_core::remotes::HostKind;
 use corso_core::workspaces::Wishes;
 use corso_git as git;
 use corso_git::NotMade;
-
-use crate::workspaces::{Directory, Entry, OpenError, Source};
+use corso_workspaces::{Directory, Entry, OpenError, Source};
 
 /// What a client wants.
 pub struct Wish {

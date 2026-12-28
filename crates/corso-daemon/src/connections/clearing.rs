@@ -10,10 +10,10 @@ use corso_git as git;
 use corso_git::{Loss, NotRemoved};
 use corso_system::files::real_path;
 use corso_system::project_command::{self, End};
+use corso_workspaces::{Cleared, Own, own};
 
 use super::Daemon;
 use super::lanes::Cancel;
-use crate::workspaces::{Cleared, Own, own};
 
 /// What would be lost with a workspace.
 pub enum Lost {

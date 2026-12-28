@@ -19,11 +19,11 @@ use corso_protocol::{
     StashSaveResponsePayload, ValidateBranchRequest, ValidateBranchResponse,
     ValidateBranchResponsePayload,
 };
+use corso_workspaces::Looker;
 
 use super::actions::{act, describe};
 use super::{Reply, unknown};
 use crate::connections::Daemon;
-use crate::workspaces::Looker;
 
 /// Gives the request back if it is about something else.
 pub async fn answer(daemon: &Arc<Daemon>, request: Request, by: Looker) -> Result<Reply, Request> {

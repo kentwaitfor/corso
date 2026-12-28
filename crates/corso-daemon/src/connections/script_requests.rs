@@ -12,10 +12,10 @@ use corso_protocol::{
     WorkspaceScriptTunnelCloseRequest, WorkspaceScriptTunnelCloseResponseMessage,
     WorkspaceScriptTunnelOpenRequest, WorkspaceScriptTunnelOpenResponseMessage,
 };
+use corso_workspaces::Entry;
+use corso_workspaces::scripts::{Home, ScriptError, usual_ports};
 
 use super::{Daemon, describe};
-use crate::scripts::{Home, ScriptError, usual_ports};
-use crate::workspaces::Entry;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {

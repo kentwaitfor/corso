@@ -17,6 +17,9 @@ use corso_system::identity::PublicKey;
 use corso_system::machine_file::MachineFile;
 use corso_terminal_host::launch_inside;
 use corso_terminal_host::terminals::{self, Terminals};
+use corso_workspaces::Directory;
+use corso_workspaces::icons::Icons;
+use corso_workspaces::scripts::Scripts;
 use serde_json::{Map, Value, json};
 
 use super::*;
@@ -35,15 +38,12 @@ use crate::connections::{
     ConnectedHosts, Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests,
     requests,
 };
-use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::Stopping;
 use crate::machines::KnownMachines;
 use crate::pushes::Pushes;
 use crate::schedules::Schedules;
-use crate::scripts::Scripts;
 use crate::skills::Skills;
-use crate::workspaces::Directory;
 
 /// Keeps the test provider busy.
 const HOLD: &str = "hold a running shell tool call for 60000ms";

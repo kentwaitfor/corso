@@ -20,13 +20,13 @@ use corso_protocol::{
     WriteProjectConfigResponseMessagePayloadOption as WrittenWell,
     WriteProjectConfigResponseMessagePayloadOption2 as WrittenBadly,
 };
+use corso_workspaces::project_configs::{Edited, NotSaved};
+use corso_workspaces::resolved;
 use serde_json::Value;
 
 use super::Daemon;
 use super::journal::{Config, project_config};
 use super::sessions::Session;
-use crate::project_configs::{Edited, NotSaved};
-use crate::workspaces::resolved;
 
 /// How often the files of open workspaces are looked at. As for a file that a client follows, that
 /// costs next to nothing, and it works for links and for folders that come back.
