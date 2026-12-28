@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Context;
 use corso_config::LogPlace;
 use corso_config::log_file::LogFile;
+use corso_server::lifecycle::{Notice, TerminalFate};
 use corso_system::launch::How;
 use corso_system::lock_file::{Endpoints, LockFile};
 use corso_system::starting::Start;
@@ -22,8 +23,6 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::signal::unix::{Signal as Incoming, SignalKind, signal};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until, timeout};
-
-use crate::lifecycle::{Notice, TerminalFate};
 
 /// The name of the supervisor in the log, as with Paseo. The messages are Paseo's too where they say the same.
 const NAME: &str = "DaemonRunner";

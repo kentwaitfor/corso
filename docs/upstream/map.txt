@@ -42,8 +42,8 @@ ours  crates/corso-config/src/passwords.rs
 ours  crates/corso-config/src/proxies.rs
 ours  crates/corso-core/src/access.rs
 ours  crates/corso-core/src/copies.rs
-ours  crates/corso-daemon/src/connections*
 ours  crates/corso-events/
+ours  crates/corso-server/
 ours  crates/corso-system/src/http.rs
 ours  crates/corso-system/src/https.rs
 ours  crates/corso-system/src/owner_socket.rs
@@ -57,10 +57,10 @@ paseo packages/server/src/server/pairing-offer*
 paseo packages/server/src/server/pairing-qr*
 paseo packages/server/src/server/relay-*
 ours  crates/corso-config/src/relay.rs
-ours  crates/corso-daemon/src/adapters/relay_socket.rs
-ours  crates/corso-daemon/src/connections/pairing*
-ours  crates/corso-daemon/src/connections/relay*
 ours  crates/corso-relay/
+ours  crates/corso-server/src/pairing*
+ours  crates/corso-server/src/relay*
+ours  crates/corso-server/src/relay_socket.rs
 ours  crates/corso-system/src/identity.rs
 
 ### Agents
@@ -115,19 +115,19 @@ ours  crates/corso-code-hosts/src/watches*
 ours  crates/corso-core/src/agents*
 ours  crates/corso-core/src/asking.rs
 ours  crates/corso-core/src/watches*
-ours  crates/corso-daemon/src/connections/agent_making.rs
-ours  crates/corso-daemon/src/connections/agent_requests.rs
-ours  crates/corso-daemon/src/connections/change_requests.rs
-ours  crates/corso-daemon/src/connections/describe_agent.rs
-ours  crates/corso-daemon/src/connections/import_requests.rs
-ours  crates/corso-daemon/src/connections/keeping_requests.rs
-ours  crates/corso-daemon/src/connections/lists/agents.rs
-ours  crates/corso-daemon/src/connections/outbox/agents.rs
-ours  crates/corso-daemon/src/connections/queue_requests.rs
-ours  crates/corso-daemon/src/connections/requests/agents.rs
-ours  crates/corso-daemon/src/connections/retiring.rs
-ours  crates/corso-daemon/src/connections/subagent_requests.rs
 ours  crates/corso-daemon/src/older_agents.rs
+ours  crates/corso-server/src/agent_making.rs
+ours  crates/corso-server/src/agent_requests.rs
+ours  crates/corso-server/src/change_requests.rs
+ours  crates/corso-server/src/describe_agent.rs
+ours  crates/corso-server/src/import_requests.rs
+ours  crates/corso-server/src/keeping_requests.rs
+ours  crates/corso-server/src/lists/agents.rs
+ours  crates/corso-server/src/outbox/agents.rs
+ours  crates/corso-server/src/queue_requests.rs
+ours  crates/corso-server/src/requests/agents.rs
+ours  crates/corso-server/src/retiring.rs
+ours  crates/corso-server/src/subagent_requests.rs
 ours  crates/corso-storage/src/moving.rs
 
 ### Timeline
@@ -139,13 +139,13 @@ paseo packages/server/src/server/agent/projected-timeline-contract*
 paseo packages/server/src/server/agent/timeline*
 paseo packages/server/src/server/selective-timeline-delivery*
 ours  crates/corso-core/src/timeline*
-ours  crates/corso-daemon/src/connections/lists/timelines.rs
-ours  crates/corso-daemon/src/connections/outbox/conversations.rs
-ours  crates/corso-daemon/src/connections/pieces.rs
-ours  crates/corso-daemon/src/connections/rows.rs
-ours  crates/corso-daemon/src/connections/timeline_requests.rs
-ours  crates/corso-daemon/src/connections/written.rs
 ours  crates/corso-events/src/conversations.rs
+ours  crates/corso-server/src/lists/timelines.rs
+ours  crates/corso-server/src/outbox/conversations.rs
+ours  crates/corso-server/src/pieces.rs
+ours  crates/corso-server/src/rows.rs
+ours  crates/corso-server/src/timeline_requests.rs
+ours  crates/corso-server/src/written.rs
 
 ### Tools that agents use
 paseo packages/server/src/server/agent/agent-caller-policy*
@@ -159,11 +159,11 @@ paseo packages/server/src/server/loopback-agent-endpoint*
 paseo packages/server/src/server/tools-config*
 ours  crates/corso-agents/src/agent_tools*
 ours  crates/corso-daemon/src/adapters/equipped.rs
-ours  crates/corso-daemon/src/connections/agent_door.rs
-ours  crates/corso-daemon/src/connections/provider_tools.rs
-ours  crates/corso-daemon/src/connections/tool_requests.rs
-ours  crates/corso-daemon/src/connections/workspace_tools.rs
 ours  crates/corso-providers/src/agent_keys.rs
+ours  crates/corso-server/src/agent_door.rs
+ours  crates/corso-server/src/provider_tools.rs
+ours  crates/corso-server/src/tool_requests.rs
+ours  crates/corso-server/src/workspace_tools.rs
 
 ### Rules for all providers
 paseo packages/server/src/executable-resolution/
@@ -205,10 +205,6 @@ ours  crates/corso-config/src/providers.rs
 ours  crates/corso-core/src/pictures.rs
 ours  crates/corso-core/src/program_updates.rs
 ours  crates/corso-daemon/src/adapters/configured.rs
-ours  crates/corso-daemon/src/connections/outbox/programs.rs
-ours  crates/corso-daemon/src/connections/program_requests.rs
-ours  crates/corso-daemon/src/connections/provider_requests.rs
-ours  crates/corso-daemon/src/connections/requests/providers.rs
 ours  crates/corso-mock-provider/
 ours  crates/corso-providers/
 ours  crates/corso-providers/src/installed.rs
@@ -218,6 +214,10 @@ ours  crates/corso-providers/src/program.rs
 ours  crates/corso-providers/src/releases.rs
 ours  crates/corso-providers/src/shapes.rs
 ours  crates/corso-providers/src/updater.rs
+ours  crates/corso-server/src/outbox/programs.rs
+ours  crates/corso-server/src/program_requests.rs
+ours  crates/corso-server/src/provider_requests.rs
+ours  crates/corso-server/src/requests/providers.rs
 ours  crates/corso-storage/src/catalog_file.rs
 ours  crates/corso-system/src/child.rs
 ours  crates/corso-system/src/launch.rs
@@ -293,33 +293,33 @@ ours  crates/corso-core/src/git/worktrees.rs
 ours  crates/corso-core/src/icons.rs
 ours  crates/corso-core/src/names.rs
 ours  crates/corso-core/src/workspaces*
-ours  crates/corso-daemon/src/connections/archives.rs
-ours  crates/corso-daemon/src/connections/clearing.rs
-ours  crates/corso-daemon/src/connections/creations.rs
-ours  crates/corso-daemon/src/connections/describe.rs
-ours  crates/corso-daemon/src/connections/describe/
-ours  crates/corso-daemon/src/connections/label_requests.rs
-ours  crates/corso-daemon/src/connections/lanes.rs
-ours  crates/corso-daemon/src/connections/lists/labels.rs
-ours  crates/corso-daemon/src/connections/lists/projects.rs
-ours  crates/corso-daemon/src/connections/lists/workspaces.rs
-ours  crates/corso-daemon/src/connections/merge_archives.rs
-ours  crates/corso-daemon/src/connections/naming.rs
-ours  crates/corso-daemon/src/connections/new_worktrees.rs
-ours  crates/corso-daemon/src/connections/outbox/archives.rs
-ours  crates/corso-daemon/src/connections/outbox/icons.rs
-ours  crates/corso-daemon/src/connections/outbox/labels.rs
-ours  crates/corso-daemon/src/connections/outbox/workspaces.rs
-ours  crates/corso-daemon/src/connections/project_requests*
-ours  crates/corso-daemon/src/connections/projectless.rs
-ours  crates/corso-daemon/src/connections/recoveries.rs
-ours  crates/corso-daemon/src/connections/requests/workspaces.rs
-ours  crates/corso-daemon/src/connections/workspace_requests.rs
-ours  crates/corso-daemon/src/connections/worktree_archives.rs
 ours  crates/corso-git/src/folders/folder/removing.rs
 ours  crates/corso-git/src/making*
 ours  crates/corso-git/src/removing.rs
 ours  crates/corso-git/src/worktrees.rs
+ours  crates/corso-server/src/archives.rs
+ours  crates/corso-server/src/clearing.rs
+ours  crates/corso-server/src/creations.rs
+ours  crates/corso-server/src/describe.rs
+ours  crates/corso-server/src/describe/
+ours  crates/corso-server/src/label_requests.rs
+ours  crates/corso-server/src/lanes.rs
+ours  crates/corso-server/src/lists/labels.rs
+ours  crates/corso-server/src/lists/projects.rs
+ours  crates/corso-server/src/lists/workspaces.rs
+ours  crates/corso-server/src/merge_archives.rs
+ours  crates/corso-server/src/naming.rs
+ours  crates/corso-server/src/new_worktrees.rs
+ours  crates/corso-server/src/outbox/archives.rs
+ours  crates/corso-server/src/outbox/icons.rs
+ours  crates/corso-server/src/outbox/labels.rs
+ours  crates/corso-server/src/outbox/workspaces.rs
+ours  crates/corso-server/src/project_requests*
+ours  crates/corso-server/src/projectless.rs
+ours  crates/corso-server/src/recoveries.rs
+ours  crates/corso-server/src/requests/workspaces.rs
+ours  crates/corso-server/src/workspace_requests.rs
+ours  crates/corso-server/src/worktree_archives.rs
 ours  crates/corso-storage/src/registry*
 ours  crates/corso-workspaces/
 ours  crates/corso-workspaces/src/icon_files.rs
@@ -344,13 +344,13 @@ paseo packages/server/src/utils/checkout-*
 paseo packages/server/src/utils/git-*
 paseo packages/server/src/utils/run-git-command*
 ours  crates/corso-core/src/git*
-ours  crates/corso-daemon/src/connections/agent_commands.rs
-ours  crates/corso-daemon/src/connections/outbox/checkouts.rs
-ours  crates/corso-daemon/src/connections/requests/git*
-ours  crates/corso-daemon/src/connections/watching.rs
-ours  crates/corso-daemon/src/connections/wording.rs
 ours  crates/corso-git/src/
 ours  crates/corso-git/src/live_diffs.rs
+ours  crates/corso-server/src/agent_commands.rs
+ours  crates/corso-server/src/outbox/checkouts.rs
+ours  crates/corso-server/src/requests/git*
+ours  crates/corso-server/src/watching.rs
+ours  crates/corso-server/src/wording.rs
 
 ### Code hosts and pull requests
 paseo packages/server/src/server/clone-any-host*
@@ -370,12 +370,12 @@ ours  crates/corso-core/src/git/provenance.rs
 ours  crates/corso-core/src/pull_requests*
 ours  crates/corso-core/src/remotes*
 ours  crates/corso-core/src/tickets.rs
-ours  crates/corso-daemon/src/connections/describe/hosted.rs
-ours  crates/corso-daemon/src/connections/host_looks.rs
-ours  crates/corso-daemon/src/connections/outbox/looks.rs
-ours  crates/corso-daemon/src/connections/project_requests/cloning.rs
 ours  crates/corso-git/src/cloning.rs
 ours  crates/corso-git/src/making/offered.rs
+ours  crates/corso-server/src/describe/hosted.rs
+ours  crates/corso-server/src/host_looks.rs
+ours  crates/corso-server/src/outbox/looks.rs
+ours  crates/corso-server/src/project_requests/cloning.rs
 ours  crates/corso-system/src/response.rs
 
 ### Scripts and the setup of worktrees
@@ -398,12 +398,12 @@ paseo packages/server/src/utils/worktree-shell-selection*
 ours  crates/corso-core/src/project_config.rs
 ours  crates/corso-core/src/scripts*
 ours  crates/corso-core/src/workspaces/setup*
-ours  crates/corso-daemon/src/connections/config_requests.rs
-ours  crates/corso-daemon/src/connections/describe/scripts.rs
-ours  crates/corso-daemon/src/connections/outbox/setups.rs
-ours  crates/corso-daemon/src/connections/script_requests.rs
-ours  crates/corso-daemon/src/connections/setup_requests.rs
 ours  crates/corso-git/src/folders/project_files.rs
+ours  crates/corso-server/src/config_requests.rs
+ours  crates/corso-server/src/describe/scripts.rs
+ours  crates/corso-server/src/outbox/setups.rs
+ours  crates/corso-server/src/script_requests.rs
+ours  crates/corso-server/src/setup_requests.rs
 ours  crates/corso-system/src/project_command.rs
 ours  crates/corso-system/src/service_ports.rs
 ours  crates/corso-system/src/shell.rs
@@ -414,13 +414,13 @@ ours  crates/corso-workspaces/src/setups.rs
 ### Terminals of the daemon
 paseo packages/server/src/server/terminal-*
 paseo packages/server/src/terminal/
-ours  crates/corso-daemon/src/adapters/agent_hooks*
-ours  crates/corso-daemon/src/connections/lists/terminals.rs
-ours  crates/corso-daemon/src/connections/outbox/terminals.rs
-ours  crates/corso-daemon/src/connections/requests/terminals.rs
-ours  crates/corso-daemon/src/connections/terminal_*
 ours  crates/corso-events/src/terminals.rs
 ours  crates/corso-screen/
+ours  crates/corso-server/src/agent_hooks*
+ours  crates/corso-server/src/lists/terminals.rs
+ours  crates/corso-server/src/outbox/terminals.rs
+ours  crates/corso-server/src/requests/terminals.rs
+ours  crates/corso-server/src/terminal_*
 ours  crates/corso-terminal-host/
 ours  crates/corso-terminal-host/src/terminals*
 ours  crates/corso-terminals/
@@ -442,15 +442,15 @@ paseo packages/server/src/utils/watch-directory*
 ours  crates/corso-core/src/files.rs
 ours  crates/corso-core/src/search.rs
 ours  crates/corso-core/src/suggestions.rs
-ours  crates/corso-daemon/src/connections/downloads.rs
-ours  crates/corso-daemon/src/connections/file_requests*
-ours  crates/corso-daemon/src/connections/frames.rs
-ours  crates/corso-daemon/src/connections/parcels.rs
-ours  crates/corso-daemon/src/connections/receiving.rs
-ours  crates/corso-daemon/src/connections/requests/files.rs
 ours  crates/corso-git/src/folders/folder*
 ours  crates/corso-git/src/folders/suggest.rs
 ours  crates/corso-git/src/folders/watching*
+ours  crates/corso-server/src/downloads.rs
+ours  crates/corso-server/src/file_requests*
+ours  crates/corso-server/src/frames.rs
+ours  crates/corso-server/src/parcels.rs
+ours  crates/corso-server/src/receiving.rs
+ours  crates/corso-server/src/requests/files.rs
 ours  crates/corso-storage/src/uploads.rs
 
 ### Schedules of the daemon
@@ -460,8 +460,8 @@ paseo packages/server/src/server/session/schedule/
 ours  crates/corso-agents/src/agent_tools/scheduling.rs
 ours  crates/corso-agents/src/schedules*
 ours  crates/corso-core/src/schedules*
-ours  crates/corso-daemon/src/connections/requests/schedules.rs
-ours  crates/corso-daemon/src/connections/schedule_*
+ours  crates/corso-server/src/requests/schedules.rs
+ours  crates/corso-server/src/schedule_*
 
 ### Start, stop, settings and logs
 paseo packages/server/scripts/supervis*
@@ -495,15 +495,15 @@ ours  crates/corso-config/
 ours  crates/corso-config/src/log_file.rs
 ours  crates/corso-config/src/log_lines.rs
 ours  crates/corso-daemon/src/commands*
-ours  crates/corso-daemon/src/connections/diagnostics.rs
-ours  crates/corso-daemon/src/connections/outbox/host.rs
-ours  crates/corso-daemon/src/connections/requests/daemon.rs
-ours  crates/corso-daemon/src/connections/server_info.rs
-ours  crates/corso-daemon/src/connections/settings.rs
-ours  crates/corso-daemon/src/lifecycle.rs
 ours  crates/corso-daemon/src/main.rs
 ours  crates/corso-daemon/src/supervisor.rs
 ours  crates/corso-daemon/src/worker.rs
+ours  crates/corso-server/src/diagnostics.rs
+ours  crates/corso-server/src/lifecycle.rs
+ours  crates/corso-server/src/outbox/host.rs
+ours  crates/corso-server/src/requests/daemon.rs
+ours  crates/corso-server/src/server_info.rs
+ours  crates/corso-server/src/settings.rs
 ours  crates/corso-system/src/clock.rs
 ours  crates/corso-system/src/digest.rs
 ours  crates/corso-system/src/file_errors.rs
@@ -530,17 +530,17 @@ ours  crates/corso-system/src/kept.rs
 ### Messages to phones
 paseo packages/server/src/server/push/
 ours  crates/corso-core/src/pushes.rs
-ours  crates/corso-daemon/src/adapters/phones.rs
-ours  crates/corso-daemon/src/connections/pushing.rs
-ours  crates/corso-daemon/src/pushes.rs
+ours  crates/corso-server/src/phones.rs
+ours  crates/corso-server/src/pushes.rs
+ours  crates/corso-server/src/pushing.rs
 
 ### Skills for agent programs
 paseo packages/server/src/server/orchestration-skills/
 paseo skills/
 ours  crates/corso-core/src/skills.rs
-ours  crates/corso-daemon/src/adapters/skills*
-ours  crates/corso-daemon/src/connections/skill_requests.rs
-ours  crates/corso-daemon/src/skills*
+ours  crates/corso-server/src/skill_folders*
+ours  crates/corso-server/src/skill_requests.rs
+ours  crates/corso-server/src/skills*
 
 ## Shared
 
@@ -591,8 +591,8 @@ paseo packages/protocol/src/websocket-message-limit*
 paseo packages/protocol/src/workspace-*
 paseo packages/protocol/tests/
 paseo packages/protocol/tsconfig.json
-ours  crates/corso-daemon/src/connections/wire.rs
 ours  crates/corso-protocol/
+ours  crates/corso-server/src/wire.rs
 ours  tools/protocol-gen/
 
 ### Client connection and sync
@@ -1355,7 +1355,7 @@ paseo packages/server/src/server/session/speech/
 paseo packages/server/src/server/session/voice/
 paseo packages/server/src/server/speech/
 paseo packages/server/src/server/voice-*
-ours  crates/corso-daemon/src/connections/voice.rs
+ours  crates/corso-server/src/voice.rs
 
 ### Hub
 paseo packages/cli/src/commands/hub/
@@ -1433,13 +1433,13 @@ paseo plugins/cloudflared-tunnel/
 paseo plugins/tailscale-funnel/
 ours  crates/corso-core/src/hosts*
 ours  crates/corso-core/src/machines.rs
-ours  crates/corso-daemon/src/adapters/host_lines.rs
 ours  crates/corso-daemon/src/commands/machines.rs
-ours  crates/corso-daemon/src/connections/far*
-ours  crates/corso-daemon/src/connections/host_requests.rs
-ours  crates/corso-daemon/src/connections/hosts*
-ours  crates/corso-daemon/src/connections/machine_door.rs
-ours  crates/corso-daemon/src/machines.rs
+ours  crates/corso-server/src/far*
+ours  crates/corso-server/src/host_lines.rs
+ours  crates/corso-server/src/host_requests.rs
+ours  crates/corso-server/src/hosts*
+ours  crates/corso-server/src/machine_door.rs
+ours  crates/corso-server/src/machines.rs
 ours  crates/corso-system/src/host_file.rs
 ours  crates/corso-system/src/machine_file.rs
 

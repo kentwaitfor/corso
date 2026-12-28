@@ -1,9 +1,4 @@
-//! What the daemon needs from the machine it runs on.
+//! Puts together what the daemon uses: the providers from the settings, and what the user has installed.
 
-pub mod agent_hooks;
 pub mod configured;
 pub mod equipped;
-pub mod host_lines;
-pub mod phones;
-pub mod relay_socket;
-pub mod skills;

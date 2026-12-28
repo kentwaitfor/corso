@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_server::lifecycle::TerminalFate;
 use corso_system::lock_file::Instance;
 use corso_terminal_host::retry;
 use serde_json::{Map, Value, json};
@@ -11,7 +12,6 @@ use tokio::time::{Instant, sleep};
 use super::client::{Client, LOST, NOT_READY, NOT_RUNNING, REPLACED, TOO_LATE, UNREACHABLE};
 use super::failure::Failure;
 use super::{Outcome, PAUSE};
-use crate::lifecycle::TerminalFate;
 
 /// For one try to reach the new worker.
 const TRY: Duration = Duration::from_secs(1);

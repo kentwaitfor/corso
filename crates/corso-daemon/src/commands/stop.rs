@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use corso_server::lifecycle::TerminalFate;
 use corso_system::lock_file::Instance;
 use corso_system::processes::{ProcessId, kill_tree};
 use corso_terminal_host::{GRACE, reap};
@@ -15,7 +16,6 @@ use super::client::{Client, REPLACED};
 use super::failure::Failure;
 use super::options::How;
 use super::{Outcome, PAUSE};
-use crate::lifecycle::TerminalFate;
 
 pub async fn stop(home: &Path, limit: Duration, how: How) -> Result<Outcome, Failure> {
     let deadline = Instant::now() + limit;

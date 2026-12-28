@@ -47,7 +47,7 @@ clients/corso-ui/assets/providers/sigit.svg	packages/app/src/assets/acp-provider
 clients/corso-ui/assets/providers/stakpak.svg	packages/app/src/assets/acp-provider-icons/stakpak.svg	64425076ed1841880cabb855a8f0c645a57a9023	whole
 clients/corso-ui/assets/providers/traecli.svg	packages/app/src/assets/acp-provider-icons/traecli.svg	6d5388fcaa09d2f6c6200aa13688957787e13710	whole
 clients/corso-ui/assets/providers/vtcode.svg	packages/app/src/assets/acp-provider-icons/vtcode.svg	5ae616428c6b494034101c7776782cbb8cd9ef1e	whole
-crates/corso-daemon/src/adapters/agent_hooks/paseo-terminal-activity.js	packages/server/src/terminal/agent-hooks/opencode/opencode-plugin.ts	1a76e17a449f2db3f9f99786d0f54bab36d175c0	part
+crates/corso-server/src/agent_hooks/paseo-terminal-activity.js	packages/server/src/terminal/agent-hooks/opencode/opencode-plugin.ts	1a76e17a449f2db3f9f99786d0f54bab36d175c0	part
 crates/corso-acp/src/antigravity/icon.svg	plugins/antigravity-provider/icon.svg	0576d92a87914e6364ebe52d28b2c2ea0fcb9e8e	whole
 crates/corso-claude/src/models.rs	packages/server/src/server/agent/providers/claude/model-manifest.ts	123c34f62b2834163d8c16185e1193559ee34ff9	part
 crates/corso-opencode/src/plugin/server.js	packages/server/src/server/agent/providers/opencode/v2/bridge-plugin.mjs	6971a5b3230bd0f0fac662a3d7abf4b6288792fe	built
@@ -55,12 +55,12 @@ crates/corso-opencode/src/plugin/server.js	packages/server/src/server/agent/prov
 crates/corso-opencode/src/plugin/server.js	packages/server/src/server/agent/providers/opencode/v2/structured-output-plugin.mjs	fed71efd16ba4fa2490ef07f160ab534e70dd572	built
 crates/corso-opencode/src/plugin/state.mjs	packages/server/src/server/agent/providers/opencode/v2/state.mjs	858be8f14a793ccebd895fe37ec6c98146b69969	whole
 crates/corso-opencode/src/plugin/version-1.mjs	packages/server/src/server/agent/providers/opencode/bridge-plugin.mjs	fdb9ac9ac4a6f09120854ad28a849597b55de0e3	built
-crates/corso-daemon/src/adapters/skills/bundle/paseo-advisor/SKILL.md	skills/paseo-advisor/SKILL.md	6f24cdc70105ee89b391486c53eb0d2336ec2d1e	whole
-crates/corso-daemon/src/adapters/skills/bundle/paseo-committee/SKILL.md	skills/paseo-committee/SKILL.md	db07dacdd5cbbdaa03ccb91ec298bfb1a74c0ee2	whole
-crates/corso-daemon/src/adapters/skills/bundle/paseo-handoff/SKILL.md	skills/paseo-handoff/SKILL.md	c582f1fc9fcc20e450ce3e7d131a8c54d1b907f5	whole
-crates/corso-daemon/src/adapters/skills/bundle/paseo-help/SKILL.md	skills/paseo-help/SKILL.md	52dcf57a44d28e1080dfe16e15e404226496d00f	whole
-crates/corso-daemon/src/adapters/skills/bundle/paseo-plugin/SKILL.md	skills/paseo-plugin/SKILL.md	fa24e5822e88c7f989bacf4125dfff08e596ae26	whole
-crates/corso-daemon/src/adapters/skills/bundle/paseo/SKILL.md	skills/paseo/SKILL.md	26e2d2134480606dd2a3191ba476a72c8ebe43ae	whole
+crates/corso-server/src/skill_folders/bundle/paseo-advisor/SKILL.md	skills/paseo-advisor/SKILL.md	6f24cdc70105ee89b391486c53eb0d2336ec2d1e	whole
+crates/corso-server/src/skill_folders/bundle/paseo-committee/SKILL.md	skills/paseo-committee/SKILL.md	db07dacdd5cbbdaa03ccb91ec298bfb1a74c0ee2	whole
+crates/corso-server/src/skill_folders/bundle/paseo-handoff/SKILL.md	skills/paseo-handoff/SKILL.md	c582f1fc9fcc20e450ce3e7d131a8c54d1b907f5	whole
+crates/corso-server/src/skill_folders/bundle/paseo-help/SKILL.md	skills/paseo-help/SKILL.md	52dcf57a44d28e1080dfe16e15e404226496d00f	whole
+crates/corso-server/src/skill_folders/bundle/paseo-plugin/SKILL.md	skills/paseo-plugin/SKILL.md	fa24e5822e88c7f989bacf4125dfff08e596ae26	whole
+crates/corso-server/src/skill_folders/bundle/paseo/SKILL.md	skills/paseo/SKILL.md	26e2d2134480606dd2a3191ba476a72c8ebe43ae	whole
 crates/corso-storage/src/tables/agent_message_queues_1.sql	packages/server/src/server/agent/agent-messages/internal/sqlite-store.ts	b17622d9f6e138ed268e8c8d68f43d060b46a1ba	part
 crates/corso-storage/src/tables/agent_subscriptions_1.sql	packages/server/src/server/agent/agent-subscriptions/internal/sqlite-store.ts	63297ee7e8e3bb18b7ee8136f4a9b8b4501b7ee0	part
 crates/corso-storage/src/tables/mcp_server_1.sql	packages/server/src/server/mcp-server/internal/schema.ts	ff55ddbb83005302f090cbdf15a6282ad86a9402	part
