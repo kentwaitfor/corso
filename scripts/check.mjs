@@ -8,6 +8,7 @@
 //   --seed <number>    also try this set of random messages in wire-schema and stories in client-original
 //   --list             name the checks without running them
 //   --caches           name the build caches that the checks can use, for .github/actions/setup
+//   --jobs             give the machines that GitHub shares the checks out to, for .github/workflows/checks.yml
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -39,7 +40,8 @@ function librariesOfGpui() {
 /**
  * Each check names the folder or file it needs, the changed files that call for it, and its
  * commands. `system` limits a check to one operating system. One with `onlyNamed` runs when `--only` names it.
- * `caches` are those of GitHub's build caches that it can use.
+ * `caches` are those of GitHub's build caches that it can use. Checks with the same `job` share a machine on GitHub,
+ * and all without one share the machine named "others".
  */
 export const CHECKS_IN_ORDER = [
   {
@@ -75,6 +77,7 @@ export const CHECKS_IN_ORDER = [
   },
   {
     name: "lint",
+    job: "daemon-lint",
     caches: ["daemon"],
     needs: "Cargo.toml",
     when: RUST,
@@ -84,6 +87,7 @@ export const CHECKS_IN_ORDER = [
   },
   {
     name: "test",
+    job: "daemon-test",
     caches: ["daemon"],
     needs: "Cargo.toml",
     when: (file) => RUST.test(file) || EVERY_CRATE.test(file),
@@ -92,6 +96,7 @@ export const CHECKS_IN_ORDER = [
   {
     // Plugins in Node, on Paseo's own code.
     name: "plugin-host",
+    job: "daemon-random",
     caches: ["daemon"],
     needs: "crates/corso-plugins/plugin-host/install.mjs",
     when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-(plugins|system)\/.*)$/,
@@ -102,6 +107,7 @@ export const CHECKS_IN_ORDER = [
   },
   {
     name: "wire-schema",
+    job: "parity",
     caches: ["daemon", "npm"],
     needs: "tools/protocol-gen/package.json",
     when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-protocol\/.*|tools\/protocol-gen\/.*)$/,
@@ -117,6 +123,7 @@ export const CHECKS_IN_ORDER = [
   {
     // Tests both systems' recordings wherever it runs, so one system is enough.
     name: "comparison-tool",
+    job: "parity",
     caches: ["npm"],
     needs: "parity/package.json",
     when: PARITY,
@@ -131,6 +138,7 @@ export const CHECKS_IN_ORDER = [
   {
     // The original daemon against its own recordings and the process contract.
     name: "original-daemon",
+    job: "parity",
     caches: ["npm"],
     needs: "parity/package.json",
     when: PARITY,
@@ -144,6 +152,7 @@ export const CHECKS_IN_ORDER = [
   {
     // Made-up actions on the original daemon and the port's, always the same ones.
     name: "daemon-random",
+    job: "daemon-random",
     caches: ["daemon", "npm"],
     needs: "parity/daemon-tests/random/play.ts",
     when: (file) => RUST.test(file) || /^parity\/(src|daemon-tests\/(random|stand-ins|support))\/|^parity\/(daemon-tests\/)?[^/]+\.(json|mjs)$/.test(file),
@@ -163,6 +172,7 @@ export const CHECKS_IN_ORDER = [
   },
   {
     name: "client-lint",
+    job: "client-lint",
     caches: ["clients"],
     needs: "clients/Cargo.toml",
     when: CLIENTS,
@@ -181,15 +191,21 @@ export const CHECKS_IN_ORDER = [
   },
   {
     name: "client-test",
+    job: "client-test",
     caches: ["clients"],
     needs: "clients/Cargo.toml",
     when: CLIENTS,
     folder: "clients",
-    commands: () => [["cargo", "test", "--locked", "--workspace"]],
+    commands: () => [
+      // On GitHub it does not share a machine with `client-lint`.
+      ...librariesOfGpui(),
+      ["cargo", "test", "--locked", "--workspace"],
+    ],
   },
   {
     // The clients with the original client and daemon, which are installed in parity.
     name: "client-original",
+    job: "client-test",
     caches: ["clients", "npm"],
     needs: "clients/compare/check.mjs",
     when: (file) => CLIENTS.test(file) || /^parity\/(src\/daemon\.ts|package(-lock)?\.json)$/.test(file),
@@ -246,6 +262,12 @@ export function choose(changed, { system = process.platform, exists = () => true
 /** The names of the build caches that these checks can use. */
 export function cachesOf(checks) {
   return [...new Set(checks.flatMap(({ caches = [] }) => caches))].sort();
+}
+
+/** The machines that GitHub needs for these checks, and which checks each runs. Every check is on exactly one. */
+export function jobsOf(checks) {
+  const jobs = Object.groupBy(checks, ({ job = "others" }) => job);
+  return Object.entries(jobs).map(([name, members]) => ({ name, only: members.map((check) => check.name).join(",") }));
 }
 
 /**
@@ -336,11 +358,12 @@ async function main() {
       seed: { type: "string" },
       list: { type: "boolean", default: false },
       caches: { type: "boolean", default: false },
+      jobs: { type: "boolean", default: false },
     },
   });
   const level = positionals[0] ?? "changed";
   if (!["changed", "all"].includes(level) || positionals.length > 1) {
-    throw new Error("Usage: node scripts/check.mjs [changed|all] [--base commit] [--only names] [--seed number] [--list] [--caches]");
+    throw new Error("Usage: node scripts/check.mjs [changed|all] [--base commit] [--only names] [--seed number] [--list] [--caches] [--jobs]");
   }
   const only = options.only?.split(",");
   const unknown = only?.filter((name) => !CHECKS_IN_ORDER.some((check) => check.name === name));
@@ -352,6 +375,10 @@ async function main() {
   const chosen = choose(changed, { only, exists: (name) => existsSync(path.join(ROOT, name)) });
   if (options.caches) {
     console.log(cachesOf(chosen).join(" "));
+    return;
+  }
+  if (options.jobs) {
+    console.log(JSON.stringify(jobsOf(chosen)));
     return;
   }
   if (chosen.length === 0) {

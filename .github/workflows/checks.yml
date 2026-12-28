@@ -20,13 +20,16 @@ permissions:
   pull-requests: read
 
 jobs:
-  # main requires this name. The workflow has no path filter, because a required check that never
-  # reports blocks the merge.
-  pr-ok:
-    name: pr-ok
+  # Looks at what needs no build, and shares the checks out to machines that run side by side.
+  plan:
+    name: plan
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      tree: ${{ steps.tested.outputs.tree }}
+      passed: ${{ steps.tested.outputs.passed }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
     steps:
       # On a pull request this is GitHub's trial merge with main, so its files are those a squash
       # merge gives as long as main has not moved. In the queue it is the commit that main will get.
@@ -73,27 +76,72 @@ jobs:
           echo "passed=$([[ $count -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "Files $tree have $count passed runs."
 
-      - name: Set up
-        if: steps.tested.outputs.passed != 'true'
-        uses: ./.github/actions/setup
-        with:
-          base: ${{ github.event_name == 'push' && github.event.before || github.event.merge_group.base_sha || 'HEAD^1' }}
-
-      - name: Check what changed
+      - name: Share the checks out
+        id: jobs
         if: steps.tested.outputs.passed != 'true'
         env:
           BASE: ${{ github.event_name == 'push' && github.event.before || github.event.merge_group.base_sha || 'HEAD^1' }}
-        run: node scripts/check.mjs changed --base "$BASE"
+        run: |
+          jobs="$(node scripts/check.mjs changed --base "$BASE" --jobs)"
+          echo "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
 
-      - name: Note which files passed
-        if: steps.tested.outputs.passed != 'true'
+  checks:
+    name: ${{ matrix.job.name }}
+    needs: plan
+    if: needs.plan.outputs.passed == 'false'
+    strategy:
+      # One run then shows everything that is wrong.
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs || '[]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASE: ${{ github.event_name == 'push' && github.event.before || github.event.merge_group.base_sha || 'HEAD^1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All commits, because their messages are searched too.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          base: ${{ env.BASE }}
+          only: ${{ matrix.job.only }}
+      - name: Check what changed
         env:
-          TREE: ${{ steps.tested.outputs.tree }}
+          ONLY: ${{ matrix.job.only }}
+        run: node scripts/check.mjs changed --base "$BASE" --only "$ONLY"
+
+  # main requires this name, and only this one. The workflow has no path filter, because a required check
+  # that never reports blocks the merge. It also runs after a failure, because GitHub counts a skipped check as passed.
+  pr-ok:
+    name: pr-ok
+    needs: [plan, checks]
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require that every machine passed, or that these files passed before
+        env:
+          PLAN: ${{ needs.plan.result }}
+          PASSED: ${{ needs.plan.outputs.passed }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          echo "plan: $PLAN, passed before: $PASSED, checks: $CHECKS"
+          [[ $PLAN == success ]]
+          [[ $CHECKS == success || ( $PASSED == true && $CHECKS == skipped ) ]]
+      - name: Note which files passed
+        if: needs.plan.outputs.passed != 'true'
+        env:
+          TREE: ${{ needs.plan.outputs.tree }}
         run: echo "$TREE" > "$RUNNER_TEMP/passed.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.tested.outputs.passed != 'true'
+        if: needs.plan.outputs.passed != 'true'
         with:
-          name: passed-${{ steps.tested.outputs.tree }}
+          name: passed-${{ needs.plan.outputs.tree }}
           path: ${{ runner.temp }}/passed.txt
           retention-days: 30
           overwrite: true
