@@ -475,6 +475,7 @@ dependencies = [
  "corso-system",
  "corso-terminal-host",
  "corso-terminals",
+ "corso-tunnels",
  "corso-workspaces",
  "futures-util",
  "hyper",
@@ -647,6 +648,7 @@ dependencies = [
  "corso-system",
  "corso-terminal-host",
  "corso-terminals",
+ "corso-tunnels",
  "corso-workspaces",
  "flate2",
  "futures-util",
@@ -751,6 +753,23 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "corso-tunnels"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-events",
+ "corso-protocol",
+ "corso-system",
+ "futures-util",
+ "rustix",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]

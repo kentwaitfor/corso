@@ -41,6 +41,7 @@ use corso_system::owner_socket::{self, OwnerSocket};
 use corso_system::{identity, machine};
 use corso_terminal_host as terminal_worker;
 use corso_terminal_host::terminals::{self, Terminals};
+use corso_tunnels::Tunnels;
 use corso_workspaces::Directory;
 use corso_workspaces::icons::Icons;
 use corso_workspaces::scripts::Scripts;
@@ -191,6 +192,10 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         agent_hooks,
         skills: Skills::new(SkillFolders::new(&config.user_home)),
         scripts: Scripts::new(Arc::clone(&updates)),
+        tunnels: Arc::new(Tunnels::new(
+            corso_tunnels::built_in(&config.home),
+            Arc::clone(&updates),
+        )),
         agents,
         followers,
         icons: Icons::new(&config.home),
@@ -332,7 +337,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             }
         };
         let updates = daemon.installations.updates.stop();
-        tokio::join!(daemon.agents.close(), terminals, updates);
+        let tunnels = daemon.tunnels.close_all();
+        tokio::join!(daemon.agents.close(), terminals, updates, tunnels);
     };
     let ended = tokio::time::timeout(LIMIT, end).await;
     drop((notice, socket));

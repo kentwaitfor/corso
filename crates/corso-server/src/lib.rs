@@ -147,6 +147,7 @@ use corso_git::live_diffs::LiveDiffs;
 use corso_providers::agent_keys::AgentKeys;
 use corso_system::log_values::Shared;
 use corso_terminal_host::terminals::Terminals;
+use corso_tunnels::Tunnels;
 use corso_workspaces::Directory;
 use corso_workspaces::icons::Icons;
 use corso_workspaces::scripts::Scripts;
@@ -204,6 +205,7 @@ pub struct Daemon {
     pub agent_hooks: AgentHooks,
     pub skills: Skills,
     pub scripts: Scripts,
+    pub tunnels: Arc<Tunnels>,
     pub updates: Arc<EventBus>,
     pub screens: Screens,
     pub pushes: Pushes,

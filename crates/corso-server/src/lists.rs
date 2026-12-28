@@ -18,15 +18,16 @@ use corso_protocol::{
     ProviderInstallationUpdateSubscribeRequestMessage, SessionOutboundMessage,
     SetAgentTimelineSubscriptionRequestMessage, SubscribeTerminalsRequest,
     SubscriptionReleaseRequest, SubscriptionReleaseResponse, SubscriptionReleaseResponsePayload,
-    SyncResponseMeta, SyncResponseMetaMode, SyncResponseMetaReason, UnsubscribeTerminalsRequest,
-    WorkspaceLabelListRequest, WorkspaceProjectDescriptorPayload, WorkspaceSetupSubscribeRequest,
+    SyncResponseMeta, SyncResponseMetaMode, SyncResponseMetaReason, TunnelExposuresListRequest,
+    UnsubscribeTerminalsRequest, WorkspaceLabelListRequest, WorkspaceProjectDescriptorPayload,
+    WorkspaceSetupSubscribeRequest,
 };
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::agent_requests::ListError;
 use super::outbox::{Outbox, TerminalFilter};
-use super::{Daemon, host_requests, program_requests, setup_requests};
+use super::{Daemon, host_requests, program_requests, requests, setup_requests};
 
 mod agents;
 mod clients;
@@ -58,6 +59,7 @@ pub enum List {
     Labels(Box<WorkspaceLabelListRequest>),
     Clients(Box<DaemonClientsListRequest>),
     Hosts(Box<HostsListRequest>),
+    Tunnels(Box<TunnelExposuresListRequest>),
     Terminals(Box<SubscribeTerminalsRequest>),
     /// Waits its turn too, so that it never comes before the subscription it ends.
     LeaveTerminals(Box<UnsubscribeTerminalsRequest>),
@@ -200,6 +202,7 @@ pub async fn answer(
         List::Labels(request) => labels::answer(daemon, *request, outbox).await,
         List::Clients(request) => clients::answer(daemon, *request, outbox),
         List::Hosts(request) => host_requests::list(daemon, *request, outbox)?,
+        List::Tunnels(request) => requests::list_tunnels(daemon, *request, outbox),
         List::Terminals(request) => terminals::answer(daemon, *request, outbox).await?,
         List::LeaveTerminals(request) => {
             outbox.leave_terminals(&TerminalFilter {

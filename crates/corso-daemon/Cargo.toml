@@ -29,6 +29,7 @@ corso-storage = { path = "../corso-storage" }
 corso-system = { path = "../corso-system" }
 corso-terminal-host = { path = "../corso-terminal-host" }
 corso-terminals = { path = "../corso-terminals" }
+corso-tunnels = { path = "../corso-tunnels" }
 corso-workspaces = { path = "../corso-workspaces" }
 rustix = { version = "1.1.7", features = ["process", "time", "fs", "stdio", "system"] }
 serde_json = "1.0.157"
