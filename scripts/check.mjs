@@ -196,7 +196,11 @@ export const CHECKS_IN_ORDER = [
     needs: "clients/Cargo.toml",
     when: CLIENTS,
     folder: "clients",
-    commands: () => [["cargo", "test", "--locked", "--workspace"]],
+    commands: () => [
+      // On GitHub it does not share a machine with `client-lint`.
+      ...librariesOfGpui(),
+      ["cargo", "test", "--locked", "--workspace"],
+    ],
   },
   {
     // The clients with the original client and daemon, which are installed in parity.

@@ -113,7 +113,7 @@ test("on GitHub every check that builds the clients first gets the libraries tha
   const before = process.env.GITHUB_ACTIONS;
   process.env.GITHUB_ACTIONS = "true";
   try {
-    for (const name of ["client-lint", "client-original"]) {
+    for (const name of ["client-lint", "client-test", "client-original"]) {
       const { commands } = CHECKS_IN_ORDER.find((check) => check.name === name);
       assert.match(commands({}).at(0).at(-1), /libfontconfig-dev/, name);
     }
