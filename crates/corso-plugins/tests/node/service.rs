@@ -91,6 +91,13 @@ impl Test {
         lines.into_iter().map(|line| line.text).collect()
     }
 
+    /// Without what the plugin itself printed.
+    fn daemons_lines(&self, id: &str) -> Vec<String> {
+        let mut lines = self.printed(id);
+        lines.retain(|line| line.starts_with("[paseo]"));
+        lines
+    }
+
     async fn switch(&self, is_on: bool) {
         let patch = [("pluginsEnabled".to_owned(), is_on.into())];
         let changed = self.settings.change(patch.into_iter().collect());
@@ -111,8 +118,8 @@ async fn a_plugin_is_installed_turned_off_and_on_and_removed() {
     let test = Test::new().await;
     let plugins = &test.plugins;
     assert_eq!(test.install("small", GOOD).await, Ok(PluginStatus::Running));
-    let loaded = ["[paseo] Loading plugin", "Hello", "[paseo] Plugin ready"];
-    assert_eq!(test.printed("small"), loaded);
+    let loaded = ["[paseo] Loading plugin", "[paseo] Plugin ready"];
+    assert_eq!(test.daemons_lines("small"), loaded);
     let names = || -> Vec<_> { plugins.catalog().into_iter().map(|it| it.id).collect() };
     assert_eq!(names(), ["built-in", "small"]);
     let item = plugins.list().await.remove(0);
@@ -143,7 +150,10 @@ async fn a_plugin_is_installed_turned_off_and_on_and_removed() {
     assert_eq!((off.enabled, off.status), (false, PluginStatus::Disabled));
     assert_eq!(names(), ["built-in"]);
     let stopped = ["[paseo] Stopping plugin", "[paseo] Plugin stopped"];
-    assert_eq!(test.printed("small")[3..], stopped);
+    assert_eq!(test.daemons_lines("small")[2..], stopped);
+    // It comes another way than the news that the plugin is ready, so either can be first.
+    let own = test.printed("small");
+    assert_eq!(own.iter().filter(|line| *line == "Hello").count(), 1);
     let off = plugins.reload("small").await.unwrap_err();
     assert_eq!(off.to_string(), "Plugin is disabled: small");
     let on = plugins.enable("small").await.unwrap();
@@ -234,8 +244,7 @@ async fn the_switch_for_all_plugins_stops_and_starts_them() {
     };
     let limit = Duration::from_secs(20);
     tokio::time::timeout(limit, settles).await.unwrap();
-    let own = |line: &String| line.starts_with("[paseo]");
-    let printed: Vec<_> = test.printed("small").into_iter().filter(own).collect();
+    let printed = test.daemons_lines("small");
     let started = ["[paseo] Loading plugin", "[paseo] Plugin ready"];
     let stopped = ["[paseo] Stopping plugin", "[paseo] Plugin stopped"];
     assert_eq!(printed, [started, stopped, started].concat());

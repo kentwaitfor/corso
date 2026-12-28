@@ -43,12 +43,14 @@ test("a plugin is listed with what it says about itself, and prints into its log
   await ctx.client.disablePlugin("mine");
   const lines = await messages("mine");
   expect(lines.filter(([stream]) => stream === "stderr")).toEqual([["stderr", "Careful"]]);
-  expect(lines.filter(([stream]) => stream === "stdout").map(([, text]) => text)).toEqual([
+  // The plugin's own output comes another way than the news that it is ready, so either can be first.
+  const printed = lines.filter(([stream]) => stream === "stdout").map(([, text]) => text!);
+  const isDaemons = (text: string) => text.startsWith("[paseo]");
+  expect(printed.filter((text) => !isDaemons(text))).toEqual(["Hello", "Bye"]);
+  expect(printed.filter(isDaemons)).toEqual([
     "[paseo] Loading plugin",
-    "Hello",
     "[paseo] Plugin ready",
     "[paseo] Stopping plugin",
-    "Bye",
     "[paseo] Plugin stopped",
   ]);
   await ctx.client.removePlugin("mine");
