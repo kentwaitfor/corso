@@ -10,6 +10,8 @@ use corso_system::files::TestFolder;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+mod service;
+
 /// What Paseo's compiler makes of a plugin: a function that gets `require` and gives the module.
 const BUNDLE: &str = r#"(function (require) {
     const { spawn } = require("node:child_process");

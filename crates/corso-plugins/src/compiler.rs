@@ -68,6 +68,11 @@ impl Compiler {
         Self(tasks)
     }
 
+    /// Reads what a plugin says about itself.
+    pub async fn read_manifest(&self, folder: &Path) -> Result<Manifest, NotCompiled> {
+        self.manifest(folder, "").await
+    }
+
     /// Reads what a plugin says about itself, and checks that it fits this version of the daemon.
     pub async fn manifest(&self, folder: &Path, version: &str) -> Result<Manifest, NotCompiled> {
         #[derive(Deserialize)]

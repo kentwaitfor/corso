@@ -9,7 +9,8 @@
 // The first parcel is for this file: {type: "start", program: "plugin" | "compiler", bundle}, where `bundle` is the
 // plugin's compiled JavaScript.
 //
-// {kind: "manifest", directory, version} is for this file too. It checks a plugin's manifest before anything is compiled.
+// {kind: "manifest", directory, version} is for this file too. It checks a plugin's manifest before anything is compiled,
+// and leaves out whether it fits the daemon if there is no version.
 import { Socket } from "node:net";
 import path from "node:path";
 
@@ -92,7 +93,7 @@ async function readManifest({ directory, version }) {
     const { readPluginManifest } = await import(path.join(PASEO, "manifest.js"));
     const { assertPluginCompatibility } = await import("@getpaseo/protocol/plugin-requirements");
     const manifest = await readPluginManifest(directory);
-    assertPluginCompatibility({ ...manifest, version, runtime: "daemon" });
+    if (version) assertPluginCompatibility({ ...manifest, version, runtime: "daemon" });
     process.send({ kind: "result", value: { manifest } });
   } catch (error) {
     process.send({ kind: "error", error });

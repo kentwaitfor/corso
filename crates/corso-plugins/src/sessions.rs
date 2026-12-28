@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 use crate::messages::Frame;
 
 /// The name of a plugin, which it has in all of its versions.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PluginId(String);
 
 /// How the name of each client that is a plugin begins. No other client may have such a name.

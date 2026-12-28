@@ -1,0 +1,655 @@
+//! The plugins that the user has: installing them from a folder, turning them on and off, and what they print.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use corso_config::Settings;
+use corso_events::{Event, EventBus};
+use corso_protocol::{PluginListItem, PluginStatus};
+use futures_util::future::join_all;
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use tokio::sync::{mpsc, watch};
+
+use crate::compiler::Compiler;
+use crate::log_tails::{Line, Lines, LogTails};
+use crate::messages::Initialize;
+use crate::node::NodeHost;
+use crate::process::{Launch, Stream};
+use crate::running::{Note, Plugin};
+use crate::sessions::{PluginId, Server};
+
+/// Why something was not done with a plugin, in Paseo's words.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct NotDone(pub String);
+
+fn not_done(why: impl std::fmt::Display) -> NotDone {
+    NotDone(why.to_string())
+}
+
+/// What the app gets of a plugin that runs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClientPart {
+    pub id: String,
+    /// JavaScript, and empty if the plugin has nothing for the app.
+    pub bundle: String,
+    pub hash: String,
+    pub requirements: Option<Value>,
+}
+
+pub struct Setup {
+    /// The daemon's version, as plugins see it.
+    pub version: String,
+    /// Has a folder for the settings of each plugin.
+    pub settings_folder: PathBuf,
+    /// Plugins of Paseo's that are a part of this daemon. They always run, and nobody else can have their names.
+    pub built_in: Vec<PluginId>,
+    pub settings: Arc<Settings>,
+    pub server: Arc<dyn Server>,
+    pub updates: Arc<EventBus>,
+}
+
+pub struct Plugins {
+    setup: Setup,
+    host: Option<NodeHost>,
+    compiler: Compiler,
+    logs: Arc<LogTails>,
+    running: Mutex<BTreeMap<PluginId, Loaded>>,
+    /// Why a plugin does not run.
+    errors: Mutex<HashMap<PluginId, String>>,
+    /// Plugins that are being turned off or removed. Whoever waits hears of the end when the sender is dropped.
+    leaving: Mutex<HashMap<PluginId, (u64, watch::Receiver<()>)>>,
+    /// Changes wait for each other.
+    turn: tokio::sync::Mutex<()>,
+    /// Whether the switch for all plugins was on when we looked last.
+    are_on: Mutex<bool>,
+    /// Nothing starts now, whatever the settings say.
+    is_blocked: AtomicBool,
+    count: AtomicU64,
+}
+
+/// A plugin that runs.
+struct Loaded {
+    key: u64,
+    client: ClientPart,
+    /// `None` for one that is only for the app.
+    process: Option<(Plugin, watch::Receiver<()>)>,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Returns when the sender is gone.
+async fn gone(mut watched: watch::Receiver<()>) {
+    while watched.changed().await.is_ok() {}
+}
+
+/// While this exists, a plugin is being turned off or removed.
+struct Leaving<'a> {
+    plugins: &'a Plugins,
+    id: PluginId,
+    key: u64,
+    _told: watch::Sender<()>,
+}
+
+impl Drop for Leaving<'_> {
+    fn drop(&mut self) {
+        let mut all = lock(&self.plugins.leaving);
+        if all.get(&self.id).is_some_and(|(key, _)| *key == self.key) {
+            all.remove(&self.id);
+        }
+    }
+}
+
+impl Plugins {
+    pub fn new(setup: Setup) -> Arc<Self> {
+        let host = NodeHost::find();
+        Arc::new(Self {
+            compiler: Compiler::new(host.clone()),
+            host,
+            logs: Arc::default(),
+            running: Mutex::default(),
+            errors: Mutex::default(),
+            leaving: Mutex::default(),
+            turn: tokio::sync::Mutex::default(),
+            are_on: Mutex::new(false),
+            is_blocked: AtomicBool::new(true),
+            count: AtomicU64::new(1),
+            setup,
+        })
+    }
+
+    /// Starts all that are on.
+    pub async fn start(self: &Arc<Self>) {
+        for id in &self.setup.built_in {
+            for text in ["Loading plugin", "Plugin ready"] {
+                self.log(id, Stream::Stdout, text);
+            }
+        }
+        let are_on = self.setup.settings.runs_plugins();
+        *lock(&self.are_on) = are_on;
+        self.is_blocked.store(!are_on, Ordering::SeqCst);
+        if !are_on {
+            return;
+        }
+        let ids = self.ids().into_iter().filter(|id| self.is_on(id));
+        let starts: Vec<_> = ids
+            .map(|id| {
+                let own = Arc::clone(self);
+                tokio::spawn(async move {
+                    own.start_quietly(&id).await;
+                    own.tell(&id);
+                })
+            })
+            .collect();
+        for start in starts {
+            let _ = start.await;
+        }
+    }
+
+    /// Ends all, and starts none any more.
+    pub async fn stop(self: &Arc<Self>) {
+        self.is_blocked.store(true, Ordering::SeqCst);
+        self.stop_all().await;
+        let _turn = self.turn.lock().await;
+        self.stop_all().await;
+    }
+
+    /// Does what the switch for all plugins says now.
+    pub fn follow_switch(self: &Arc<Self>) {
+        let now = self.setup.settings.runs_plugins();
+        if std::mem::replace(&mut *lock(&self.are_on), now) == now {
+            return;
+        }
+        let own = Arc::clone(self);
+        if now {
+            tokio::spawn(async move {
+                let _turn = own.turn.lock().await;
+                own.is_blocked.store(false, Ordering::SeqCst);
+                for id in own.ids() {
+                    if own.is_on(&id) {
+                        own.start_quietly(&id).await;
+                    }
+                    own.tell(&id);
+                }
+            });
+        } else {
+            self.is_blocked.store(true, Ordering::SeqCst);
+            tokio::spawn(async move {
+                own.stop_all().await;
+            });
+            for id in self.ids() {
+                self.tell(&id);
+            }
+        }
+    }
+
+    pub async fn list(&self) -> Vec<PluginListItem> {
+        let are_on = self.setup.settings.runs_plugins();
+        let mut all = vec![];
+        for (id, source) in self.setup.settings.plugins() {
+            let path = source["path"].as_str().unwrap_or_default();
+            let is_on = source["enabled"] != false;
+            let plugin = PluginId::new(&*id);
+            let status = match (is_on && are_on, self.is_running(&plugin)) {
+                (false, _) => PluginStatus::Disabled,
+                (true, true) => PluginStatus::Running,
+                (true, false) => PluginStatus::Failed,
+            };
+            let folder = resolved(path);
+            let mut item = json!({
+                "id": id,
+                "path": path,
+                "enabled": is_on,
+                "required": source["required"] == true,
+                "status": status,
+                "installation": { "identity": { "kind": "directory", "path": folder } },
+            });
+            let error = lock(&self.errors).get(&plugin).cloned();
+            if let (PluginStatus::Failed, Some(error)) = (status, error) {
+                item["error"] = error.into();
+            }
+            for (name, value) in shown_of_manifest(&folder).await {
+                item[name] = value;
+            }
+            match serde_json::from_value(item) {
+                Ok(item) => all.push(item),
+                Err(error) => tracing::error!(%error, pluginId = %plugin, "cannot list a plugin"),
+            }
+        }
+        all.sort_by(|one: &PluginListItem, other| one.id.cmp(&other.id));
+        all
+    }
+
+    /// What the plugins that run have for the app.
+    pub fn catalog(&self) -> Vec<ClientPart> {
+        let built_in = self.setup.built_in.iter().map(|id| ClientPart {
+            id: id.to_string(),
+            bundle: String::new(),
+            hash: hash(""),
+            requirements: None,
+        });
+        let running = lock(&self.running);
+        let running = running.values().map(|loaded| loaded.client.clone());
+        let mut all: Vec<_> = built_in.chain(running).collect();
+        all.sort_by(|one, other| one.id.cmp(&other.id));
+        all
+    }
+
+    pub fn logs(&self, id: &str) -> Result<Vec<Line>, NotDone> {
+        let plugin = PluginId::new(id);
+        if !self.setup.built_in.contains(&plugin) {
+            self.source(&plugin)?;
+        }
+        Ok(self.logs.of(&plugin))
+    }
+
+    /// The id that the plugin in this folder wants to have.
+    pub async fn inspect(&self, folder: &str) -> Result<String, NotDone> {
+        let manifest = self.compiler.read_manifest(&resolved(folder)).await;
+        Ok(manifest.map_err(not_done)?.id)
+    }
+
+    pub async fn install(
+        self: &Arc<Self>,
+        folder: &str,
+        wanted: Option<String>,
+    ) -> Result<PluginListItem, NotDone> {
+        let _turn = self.turn.lock().await;
+        let folder = resolved(folder);
+        let version = &self.setup.version;
+        let manifest = self.compiler.manifest(&folder, version).await;
+        let id = PluginId::new(wanted.unwrap_or(manifest.map_err(not_done)?.id));
+        if id.as_str() == "paseo" {
+            return Err(NotDone(format!("Plugin ID \"{id}\" is reserved for Paseo")));
+        }
+        if self.setup.built_in.contains(&id) {
+            let why = format!("Plugin ID \"{id}\" is reserved for a built-in plugin");
+            return Err(NotDone(why));
+        }
+        let taken =
+            format!("Plugin ID \"{id}\" is already configured; choose another ID with --id");
+        self.change(&id, |before| match before {
+            Some(_) => Err(taken),
+            None => Ok(Some(
+                json!({ "source": "directory", "path": folder, "enabled": true }),
+            )),
+        })
+        .await?;
+        if self.may_run(&id) {
+            self.start_quietly(&id).await;
+        }
+        self.tell(&id);
+        let item = self.item(&id).await?;
+        if item.status == PluginStatus::Failed {
+            let why = item.error;
+            return Err(NotDone(
+                why.unwrap_or_else(|| format!("Plugin failed to start: {id}")),
+            ));
+        }
+        Ok(item)
+    }
+
+    pub async fn reload(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
+        let id = PluginId::new(id);
+        let _turn = self.turn.lock().await;
+        let source = self.source(&id)?;
+        if source["enabled"] == false {
+            return Err(NotDone(format!("Plugin is disabled: {id}")));
+        }
+        if !self.setup.settings.runs_plugins() {
+            return Err(NotDone("Plugins are globally disabled".into()));
+        }
+        if source["required"] == true {
+            // The one that runs stays if the new one is wrong.
+            let folder = resolved(source["path"].as_str().unwrap_or_default());
+            let compiled = self.compiler.compile(&folder, &self.setup.version).await;
+            compiled.map_err(not_done)?;
+        }
+        lock(&self.errors).remove(&id);
+        self.stop_one(&id).await;
+        self.start_or_say(&id).await?;
+        self.tell(&id);
+        self.item(&id).await
+    }
+
+    pub async fn enable(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
+        let id = PluginId::new(id);
+        self.change_own(&id, |own| {
+            own.insert("enabled".into(), true.into());
+        })
+        .await?;
+        lock(&self.errors).remove(&id);
+        let _turn = self.turn.lock().await;
+        self.wait_for_leaving(&id).await;
+        let source = self.source(&id)?;
+        let runs = self.setup.settings.runs_plugins() && !self.is_running(&id);
+        if source["enabled"] != false && runs {
+            self.start_or_say(&id).await?;
+        }
+        self.tell(&id);
+        self.item(&id).await
+    }
+
+    pub async fn disable(&self, id: &str) -> Result<PluginListItem, NotDone> {
+        let id = PluginId::new(id);
+        let leaving = self.leave(&id);
+        self.change_own(&id, |own| {
+            own.shift_remove("required");
+            own.insert("enabled".into(), false.into());
+        })
+        .await?;
+        drop(leaving);
+        // It does not wait for others that are still starting.
+        let (_, _turn) = tokio::join!(self.stop_one(&id), self.turn.lock());
+        lock(&self.errors).remove(&id);
+        self.tell(&id);
+        self.item(&id).await
+    }
+
+    /// Forgets a plugin with its settings. Its folder stays, because it is the user's.
+    pub async fn remove(&self, id: &str) -> Result<(), NotDone> {
+        let id = PluginId::new(id);
+        self.source(&id)?;
+        let leaving = self.leave(&id);
+        self.change(&id, |_| Ok(None)).await?;
+        drop(leaving);
+        let (_, _turn) = tokio::join!(self.stop_one(&id), self.turn.lock());
+        self.logs.forget(&id);
+        lock(&self.errors).remove(&id);
+        self.tell(&id);
+        let settings = self.setup.settings_folder.join(id.as_str());
+        match tokio::fs::remove_dir_all(settings).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(not_done(error)),
+            _ => Ok(()),
+        }
+    }
+
+    fn ids(&self) -> Vec<PluginId> {
+        let plugins = self.setup.settings.plugins();
+        plugins.keys().map(PluginId::new).collect()
+    }
+
+    fn source(&self, id: &PluginId) -> Result<Value, NotDone> {
+        let source = self.setup.settings.plugins().shift_remove(id.as_str());
+        source.ok_or_else(|| NotDone(format!("Plugin is not configured: {id}")))
+    }
+
+    fn is_on(&self, id: &PluginId) -> bool {
+        self.source(id).is_ok_and(|it| it["enabled"] != false)
+    }
+
+    fn is_running(&self, id: &PluginId) -> bool {
+        lock(&self.running).contains_key(id)
+    }
+
+    /// Whether the user still wants it to run, which can change while it starts.
+    fn may_run(&self, id: &PluginId) -> bool {
+        !self.is_blocked.load(Ordering::SeqCst)
+            && !lock(&self.leaving).contains_key(id)
+            && self.setup.settings.runs_plugins()
+            && self.is_on(id)
+    }
+
+    async fn item(&self, id: &PluginId) -> Result<PluginListItem, NotDone> {
+        let mut all = self.list().await.into_iter();
+        let item = all.find(|item| item.id == id.as_str());
+        item.ok_or_else(|| NotDone(format!("Plugin is not configured: {id}")))
+    }
+
+    fn tell(&self, id: &PluginId) {
+        self.setup.updates.publish(Event::Plugin(id.to_string()));
+    }
+
+    fn log(&self, id: &PluginId, stream: Stream, text: &str) {
+        self.logs
+            .add(id, stream, format!("[paseo] {text}").as_bytes());
+    }
+
+    async fn change(
+        &self,
+        id: &PluginId,
+        change: impl FnOnce(Option<Value>) -> Result<Option<Value>, String>,
+    ) -> Result<(), NotDone> {
+        let changed = self.setup.settings.change_plugin(id.as_str(), change);
+        if changed.await.map_err(not_done)? {
+            self.setup.updates.publish(Event::Settings);
+        }
+        Ok(())
+    }
+
+    async fn change_own(
+        &self,
+        id: &PluginId,
+        change: impl FnOnce(&mut Map<String, Value>),
+    ) -> Result<(), NotDone> {
+        let change = |before| match before {
+            Some(Value::Object(mut own)) => {
+                change(&mut own);
+                Ok(Some(own.into()))
+            }
+            _ => Err(format!("Plugin is not configured: {id}")),
+        };
+        self.change(id, change).await
+    }
+
+    fn leave(&self, id: &PluginId) -> Leaving<'_> {
+        let key = self.count.fetch_add(1, Ordering::Relaxed);
+        let (told, hears) = watch::channel(());
+        lock(&self.leaving).insert(id.clone(), (key, hears));
+        Leaving {
+            plugins: self,
+            id: id.clone(),
+            key,
+            _told: told,
+        }
+    }
+
+    async fn wait_for_leaving(&self, id: &PluginId) {
+        loop {
+            let leaving = lock(&self.leaving).get(id).cloned();
+            let Some((_, hears)) = leaving else { return };
+            gone(hears).await;
+        }
+    }
+
+    /// Starts it if it is on and does not run. What goes wrong is only noted.
+    async fn start_quietly(self: &Arc<Self>, id: &PluginId) {
+        if self.may_run(id) && !self.is_running(id) {
+            lock(&self.errors).remove(id);
+            if let Err(error) = self.start_one(id).await
+                && self.may_run(id)
+            {
+                lock(&self.errors).insert(id.clone(), error.0);
+            }
+        }
+    }
+
+    async fn start_or_say(self: &Arc<Self>, id: &PluginId) -> Result<(), NotDone> {
+        let started = self.start_one(id).await;
+        if let Err(error) = &started
+            && self.may_run(id)
+        {
+            lock(&self.errors).insert(id.clone(), error.0.clone());
+            self.tell(id);
+        }
+        started
+    }
+
+    async fn start_one(self: &Arc<Self>, id: &PluginId) -> Result<(), NotDone> {
+        if self.is_running(id) {
+            return Err(NotDone(format!("Plugin is already running: {id}")));
+        }
+        self.log(id, Stream::Stdout, "Loading plugin");
+        let loaded = self.load(id).await.inspect_err(|error| {
+            let text = format!("Plugin failed to load: {error}");
+            self.log(id, Stream::Stderr, &text);
+        })?;
+        if !self.may_run(id) {
+            self.end(id, loaded).await;
+            return Err(cancelled(id));
+        }
+        lock(&self.running).insert(id.clone(), loaded);
+        self.log(id, Stream::Stdout, "Plugin ready");
+        Ok(())
+    }
+
+    async fn load(self: &Arc<Self>, id: &PluginId) -> Result<Loaded, NotDone> {
+        let source = self.source(id)?;
+        let folder = resolved(source["path"].as_str().unwrap_or_default());
+        let compiled = self.compiler.compile(&folder, &self.setup.version).await;
+        let compiled = compiled.map_err(not_done)?;
+        if !self.may_run(id) {
+            return Err(cancelled(id));
+        }
+        let bundle = compiled.client_bundle.unwrap_or_default();
+        let key = self.count.fetch_add(1, Ordering::Relaxed);
+        let process = match (compiled.server_bundle, &self.host) {
+            (Some(server), Some(host)) => {
+                Some(self.run(id, key, &folder, host.plugin(server)).await?)
+            }
+            _ => None,
+        };
+        Ok(Loaded {
+            key,
+            client: ClientPart {
+                id: id.to_string(),
+                hash: hash(&bundle),
+                bundle,
+                requirements: compiled.manifest.requirements,
+            },
+            process,
+        })
+    }
+
+    /// Starts its process, and keeps what it prints from then on.
+    async fn run(
+        self: &Arc<Self>,
+        id: &PluginId,
+        key: u64,
+        folder: &Path,
+        launch: Launch,
+    ) -> Result<(Plugin, watch::Receiver<()>), NotDone> {
+        let settings = self.setup.settings_folder.join(id.as_str());
+        let first = Initialize {
+            plugin_id: id.to_string(),
+            app_version: self.setup.version.clone(),
+            plugin_directory: folder.to_string_lossy().into_owned(),
+            settings_directory: Some(settings.to_string_lossy().into_owned()),
+        };
+        let (notes, mut noted) = mpsc::unbounded_channel();
+        let (told, is_over) = watch::channel(());
+        let (own, name) = (Arc::downgrade(self), id.clone());
+        let logs = Arc::clone(&self.logs);
+        tokio::spawn(async move {
+            let _told = told;
+            let mut lines = Lines::default();
+            while let Some(note) = noted.recv().await {
+                match note {
+                    Note::Printed(stream, text) => {
+                        lines.take(stream, &text, |line| logs.add(&name, stream, line));
+                    }
+                    Note::Line(stream, text) => logs.add(&name, stream, text.as_bytes()),
+                    Note::Ended => break,
+                }
+            }
+            for (stream, line) in lines.end() {
+                logs.add(&name, stream, &line);
+            }
+            if let Some(own) = own.upgrade() {
+                own.ended(&name, key);
+            }
+        });
+        let server = Arc::clone(&self.setup.server);
+        let plugin = Plugin::start(id.clone(), launch, first, server, notes);
+        Ok((plugin.await.map_err(not_done)?, is_over))
+    }
+
+    /// A plugin's process is gone. That is a failure if nobody wanted it.
+    fn ended(&self, id: &PluginId, key: u64) {
+        let gone = {
+            let mut running = lock(&self.running);
+            let is_it = running.get(id).is_some_and(|loaded| loaded.key == key);
+            is_it.then(|| running.remove(id))
+        };
+        if gone.is_some() {
+            let why = format!("Plugin process exited: {id}");
+            lock(&self.errors).insert(id.clone(), why);
+            self.tell(id);
+        }
+    }
+
+    async fn stop_one(&self, id: &PluginId) {
+        let loaded = lock(&self.running).remove(id);
+        if let Some(loaded) = loaded {
+            self.end(id, loaded).await;
+        }
+    }
+
+    async fn stop_all(&self) {
+        let running = std::mem::take(&mut *lock(&self.running));
+        let ends = running
+            .into_iter()
+            .map(async |(id, loaded)| self.end(&id, loaded).await);
+        join_all(ends).await;
+    }
+
+    async fn end(&self, id: &PluginId, loaded: Loaded) {
+        self.log(id, Stream::Stdout, "Stopping plugin");
+        if let Some((plugin, is_over)) = loaded.process {
+            plugin.stop().await;
+            gone(is_over).await;
+        }
+        self.log(id, Stream::Stdout, "Plugin stopped");
+    }
+}
+
+/// What a list shows of a plugin's manifest. Nothing if that is wrong, which only the start of the plugin tells.
+async fn shown_of_manifest(folder: &Path) -> Vec<(&'static str, Value)> {
+    let text = tokio::fs::read(folder.join("paseo-plugin.json")).await;
+    let manifest: Value = text
+        .ok()
+        .and_then(|text| serde_json::from_slice(&text).ok())
+        .unwrap_or_default();
+    let text = |name: &str| {
+        let text = manifest[name].as_str().map(str::trim);
+        text.filter(|text| !text.is_empty()).map(Value::from)
+    };
+    let media = manifest["media"].as_array().cloned().map(Value::from);
+    let shown = [
+        ("name", text("name")),
+        ("description", text("description")),
+        ("icon", text("icon")),
+        ("media", media),
+    ];
+    let shown = shown.into_iter();
+    shown.filter_map(|(name, it)| Some((name, it?))).collect()
+}
+
+fn cancelled(id: &PluginId) -> NotDone {
+    NotDone(format!("Plugin start cancelled: {id}"))
+}
+
+fn hash(bundle: &str) -> String {
+    let hash = Sha256::digest(bundle);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The whole path, without `.` and `..`. Links stay as they are.
+fn resolved(folder: &str) -> PathBuf {
+    let whole = std::path::absolute(folder).unwrap_or_else(|_| folder.into());
+    let mut path = PathBuf::new();
+    for part in whole.components() {
+        match part {
+            Component::ParentDir => {
+                path.pop();
+            }
+            part => path.push(part),
+        }
+    }
+    path
+}

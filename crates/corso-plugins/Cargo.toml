@@ -7,10 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+corso-config = { path = "../corso-config" }
+corso-events = { path = "../corso-events" }
+corso-protocol = { path = "../corso-protocol" }
 corso-system = { path = "../corso-system" }
 jiff = "1.1.1"
+futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
 tracing = "0.1.45"
