@@ -16,6 +16,7 @@ pub mod lock_file;
 pub mod log_values;
 pub mod machine;
 pub mod machine_file;
+pub mod node;
 pub mod open_files;
 pub mod owner_socket;
 pub mod processes;

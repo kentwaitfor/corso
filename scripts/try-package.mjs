@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Starts the daemon of a package as on a machine without Node, and asks Claude's helper in it for the SDK. It needs no
-// screen and no account: the home folder is made up, and every provider is turned off.
+// Starts the daemon of a package as on a machine without Node, asks Claude's helper in it for the SDK, and compiles a
+// plugin with it. It needs no screen and no account: the home folder is made up, and every provider is turned off.
 //
 //   node scripts/try-package.mjs <the .app, or the folder with corso-daemon>
 
@@ -15,6 +15,33 @@ import { pathToFileURL } from "node:url";
 import { PROVIDERS_OFF, refuseRealOnes } from "../parity/src/programs.ts";
 
 const START_LIMIT = 60_000;
+
+/** Lets the package's Node compile a small plugin, as `plugin-host/host.mjs` describes. Paseo's code, esbuild and TypeScript take part. */
+async function compilePlugin(node, host, env, place) {
+  mkdirSync(place, { recursive: true });
+  const manifest = { id: "tried", requirements: { paseo: ">=0.14.0" } };
+  writeFileSync(path.join(place, "paseo-plugin.json"), JSON.stringify(manifest));
+  writeFileSync(path.join(place, "index.server.ts"), "export default function contribute(): () => void { return () => {}; }\n");
+  const child = spawn(node, [path.join(host, "host.mjs")], { env, stdio: ["ignore", "inherit", "inherit", "pipe"] });
+  const pipe = child.stdio[3];
+  const ended = new Promise((resolve, reject) => child.once("exit", resolve).once("error", reject));
+  const timer = setTimeout(() => child.kill(), START_LIMIT);
+  for (const message of [{ type: "start", program: "compiler" }, { kind: "directory", directory: place, version: "0.22.4" }]) {
+    const json = Buffer.from(JSON.stringify(message));
+    const lengths = Buffer.alloc(8);
+    lengths.writeUInt32BE(json.length);
+    pipe.write(Buffer.concat([lengths, json]));
+  }
+  let read = Buffer.alloc(0);
+  for await (const chunk of pipe) {
+    read = Buffer.concat([read, chunk]);
+    if (read.length >= 8 && read.length >= 8 + read.readUInt32BE()) break;
+  }
+  await ended;
+  clearTimeout(timer);
+  const reply = read.length > 8 ? JSON.parse(read.subarray(8, 8 + read.readUInt32BE()).toString()) : {};
+  if (!reply.value?.serverBundle) throw new Error(`The package cannot compile a plugin: ${reply.error?.message ?? "no answer"}`);
+}
 
 const given = process.argv[2];
 if (!given) {
@@ -73,12 +100,13 @@ try {
     const own = path.join(programs, "node");
     const found = execFileSync(own, ["--input-type=module", "-e", code], { env, encoding: "utf8" });
     if (found !== "function") throw new Error("The package's Node does not find Anthropic's SDK.");
+    await compilePlugin(own, path.join(resources, "plugin-host"), env, path.join(folder, "plugin"));
   } finally {
     daemon.kill("SIGTERM");
     await ended.catch(() => {});
   }
   if (daemon.exitCode !== 0) throw new Error(`The daemon did not end well: ${daemon.exitCode ?? daemon.signalCode}.`);
-  console.log("The daemon of the package started and ended, and its Node finds Anthropic's SDK.");
+  console.log("The daemon of the package started and ended, and its Node finds Anthropic's SDK and compiles plugins.");
 } catch (error) {
   console.error(`${error.message}\n${said.slice(-2000)}`);
   process.exitCode = 1;

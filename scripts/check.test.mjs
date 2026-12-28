@@ -33,7 +33,14 @@ test("the protocol crate and the lock file also call for wire-schema", () => {
   const expected = ["format", "lint", "test", "wire-schema", "daemon-random"];
   assert.deepEqual(names(["crates/corso-protocol/src/lib.rs"]), [...expected, ...CLIENT]);
   assert.ok(CLIENT.every((name) => names(["crates/corso-screen/src/lib.rs"]).includes(name)));
-  assert.deepEqual(names(["Cargo.lock"]), expected);
+  // A new version of a library can also change how plugins run.
+  assert.deepEqual(names(["Cargo.lock"]), expected.toSpliced(3, 0, "plugin-host"));
+});
+
+test("the plugins and what they are built on call for the Node program for plugins", () => {
+  for (const file of ["corso-plugins/plugin-host/host.mjs", "corso-system/src/node.rs"]) {
+    assert.ok(names([`crates/${file}`]).includes("plugin-host"));
+  }
 });
 
 test("the clients have checks of their own", () => {

@@ -1,0 +1,28 @@
+{
+  "name": "corso-plugin-host",
+  "version": "0.1.0",
+  "description": "Runs TypeScript plugins for the Corso daemon with Paseo's own plugin code.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.22.4",
+    "@getpaseo/plugin": "0.22.4",
+    "@getpaseo/protocol": "0.22.4",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "esbuild": "0.25.12",
+    "https-proxy-agent": "7.0.6",
+    "lru-cache": "11.5.1",
+    "semver": "7.8.5",
+    "typescript": "5.9.2",
+    "undici": "7.30.5",
+    "zod": "4.6.7"
+  },
+  "paseoServer": {
+    "version": "0.22.4",
+    "integrity": "sha512-oT6kUY54ew40OmcKVrcBVgINSN1PXlUY0ig9nwwmlRpQLULbOQy3oykXT1/lEBYZ3Jw6t7fLT3pjARHJk0fvTA=="
+  }
+}

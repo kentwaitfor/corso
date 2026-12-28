@@ -11,8 +11,8 @@ use std::time::Duration;
 use corso_providers::ProviderError;
 use corso_providers::program::{Language, Line, Program, installed};
 use corso_system::child::{ProcessGroup, Refusal, lock};
-use corso_system::files;
 use corso_system::launch::{self, Launch};
+use corso_system::node;
 use corso_system::starting::output_of;
 use rustix::process::Pid;
 use serde_json::{Map, Value, json};
@@ -20,6 +20,12 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 
 const HELPER: &str = "claude-helper";
+/// Its source, while the daemon is being developed.
+const SOURCE: Option<&str> = if cfg!(debug_assertions) {
+    Some(env!("CARGO_MANIFEST_DIR"))
+} else {
+    None
+};
 /// Claude Code reads the project and starts its MCP servers before it answers.
 const OPEN_LIMIT: Duration = Duration::from_secs(90);
 const ANSWER_LIMIT: Duration = Duration::from_secs(30);
@@ -106,40 +112,13 @@ pub struct Helper {
     is_closed: AtomicBool,
 }
 
-/// Where the helper is: with the daemon in its package, or in the source while the daemon is being
-/// developed.
+/// Where the helper is.
 fn folder() -> Option<PathBuf> {
-    let packaged = files::own_folder()
-        .ok()
-        .and_then(|programs| packaged(&programs));
-    packaged.or_else(|| {
-        cfg!(debug_assertions).then(|| [env!("CARGO_MANIFEST_DIR"), HELPER].iter().collect())
-    })
+    node::helper(HELPER, SOURCE)
 }
 
-/// Beside the daemon. In an app for macOS only programs are there, and the rest is in `Resources`.
-fn packaged(programs: &Path) -> Option<PathBuf> {
-    let beside = programs.join(HELPER);
-    if beside.is_dir() {
-        return Some(beside);
-    }
-    let resources = programs
-        .ends_with("Contents/MacOS")
-        .then(|| programs.with_file_name("Resources").join(HELPER))?;
-    resources.is_dir().then_some(resources)
-}
-
-/// The Node that came with the daemon, or else the one that the user has.
 fn node() -> Command {
-    let own = files::own_folder()
-        .ok()
-        .and_then(|programs| own_node(&programs));
-    launch::command(own.unwrap_or_else(|| "node".into()))
-}
-
-fn own_node(programs: &Path) -> Option<PathBuf> {
-    let beside = programs.join("node");
-    launch::can_run(&beside).then_some(beside)
+    launch::command(node::program())
 }
 
 /// Copies a saved conversation up to a message, and that one too. Gives the id of the copy, which
@@ -499,49 +478,4 @@ fn read(mut message: Value) -> Line<Said> {
         _ => return Line::Unknown,
     };
     Line::News(Said::News(number, news))
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-
-    use corso_system::files::TestFolder;
-
-    use super::*;
-
-    #[test]
-    fn a_package_has_the_helper_beside_the_daemon_or_in_the_resources_of_an_app() {
-        let folder = TestFolder::new();
-        let plain = folder.0.join("lib");
-        let app = folder.0.join("App.app/Contents/MacOS");
-        let resources = folder.0.join("App.app/Contents/Resources").join(HELPER);
-        // It is no app, so this folder is somebody else's.
-        fs::create_dir_all(folder.0.join("Resources").join(HELPER)).unwrap();
-        for programs in [&plain, &app] {
-            fs::create_dir_all(programs).unwrap();
-            assert_eq!(packaged(programs), None);
-        }
-
-        fs::create_dir_all(&resources).unwrap();
-        assert_eq!(packaged(&app), Some(resources));
-        assert_eq!(packaged(&plain), None);
-        for programs in [&plain, &app] {
-            let beside = programs.join(HELPER);
-            fs::create_dir(&beside).unwrap();
-            assert_eq!(packaged(programs), Some(beside));
-        }
-    }
-
-    #[test]
-    fn only_a_node_that_can_run_comes_before_the_one_of_the_user() {
-        let folder = TestFolder::new();
-        let node = folder.0.join("node");
-        assert_eq!(own_node(&folder.0), None);
-        fs::write(&node, "").unwrap();
-        fs::set_permissions(&node, fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(own_node(&folder.0), None);
-        fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(own_node(&folder.0), Some(node));
-    }
 }
