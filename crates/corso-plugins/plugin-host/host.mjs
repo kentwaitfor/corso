@@ -8,6 +8,9 @@
 //   bytes
 // The first parcel is for this file: {type: "start", program: "plugin" | "compiler", bundle}, where `bundle` is the
 // plugin's compiled JavaScript.
+//
+// {kind: "manifest", directory, version} is for this file too. It checks a plugin's manifest before anything is compiled,
+// and leaves out whether it fits the daemon if there is no version.
 import { Socket } from "node:net";
 import path from "node:path";
 
@@ -85,6 +88,18 @@ process.disconnect = () => {
 // The end of the pipe says that the daemon is gone.
 pipe.on("error", disconnected);
 
+async function readManifest({ directory, version }) {
+  try {
+    const { readPluginManifest } = await import(path.join(PASEO, "manifest.js"));
+    const { assertPluginCompatibility } = await import("@getpaseo/protocol/plugin-requirements");
+    const manifest = await readPluginManifest(directory);
+    if (version) assertPluginCompatibility({ ...manifest, version, runtime: "daemon" });
+    process.send({ kind: "result", value: { manifest } });
+  } catch (error) {
+    process.send({ kind: "error", error });
+  }
+}
+
 let bundle;
 try {
   for await (const message of parcels()) {
@@ -94,6 +109,8 @@ try {
       // Paseo's program only runs if Node was started with it.
       process.argv[1] = program;
       await import(program);
+    } else if (message.kind === "manifest") {
+      await readManifest(message);
     } else {
       if (message.type === "initialize") message.bundle = bundle;
       if (WITH_INPUT.has(message.type) && !("input" in message)) message.input = undefined;

@@ -2,12 +2,15 @@
 
 use std::time::Duration;
 
+use corso_plugins::compiler::Compiler;
 use corso_plugins::messages::{Content, Frame, FromPlugin, Initialize, Ready, ToPlugin};
 use corso_plugins::node::NodeHost;
 use corso_plugins::process::{News, Process, Stream};
 use corso_system::files::TestFolder;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
+
+mod service;
 
 /// What Paseo's compiler makes of a plugin: a function that gets `require` and gives the module.
 const BUNDLE: &str = r#"(function (require) {
@@ -152,4 +155,41 @@ async fn a_plugin_that_cannot_start_says_why() {
         News::Said(FromPlugin::Fatal("No".into()))
     );
     plugin.process.stop().await;
+}
+
+#[tokio::test]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_in_typescript_is_compiled_by_paseos_compiler() {
+    let folder = TestFolder::new();
+    let write = |name: &str, text: &str| std::fs::write(folder.0.join(name), text).unwrap();
+    let compiler = Compiler::new(NodeHost::find());
+    let missing = compiler.manifest(&folder.0, "0.22.4").await.unwrap_err();
+    let place = folder.0.display();
+    let expected = format!("Plugin manifest is missing: {place}/paseo-plugin.json");
+    assert_eq!(missing.to_string(), expected);
+
+    let manifest = |range: &str| {
+        json!({"id": "small", "name": "Small", "requirements": {"paseo": range}}).to_string()
+    };
+    write("paseo-plugin.json", &manifest(">=0.30.0"));
+    let newer = compiler.manifest(&folder.0, "0.22.4").await.unwrap_err();
+    let expected = "Plugin \"small\" requires Paseo >=0.30.0. Your daemon is 0.22.4.";
+    assert!(newer.to_string().starts_with(expected), "{newer}");
+
+    write("paseo-plugin.json", &manifest(">=0.14.0"));
+    let read = compiler.manifest(&folder.0, "0.22.4").await.unwrap();
+    assert_eq!((&*read.id, read.name.as_deref()), ("small", Some("Small")));
+    write("index.server.ts", "import { other } from \"./other\";");
+    assert!(compiler.compile(&folder.0, "0.22.4").await.is_err());
+    write("index.server.ts", "export default () => () => {};");
+    // Longer than the program waits for more to do.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let compiled = compiler.compile(&folder.0, "0.22.4").await.unwrap();
+    assert_eq!((compiled.manifest, compiled.client_bundle), (read, None));
+    assert!(
+        compiled
+            .server_bundle
+            .unwrap()
+            .starts_with("(function(require)")
+    );
 }

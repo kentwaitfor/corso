@@ -31,6 +31,11 @@ impl NodeHost {
         self.launch("plugin", Some(("bundle", bundle.into())))
     }
 
+    /// The program that compiles plugins.
+    pub fn compiler(&self) -> Launch {
+        self.launch("compiler", None)
+    }
+
     fn launch(&self, program: &str, more: Option<(&str, Value)>) -> Launch {
         let start = [("type", "start".into()), ("program", program.into())];
         let start = start.into_iter().chain(more);

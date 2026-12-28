@@ -17,6 +17,7 @@ Node 22.19 or later is needed. `parity` has the original daemon and its client, 
 npm ci
 (cd ../relay && npm ci)                   # only for the tests of the relay
 (cd ../../crates/corso-claude/claude-helper && npm ci)
+node ../../crates/corso-plugins/plugin-host/install.mjs   # only for the tests of plugins
 cargo build --locked -p corso-daemon --manifest-path ../../Cargo.toml
 npm test                                  # both daemons, and a list of what fails on each
 npm test -- agent-basics                  # only the files with this in their path

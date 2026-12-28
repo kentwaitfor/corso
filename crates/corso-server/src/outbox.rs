@@ -502,6 +502,7 @@ impl Outbox {
             Event::Clients => self.client_list(daemon),
             Event::Hosts => self.host_list(daemon),
             Event::Tunnel(tunnel) => self.tunnel(tunnel, daemon).await,
+            Event::Plugin(id) => self.plugin(id),
             Event::Creation(at) => self.creation(at),
             Event::Setup(news) => self.setup(news),
             Event::Program(news) => self.program(news),

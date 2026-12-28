@@ -99,10 +99,11 @@ export const CHECKS_IN_ORDER = [
     job: "daemon-random",
     caches: ["daemon"],
     needs: "crates/corso-plugins/plugin-host/install.mjs",
-    when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-(plugins|system)\/.*)$/,
+    when: /^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates\/corso-(plugins|server|system)\/.*)$/,
     commands: () => [
       ["node", "crates/corso-plugins/plugin-host/install.mjs"],
       ["cargo", "test", "--locked", "-p", "corso-plugins", "--test", "node", "--", "--ignored"],
+      ["cargo", "test", "--locked", "-p", "corso-server", "a_typescript_plugin", "--", "--ignored"],
     ],
   },
   {

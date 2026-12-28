@@ -469,6 +469,7 @@ dependencies = [
  "corso-git",
  "corso-mock-provider",
  "corso-opencode",
+ "corso-plugins",
  "corso-providers",
  "corso-server",
  "corso-storage",
@@ -575,10 +576,16 @@ dependencies = [
 name = "corso-plugins"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "corso-config",
+ "corso-events",
+ "corso-protocol",
  "corso-system",
+ "futures-util",
+ "jiff",
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",

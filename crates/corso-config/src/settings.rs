@@ -44,6 +44,9 @@ const AGENTS: [&str; 5] = [
 /// How many milliseconds a provider may take to say what it offers. Clients see it, and only the
 /// file can change it.
 const LIMIT: &str = "catalogRefreshTimeoutMs";
+/// The switch for all plugins of the user, and the plugins. In the file they are not in any part.
+const PLUGINS_ARE_ON: &str = "pluginsEnabled";
+const PLUGINS: &str = "plugins";
 const PROFILES: &str = "agentProfiles";
 const PROVIDERS: &str = "providers";
 const SKILLS: &str = "skills";
@@ -62,8 +65,13 @@ pub enum SettingsError {
         "Relay is controlled by a daemon launch override. Remove PASEO_RELAY_ENABLED or the relay CLI flag before changing it here."
     )]
     RelayIsFixed,
-    #[error("This daemon cannot run plugins yet")]
-    Plugins,
+    #[error(
+        "Cannot disable plugins while required plugins are enabled: {0}. Clear their required flag or disable them first."
+    )]
+    RequiredPlugins(String),
+    /// Why a plugin cannot be changed.
+    #[error("{0}")]
+    Plugin(String),
     #[error("Speech settings are unavailable for this daemon instance")]
     Speech,
     #[error("{0:#}")]
@@ -134,7 +142,8 @@ impl Settings {
             chosen.shift_remove(PROFILES);
         }
         chosen["app"] = json!({ "baseUrl": app });
-        chosen["pluginsEnabled"] = saved["pluginsEnabled"].as_bool().unwrap_or(false).into();
+        chosen[PLUGINS_ARE_ON] = saved[PLUGINS_ARE_ON].as_bool().unwrap_or(false).into();
+        chosen[PLUGINS] = object(saved[PLUGINS].clone()).into();
         if let Some(selection) = saved.pointer("/agents/skills/selection") {
             chosen[SKILLS] = json!({ "selection": selection });
         }
@@ -292,23 +301,25 @@ impl Settings {
         if self.relay_is_fixed && relay.is_some() {
             return Err(SettingsError::RelayIsFixed);
         }
-        if patch.get("pluginsEnabled") == Some(&Value::Bool(true)) || patch.contains_key("plugins")
-        {
-            return Err(SettingsError::Plugins);
-        }
         if patch.contains_key("features") {
             return Err(SettingsError::Speech);
         }
         let removed = patch.remove("removeProviders");
         let removed = removed.and_then(|ids| serde_json::from_value(ids).ok());
         let removed: Vec<String> = removed.unwrap_or_default();
-        patch.retain(|name, _| [&DAEMON[..], &AGENTS].concat().contains(&&**name));
+        let known = [&DAEMON[..], &AGENTS, &[PLUGINS_ARE_ON, PLUGINS]].concat();
+        patch.retain(|name, _| known.contains(&&**name));
 
         let before = self.chosen();
         let mut next = before.clone();
         follow_older_names(&mut next, &patch);
         let written = patch.remove(PROFILES);
+        if patch.contains_key(PLUGINS) {
+            // The list replaces the one before it.
+            next.shift_remove(PLUGINS);
+        }
         merge(&mut next, patch.clone());
+        required_plugins_can_run(&next)?;
         if let Some(Value::Array(written)) = written {
             let held = before.get(PROFILES).and_then(Value::as_array);
             let held = held.map_or(&[][..], |held| held);
@@ -333,10 +344,52 @@ impl Settings {
         if !changed && removed.is_empty() && !patch.contains_key(PROFILES) {
             return Ok(false);
         }
-        self.save(move |file| changed_file(file, patch.clone(), &removed))
+        let plugins = before.get(PLUGINS).cloned().unwrap_or_default();
+        self.save(move |file| changed_file(file, patch.clone(), &removed, &plugins))
             .await?;
         *self.lock() = next;
         Ok(changed)
+    }
+
+    /// Whether the plugins of the user may run at all.
+    pub fn runs_plugins(&self) -> bool {
+        self.lock().get(PLUGINS_ARE_ON) == Some(&Value::Bool(true))
+    }
+
+    /// The plugins of the user by their names, whether they run or not.
+    pub fn plugins(&self) -> Map<String, Value> {
+        object(self.lock().get(PLUGINS).cloned().unwrap_or_default())
+    }
+
+    /// Changes one plugin. It is gone if `change` gives `None`, and `change` gets `None` if there is none yet.
+    pub async fn change_plugin(
+        &self,
+        id: &str,
+        change: impl FnOnce(Option<Value>) -> Result<Option<Value>, String>,
+    ) -> Result<bool, SettingsError> {
+        let _one = self.changing.lock().await;
+        let mut plugins = self.plugins();
+        let before = plugins.clone();
+        let own = plugins.shift_remove(id);
+        // One that stays also keeps its place.
+        if let Some(own) = change(own).map_err(SettingsError::Plugin)? {
+            plugins = before.clone();
+            plugins.insert(id.into(), own);
+        }
+        if plugins == before {
+            return Ok(false);
+        }
+        let mut next = self.chosen();
+        next.insert(PLUGINS.into(), plugins.clone().into());
+        required_plugins_can_run(&next)?;
+        let before = Value::from(before);
+        self.save(move |file| {
+            let patch = Map::from_iter([(PLUGINS.to_owned(), plugins.clone().into())]);
+            changed_file(file, patch, &[], &before)
+        })
+        .await?;
+        *self.lock() = next;
+        Ok(true)
     }
 
     /// Keeps the hash of the password that clients need, or takes it away.
@@ -395,7 +448,10 @@ impl Settings {
         let next = Resolved::read(self.file.clone(), &now, variable)?;
         let Listen { main, more } = next.listen;
         let access = next.settings.access();
-        let next = next.settings.chosen();
+        let mut next = next.settings.chosen();
+        // Plugins only change through the daemon, which has to start and stop them.
+        next.insert(PLUGINS.into(), self.plugins().into());
+        required_plugins_can_run(&next)?;
         serde_json::from_value::<MutableDaemonConfig>(reload::resolved(&next))
             .context("config.json has a wrong setting")?;
 
@@ -447,8 +503,32 @@ impl Settings {
 }
 
 /// The file with the fields of `patch`.
-fn changed_file(file: Value, patch: Map<String, Value>, removed: &[String]) -> Value {
+/// `plugins` are those from before the change.
+fn changed_file(
+    file: Value,
+    mut patch: Map<String, Value>,
+    removed: &[String],
+    plugins: &Value,
+) -> Value {
     let mut file = object(file);
+    if let Some(are_on) = patch.remove(PLUGINS_ARE_ON) {
+        file.insert(PLUGINS_ARE_ON.into(), are_on);
+    }
+    if let Some(Value::Object(next)) = patch.remove(PLUGINS) {
+        // The user may have changed the others in the file meanwhile.
+        let mut all = object(file.remove(PLUGINS).unwrap_or_default());
+        for id in plugins.as_object().into_iter().flat_map(Map::keys) {
+            if !next.contains_key(id) {
+                all.shift_remove(id);
+            }
+        }
+        for (id, plugin) in next {
+            if plugins.get(&id) != Some(&plugin) {
+                all.insert(id, plugin);
+            }
+        }
+        file.insert(PLUGINS.into(), all.into());
+    }
     let mut parts = [Map::new(), Map::new()];
     for (name, value) in patch {
         parts[usize::from(AGENTS.contains(&&*name))].insert(name, value);
@@ -490,6 +570,22 @@ fn changed_file(file: Value, patch: Map<String, Value>, removed: &[String]) -> V
         file.insert("agents".into(), part.into());
     }
     file.into()
+}
+
+/// A plugin that is required has to run, so it cannot be off together with all others.
+fn required_plugins_can_run(chosen: &Map<String, Value>) -> Result<(), SettingsError> {
+    if chosen.get(PLUGINS_ARE_ON) == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    let plugins = chosen.get(PLUGINS).and_then(Value::as_object);
+    let required = plugins.into_iter().flatten();
+    let required = required.filter(|(_, it)| it["enabled"] != false && it["required"] == true);
+    let mut required: Vec<_> = required.map(|(id, _)| id.as_str()).collect();
+    required.sort_unstable();
+    if required.is_empty() {
+        return Ok(());
+    }
+    Err(SettingsError::RequiredPlugins(required.join(", ")))
 }
 
 fn with_skills(file: Value, skills: Value) -> Value {
@@ -707,19 +803,54 @@ mod tests {
     async fn what_cannot_work_is_refused_and_not_saved() {
         let saved = json!({ "version": 1 });
         let test = Test::new(&saved);
-        for (patch, why) in [
-            (
-                json!({ "pluginsEnabled": true }),
-                "This daemon cannot run plugins yet",
-            ),
-            (
-                json!({ "providers": { "own": { "extends": "codex" } } }),
-                "Custom provider \"own\" must declare label.",
-            ),
-        ] {
+        for (patch, why) in [(
+            json!({ "providers": { "own": { "extends": "codex" } } }),
+            "Custom provider \"own\" must declare label.",
+        )] {
             assert_eq!(test.change(patch).await, Err(why.into()));
         }
         assert_eq!(test.file(), saved);
+    }
+
+    #[tokio::test]
+    async fn plugins_change_one_by_one() {
+        let of = |path: &str| json!({ "source": "directory", "path": path, "enabled": true });
+        let test = Test::new(&json!({ "version": 1, "plugins": { "a": of("/a") } }));
+        let settings = &test.settings;
+        assert_eq!(
+            test.change(json!({ "pluginsEnabled": true })).await,
+            Ok(true)
+        );
+        assert!(settings.runs_plugins());
+        // The user adds one to the file, which this daemon does not know yet.
+        let mut file = test.file();
+        file["plugins"]["own"] = of("/own");
+        std::fs::write(&settings.file, file.to_string()).unwrap();
+        let added = settings.change_plugin("b", |before| {
+            assert_eq!(before, None);
+            Ok(Some(of("/b")))
+        });
+        assert!(added.await.unwrap());
+        let refused = settings.change_plugin("c", |_| Err("No".into()));
+        assert_eq!(refused.await.unwrap_err().to_string(), "No");
+        let is_needed = |before: Option<Value>| {
+            let mut own = before.unwrap();
+            own["required"] = true.into();
+            Ok(Some(own))
+        };
+        assert!(settings.change_plugin("b", is_needed).await.unwrap());
+        assert!(settings.change_plugin("a", |_| Ok(None)).await.unwrap());
+        assert!(!settings.change_plugin("a", |_| Ok(None)).await.unwrap());
+        let mut b = of("/b");
+        b["required"] = true.into();
+        assert_eq!(Value::from(settings.plugins()), json!({ "b": b }));
+        assert_eq!(test.file()["plugins"], json!({ "own": of("/own"), "b": b }));
+
+        let off = test.change(json!({ "pluginsEnabled": false })).await;
+        let why = off.unwrap_err();
+        assert!(why.starts_with("Cannot disable plugins while required plugins are enabled: b."));
+        settings.reload().await.unwrap();
+        assert_eq!(settings.plugins().len(), 1);
     }
 
     #[tokio::test]

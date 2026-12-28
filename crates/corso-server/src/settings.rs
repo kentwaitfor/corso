@@ -14,7 +14,7 @@ use corso_protocol::{
     SetDaemonConfigResponseMessagePayload, UsageListReportsRequestMessage,
     UsageListReportsResponseMessage, UsageListReportsResponseMessagePayload,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::server_info::status;
 use super::{Daemon, Relay};
@@ -38,8 +38,6 @@ pub fn shown(settings: &Settings) -> serde_json::Result<MutableDaemonConfig> {
         "mcp": { "enabled": tools.are_served, "injectIntoAgents": tools.are_on },
         "browserTools": { "enabled": false },
         "usage": { "enabled": false },
-        "pluginsEnabled": false,
-        "plugins": {},
     });
     shown.extend(fixed.as_object().cloned().unwrap_or_default());
     // Older clients read a profile's options from another field.
@@ -75,6 +73,8 @@ pub async fn change(
 ) -> Result<SessionOutboundMessage, String> {
     let patch = serde_json::to_value(request.config).map_err(|error| error.to_string())?;
     let patch = patch.as_object().cloned().unwrap_or_default();
+    let known = daemon.settings.plugins();
+    required_plugins_stay(&known, patch.get("plugins"))?;
     let changed = daemon.settings.change(patch).await;
     if changed.map_err(|error| error.to_string())? {
         let followed = follow(daemon).await;
@@ -91,6 +91,33 @@ pub async fn change(
             payload,
         },
     )))
+}
+
+/// Whether a plugin is required is not for this way of changing the settings, and neither is one that is.
+fn required_plugins_stay(known: &Map<String, Value>, wanted: Option<&Value>) -> Result<(), String> {
+    let Some(wanted) = wanted.and_then(Value::as_object) else {
+        return Ok(());
+    };
+    let is_required = |plugin: Option<&Value>| plugin.is_some_and(|it| it["required"] == true);
+    let new = wanted.keys().filter(|id| !known.contains_key(*id));
+    for id in known.keys().chain(new) {
+        let (before, after) = (known.get(id), wanted.get(id));
+        if is_required(before) != is_required(after) {
+            return Err(format!(
+                "Cannot change required flag for plugin \"{id}\" via daemon config patch; use plugin.set_required instead"
+            ));
+        }
+        let is_same = |name: &str| {
+            let of = |plugin: Option<&Value>| plugin.and_then(|it| it.get(name)).cloned();
+            of(before) == of(after)
+        };
+        if is_required(before) && !["enabled", "path", "source"].into_iter().all(is_same) {
+            return Err(format!(
+                "Cannot modify required plugin \"{id}\" via daemon config patch; use the plugin management commands instead"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Reads the user's file again.
@@ -139,6 +166,7 @@ pub async fn reload(
 async fn follow(daemon: &Arc<Daemon>) -> anyhow::Result<()> {
     let wants = || daemon.settings.wants_agent_hooks();
     daemon.agent_hooks.follow(wants).await;
+    daemon.plugins.follow_switch();
     let make = || (daemon.providers)(&daemon.settings);
     daemon.agents.replace_providers(make).await?;
     Relay::follow(daemon)?;

@@ -24,6 +24,7 @@ mod agents;
 mod daemon;
 mod files;
 mod git;
+mod plugins;
 mod providers;
 mod schedules;
 mod terminals;
@@ -117,6 +118,7 @@ async fn reply(
     let request = ask!(request, terminals);
     let request = ask!(request, schedules);
     let request = ask!(request, tunnels);
+    let request = ask!(request, plugins);
     let request = match host_requests::answer(daemon, request, text, outbox) {
         Ok(reply) => return Ok(reply),
         Err(request) => request,

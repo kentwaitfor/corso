@@ -13,6 +13,7 @@ use corso_core::agents::{Plan, Reason, Visibility};
 use corso_core::workspaces::{Wishes, Workspace};
 use corso_events::{EventBus, Notice};
 use corso_mock_provider::Mock;
+use corso_plugins::service::Plugins;
 use corso_protocol::SessionInboundMessage as Request;
 use corso_providers::Provider;
 use corso_relay::MachineKeys;
@@ -114,6 +115,15 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
             corso_tunnels::built_in(&folder.0),
             Arc::clone(&updates),
         )),
+        plugins: Plugins::new(corso_plugins::service::Setup {
+            version: "0.22.4".into(),
+            user_home: folder.0.clone(),
+            settings_folder: folder.0.join("plugin-settings"),
+            built_in: vec![],
+            settings: Arc::default(),
+            server: Arc::new(crate::PluginDoor(Default::default())),
+            updates: Arc::clone(&updates),
+        }),
         tunnel_tickets: Default::default(),
         updates,
         screens: Screens::default(),
