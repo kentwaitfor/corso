@@ -45,8 +45,9 @@ use corso_providers::releases::Releases;
 use corso_providers::speed::rename_speed;
 use corso_providers::updater;
 use corso_providers::{
-    CODEX, Changed, Checker, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past,
-    Provider, ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER, Updater, What,
+    CODEX, Changed, Checker, Event, Extent, Handle, Installation, NotRewound, Opened, Opening,
+    Pages, Past, Provider, ProviderError, Report, Rewound, Row, Search, Stop, THINKING_LATER,
+    Updater, What,
 };
 use corso_system::child::{Refusal, lock};
 use corso_system::launch::Launch;
@@ -97,10 +98,12 @@ const CAPABILITIES: Capabilities = Capabilities {
     added_instructions: Some(true),
 };
 
-const PAGES: Pages = Pages {
-    install: "https://developers.openai.com/codex/cli",
-    update: Some("https://developers.openai.com/codex/cli"),
-};
+fn pages() -> Pages {
+    Pages {
+        install: Some("https://developers.openai.com/codex/cli".into()),
+        update: Some("https://developers.openai.com/codex/cli".into()),
+    }
+}
 
 const MISSING: &str = "Codex is not installed";
 
@@ -148,7 +151,7 @@ impl Provider for Codex {
     }
 
     fn pages(&self) -> Option<Pages> {
-        Some(PAGES)
+        Some(pages())
     }
 
     fn inspect(&self) -> BoxFuture<'_, Result<Installation, ProviderError>> {
@@ -337,7 +340,7 @@ impl Checker for Codex {
     fn check(&self, installed: Option<String>) -> BoxFuture<'_, Result<Check, ProviderError>> {
         Box::pin(async move {
             let Some(program) = updater::real_path(&self.launch).await else {
-                return Ok(Check::Unknown(MISSING.into()));
+                return Ok(Check::unknown(MISSING));
             };
             let latest = Releases::usual().codex(&program).await?;
             Ok(program_updates::compare(installed.as_deref(), &latest))
@@ -1323,7 +1326,9 @@ impl Handle for Talk {
             if !self.join(&native, prompt, false).await? {
                 return Ok(false);
             }
-            // The message counts as the answer to whatever the agent waits for.
+            if !prompt.answers_requests {
+                return Ok(true);
+            }
             let waiting = lock(&self.conversation).waiting();
             for request in waiting {
                 let why = "The user answered with a message instead of approving. Their message \
@@ -1394,8 +1399,8 @@ impl Handle for Talk {
         &'a self,
         message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
-        Box::pin(self.go_back(message, extent))
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
+        Box::pin(async move { Ok(self.go_back(message, extent).await?) })
     }
 
     fn messages(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
@@ -1438,8 +1443,11 @@ impl Handle for Talk {
         self.server.has_ended()
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
-        Box::pin(self.server.close())
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
+        Box::pin(async {
+            self.server.close().await;
+            Ok(())
+        })
     }
 }
 

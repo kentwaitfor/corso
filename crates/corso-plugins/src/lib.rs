@@ -9,6 +9,7 @@ pub mod messages;
 pub mod node;
 pub mod parcels;
 pub mod process;
+pub mod providers;
 pub mod running;
 pub mod service;
 pub mod sessions;

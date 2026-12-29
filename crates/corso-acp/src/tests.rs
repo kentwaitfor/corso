@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use corso_core::agents::{Answer, Change, Config, Mode, Outcome, Prompt, Session};
 use corso_core::timeline::{Item, ToolStatus};
-use corso_providers::{Event, What};
+use corso_providers::{Event, Past, Row, What};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -155,7 +155,7 @@ async fn an_agent_answers_and_keeps_its_conversation() {
     assert!(matches!(first, What::Item(_)), "{first:?}");
     turn(&mut events).await;
     assert!(happened.iter().all(|event| event.turn == "1"));
-    handle.close().await;
+    handle.close().await.unwrap();
     drop(handle);
     assert_eq!(events.recv().await, None);
 }
@@ -252,7 +252,7 @@ async fn the_users_choices_reach_the_agent() {
         error.0.contains("cannot change on a running session"),
         "{error}"
     );
-    handle.close().await;
+    handle.close().await.unwrap();
 
     let sent = std::fs::read_to_string(&log).unwrap();
     std::fs::remove_file(&log).unwrap();
@@ -551,11 +551,17 @@ async fn an_agent_goes_on_with_an_earlier_conversation() {
     // What it repeats is no news, but a reload asks for it.
     assert_eq!(said(&[next(&mut events).await]), "new");
     let repeated = opened.handle.repeated().unwrap();
-    let [Item::AssistantMessage { text, .. }] = &repeated[..] else {
+    let [
+        Row {
+            item: Item::AssistantMessage { text, .. },
+            ..
+        },
+    ] = &repeated.rows[..]
+    else {
         panic!("{repeated:?}");
     };
     assert_eq!(text, "old");
-    assert_eq!(opened.handle.repeated(), Some(vec![]));
+    assert_eq!(opened.handle.repeated(), Some(Past::default()));
     let refused = acp("").open(earlier()).await;
     let want = "acp does not support ACP session resume";
     assert_eq!(refused.err().unwrap().0, want);
@@ -691,7 +697,7 @@ async fn the_agent_can_run_commands_through_the_daemon() {
         "{}",
         said(&happened)
     );
-    handle.close().await;
+    handle.close().await.unwrap();
 }
 
 #[test]

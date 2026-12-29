@@ -9,11 +9,10 @@ use corso_core::agents::{
     About, Answer, Catalog, Change, Command, Config, Earlier, Prompt, RemoteServer, Request,
     Session, Setting, ToolServer,
 };
-use corso_core::timeline::Item;
 use corso_providers::agent_keys::{AgentKey, AgentKeys, Holder};
 use corso_providers::{
-    Changed, Checker, Extent, Handle, Installation, Levels, Opened, Opening, Pages, Past, Provider,
-    ProviderError, Rewound, Search, TOOL_SERVER, Updater,
+    Changed, Checker, Extent, Handle, Installation, Levels, NotRewound, Opened, Opening, Pages,
+    Past, Provider, ProviderError, Rewound, Search, TOOL_SERVER, Updater,
 };
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
@@ -86,6 +85,20 @@ impl Provider for Equipped {
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
         self.provider.catalog(cwd)
+    }
+
+    fn general_catalog<'a>(
+        &'a self,
+        home: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
+        self.provider.general_catalog(home)
+    }
+
+    fn catalog_key<'a>(
+        &'a self,
+        cwd: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProviderError>> {
+        self.provider.catalog_key(cwd)
     }
 
     fn offers_same_everywhere(&self) -> bool {
@@ -195,6 +208,10 @@ impl Provider for Equipped {
         self.provider.past(session, cwd)
     }
 
+    fn tells_past_when_open(&self) -> bool {
+        self.provider.tells_past_when_open()
+    }
+
     fn replay<'a>(
         &'a self,
         session: &'a str,
@@ -291,7 +308,7 @@ impl Handle for Holding {
         &'a self,
         message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         self.handle.rewind(message, extent)
     }
 
@@ -319,11 +336,15 @@ impl Handle for Holding {
         self.handle.is_over()
     }
 
-    fn repeated(&self) -> Option<Vec<Item>> {
+    fn is_stale(&self) -> bool {
+        self.handle.is_stale()
+    }
+
+    fn repeated(&self) -> Option<Past> {
         self.handle.repeated()
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         // Taking it out is one step, so it is whole after a panic.
         let mut key = self.key.lock().unwrap_or_else(PoisonError::into_inner);
         drop(key.take());
@@ -382,8 +403,8 @@ mod tests {
             &'a self,
             message: &'a str,
             _extent: Extent,
-        ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
-            Box::pin(async move { Err(ProviderError(format!("asked for {message}"))) })
+        ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
+            Box::pin(async move { Err(ProviderError(format!("asked for {message}")).into()) })
         }
 
         fn messages(&self) -> BoxFuture<'_, Result<Vec<String>, ProviderError>> {
@@ -401,6 +422,6 @@ mod tests {
         let Err(error) = holding.rewind("m1", Extent::Conversation).await else {
             panic!("the inner conversation was not asked");
         };
-        assert_eq!(error.0, "asked for m1");
+        assert!(matches!(error, NotRewound::Unchanged(error) if error.0 == "asked for m1"));
     }
 }

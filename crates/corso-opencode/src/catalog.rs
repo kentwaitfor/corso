@@ -91,6 +91,7 @@ pub async fn catalog(api: &Api, cwd: &str) -> Result<Catalog, ProviderError> {
     Ok(Catalog {
         models: models.map(describe).collect(),
         modes: choosable(agents?).into_iter().map(with_looks).collect(),
+        default_mode: None,
     })
 }
 

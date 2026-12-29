@@ -42,7 +42,8 @@ fn saved_options(metadata: &Map<String, Value>) -> Option<Map<String, Value>> {
 pub struct Import<'a> {
     provider: String,
     session: String,
-    past: Past,
+    /// `None` if only the provider's open conversation tells it.
+    past: Option<Past>,
     pub title: Option<String>,
     /// The archived agent that has the conversation.
     archived: Option<String>,
@@ -83,7 +84,11 @@ impl Agents {
             && let Some((live, agent)) = &owner
             && let Some(since) = &agent.archived_at
         {
-            live.archive(since, None, Away::WithOther).await;
+            let archived = live.archive(since, None, Away::WithOther).await;
+            if let Err(error) = archived {
+                // The caller hears why the new agent could not be made, which came first.
+                tracing::warn!(%error, agent = agent.id, "an agent was not archived again");
+            }
         }
         made
     }
@@ -283,20 +288,28 @@ impl Agents {
             return Ok(Import {
                 provider: provider.into(),
                 session: session.into(),
-                past: Past::default(),
+                past: None,
                 title: agent.title.clone(),
                 archived: Some(agent.id.clone()),
                 _importing: importing,
             });
         }
-        let past = known.past(session, cwd).await?;
-        let mut past = past.ok_or_else(|| AgentError::NoImport(provider.into()))?;
-        past.rows = each_letter(past.rows);
-        let first = past.rows.iter().find_map(|row| match &row.item {
-            Item::UserMessage { text, .. } if !text.trim().is_empty() => Some(text),
-            _ => None,
+        let past = match known.tells_past_when_open() {
+            true => None,
+            false => {
+                let past = known.past(session, cwd).await?;
+                let mut past = past.ok_or_else(|| AgentError::NoImport(provider.into()))?;
+                past.rows = each_letter(past.rows);
+                Some(past)
+            }
+        };
+        let title = past.as_ref().and_then(|past| {
+            let first = past.rows.iter().find_map(|row| match &row.item {
+                Item::UserMessage { text, .. } if !text.trim().is_empty() => Some(text),
+                _ => None,
+            });
+            first.and_then(|first| past.title.clone().or_else(|| title_from(first)))
         });
-        let title = first.and_then(|first| past.title.clone().or_else(|| title_from(first)));
         Ok(Import {
             provider: provider.into(),
             session: session.into(),
@@ -321,7 +334,28 @@ impl Agents {
         }
         plan.title = import.title;
         plan.provider.clone_from(&import.provider);
-        let mut past = import.past;
+        let Some(mut past) = import.past else {
+            let session = Session {
+                id: import.session,
+                ..Session::default()
+            };
+            let live = self.open(plan, Some((session, None))).await?;
+            let first = live
+                .state
+                .lock()
+                .await
+                .history()?
+                .find_map(|entry| match &entry.item {
+                    Item::UserMessage { text, .. } if !text.trim().is_empty() => Some(text.clone()),
+                    _ => None,
+                })?;
+            if let Some(first) = first {
+                live.name_after(&first).await;
+            }
+            let mut state = live.state.lock().await;
+            let rows = state.history()?.len();
+            return Ok((state.agent.clone().into(), rows));
+        };
         let mut metadata = std::mem::take(&mut past.metadata);
         if let Some(title) = past.title.take() {
             metadata.insert("title".into(), title.into());
@@ -356,12 +390,13 @@ impl Agents {
 
 /// The rows of an earlier conversation, with one for each message in a marked text.
 pub fn each_letter(rows: Vec<Row>) -> Vec<Row> {
-    let rows = rows.into_iter().flat_map(|Row { item, at }| {
+    let rows = rows.into_iter().flat_map(|Row { item, at, metrics }| {
         let rows = shown(item, text_digest).into_iter();
-        rows.map(move |item| Row {
-            item,
-            at: at.clone(),
-        })
+        let mut rows: Vec<_> = rows.map(|item| Row::new(item, at.clone())).collect();
+        if let Some(last) = rows.last_mut() {
+            last.metrics = metrics;
+        }
+        rows
     });
     rows.collect()
 }

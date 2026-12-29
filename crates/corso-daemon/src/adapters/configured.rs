@@ -1,5 +1,6 @@
 //! The providers as the user's settings make them.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ use corso_core::agents::{
 use corso_mock_provider as mock;
 use corso_mock_provider::omp;
 use corso_opencode as opencode;
+use corso_plugins::providers::{Chosen, PluginProviders};
 use corso_providers::pictures::Album;
 use corso_providers::{
     Checker, Installation, Levels, Opened, Opening, Pages, Past, Provider, ProviderError, Search,
@@ -25,15 +27,30 @@ use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-/// Every provider that this daemon can run: its own ones first, then the user's. Their agents get
-/// `instructions` besides the provider's own. `home` is the daemon's folder.
+/// The providers of Paseo's own code, which no plugin can replace, and those that are only a part of this daemon.
+pub const NAMES: [&str; 8] = [
+    claude::ID,
+    codex::ID,
+    "copilot",
+    opencode::ID,
+    "pi",
+    omp::ID,
+    antigravity::ID,
+    mock::ID,
+];
+
+/// Every provider that this daemon can run: its own ones first, then those of plugins, then the user's. Their agents
+/// get `instructions` besides the provider's own. `home` is the daemon's folder. The numbers are for providers of
+/// plugins, and say when they came.
 pub fn providers(
     mut settings: IndexMap<String, ProviderSettings>,
+    plugins: &PluginProviders,
     development: bool,
     instructions: &str,
     home: &Path,
-) -> IndexMap<String, Arc<dyn Provider>> {
-    let mut providers = IndexMap::new();
+) -> (IndexMap<String, Arc<dyn Provider>>, HashMap<String, u64>) {
+    let mut providers = IndexMap::<String, Arc<dyn Provider>>::new();
+    let mut starts = HashMap::new();
     let helper = claude::SharedHelper::default();
     let mut changes = IndexMap::new();
     let test = development.then_some(mock::ID);
@@ -45,6 +62,32 @@ pub fn providers(
         let made = Configured::make(id, id, change.clone(), instructions, home, &helper);
         providers.extend(made.map(|new| (id.into(), new)));
         changes.insert(id, change);
+    }
+    for (id, needs_settings) in plugins.ids() {
+        let own = settings.get(&id);
+        if own.is_none() && needs_settings {
+            continue;
+        }
+        if own.is_some_and(|own| own.extends.is_some()) {
+            tracing::warn!(id, "Plugin provider shadowed by configured provider");
+            continue;
+        }
+        let mut own = settings.shift_remove(&id).unwrap_or_default();
+        let chosen = Chosen {
+            command: own.command.take(),
+            environment: own.env.take().unwrap_or_default(),
+        };
+        // It can be gone since then.
+        let Some(made) = plugins.make(&id, chosen, instructions) else {
+            continue;
+        };
+        starts.insert(id.clone(), made.start);
+        let provider = Configured {
+            provider: made.provider,
+            settings: own,
+            custom: true,
+        };
+        providers.insert(id, Arc::new(provider));
     }
     for (id, own) in settings {
         let Some(base) = own.extends.clone() else {
@@ -63,7 +106,7 @@ pub fn providers(
         };
         providers.insert(id, made);
     }
-    providers
+    (providers, starts)
 }
 
 /// The settings of a provider that is made of another one.
@@ -156,6 +199,18 @@ impl Configured {
         }))
     }
 
+    /// With the models from the user's settings.
+    fn with_own(&self, catalog: Option<Catalog>) -> Option<Catalog> {
+        let mut catalog = catalog?;
+        if !self.settings.models.is_empty() {
+            let own = self.own(&self.settings.models).into_iter();
+            catalog.models = own.map(Model::from).collect();
+        }
+        catalog.add(self.own(&self.settings.additional_models));
+        catalog.keep_first_of_each();
+        Some(catalog)
+    }
+
     fn own(&self, models: &[ModelSettings]) -> Vec<OwnModel> {
         let model = |model: &ModelSettings| {
             let chosen = model.thinking_options.as_ref();
@@ -215,18 +270,21 @@ impl Provider for Configured {
         &'a self,
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
-        Box::pin(async move {
-            let Some(mut catalog) = self.provider.catalog(cwd).await? else {
-                return Ok(None);
-            };
-            if !self.settings.models.is_empty() {
-                let own = self.own(&self.settings.models).into_iter();
-                catalog.models = own.map(Model::from).collect();
-            }
-            catalog.add(self.own(&self.settings.additional_models));
-            catalog.keep_first_of_each();
-            Ok(Some(catalog))
-        })
+        Box::pin(async move { Ok(self.with_own(self.provider.catalog(cwd).await?)) })
+    }
+
+    fn general_catalog<'a>(
+        &'a self,
+        home: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
+        Box::pin(async move { Ok(self.with_own(self.provider.general_catalog(home).await?)) })
+    }
+
+    fn catalog_key<'a>(
+        &'a self,
+        cwd: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProviderError>> {
+        self.provider.catalog_key(cwd)
     }
 
     fn offers_same_everywhere(&self) -> bool {
@@ -327,6 +385,10 @@ impl Provider for Configured {
         cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Past>, ProviderError>> {
         self.provider.past(session, cwd)
+    }
+
+    fn tells_past_when_open(&self) -> bool {
+        self.provider.tells_past_when_open()
     }
 
     fn replay<'a>(
@@ -432,10 +494,12 @@ mod tests {
     fn configured(settings: Value) -> IndexMap<String, Arc<dyn Provider>> {
         providers(
             serde_json::from_value(settings).unwrap(),
+            &PluginProviders::new([]),
             false,
             "",
             Path::new("/top/home"),
         )
+        .0
     }
 
     #[test]
@@ -470,10 +534,12 @@ mod tests {
         let made = |development| {
             providers(
                 serde_json::from_value(settings.clone()).unwrap(),
+                &PluginProviders::new([]),
                 development,
                 "",
                 Path::new("/top/home"),
             )
+            .0
         };
         assert!(!made(false).contains_key("mock"));
         let mock = &made(true)["mock"];

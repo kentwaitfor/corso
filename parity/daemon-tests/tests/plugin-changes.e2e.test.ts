@@ -1,6 +1,6 @@
 // From Paseo 0.22.4, packages/server/src/server/plugins/lifecycle.e2e.test.ts, those about hooks that change things.
 // Changed: the daemon is a program, and Paseo's fake provider is the real `claude` with a scripted model. What a plugin
-// does when an agent opens is not here yet.
+// does when an agent opens is in plugin-agent-openings.e2e.test.ts.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";

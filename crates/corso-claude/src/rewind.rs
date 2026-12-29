@@ -214,7 +214,11 @@ impl Talk {
             helper.close().await;
         }
         let cut = Some(cut);
-        Rewound { cut, saved }
+        Rewound {
+            cut,
+            saved,
+            reopens: false,
+        }
     }
 
     async fn saved_file(&self, session: &str) -> Result<Option<PathBuf>, ProviderError> {

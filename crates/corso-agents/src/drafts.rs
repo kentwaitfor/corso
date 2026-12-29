@@ -37,7 +37,7 @@ impl Agents {
         let Opened {
             handle, session, ..
         } = known.open(opening).await?;
-        handle.close().await;
+        crate::close_unused(&*handle).await;
         Ok((session.settings, options))
     }
 }

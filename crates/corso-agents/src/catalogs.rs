@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use corso_core::agents::Catalog;
 use corso_events::{Entry, Event, EventBus, Folder, Offer, Offered};
-use corso_providers::Provider;
+use corso_providers::{Provider, ProviderError};
 use corso_storage::catalog_file::{CatalogFile, Saved};
 use corso_system::launch::environment;
 use futures_util::future::join_all;
@@ -38,6 +38,8 @@ pub struct Known {
     /// What the user chose for each of them.
     pub settings: Value,
     pub limit: Duration,
+    /// When each provider of a plugin came, as a number. With another number it is another provider.
+    pub starts: HashMap<String, u64>,
 }
 
 impl Known {
@@ -46,13 +48,15 @@ impl Known {
             providers: Arc::new(providers),
             settings: Value::Null,
             limit: LIMIT,
+            starts: HashMap::new(),
         }
     }
 
     /// Whether `other` has the same provider, so that it offers the same.
     fn has_same(&self, other: &Self, id: &str) -> bool {
         let both = self.providers.contains_key(id) && other.providers.contains_key(id);
-        both && self.asked_with(id) == other.asked_with(id)
+        let is_same_start = self.starts.get(id) == other.starts.get(id);
+        both && is_same_start && self.asked_with(id) == other.asked_with(id)
     }
 
     /// The settings that can change what the provider offers, with those of the one it extends.
@@ -121,8 +125,14 @@ struct Place {
     readers: Arc<()>,
 }
 
+/// What a provider said last for all folders with one key, and how many questions there were when it was asked.
+/// Whoever wants to ask it waits for the others.
+type Common = Arc<tokio::sync::Mutex<Option<(u64, Offered)>>>;
+
 struct State {
     known: Known,
+    /// By the provider and its key.
+    common: HashMap<(String, String), Common>,
     places: HashMap<Folder, Place>,
     found: HashMap<Key, Found>,
     /// Of the last question.
@@ -149,6 +159,7 @@ impl Catalogs {
     pub fn new(known: Known, home: String, updates: Arc<EventBus>) -> Self {
         let mut state = State {
             known,
+            common: HashMap::new(),
             places: HashMap::new(),
             found: HashMap::new(),
             number: 0,
@@ -186,8 +197,12 @@ impl Catalogs {
         self.state().known.providers.get(id).cloned()
     }
 
-    /// Takes other providers. Only those with other settings are asked again.
-    pub fn replace<E>(self: &Arc<Self>, make: impl FnOnce() -> Result<Known, E>) -> Result<(), E> {
+    /// Takes other providers. Only those with other settings are asked again. Returns the providers of plugins that are
+    /// gone, or that came anew.
+    pub fn replace<E>(
+        self: &Arc<Self>,
+        make: impl FnOnce() -> Result<Known, E>,
+    ) -> Result<Vec<String>, E> {
         // Nothing comes between reading the settings and this, so the last change counts.
         let mut state = self.state();
         let next = make()?;
@@ -209,9 +224,13 @@ impl Catalogs {
             tokio::spawn(async move { this.forget(&gone).await });
         }
         state.found.retain(|(id, _), _| !changed.contains(id));
+        state.common.retain(|(id, _), _| !changed.contains(id));
         for place in state.places.values_mut() {
             place.asked.retain(|id| !changed.contains(id));
         }
+        let retired = state.known.starts.iter();
+        let retired = retired.filter(|(id, start)| next.starts.get(*id) != Some(start));
+        let retired = retired.map(|(id, _)| id.clone()).collect();
         state.known = next;
         state.refreshed.retain(|id, _| !changed.contains(id));
         state.keep_time();
@@ -221,7 +240,7 @@ impl Catalogs {
             self.ask(&mut state, folder, &changed, None, false);
         }
         self.replaced.notify_one();
-        Ok(())
+        Ok(retired)
     }
 
     /// What is known at once. Providers that were not asked yet are asked now, and clients hear
@@ -430,7 +449,7 @@ impl Catalogs {
             let lane = state.lanes.entry(id.clone());
             let lane = lane.or_insert_with(|| Arc::new(Semaphore::new(AT_ONCE)));
             let (lane, limit) = (Arc::clone(lane), state.known.limit);
-            let folder = folder.clone().unwrap_or_else(|| self.home.clone());
+            let folder = folder.clone();
             let saves = key.1.is_none() && provider.is_slow_to_ask();
             let settings = saves.then(|| state.known.hash(id));
             let this = Arc::clone(self);
@@ -448,7 +467,20 @@ impl Catalogs {
                     let offered = match known {
                         Some(known) => known,
                         None => {
-                            let offered = offered(&*provider, &folder, &about.label, limit).await;
+                            let question = Question {
+                                number,
+                                again: again.is_some(),
+                            };
+                            let offered = this.offered(&*provider, &key.0, folder, question);
+                            let offered = match tokio::time::timeout(limit, offered).await {
+                                Ok(offered) => offered,
+                                Err(_) => {
+                                    let (label, limit) = (&about.label, limit.as_millis());
+                                    Offered::Broken(format!(
+                                        "Timed out refreshing {label} after {limit}ms"
+                                    ))
+                                }
+                            };
                             if let Some(settings) = settings {
                                 this.save(&key, number, settings, &*provider, &offered)
                                     .await;
@@ -462,6 +494,41 @@ impl Catalogs {
         }
         self.tell(state, std::slice::from_ref(folder));
         waits
+    }
+
+    /// Asks the provider, unless it answered for another folder that has the same.
+    async fn offered(
+        &self,
+        provider: &dyn Provider,
+        id: &str,
+        folder: Folder,
+        question: Question,
+    ) -> Offered {
+        let Some(folder) = folder else {
+            return said(provider.general_catalog(&self.home).await);
+        };
+        let key = match provider.catalog_key(&folder).await {
+            Ok(Some(key)) => key,
+            Ok(None) => return said(provider.catalog(&folder).await),
+            Err(error) => return Offered::Broken(error.0),
+        };
+        let common = self
+            .state()
+            .common
+            .entry((id.into(), key))
+            .or_default()
+            .clone();
+        let mut common = common.lock().await;
+        if let Some((asked, offered)) = &*common {
+            let is_ready = matches!(offered, Offered::Ready { .. });
+            if *asked >= question.number || is_ready && !question.again {
+                return offered.clone();
+            }
+        }
+        let now = self.state().number;
+        let offered = said(provider.catalog(&folder).await);
+        *common = Some((now, offered.clone()));
+        offered
     }
 
     /// What a slow provider offered before the daemon started, if that still counts.
@@ -626,18 +693,20 @@ async fn version(provider: &dyn Provider) -> Option<String> {
     Some(format!("{}:{}", changed.as_nanos(), about.len()))
 }
 
-async fn offered(provider: &dyn Provider, folder: &str, label: &str, limit: Duration) -> Offered {
-    match tokio::time::timeout(limit, provider.catalog(folder)).await {
-        Ok(Ok(Some(catalog))) => Offered::Ready {
+struct Question {
+    number: u64,
+    /// Whether an earlier answer is not enough.
+    again: bool,
+}
+
+fn said(answer: Result<Option<Catalog>, ProviderError>) -> Offered {
+    match answer {
+        Ok(Some(catalog)) => Offered::Ready {
             catalog: Arc::new(catalog),
             at: format!("{:.3}", jiff::Timestamp::now()),
         },
-        Ok(Ok(None)) => Offered::Missing,
-        Ok(Err(error)) => Offered::Broken(error.0),
-        Err(_) => {
-            let limit = limit.as_millis();
-            Offered::Broken(format!("Timed out refreshing {label} after {limit}ms"))
-        }
+        Ok(None) => Offered::Missing,
+        Err(error) => Offered::Broken(error.0),
     }
 }
 
@@ -715,6 +784,7 @@ mod tests {
                 Ok(Some(Catalog {
                     models: vec![model("old".into(), true), model(number.to_string(), false)],
                     modes: vec![],
+                    default_mode: None,
                 }))
             })
         }

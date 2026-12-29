@@ -81,6 +81,7 @@ fn short(events: &[Event]) -> Vec<String> {
             What::Thinking(level) => format!("thinking {level:?}"),
             What::Model { id, settings } => format!("model {id} {}", settings.len()),
             What::Options(options) => format!("options {}", options.len()),
+            What::Set(set) => format!("set {:?}", set.model),
             What::Fact { name, .. } => format!("fact {name}"),
             What::Background(Some(all)) => format!("background {}", all.len()),
             What::Background(None) => "no background".into(),
@@ -210,7 +211,7 @@ fn a_message_answers_the_requests_that_wait() {
     let mut conversation = running();
     let input = json!({ "command": "ls" });
     assert_eq!(ask(&mut conversation, "p1", "Bash", &input), None);
-    let (events, replies) = conversation.steer("m1".into());
+    let (events, replies) = conversation.steer("m1".into(), true);
     assert_eq!(short(&events), ["a: Bash Failed", "a: denied"]);
     assert_eq!(replies[0].1["message"], REPLACED_BY_MESSAGE);
     // Claude asks again before it has read the message.
@@ -223,8 +224,8 @@ fn a_message_answers_the_requests_that_wait() {
 #[test]
 fn a_stop_takes_back_only_what_claude_has_not_read() {
     let mut conversation = running();
-    conversation.steer("read".into());
-    conversation.steer("unread".into());
+    conversation.steer("read".into(), true);
+    conversation.steer("unread".into(), true);
     let read = json!({ "type": "command_lifecycle", "command_uuid": "read", "state": "started" });
     conversation.message(&read);
     assert!(conversation.cancel("a").is_some());

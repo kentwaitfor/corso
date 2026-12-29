@@ -129,6 +129,7 @@ impl Talk {
         Ok(Rewound {
             cut,
             saved: Some(saved),
+            reopens: false,
         })
     }
 

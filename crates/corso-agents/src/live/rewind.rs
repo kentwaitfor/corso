@@ -10,7 +10,9 @@ use corso_core::agents::Status;
 use corso_core::agents::subagents::started_by;
 use corso_core::timeline::{Cut, Intent, Item, Verdict};
 use corso_events::{Event, Retired};
-use corso_providers::{Extent, Handle, Rewound};
+use std::sync::atomic::Ordering;
+
+use corso_providers::{Extent, Handle, NotRewound, Rewound};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -34,6 +36,11 @@ pub enum RewindError {
     Unsure,
     #[error("The provider finished the rewind, but its history still contains the message")]
     NothingHappened,
+    #[error(
+        "Plugin rewind history refresh is incomplete. Retry the rewind or reload the agent before \
+         continuing."
+    )]
+    HalfDone,
 }
 
 /// What became of a rewind that was still open.
@@ -65,20 +72,30 @@ impl Live {
                 return Err(AgentError::UnknownAgent(agent.id.clone()));
             }
         }
-        let handle = self.open().await?;
+        // A message that is gone must not open the conversation of a rewind that is half done.
+        let is_half_done = self.is_half_rewound.load(Ordering::Relaxed);
+        let open = match is_half_done {
+            true => None,
+            false => Some(self.open().await?),
+        };
         if extent != Extent::Files {
             self.settle_rewind(by).await?;
         }
         let (name, intent) = self.target(message, extent).await?;
         let stopped = self.stop_for_rewind().await;
         let asked = match stopped {
-            Ok(()) => self.ask_to_rewind(&*handle, &name, extent).await,
+            Ok(()) => self.ask_to_rewind(open, &name, extent).await,
             Err(error) => Err(error),
         };
-        let Rewound { cut, saved } = match asked {
+        let Rewound {
+            cut,
+            saved,
+            reopens,
+        } = match asked {
             Ok(rewound) => rewound,
             Err(error) => {
-                if intent.is_some() {
+                let is_unsure = matches!(error, AgentError::Rewind(RewindError::Unsure));
+                if intent.is_some() && !is_unsure {
                     self.keep_intent(None).await?;
                 }
                 return Err(error);
@@ -91,17 +108,23 @@ impl Live {
         }
         // The agent has to know the provider's new conversation before the old one is given up.
         self.saved().await?;
-        let Some(mut intent) = intent else {
-            return Ok(());
-        };
-        if let Some(cut) = cut {
-            intent.cut = Some(cut);
+        let is_known = intent.is_none() || cut.is_some();
+        if let (Some(intent), Some(cut)) = (intent, cut) {
+            let cut = Some(cut);
+            let intent = Intent { cut, ..intent };
             self.keep_intent(Some(&intent)).await?;
-            return self.finish_rewind(&intent, by).await;
+            self.finish_rewind(&intent, by).await?;
         }
-        // Only the conversation itself can tell now, when it is opened again.
-        let readied = self.ready(Opens::Again).await?;
-        if self.shut_quietly().await {
+        if is_known && !reopens {
+            return Ok(());
+        }
+        let readied = self.ready(match is_known {
+            true => Opens::Rewound,
+            // Only the conversation itself can tell now, when it is opened again.
+            false => Opens::Again,
+        });
+        let readied = readied.await?;
+        if self.shut_quietly(None).await? {
             self.state.lock().await.publish_agent();
         }
         let handle = self.connect_with(readied).await;
@@ -109,9 +132,19 @@ impl Live {
             Ok(handle) => handle,
             Err(error) => {
                 self.detach().await;
+                if is_known {
+                    self.is_half_rewound.store(true, Ordering::Relaxed);
+                    let mut state = self.state.lock().await;
+                    // It is still an open agent, so that the next turn can tell what is wrong.
+                    state.agent.reopened();
+                    state.publish_agent();
+                }
                 return Err(error);
             }
         };
+        if is_known {
+            return Ok(());
+        }
         match self.judge_rewind(&*handle, by).await? {
             Settled::Done => Ok(()),
             Settled::Dropped => Err(RewindError::NothingHappened.into()),
@@ -170,10 +203,9 @@ impl Live {
         }
     }
 
-    /// After an error the provider's conversation is as before.
     async fn ask_to_rewind(
-        &self,
-        handle: &dyn Handle,
+        self: &Arc<Self>,
+        open: Option<Arc<dyn Handle>>,
         message: &str,
         extent: Extent,
     ) -> Result<Rewound, AgentError> {
@@ -181,7 +213,20 @@ impl Live {
         if !extent.is_possible(can) {
             return Err(RewindError::Unsupported(extent).into());
         }
-        Ok(handle.rewind(message, extent).await?)
+        let handle = match open {
+            Some(handle) => handle,
+            None => self.open().await?,
+        };
+        handle
+            .rewind(message, extent)
+            .await
+            .map_err(|error| match error {
+                NotRewound::Unsure(error) if extent != Extent::Files => {
+                    tracing::warn!(%error, "nobody knows whether the provider went back");
+                    RewindError::Unsure.into()
+                }
+                NotRewound::Unchanged(error) | NotRewound::Unsure(error) => error.into(),
+            })
     }
 
     async fn keep_intent(&self, intent: Option<&Intent>) -> Result<(), AgentError> {

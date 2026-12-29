@@ -217,7 +217,7 @@ pub async fn read(
         subagents.extend(known.described(&call.call_id, &thread));
         let rows = own.map(|own| std::mem::take(&mut read[own].rows));
         let rows = rows.into_iter().flatten();
-        subagents.extend(rows.map(|Row { item, at }| Change::Item {
+        subagents.extend(rows.map(|Row { item, at, .. }| Change::Item {
             id: thread.clone(),
             item,
             at,
@@ -433,12 +433,9 @@ fn told(entries: Vec<Entry>, cwd: &str, status: Option<ToolStatus>) -> Thread {
             };
             helpers.insert(thread, helper);
         }
-        let pictures = shown.map(|item| Row {
-            item,
-            at: at.clone(),
-        });
+        let pictures = shown.map(|item| Row::new(item, at.clone()));
         let pictures: Vec<_> = pictures.collect();
-        rows.push(Row { item: row, at });
+        rows.push(Row::new(row, at));
         rows.extend(pictures);
     }
     Thread {

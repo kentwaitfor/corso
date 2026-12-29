@@ -1,12 +1,14 @@
 //! Paseo's messages between the daemon and a plugin. This has those that every plugin needs. Each kind of thing that a
 //! plugin can bring adds its own.
 
+use corso_core::program_updates::{Piece, Voice};
 use corso_protocol::TunnelStability;
 use corso_tunnels::{News, Target};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::parcels::{Bytes, Parcel};
+use crate::providers::wire::{ProviderOffer, Said, ToProvider};
 
 /// A value of a plugin's own. Bytes are always the whole of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +88,7 @@ pub enum ToPlugin {
         target: Target,
     },
     CloseTunnel(String),
+    ToProvider(Box<ToProvider>),
     Frame(Frame),
     /// The plugin's connection as a client is over.
     CloseConnection,
@@ -101,6 +104,7 @@ pub struct Ready {
     pub hooks: Vec<String>,
     #[serde(rename = "tunnelProviders")]
     pub tunnels: Vec<TunnelOffer>,
+    pub providers: Vec<ProviderOffer>,
 }
 
 /// Somebody in the plugin who can open tunnels.
@@ -129,6 +133,26 @@ pub enum OfTunnel {
     Gone(Option<String>),
 }
 
+/// What comes of a connection to a provider.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OfConnection {
+    /// It is open.
+    Connected {
+        version: f64,
+        can: Vec<String>,
+    },
+    /// It could not be opened.
+    Refused(String),
+    /// The provider takes what the daemon sent under this name.
+    Accepted(String),
+    Rejected(String, String),
+    Said(Box<Said>),
+    /// It is over. This has what went wrong.
+    Closed(Option<String>),
+    /// Something else came, and this is what is wrong with it.
+    Unreadable(String),
+}
+
 /// What a plugin tells the daemon.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FromPlugin {
@@ -147,6 +171,9 @@ pub enum FromPlugin {
     /// It has these from now on, and no others.
     Tunnels(Vec<TunnelOffer>),
     OfTunnel(String, OfTunnel),
+    OfConnection(String, OfConnection),
+    /// The program of a provider printed this while it updates itself.
+    Updating(String, Piece),
     Frame(Frame),
     CloseConnection,
 }
@@ -190,10 +217,76 @@ enum Raw {
         exposure_id: String,
         error: Option<String>,
     },
+    #[serde(rename = "provider.connected", rename_all = "camelCase")]
+    Connected {
+        connection_id: String,
+        version: f64,
+        capabilities: Vec<String>,
+    },
+    #[serde(rename = "provider.connect_failed", rename_all = "camelCase")]
+    NotConnected {
+        connection_id: String,
+        error: String,
+    },
+    #[serde(rename = "provider.accepted", rename_all = "camelCase")]
+    Accepted {
+        connection_id: String,
+        acceptance_id: String,
+    },
+    #[serde(rename = "provider.rejected", rename_all = "camelCase")]
+    Rejected {
+        connection_id: String,
+        acceptance_id: String,
+        error: String,
+    },
+    #[serde(rename = "provider.event", rename_all = "camelCase")]
+    ProviderSaid {
+        connection_id: String,
+        event: Box<Said>,
+    },
+    #[serde(rename = "provider.closed", rename_all = "camelCase")]
+    ProviderClosed {
+        connection_id: String,
+        error: Option<String>,
+    },
+    #[serde(rename = "provider.installation.report", rename_all = "camelCase")]
+    Updating {
+        request_id: String,
+        report: RawPiece,
+    },
     #[serde(rename = "paseo_frame", rename_all = "camelCase")]
     Frame { is_binary: bool },
     #[serde(rename = "paseo_close")]
     Close,
+}
+
+#[derive(Deserialize)]
+struct RawPiece {
+    #[serde(rename = "type")]
+    voice: RawVoice,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RawVoice {
+    Stdout,
+    Stderr,
+    Message,
+}
+
+impl From<RawPiece> for Piece {
+    fn from(piece: RawPiece) -> Self {
+        let voice = match piece.voice {
+            RawVoice::Stdout => Voice::Stdout,
+            RawVoice::Stderr => Voice::Stderr,
+            RawVoice::Message => Voice::Message,
+        };
+        Self {
+            voice,
+            text: piece.text,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -367,6 +460,13 @@ impl From<ToPlugin> for Parcel {
                 parcel.message.insert("exposureId".into(), id.into());
                 parcel
             }
+            ToPlugin::ToProvider(message) => Parcel {
+                message: match serde_json::to_value(message) {
+                    Ok(Value::Object(message)) => message,
+                    _ => Map::new(),
+                },
+                bytes: None,
+            },
             ToPlugin::Frame(frame) => {
                 let mut parcel = named("paseo_frame");
                 let is_binary = matches!(frame, Frame::Binary(_));
@@ -424,8 +524,21 @@ impl TryFrom<Parcel> for FromPlugin {
         if let Some(bytes) = parcel.bytes {
             return Err(Unreadable(format!("no bytes belong in {}", bytes.field)));
         }
-        let raw = serde_json::from_value(Value::Object(parcel.message));
-        Ok(match raw.map_err(|error| Unreadable(error.to_string()))? {
+        // What goes wrong on a connection ends only that connection.
+        let connection = parcel.message.get("connectionId").and_then(Value::as_str);
+        let connection = connection.map(str::to_owned);
+        let raw = match serde_json::from_value(Value::Object(parcel.message)) {
+            Ok(raw) => raw,
+            Err(error) => {
+                let error = error.to_string();
+                return match connection {
+                    Some(id) => Ok(Self::OfConnection(id, OfConnection::Unreadable(error))),
+                    None => Err(Unreadable(error)),
+                };
+            }
+        };
+        let of = |id, what| Self::OfConnection(id, what);
+        Ok(match raw {
             Raw::Ready(ready) => Self::Ready(ready),
             Raw::Fatal { error } => Self::Fatal(error),
             Raw::Result { request_id } => Self::Answer {
@@ -453,6 +566,33 @@ impl TryFrom<Parcel> for FromPlugin {
             Raw::TunnelClosed { exposure_id, error } => {
                 Self::OfTunnel(exposure_id, OfTunnel::Gone(error))
             }
+            Raw::Connected {
+                connection_id,
+                version,
+                capabilities: can,
+            } => of(connection_id, OfConnection::Connected { version, can }),
+            Raw::NotConnected {
+                connection_id,
+                error,
+            } => of(connection_id, OfConnection::Refused(error)),
+            Raw::Accepted {
+                connection_id,
+                acceptance_id,
+            } => of(connection_id, OfConnection::Accepted(acceptance_id)),
+            Raw::Rejected {
+                connection_id,
+                acceptance_id,
+                error,
+            } => of(connection_id, OfConnection::Rejected(acceptance_id, error)),
+            Raw::ProviderSaid {
+                connection_id,
+                event,
+            } => of(connection_id, OfConnection::Said(event)),
+            Raw::ProviderClosed {
+                connection_id,
+                error,
+            } => of(connection_id, OfConnection::Closed(error)),
+            Raw::Updating { request_id, report } => Self::Updating(request_id, report.into()),
             Raw::Frame { is_binary } => Self::Frame(match (is_binary, data) {
                 (true, Content::Bytes(bytes)) => Frame::Binary(bytes),
                 (false, Content::Json(Some(Value::String(text)))) => Frame::Text(text),

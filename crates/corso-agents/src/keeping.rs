@@ -161,14 +161,16 @@ impl Agents {
             true => AgentError::UnknownAgent(id.into()),
             false => AgentError::NoId,
         })?;
-        let at = live.archive(at, by, away).await;
+        let at = live.archive(at, by, away).await?;
         let mut parents = vec![live.state.lock().await.agent.clone()];
         while let Some(parent) = parents.pop() {
             for (helper, live) in self.helpers(&parent).await {
                 if helper.outlives(&parent) {
                     detach(&live).await;
                 } else {
-                    live.archive(&at, None, Away::WithOther).await;
+                    if let Err(error) = live.archive(&at, None, Away::WithOther).await {
+                        tracing::warn!(agent = helper.id, %error, "an agent did not close");
+                    }
                     parents.push(helper);
                 }
             }

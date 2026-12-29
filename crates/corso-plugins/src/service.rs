@@ -23,6 +23,7 @@ use crate::log_tails::{Line, Lines, LogTails};
 use crate::messages::{Content, Initialize};
 use crate::node::NodeHost;
 use crate::process::{Launch, Stream};
+use crate::providers::PluginProviders;
 use crate::running::{NoAnswer, Note, Plugin};
 use crate::sessions::{PluginId, Server};
 use crate::source::Source;
@@ -85,6 +86,8 @@ pub struct Setup {
     pub updates: Arc<EventBus>,
     /// Where the tunnel providers of plugins go.
     pub tunnels: Arc<Tunnels>,
+    /// Where their AI providers go.
+    pub providers: Arc<PluginProviders>,
 }
 
 /// The hook for an agent whose conversation is about to open.
@@ -122,6 +125,7 @@ struct Loaded {
     key: u64,
     /// As people see it.
     name: String,
+    folder: PathBuf,
     client: ClientPart,
     /// `None` for one that is only for the app.
     process: Option<(Arc<Plugin>, watch::Receiver<()>)>,
@@ -869,12 +873,18 @@ impl Plugins {
                 Some((loaded, cancelled(id)))
             } else {
                 self.log(id, Stream::Stdout, "Plugin ready");
-                match self.setup.tunnels.register(loaded.tunnel_providers()) {
+                let tunnels = &self.setup.tunnels;
+                let registered = self.register_providers(&loaded);
+                let registered = registered.and_then(|()| {
+                    let registered = tunnels.register(loaded.tunnel_providers());
+                    registered.map_err(not_done)
+                });
+                match registered {
                     Ok(()) => {
                         running.insert(id.clone(), loaded);
                         None
                     }
-                    Err(error) => Some((loaded, not_done(error))),
+                    Err(error) => Some((loaded, error)),
                 }
             }
         };
@@ -882,7 +892,30 @@ impl Plugins {
             self.end(id, loaded).await;
             return Err(why);
         }
+        if self.setup.providers.has_of(id) {
+            self.setup.server.providers_changed().await;
+        }
         Ok(())
+    }
+
+    fn register_providers(&self, loaded: &Loaded) -> Result<(), NotDone> {
+        let Some((plugin, _)) = &loaded.process else {
+            return Ok(());
+        };
+        let (way, offers) = (&plugin.way, &plugin.ready.providers);
+        let added = self
+            .setup
+            .providers
+            .add(&loaded.folder, way, loaded.key, offers);
+        added.map_err(NotDone)
+    }
+
+    /// The AI providers of this plugin are gone. Agents keep theirs when the daemon ends.
+    async fn forget_providers(&self, id: &PluginId) {
+        let had_some = self.setup.providers.remove(id);
+        if had_some && !self.is_over.load(Ordering::SeqCst) {
+            self.setup.server.providers_changed().await;
+        }
     }
 
     async fn load(self: &Arc<Self>, id: &PluginId) -> Result<Loaded, NotDone> {
@@ -905,6 +938,7 @@ impl Plugins {
         Ok(Loaded {
             key,
             name: name.unwrap_or_else(|| id.to_string()),
+            folder,
             client: ClientPart {
                 id: id.to_string(),
                 hash: hash(&bundle),
@@ -962,7 +996,7 @@ impl Plugins {
                 logs.add(&name, stream, &line);
             }
             if let Some(own) = own.upgrade() {
-                own.ended(&name, key);
+                own.ended(&name, key).await;
             }
         });
         let server = Arc::clone(&self.setup.server);
@@ -984,7 +1018,7 @@ impl Plugins {
     }
 
     /// A plugin's process is gone. That is a failure if nobody wanted it.
-    fn ended(&self, id: &PluginId, key: u64) {
+    async fn ended(&self, id: &PluginId, key: u64) {
         let gone = {
             let mut running = lock(&self.running);
             let is_it = running.get(id).is_some_and(|loaded| loaded.key == key);
@@ -996,6 +1030,7 @@ impl Plugins {
         if gone.is_some() {
             let why = format!("Plugin process exited: {id}");
             lock(&self.errors).insert(id.clone(), why);
+            self.forget_providers(id).await;
             self.tell(id);
         }
     }
@@ -1022,6 +1057,10 @@ impl Plugins {
     async fn end(&self, id: &PluginId, loaded: Loaded) {
         self.setup.tunnels.replace_of(id.as_str(), vec![]).await;
         self.log(id, Stream::Stdout, "Stopping plugin");
+        if let Some((plugin, _)) = &loaded.process {
+            plugin.close_providers();
+        }
+        self.forget_providers(id).await;
         if let Some((plugin, is_over)) = loaded.process {
             plugin.stop().await;
             gone(is_over).await;

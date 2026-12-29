@@ -21,8 +21,8 @@ use corso_core::agents::{
 use corso_core::timeline::{Difference, Entry, Grouping, Item, Metric, ToolStatus};
 use corso_events::{ConversationEvent, Departure, Event, EventBus, Notice, Snapshot, Stream};
 use corso_providers::{
-    Changed, Event as ProviderEvent, Handle, Opened, Opening, Past, Provider, ProviderError, Row,
-    Unanswered, What,
+    Changed, Event as ProviderEvent, Handle, NowSet, Opened, Opening, Past, Provider,
+    ProviderError, Unanswered, What,
 };
 use corso_storage::uploads::Words;
 use corso_storage::{Conversation, Listed, ReceiptState, Storage, WAITING_LIMIT, WaitingMessage};
@@ -57,6 +57,10 @@ const STOP_ANSWER_LIMIT: Duration = Duration::from_secs(30);
 /// How long a provider may think about whether its program can be stopped.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
 const STOP_LIMIT: Duration = Duration::from_secs(2);
+/// How long a conversation has to close before it is opened again.
+const REOPEN_LIMIT: Duration = Duration::from_secs(3);
+/// How long a conversation has to close when the daemon ends.
+const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
 /// A Stop ends the provider's program if the one before is at least this old and still waits.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -95,6 +99,8 @@ pub struct Live {
     written: watch::Receiver<Written>,
     /// The latest Stop of the user.
     stop: StdMutex<Option<Stop>>,
+    /// The provider went back, and its conversation did not open again.
+    is_half_rewound: AtomicBool,
 }
 
 /// A Stop of the user, for a provider whose program can be ended.
@@ -164,6 +170,8 @@ struct Starting {
     /// Whether the agent asked for attention, if the turn before failed. One more failure does not
     /// call the user again.
     failed_before: Option<Option<corso_core::agents::Attention>>,
+    /// The provider stopped meanwhile.
+    is_lost: bool,
 }
 
 /// A form of the agent on its way to the disk.
@@ -220,6 +228,8 @@ enum Opens {
     Closed,
     /// It was only closed to open it anew.
     Again,
+    /// It went back to an earlier message and goes on from there.
+    Rewound,
     /// Its program ended, and a turn goes on.
     InTurn,
 }
@@ -280,6 +290,7 @@ impl Live {
             handle: StdMutex::default(),
             conversation: AtomicU64::default(),
             stays: AtomicBool::default(),
+            is_half_rewound: AtomicBool::default(),
             follower: StdMutex::default(),
             pauses: StdMutex::default(),
             storage,
@@ -432,7 +443,7 @@ impl Live {
         let occasion = match what {
             Opens::Closed => Some(occasion(OpenReason::Resume)),
             Opens::Again => Some(occasion(OpenReason::Refresh)),
-            Opens::InTurn => None,
+            Opens::Rewound | Opens::InTurn => None,
         };
         let opening = Opening {
             agent: agent.id.clone(),
@@ -467,6 +478,7 @@ impl Live {
             is_first,
         } = readied;
         let in_turn = matches!(what, Opens::InTurn);
+        let is_rewound = matches!(what, Opens::Rewound);
         let forgets_error = {
             let mut state = self.state.lock().await;
             opening.waiting = state.unanswered();
@@ -484,7 +496,7 @@ impl Live {
             events,
             handle,
         } = opened.inspect_err(|_| {
-            if !in_turn && state.agent.lose() {
+            if !in_turn && !is_rewound && state.agent.lose() {
                 state.publish_agent();
             }
         })?;
@@ -507,6 +519,7 @@ impl Live {
             let made = state.agent.clone();
             state.updates.publish(Event::AgentMade(made));
         }
+        self.is_half_rewound.store(false, Ordering::Relaxed);
         self.connect(Arc::clone(&handle), events);
         Ok(handle)
     }
@@ -521,6 +534,10 @@ impl Live {
         if tokio::time::timeout(STOP_LIMIT, gone).await.is_err() {
             tracing::warn!("a conversation that ended still tells something");
         }
+    }
+
+    pub async fn is_of(&self, providers: &[String]) -> bool {
+        providers.contains(&self.state.lock().await.agent.provider)
     }
 
     /// `None` if this daemon does not have the provider.
@@ -632,7 +649,13 @@ impl Live {
             settings,
             facts,
             notice,
-        } = handle.change(&given).await?;
+        } = match handle.change(&given).await {
+            Err(_) if handle.is_stale() && self.state.lock().await.agent.turn().is_none() => {
+                self.reopen(Opens::Again, true).await?;
+                self.open().await?.change(&given).await?
+            }
+            changed => changed?,
+        };
         let mut state = self.state.lock().await;
         let agent = &mut state.agent;
         for change in [change].iter().chain(&besides) {
@@ -670,7 +693,7 @@ impl Live {
         if self.state.lock().await.agent.archived_at.is_none() {
             return Ok(());
         }
-        self.shut().await;
+        self.shut().await?;
         if let Some((provider, session)) = self.keeper().await {
             provider.put_away(&session, false).await?;
         }
@@ -717,11 +740,16 @@ impl Live {
 
     /// Ends the agent's work and puts it away. Returns since when it is away, which is earlier
     /// than `at` if it was already.
-    pub async fn archive(&self, at: &str, by: Option<&str>, away: Away) -> String {
+    pub async fn archive(
+        &self,
+        at: &str,
+        by: Option<&str>,
+        away: Away,
+    ) -> Result<String, AgentError> {
         let mut departure = {
             let state = self.state.lock().await;
             if let Some(at) = &state.agent.archived_at {
-                return at.clone();
+                return Ok(at.clone());
             }
             state.leaves(End::Archived, by)
         };
@@ -736,7 +764,7 @@ impl Live {
         {
             let mut state = self.state.lock().await;
             if let Some(at) = &state.agent.archived_at {
-                return at.clone();
+                return Ok(at.clone());
             }
             state.flush();
             // As in Paseo, an open agent that is put away with another thing still asks for attention.
@@ -757,7 +785,7 @@ impl Live {
             // Nobody hears that the provider's program ends in the middle of its work.
             follower.abort();
         }
-        self.shut_for_good().await;
+        self.shut_for_good().await?;
         // From now on clients read what is saved, and that does not have what only an open conversation knows.
         self.state.lock().await.agent.lose();
         if let Some((provider, session)) = self.keeper().await
@@ -767,7 +795,7 @@ impl Live {
         }
         self.put_former_away(true).await;
         self.state.lock().await.let_go();
-        at.into()
+        Ok(at.into())
     }
 
     /// Opens the conversation anew, and brings the agent back if it is archived.
@@ -787,7 +815,7 @@ impl Live {
     /// Only called with the lane held. If it cannot even begin, the conversation stays open.
     async fn reopen(self: &Arc<Self>, what: Opens, was_open: bool) -> Result<(), AgentError> {
         let readied = self.ready(what).await?;
-        if self.shut_quietly().await {
+        if self.shut_quietly(Some(REOPEN_LIMIT)).await? {
             self.state.lock().await.publish_agent();
         }
         let handle = match self.connect_with(readied).await {
@@ -895,13 +923,7 @@ impl Live {
         let provider = self.catalogs.provider(&agent.provider);
         let provider = provider.ok_or(AgentError::NoClient(agent.provider.clone()))?;
         let past = match repeated {
-            Some(items) => Past {
-                rows: items
-                    .into_iter()
-                    .map(|item| Row { item, at: None })
-                    .collect(),
-                ..Past::default()
-            },
+            Some(past) => past,
             None if agent.session.id.is_empty() => Past::default(),
             None => provider.replay(&agent.session.id, &agent.cwd).await?,
         };
@@ -918,6 +940,9 @@ impl Live {
         };
         for row in rows.into_iter().skip(first) {
             state.record_at(row.item, None, row.at.unwrap_or_else(now));
+            if !row.metrics.is_empty() {
+                state.set_metrics(None, row.metrics);
+            }
         }
         let agent = &state.agent;
         let news = keep_subagents(&self.storage, agent, &agent.provider, past.subagents)?;
@@ -930,23 +955,28 @@ impl Live {
 
     /// Closes the provider's conversation. The next message opens it again. Only called with the
     /// lane held.
-    async fn shut(&self) {
-        if self.shut_quietly().await {
+    async fn shut(&self) -> Result<(), AgentError> {
+        if self.shut_quietly(None).await? {
             self.state.lock().await.publish_agent();
         }
         self.detach().await;
+        Ok(())
     }
 
-    /// [`Self::shut`] without telling those who watch the agent. `false` if nothing was open.
-    async fn shut_quietly(&self) -> bool {
+    /// [`Self::shut`] without telling those who watch the agent. `false` if nothing was open. After an error the
+    /// conversation is still open, because the provider may still work on it.
+    async fn shut_quietly(&self, limit: Option<Duration>) -> Result<bool, AgentError> {
         let handle = lock(&self.handle).take();
         // A plan can still wait after its program ended.
         if handle.is_none() && self.state.lock().await.agent.requests().is_empty() {
-            return false;
+            return Ok(false);
         }
         journal::closes(&self.state.lock().await.agent);
-        if let Some(handle) = handle {
-            handle.close().await;
+        if let Some(handle) = handle
+            && let Err(error) = close_in_time(&handle, limit).await
+        {
+            *lock(&self.handle) = Some(handle);
+            return Err(error);
         }
         let follower = lock(&self.follower).take();
         if let Some(mut follower) = follower
@@ -967,22 +997,25 @@ impl Live {
         state.agent.close();
         journal::is_closed(&state.agent);
         self.changed.send_replace(());
-        true
+        Ok(true)
     }
 
     /// Ends the provider's conversation and everything that goes on in it.
     pub async fn put_down(&self) {
         let _lane = self.alone().await;
-        self.shut_for_good().await;
+        if let Err(error) = self.shut_for_good().await {
+            tracing::warn!(%error, "an agent did not close");
+        }
     }
 
     /// [`Self::shut`] for an agent that rests from then on.
-    async fn shut_for_good(&self) {
+    async fn shut_for_good(&self) -> Result<(), AgentError> {
         let was_open = self.is_open().await;
-        self.shut().await;
+        self.shut().await?;
         if was_open {
             self.tell_of_close().await;
         }
+        Ok(())
     }
 
     async fn is_open(&self) -> bool {
@@ -1027,9 +1060,9 @@ impl Live {
 
     /// Ends the provider's conversation, also if its program ended by itself. Only called with the
     /// locks of [`Self::alone`] held.
-    pub async fn rest(&self) {
+    pub async fn rest(&self) -> Result<(), AgentError> {
         let is_told = self.is_open().await;
-        let was_open = self.shut_quietly().await;
+        let was_open = self.shut_quietly(None).await?;
         self.detach().await;
         {
             let mut state = self.state.lock().await;
@@ -1042,6 +1075,7 @@ impl Live {
         if is_told {
             self.tell_of_close().await;
         }
+        Ok(())
     }
 
     /// Ends the provider's conversation and saves the agent for the last time.
@@ -1065,8 +1099,11 @@ impl Live {
         self.changed.send_replace(());
         self.detach().await;
         let handle = lock(&self.handle).take();
-        if let Some(handle) = handle {
-            handle.close().await;
+        // A provider that does not answer must not keep the daemon from ending.
+        if let Some(handle) = handle
+            && let Err(error) = close_in_time(&handle, Some(CLOSE_LIMIT)).await
+        {
+            tracing::error!(%error, "an agent did not close");
         }
         journal::is_closed(&self.state.lock().await.agent);
         if was_open {
@@ -1212,7 +1249,10 @@ impl Live {
         }
         let messages = std::slice::from_ref(&message);
         let joined = match &running {
-            Some(turn) => when == When::Now && self.steer(turn, messages).await?,
+            Some(turn) if when == When::Now => {
+                self.steer(turn, messages, message.sender.is_none()).await?
+            }
+            Some(_) => false,
             None => false,
         };
         if !joined {
@@ -1229,7 +1269,7 @@ impl Live {
     }
 
     /// An agent without a name gets one from the first message.
-    async fn name_after(&self, text: &str) {
+    pub async fn name_after(&self, text: &str) {
         let mut state = self.state.lock().await;
         if state.agent.name_after(text) {
             state.publish_agent();
@@ -1298,14 +1338,20 @@ impl Live {
     }
 
     /// Gives messages to the running turn. `false` if the provider does not take them.
-    async fn steer(&self, turn: &str, messages: &[Message]) -> Result<bool, AgentError> {
+    async fn steer(
+        &self,
+        turn: &str,
+        messages: &[Message],
+        answers_requests: bool,
+    ) -> Result<bool, AgentError> {
         let Some(handle) = self.handle().filter(|handle| handle.can_steer()) else {
             return Ok(false);
         };
         for message in messages {
             self.note(message, ReceiptState::Pending).await?;
         }
-        let (prompt, rows) = together(messages);
+        let (mut prompt, rows) = together(messages);
+        prompt.answers_requests = answers_requests;
         // A quick answer must not come before the messages in the conversation.
         let _quiet = self.quiet().await;
         if !self.runs(turn).await {
@@ -1486,8 +1532,11 @@ impl Live {
                 self.changed.send_replace(());
                 return given_ids;
             };
+            // The turn itself tells that a rewind is only half done.
+            let is_half_done = self.is_half_rewound.load(Ordering::Relaxed);
             if way == Way::Begin
                 && !moves
+                && !is_half_done
                 && let Err(error) = self.open_for_message().await
             {
                 self.keep(&error).await;
@@ -1572,7 +1621,7 @@ impl Live {
         }
         if let Some(turn) = turn {
             if matches!(way, Way::Join | Way::JoinOrReplace) {
-                match self.steer(turn, messages).await {
+                match self.steer(turn, messages, false).await {
                     Ok(true) => return Given::Taken,
                     Err(error) => return Given::Failed(error),
                     Ok(false) if !self.runs(turn).await => return Given::TooLate,
@@ -1736,6 +1785,9 @@ impl Live {
         goes_on: Option<u64>,
     ) -> Result<(), AgentError> {
         let (open, settled) = match self.reopens_in_turn().await {
+            _ if self.is_half_rewound.load(Ordering::Relaxed) => {
+                (None, Err(RewindError::HalfDone.into()))
+            }
             true => (None, Ok(())),
             false => {
                 let handle = self.open_for_message().await?;
@@ -1762,6 +1814,7 @@ impl Live {
                 turn: turn.clone(),
                 at,
                 failed_before,
+                is_lost: false,
             });
         }
         let given = async {
@@ -1776,12 +1829,41 @@ impl Live {
             // A quick answer must not end the turn before the queue goes on. An agent that follows
             // this one would hear that it is done.
             let waits = goes_on.is_some() && !self.state.lock().await.queue.is_empty();
-            let _quiet = match waits {
+            let quiet = async || match waits {
                 true => self.quiet().await,
                 false => None,
             };
-            handle.prompt(&turn, &prompt).await?;
-            self.state.lock().await.started();
+            let mut _quiet = quiet().await;
+            let given = handle.prompt(&turn, &prompt).await;
+            match given {
+                Err(_) if handle.is_stale() => {
+                    // Its end must not end the turn.
+                    if let Some(follower) = lock(&self.follower).take() {
+                        follower.abort();
+                    }
+                    handle.close().await?;
+                    lock(&self.handle).take();
+                    if let Some(starting) = &mut self.state.lock().await.starting {
+                        starting.is_lost = false;
+                    }
+                    let handle = self.open_in_turn().await?;
+                    _quiet = quiet().await;
+                    handle.prompt(&turn, &prompt).await?;
+                }
+                given => given?,
+            }
+            {
+                let mut state = self.state.lock().await;
+                let is_lost = state
+                    .starting
+                    .as_ref()
+                    .is_some_and(|starting| starting.is_lost);
+                state.started();
+                if is_lost {
+                    state.lose_turn();
+                    self.changed.send_replace(());
+                }
+            }
             if let Some(stops) = goes_on {
                 self.let_go(stops).await;
             }
@@ -2100,7 +2182,12 @@ impl Live {
                     let mut state = self.state.lock().await;
                     let agent = &mut state.agent;
                     agent.change(&Change::Options(options.clone()));
-                    agent.options.extend(options);
+                    patch(&mut agent.options, &options);
+                    state.publish_agent();
+                }
+                What::Set(set) => {
+                    let mut state = self.state.lock().await;
+                    set_to(&mut state.agent, *set);
                     state.publish_agent();
                 }
                 What::Model { id, settings } => {
@@ -2251,9 +2338,11 @@ impl Live {
             // What waits behind a move is for the next provider.
             state.hold();
         }
-        if let Some(turn) = state.agent.turn().map(|turn| turn.id.clone()) {
-            let outcome = state.failure(&turn, "The provider stopped before it finished".into());
-            state.end(&turn, outcome);
+        if let Some(starting) = &mut state.starting {
+            // Whoever starts the turn knows the reason better.
+            starting.is_lost = true;
+        } else {
+            state.lose_turn();
         }
         self.changed.send_replace(());
     }
@@ -2267,6 +2356,42 @@ impl Live {
         }
         state.end(turn, outcome);
         self.changed.send_replace(());
+    }
+}
+
+/// After the time is over, the conversation goes on closing.
+async fn close_in_time(
+    handle: &Arc<dyn Handle>,
+    limit: Option<Duration>,
+) -> Result<(), AgentError> {
+    let Some(limit) = limit else {
+        return Ok(handle.close().await?);
+    };
+    let handle = Arc::clone(handle);
+    let closing = tokio::spawn(async move { handle.close().await });
+    let done = tokio::time::timeout(limit, closing).await;
+    let done = done.map_err(|_| AgentError::ClosesTooSlowly)?;
+    Ok(done.map_err(|error| ProviderError(error.to_string()))??)
+}
+
+/// Notes how the provider set up the conversation.
+fn set_to(agent: &mut Snapshot, set: NowSet) {
+    match set.mode {
+        Some(mode) => agent.changed_mode(mode),
+        None => agent.session.mode = None,
+    }
+    agent.session.modes = set.modes;
+    match set.model {
+        Some(model) => agent.chose_model(model, set.settings),
+        None => {
+            agent.session.model = None;
+            agent.session.settings = set.settings;
+        }
+    }
+    agent.change(&Change::Thinking(set.thinking));
+    if !set.options.is_empty() {
+        agent.change(&Change::Options(set.options.clone()));
+        patch(&mut agent.options, &set.options);
     }
 }
 
@@ -2338,6 +2463,13 @@ async fn wait_until(due: Option<Instant>) {
 
 impl State {
     /// How a turn ended that did not get to its end. If somebody stopped it, this is no failure.
+    fn lose_turn(&mut self) {
+        if let Some(turn) = self.agent.turn().map(|turn| turn.id.clone()) {
+            let outcome = self.failure(&turn, "The provider stopped before it finished".into());
+            self.end(&turn, outcome);
+        }
+    }
+
     fn failure(&self, turn: &str, error: String) -> Outcome {
         match self.stopped.as_deref() == Some(turn) {
             true => Outcome::Canceled {
@@ -2705,7 +2837,7 @@ impl State {
                     let model = self.agent.model();
                     metrics.extend(model.map(|model| Metric::new("Model", model)));
                 }
-                self.set_metrics(turn, metrics.clone());
+                self.set_metrics(Some(turn), metrics.clone());
             }
             Outcome::Failed {
                 error,
@@ -2791,7 +2923,7 @@ impl State {
         })));
     }
 
-    fn set_metrics(&mut self, turn: &str, metrics: Vec<Metric>) {
+    fn set_metrics(&mut self, turn: Option<&str>, metrics: Vec<Metric>) {
         let Some(history) = &mut self.history else {
             return;
         };

@@ -361,7 +361,7 @@ mod tests {
         let said = format!("not moved: \"path\":\"{path}\"");
         let item = json!({ "type": "user_message", "text": said, "messageId": "m", "images": [{ "path": path }] });
         let item: Item = serde_json::from_value(item).unwrap();
-        let rows = vec![(item, "2026-01-01T00:00:00.000Z".to_owned())];
+        let rows = vec![(item, "2026-01-01T00:00:00.000Z".to_owned()).into()];
         let conversations = &storage.conversations;
         conversations
             .add_all(agent, &mut history, "p", rows)

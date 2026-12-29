@@ -7,6 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 export interface SavedAgent {
   title?: string | null;
   lastStatus: string;
+  lastError?: string | null;
+  attentionReason?: string | null;
   resumeOnStartup?: boolean;
   persistence?: { sessionId: string; metadata?: Record<string, unknown> } | null;
   provider?: string;

@@ -235,7 +235,10 @@ impl Report {
             self.row("PATH matches", "not checked");
             return;
         };
-        let named = Launch::new(name, None, Default::default());
+        let named = Launch {
+            program: name.into(),
+            ..launch.clone()
+        };
         let matches = named.find_all();
         let matches: Vec<_> = matches.map(|found| found.display().to_string()).collect();
         self.row("PATH matches", or(&matches.join("\n    "), "none"));

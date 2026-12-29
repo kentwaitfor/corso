@@ -43,7 +43,7 @@ use corso_core::timeline::{Entry, Item, Part, Retirement};
 use corso_events::{Departure, Event, EventBus, Offered, Snapshot};
 use corso_providers::{Extent, Opened, Opening, Past, Provider, ProviderError};
 use corso_storage::uploads::{Content, UploadError, Uploads, Words};
-use corso_storage::{Conversation, Listed, Moving, Storage, digest};
+use corso_storage::{Conversation, Listed, Moving, NewRow, Storage, digest};
 use corso_system::clock::now;
 use corso_system::digest::text_digest;
 use futures_util::future::join_all;
@@ -77,6 +77,8 @@ pub enum AgentError {
     Refused(String),
     #[error("Provider '{0}' cannot run a session behind a launch wrap")]
     NoWrap(String),
+    #[error("Timed out closing previous session during refresh")]
+    ClosesTooSlowly,
     #[error("Agent is archived: {0}")]
     Archived(String),
     #[error("{0}")]
@@ -697,7 +699,10 @@ impl Agents {
         let past = match past {
             // Read now, because only an open conversation is sure to be there.
             Some(None) => {
-                let mut past = provider.replay(&session.id, &plan.cwd).await?;
+                let mut past = match handle.repeated() {
+                    Some(past) => past,
+                    None => provider.replay(&session.id, &plan.cwd).await?,
+                };
                 past.rows = import::each_letter(past.rows);
                 Some(past)
             }
@@ -711,7 +716,11 @@ impl Agents {
         let mut history = conversations.create(&id, &agent.provider, &epoch)?;
         if let Some(past) = past {
             let (now, rows) = (now(), past.rows.into_iter());
-            let rows = rows.map(|row| (row.item, row.at.unwrap_or_else(|| now.clone())));
+            let rows = rows.map(|row| NewRow {
+                item: row.item,
+                at: row.at.unwrap_or_else(|| now.clone()),
+                metrics: row.metrics,
+            });
             conversations.add_all(&id, &mut history, &agent.provider, rows.collect())?;
             let provider = &agent.provider;
             subagents::keep_subagents(&self.storage, &agent, provider, past.subagents)?;
@@ -752,16 +761,19 @@ impl Agents {
         &self.catalogs
     }
 
-    /// Takes other providers, because the settings changed. Conversations that are open go on as
-    /// they are, and use the new provider when they are opened again.
+    /// Takes other providers, because the settings or the plugins changed. Conversations that are open go on as
+    /// they are, and use the new provider when they are opened again. Only those of a plugin close with it.
     pub async fn replace_providers<E>(
         &self,
         make: impl FnOnce() -> Result<Known, E>,
     ) -> Result<(), E> {
-        self.catalogs.replace(make)?;
+        let retired = self.catalogs.replace(make)?;
         let live: Vec<_> = self.live.read().await.values().cloned().collect();
         for live in live {
             live.note_provider().await;
+            if live.is_of(&retired).await {
+                tokio::spawn(async move { live.put_down().await });
+            }
         }
         Ok(())
     }
@@ -1016,7 +1028,7 @@ impl Agents {
         // Nobody listens to what this conversation says.
         let Opened { handle, .. } = known.open(opening).await?;
         let commands = handle.commands().await;
-        handle.close().await;
+        close_unused(&*handle).await;
         Ok(commands?)
     }
 
@@ -1188,6 +1200,13 @@ impl Agents {
     async fn find(&self, id: &str) -> Result<Arc<Live>, AgentError> {
         let live = self.live.read().await.get(id).cloned();
         live.ok_or_else(|| AgentError::NotFound(id.into()))
+    }
+}
+
+/// Closes a conversation that no agent has.
+async fn close_unused(handle: &dyn corso_providers::Handle) {
+    if let Err(error) = handle.close().await {
+        tracing::warn!(%error, "a conversation did not close");
     }
 }
 
@@ -1405,7 +1424,7 @@ mod tests {
             _: &'a str,
             _: &'a str,
         ) -> BoxFuture<'a, Result<Option<Past>, ProviderError>> {
-            let row = |item| Row { item, at: None };
+            let row = |item| Row::new(item, None);
             let asked = Item::UserMessage {
                 text: "hello\nthere".into(),
                 message_id: None,

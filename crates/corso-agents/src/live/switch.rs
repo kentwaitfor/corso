@@ -229,7 +229,7 @@ impl Live {
         let moved = self.move_over(message, target, &*provider, config, opened);
         if let Err(error) = moved.await {
             self.attachments.launch_failed(&id);
-            handle.close().await;
+            crate::close_unused(&*handle).await;
             return Err(error);
         }
         self.attachments.launched(&id);
@@ -275,7 +275,7 @@ impl Live {
         let agent = self.state.lock().await.agent.id.clone();
         let conversations = &self.storage.conversations;
         conversations.set_moving(&agent, Some(&moving))?;
-        self.shut_quietly().await;
+        self.shut_quietly(None).await?;
         let moved = self
             .state
             .lock()

@@ -20,6 +20,7 @@ use corso_config::{Config, Settings, catalog_limit};
 use corso_events::EventBus;
 use corso_git as git;
 use corso_opencode as opencode;
+use corso_plugins::providers::PluginProviders;
 use corso_plugins::service::{Plugins, Setup};
 use corso_plugins::sessions::PluginId;
 use corso_server as connections;
@@ -119,15 +120,19 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let home = config.home.clone();
     let limit = std::env::var("PASEO_PROVIDER_REFRESH_TIMEOUT_MS").ok();
     let limit = limit.and_then(|limit| catalog_limit(limit.trim().parse().ok()?));
+    let from_plugins = Arc::new(PluginProviders::new(configured::NAMES));
+    let offered = Arc::clone(&from_plugins);
     let make = move |settings: &Settings| {
         let instructions = settings.instructions();
         let limit = settings.catalog_limit().or(limit);
         let tools = settings.chosen();
         let (settings, chosen) = settings.providers()?;
-        let providers = configured::providers(settings, development, &instructions, &home);
+        let (providers, starts) =
+            configured::providers(settings, &offered, development, &instructions, &home);
         Ok(Known {
             settings: chosen,
             limit: limit.unwrap_or(catalogs::LIMIT),
+            starts,
             ..Known::new(equipped::providers(providers, &tools, &door))
         })
     };
@@ -210,6 +215,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             server: Arc::new(PluginDoor(Weak::clone(daemon))),
             updates: Arc::clone(&updates),
             tunnels: Arc::clone(&tunnels),
+            providers: from_plugins,
         });
         let changes = Arc::new(Changes::new(Arc::clone(&plugins), Arc::clone(&settings)));
         terminals.prepare_with(Arc::clone(&changes) as _);

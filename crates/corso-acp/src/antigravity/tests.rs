@@ -118,7 +118,7 @@ async fn a_conversation_answers_and_can_be_opened_again() {
     let (happened, outcome) = turn(&mut events).await;
     assert_eq!(said(&happened), "echo");
     assert!(matches!(outcome, Outcome::Completed { .. }));
-    handle.close().await;
+    handle.close().await.unwrap();
     assert!(handle.is_over());
 
     let script = format!(
@@ -255,7 +255,7 @@ async fn files_and_commands_get_an_empty_answer() {
     opened.handle.prompt("1", &"x".into()).await.unwrap();
     let (happened, _) = turn(&mut opened.events).await;
     assert_eq!(said(&happened), "null {} null null {} null {} refused");
-    opened.handle.close().await;
+    opened.handle.close().await.unwrap();
 }
 
 #[tokio::test]

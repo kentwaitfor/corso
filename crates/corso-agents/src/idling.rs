@@ -81,7 +81,11 @@ async fn sweep(
                     break;
                 }
                 if is_as_before {
-                    live.rest().await;
+                    if let Err(error) = live.rest().await {
+                        tracing::warn!(agent = root.agent, %error, "an idle agent did not close");
+                        clocks.hold(root, now);
+                        continue;
+                    }
                     tracing::info!(agent = root.agent, "stopped the program of an idle agent");
                     stopped.push(root.agent.clone());
                 } else {

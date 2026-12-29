@@ -70,10 +70,7 @@ pub fn read(file: &Path, cwd: &str, album: &Album) -> io::Result<Replayed> {
         let items = replay.tasks.look(&record).into_iter();
         let said = replay.items(&mut record).into_iter();
         let items: Vec<_> = items.chain(said.map(|item| named(item, &saved))).collect();
-        rows.extend(items.into_iter().map(|item| Row {
-            item,
-            at: at.clone(),
-        }));
+        rows.extend(items.into_iter().map(|item| Row::new(item, at.clone())));
     })?;
     // Versions of Claude Code without this folder cannot wake up a helper.
     let wakes = file.with_extension("").join("subagents").is_dir();

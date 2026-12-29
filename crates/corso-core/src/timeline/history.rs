@@ -650,14 +650,16 @@ impl<S: Shelf> History<S> {
 
     /// Puts a turn's facts on its last message from the agent. Without one, they go on its last row
     /// that is not the user's. Returns the entry that has them now.
+    ///
+    /// Rows from before have no turn. For them it is what came after the user's last message.
     pub fn set_metrics(
         &mut self,
-        turn: &str,
+        turn: Option<&str>,
         metrics: Vec<Metric>,
     ) -> Result<Option<&Entry>, S::Error> {
         let mut footer = None;
         for (index, entry) in self.outlines.iter().enumerate().rev() {
-            if !entry.is_of(turn) {
+            if entry.turn.as_deref() != turn {
                 continue;
             }
             match entry.kind {
@@ -665,6 +667,7 @@ impl<S: Shelf> History<S> {
                     footer = Some(index);
                     break;
                 }
+                Kind::User(_) if turn.is_none() => break,
                 Kind::User(_) => {}
                 _ if footer.is_none() => footer = Some(index),
                 _ => {}
@@ -1099,8 +1102,12 @@ mod tests {
             let changed = match self.throw(5) {
                 0 | 1 => {
                     let facts = vec![Metric::new("n", number.to_string())];
-                    let one = self.whole.set_metrics(of, facts.clone()).unwrap().cloned();
-                    let two = self.saved.set_metrics(of, facts).unwrap().cloned();
+                    let one = self
+                        .whole
+                        .set_metrics(Some(of), facts.clone())
+                        .unwrap()
+                        .cloned();
+                    let two = self.saved.set_metrics(Some(of), facts).unwrap().cloned();
                     assert_eq!(one, two);
                     Vec::from_iter(two)
                 }
@@ -1191,7 +1198,11 @@ mod tests {
             );
         }
         let facts = vec![Metric::new("Model", "x")];
-        let entry = history.set_metrics("t", facts).unwrap().unwrap().clone();
+        let entry = history
+            .set_metrics(Some("t"), facts)
+            .unwrap()
+            .unwrap()
+            .clone();
         assert_eq!(history.held.len(), 2, "it is not saved yet");
         assert!(!history.is_shelved());
         history.shelved(entry.seq_start, true);
@@ -1461,7 +1472,7 @@ mod tests {
             for item in items {
                 history.append("p", item, Some("t"), "0").unwrap();
             }
-            history.set_metrics("t", vec![]).unwrap();
+            history.set_metrics(Some("t"), vec![]).unwrap();
             let mut entries = history.entries().unwrap().into_iter();
             entries.position(|entry| entry.turn_metrics.is_some())
         };

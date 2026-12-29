@@ -7,6 +7,7 @@ use std::task::{Context, Poll};
 use axum::extract::ws::Message;
 use corso_plugins::messages::Frame;
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
+use futures_util::future::BoxFuture;
 use futures_util::{Sink, Stream};
 use tokio::sync::mpsc;
 
@@ -19,6 +20,18 @@ const WAITING: usize = 1;
 pub struct PluginDoor(pub Weak<Daemon>);
 
 impl Server for PluginDoor {
+    fn providers_changed(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {
+            let Some(daemon) = self.0.upgrade() else {
+                return;
+            };
+            let make = || (daemon.providers)(&daemon.settings);
+            if let Err(error) = daemon.agents.replace_providers(make).await {
+                tracing::error!(%error, "cannot take the AI providers of a plugin");
+            }
+        })
+    }
+
     fn attach(&self, plugin: &PluginId) -> Result<Connection, NotAttached> {
         let daemon = self.0.upgrade();
         let daemon = daemon.ok_or_else(|| NotAttached(plugin.clone()))?;

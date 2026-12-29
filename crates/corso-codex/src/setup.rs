@@ -314,6 +314,7 @@ pub fn catalog(models: &[Offered], defaults: &Defaults, version: Option<Version>
     Catalog {
         models: models.collect(),
         modes: modes(version),
+        default_mode: None,
     }
 }
 

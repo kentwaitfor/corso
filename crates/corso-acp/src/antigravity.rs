@@ -180,7 +180,7 @@ impl Antigravity {
                 .and_then(|folder| Subagents::new(folder, &native, cwd, tools, Instant::now()));
             for what in subagents.into_iter().flat_map(|mut found| found.take()) {
                 match what {
-                    What::Item(item) => past.rows.push(Row { item, at: None }),
+                    What::Item(item) => past.rows.push(Row::new(item, None)),
                     What::Subagent(change) => past.subagents.push(change),
                     _ => {}
                 }
@@ -254,7 +254,7 @@ impl Antigravity {
             Ok(())
         };
         if let Err(error) = opened.await {
-            corso_providers::Handle::close(&*talk).await;
+            let _ = corso_providers::Handle::close(&*talk).await;
             return Err(error);
         }
         let (native, state) =
@@ -418,7 +418,7 @@ impl Asked {
         let rows = self.conversation.read().into_iter();
         Ok(Past {
             metadata: saved(native),
-            rows: rows.map(|item| Row { item, at: None }).collect(),
+            rows: rows.map(|item| Row::new(item, None)).collect(),
             ..Past::default()
         })
     }
@@ -467,7 +467,7 @@ impl Provider for Antigravity {
 
     fn pages(&self) -> Option<Pages> {
         Some(Pages {
-            install: "https://antigravity.google/docs/getting-started?tab=cli",
+            install: Some("https://antigravity.google/docs/getting-started?tab=cli".into()),
             update: None,
         })
     }

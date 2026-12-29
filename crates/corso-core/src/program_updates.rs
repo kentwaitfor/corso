@@ -13,9 +13,25 @@ const KEPT: usize = 64 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Check {
     Current,
-    Available(String),
+    Available {
+        versions: Option<Vec<String>>,
+        message: Option<String>,
+    },
     /// The text says why nobody can tell.
-    Unknown(String),
+    Unknown(Option<String>),
+}
+
+impl Check {
+    pub fn available(version: impl Into<String>) -> Self {
+        Self::Available {
+            versions: Some(vec![version.into()]),
+            message: None,
+        }
+    }
+
+    pub fn unknown(why: impl Into<String>) -> Self {
+        Self::Unknown(Some(why.into()))
+    }
 }
 
 /// Such as `0.200.0-alpha.1`.
@@ -83,17 +99,17 @@ impl<'a> Release<'a> {
 /// Whether the latest release is newer than the installed one.
 pub fn compare(installed: Option<&str>, latest: &str) -> Check {
     let Some(installed) = installed.and_then(Release::find) else {
-        return Check::Unknown("The installed version is not readable".into());
+        return Check::unknown("The installed version is not readable");
     };
     let Some(release) = Release::find(latest) else {
-        return Check::Unknown(format!("Unrecognized release {latest}"));
+        return Check::unknown(format!("Unrecognized release {latest}"));
     };
     match release.compare(&installed) {
-        None => Check::Unknown(format!(
+        None => Check::unknown(format!(
             "Cannot compare {} with {}",
             installed.text, release.text
         )),
-        Some(Ordering::Greater) => Check::Available(latest.trim().into()),
+        Some(Ordering::Greater) => Check::available(latest.trim()),
         Some(_) => Check::Current,
     }
 }
@@ -237,7 +253,7 @@ mod tests {
     use super::*;
 
     fn available(version: &str) -> Check {
-        Check::Available(version.into())
+        Check::available(version)
     }
 
     #[test]
@@ -257,7 +273,7 @@ mod tests {
 
     #[test]
     fn says_why_releases_cannot_be_compared() {
-        let unknown = |text: &str| Check::Unknown(text.into());
+        let unknown = |text: &str| Check::unknown(text);
         let unreadable = unknown("The installed version is not readable");
         assert_eq!(compare(None, "1.2.3"), unreadable);
         assert_eq!(compare(Some("nightly"), "what"), unreadable);
