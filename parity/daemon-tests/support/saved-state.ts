@@ -10,7 +10,7 @@ export interface SavedAgent {
   resumeOnStartup?: boolean;
   persistence?: { sessionId: string; metadata?: Record<string, unknown> } | null;
   provider?: string;
-  config?: { model?: string | null } | null;
+  config?: { model?: string | null; systemPrompt?: string; [setting: string]: unknown } | null;
   /** Messages that the agent must not get any more, although they are still in its queue. */
   archivedQueueIds?: string[];
 }

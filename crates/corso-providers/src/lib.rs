@@ -21,6 +21,7 @@ use corso_core::agents::{
 use corso_core::program_updates::{self, Check, Piece};
 use corso_core::timeline::{Cut, Item, Metric};
 use corso_system::http;
+use corso_system::preparing::Wrap;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
@@ -150,6 +151,16 @@ pub struct Rewound {
     pub saved: Option<Saved>,
 }
 
+impl Opening {
+    /// All instructions, after the user's `usual` ones for every agent.
+    pub fn instructions<'a>(&'a self, usual: &'a str) -> Vec<&'a str> {
+        let own = self.config.instructions.as_deref().unwrap_or_default();
+        let added = self.added_instructions.iter().map(String::as_str);
+        let all = [own, usual].into_iter().chain(added).map(str::trim);
+        all.filter(|part| !part.is_empty()).collect()
+    }
+}
+
 /// A conversation that is ready for its first message.
 pub struct Opened {
     pub session: Session,
@@ -167,6 +178,10 @@ pub struct Opening {
     pub config: Config,
     /// What somebody chose for this agent's program. They count more than the user's settings.
     pub variables: Variables,
+    /// Runs the provider's program, and all that the provider starts for the agent.
+    pub wrap: Option<Wrap>,
+    /// More instructions, which are not the agent's own. They come after all others.
+    pub added_instructions: Vec<String>,
     /// Whether the tool server with the daemon's name in `config` is the daemon's own, and not one of
     /// the user's.
     pub has_own_tools: bool,
@@ -414,6 +429,11 @@ pub trait Provider: Send + Sync {
 
     /// Whether an agent can have tool servers of its own.
     fn takes_tool_servers(&self) -> bool {
+        false
+    }
+
+    /// Whether [`Opening::wrap`] works.
+    fn takes_wrap(&self) -> bool {
         false
     }
 

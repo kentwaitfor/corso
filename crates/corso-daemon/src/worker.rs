@@ -211,10 +211,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             updates: Arc::clone(&updates),
             tunnels: Arc::clone(&tunnels),
         });
-        let changes = Arc::new(Changes::new(Arc::clone(&plugins)));
+        let changes = Arc::new(Changes::new(Arc::clone(&plugins), Arc::clone(&settings)));
         terminals.prepare_with(Arc::clone(&changes) as _);
         workspaces.change_with(Arc::clone(&changes) as _);
         agents.change_with(Arc::clone(&changes) as _);
+        agents.attachments().give_with(Arc::clone(&changes) as _);
         Daemon {
             plugins,
             changes,

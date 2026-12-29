@@ -7,7 +7,7 @@ use std::time::Duration;
 use corso_config::Settings;
 use corso_events::{Event, EventBus};
 use corso_plugins::messages::{Content, Frame, OfSubscription};
-use corso_plugins::service::{Plugins, Setup};
+use corso_plugins::service::{Plugins, Setup, ToolAnswer};
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
 use corso_protocol::{PluginStatus, TunnelExposureState as State, TunnelProviderAvailability};
 use corso_system::files::TestFolder;
@@ -496,4 +496,84 @@ async fn a_plugin_hears_of_what_happens_and_warns() {
         () = said("looks") => {}
     }
     tokio::time::timeout(limit, said("gives up")).await.unwrap();
+}
+
+/// Its tool tells what it gets, or works until nobody waits for it.
+const TOOL: &str = r#"
+import { z } from "zod";
+import { defineAgentTool } from "@getpaseo/plugin/server";
+const tool = defineAgentTool({
+  name: "echo", description: "Echo", input: z.object({ text: z.string() }),
+  async execute(input, { agent, signal }) {
+    if (input.text === "throw") throw new Error("As asked");
+    if (input.text === "wait") {
+      console.log("It waits");
+      await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+      console.log("It stops");
+    }
+    return { text: input.text + " for " + agent.id, structuredContent: { said: input.text } };
+  },
+});
+export default function contribute(server) {
+  server.addHook("agent.open.before", async ({ request }) => ({ ...request, tools: [...request.tools, tool] }));
+  return () => {};
+}"#;
+
+#[tokio::test]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn an_agent_uses_the_tools_of_a_plugin_until_it_closes() {
+    let test = Test::new().await;
+    test.install("tools", TOOL).await.unwrap();
+    test.install("others", "export default () => () => {};")
+        .await
+        .unwrap();
+    let openers = test.plugins.openers();
+    let [(id, key)] = &*openers else {
+        panic!("{openers:?}")
+    };
+    let (id, key) = (id.to_string(), *key);
+    let request = json!({
+        "agentId": "a", "workspaceId": null, "provider": "codex", "cwd": "/a", "reason": "create",
+        "purpose": "interactive", "title": null, "background": false, "labels": {}, "metadata": {},
+        "capabilities": { "tools": true, "disabledTools": [], "appendSystemPrompt": true, "mcpServers": true },
+        "tools": [], "env": {}, "mcpServers": {},
+    });
+    let opened = test.plugins.before_open(&id, key, &request).await.unwrap();
+    assert_eq!(opened["tools"][0]["name"], "echo");
+
+    let agent = json!({
+        "id": "a", "workspaceId": null, "parentAgentId": null, "provider": "codex", "cwd": "/a",
+        "title": null, "metadata": {}, "background": false,
+    });
+    let call = |text: &'static str| {
+        let (plugins, id, agent) = (Arc::clone(&test.plugins), id.clone(), agent.clone());
+        async move {
+            let input = json!({ "text": text });
+            plugins.call_tool(&id, key, agent, "echo", input).await
+        }
+    };
+    let answer = call("hello").await;
+    assert_eq!(answer.text.as_deref(), Some("hello for a"), "{answer:?}");
+    assert_eq!(answer.structured_content, Some(json!({ "said": "hello" })));
+    assert_eq!(call("throw").await, ToolAnswer::failed("As asked".into()));
+
+    let printed = async |line: &str| {
+        while !test.printed("tools").iter().any(|printed| printed == line) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let waiting = tokio::spawn(call("wait"));
+    printed("It waits").await;
+    waiting.abort();
+    printed("It stops").await;
+
+    test.plugins.detach_tools(None, "a");
+    assert_eq!(call("hello").await.is_error, Some(true));
+
+    // The next start has another number, and nothing is asked of it in the name of this one.
+    test.plugins.reload(&id).await.unwrap();
+    test.plugins.restarts_are_done().await;
+    assert_ne!(test.plugins.openers()[0].1, key);
+    let gone = ToolAnswer::failed("Plugin is not available: tools".into());
+    assert_eq!(call("hello").await, gone);
 }

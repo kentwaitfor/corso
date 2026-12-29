@@ -26,6 +26,8 @@ pub struct Rules {
     of_agents: bool,
     schedules: bool,
     watches: bool,
+    /// Whether agents have tools of others, such as plugins.
+    of_others: bool,
     without: Vec<String>,
 }
 
@@ -69,6 +71,7 @@ impl Rules {
                 of_agents: switches.of_agents,
                 schedules: switches.schedules,
                 watches: switches.watches,
+                of_others: false,
                 without: vec![],
             };
         };
@@ -82,6 +85,7 @@ impl Rules {
             of_agents: is_on && switches.of_agents,
             schedules: is_on && switches.schedules,
             watches: is_on && switches.watches,
+            of_others: is_on,
             without: without.map(str::to_owned).collect(),
         }
     }
@@ -89,6 +93,21 @@ impl Rules {
     /// Whether there is any tool at all.
     pub fn is_on(&self) -> bool {
         self.of_agents || self.schedules || self.watches
+    }
+
+    /// Whether this agent gets tools, even if every kind of the daemon's own is off.
+    pub fn are_for_agent(&self) -> bool {
+        self.of_others
+    }
+
+    /// Those that the user turned off for this provider.
+    pub fn without(&self) -> &[String] {
+        &self.without
+    }
+
+    /// The same for a tool that is not the daemon's own.
+    pub fn allow_other(&self, tool: &str) -> bool {
+        self.of_others && !self.without.iter().any(|name| name == tool)
     }
 
     pub fn allow(&self, tool: &str) -> bool {

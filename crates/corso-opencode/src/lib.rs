@@ -270,6 +270,17 @@ impl OpenCode {
         Ok(Some(server))
     }
 
+    async fn server_of_its_own(
+        &self,
+        launch: &Launch,
+    ) -> Result<Option<Arc<Server>>, ProviderError> {
+        if self.version().await?.is_none() {
+            return Ok(None);
+        }
+        let server = Server::start(launch, &self.home, &self.surroundings()).await?;
+        Ok(server.map(Arc::new))
+    }
+
     async fn list(&self, cwd: &str) -> Result<Option<Catalog>, ProviderError> {
         let Some(server) = self.server(true).await? else {
             return Ok(None);
@@ -287,11 +298,15 @@ impl OpenCode {
     }
 
     async fn converse(&self, mut opening: Opening) -> Result<Opened, ProviderError> {
-        let environment = environment(&for_agent(&self.launch, &opening));
+        let launch = for_agent(&self.launch, &opening);
+        let environment = environment(&launch);
         let servers = opening.config.tool_servers.take().unwrap_or_default();
-        let tools = Tools::connect(servers, &opening.cwd, &environment).await?;
+        let tools =
+            Tools::connect(servers, &opening.cwd, &environment, launch.wrap.as_ref()).await?;
         let tools = Arc::new(tools);
-        let opened = self.converse_with(&tools, environment, opening).await;
+        let opened = self
+            .converse_with(&tools, &launch, environment, opening)
+            .await;
         if opened.is_err() {
             tools.close().await;
         }
@@ -301,10 +316,15 @@ impl OpenCode {
     async fn converse_with(
         &self,
         tools: &Arc<Tools>,
+        launch: &Launch,
         environment: Map<String, Value>,
         opening: Opening,
     ) -> Result<Opened, ProviderError> {
-        let server = self.server(false).await?;
+        // A conversation in a sandbox does not use a server outside of it.
+        let server = match launch.wrap {
+            Some(_) => self.server_of_its_own(launch).await?,
+            None => self.server(false).await?,
+        };
         let server = server.ok_or_else(|| ProviderError("OpenCode is not installed".into()))?;
         let opened = self.converse_on(&server, tools, environment, opening).await;
         if opened.is_err() {
@@ -320,6 +340,7 @@ impl OpenCode {
         environment: Map<String, Value>,
         opening: Opening,
     ) -> Result<Opened, ProviderError> {
+        let instructions = opening.instructions(&self.instructions).join("\n\n");
         let Opening {
             title,
             cwd,
@@ -345,7 +366,7 @@ impl OpenCode {
         // The plugin looks for the tools of a conversation when its first turn begins.
         binding.renew().await?;
         let own = config.instructions.clone().unwrap_or_default();
-        self.instruct(api, &native.id, &cwd, &own).await?;
+        instruct(api, &native.id, &cwd, instructions).await?;
         let modes = catalog::modes(api, &cwd).await?;
         let saved = saved(&native.id, &cwd, title.as_deref(), &config, &own);
 
@@ -383,30 +404,6 @@ impl OpenCode {
             events,
             handle: Arc::new(handle),
         })
-    }
-
-    /// Gives the instructions to the conversation, and takes away those from before.
-    async fn instruct(
-        &self,
-        api: &Api,
-        session: &str,
-        cwd: &str,
-        own: &str,
-    ) -> Result<(), ProviderError> {
-        catalog::ready(api, cwd).await?;
-        let path = format!("/api/experimental/session/{session}{INSTRUCTIONS}");
-        let parts = [own, &self.instructions].map(str::trim);
-        let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-        if !parts.is_empty() {
-            let body = json!({ "value": parts.join("\n\n") });
-            return Ok(api.tell(Method::PUT, &path, &body).await?);
-        }
-        let all = path.trim_end_matches("/paseo");
-        let all: wire::Answer<Vec<Value>> = api.get(all, &[]).await?;
-        if all.data.iter().any(|entry| entry["key"] == "paseo") {
-            api.delete(&path, &[]).await?;
-        }
-        Ok(())
     }
 
     async fn search(&self, search: Search) -> Result<Option<Vec<Earlier>>, ProviderError> {
@@ -535,6 +532,27 @@ fn environment(launch: &Launch) -> Map<String, Value> {
         };
     }
     all
+}
+
+/// Gives the instructions to the conversation, and takes away those from before.
+async fn instruct(
+    api: &Api,
+    session: &str,
+    cwd: &str,
+    instructions: String,
+) -> Result<(), ProviderError> {
+    catalog::ready(api, cwd).await?;
+    let path = format!("/api/experimental/session/{session}{INSTRUCTIONS}");
+    if !instructions.is_empty() {
+        let body = json!({ "value": instructions });
+        return Ok(api.tell(Method::PUT, &path, &body).await?);
+    }
+    let all = path.trim_end_matches("/paseo");
+    let all: wire::Answer<Vec<Value>> = api.get(all, &[]).await?;
+    if all.data.iter().any(|entry| entry["key"] == "paseo") {
+        api.delete(&path, &[]).await?;
+    }
+    Ok(())
 }
 
 async fn read_session(api: &Api, id: &str) -> Result<wire::Session, Failure> {
@@ -792,6 +810,10 @@ impl Provider for OpenCode {
     }
 
     fn takes_tool_servers(&self) -> bool {
+        true
+    }
+
+    fn takes_wrap(&self) -> bool {
         true
     }
 

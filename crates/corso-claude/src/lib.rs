@@ -200,6 +200,10 @@ impl Provider for Claude {
         true
     }
 
+    fn takes_wrap(&self) -> bool {
+        true
+    }
+
     fn takes_instructions(&self) -> bool {
         true
     }
@@ -339,6 +343,9 @@ impl Claude {
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.launch, &opening);
+        let saved = opening.resume.as_ref().map(|resume| &resume.metadata);
+        let instructions = opening.instructions(&self.instructions);
+        let instructions = Instructions::new(&instructions, saved.unwrap_or(&Map::new()));
         let Opening {
             agent,
             cwd,
@@ -385,10 +392,6 @@ impl Claude {
             thinking_left_out: true,
             ..Session::default()
         };
-        let saved = resume.as_ref().map(|resume| resume.metadata.clone());
-        let own = config.instructions.as_deref().unwrap_or_default();
-        let instructions = [own, &self.instructions];
-        let instructions = Instructions::new(instructions, &saved.unwrap_or_default());
         let earlier = resume.map(|resume| {
             session.id.clone_from(&resume.id);
             session.native_handle = resume.native_handle;

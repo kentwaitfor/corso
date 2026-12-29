@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use corso_core::agents::ToolServer;
 use corso_system::child::lock;
+use corso_system::preparing::Wrap;
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -75,6 +76,8 @@ struct Reach {
     server: ToolServer,
     cwd: String,
     environment: BTreeMap<String, String>,
+    /// Another program that runs those of tool servers.
+    wrap: Option<Wrap>,
 }
 
 /// An open connection to a tool server.
@@ -100,6 +103,7 @@ impl Client {
         server: &ToolServer,
         cwd: &str,
         environment: &Map<String, Value>,
+        wrap: Option<&Wrap>,
     ) -> Result<Self, Problem> {
         let environment = environment.iter();
         let environment = environment
@@ -108,6 +112,7 @@ impl Client {
             server: server.clone(),
             cwd: cwd.into(),
             environment: environment.collect(),
+            wrap: wrap.cloned(),
         };
         let begun = begin(&reach).await?;
         Ok(Self {
@@ -188,6 +193,7 @@ async fn begin(reach: &Reach) -> Result<Begun, Problem> {
             } => Arc::new(Local::start(
                 command,
                 args.as_deref().unwrap_or_default(),
+                reach.wrap.as_ref(),
                 &reach.cwd,
                 reach.environment.iter().chain(env.iter().flatten()),
             )?),
@@ -312,7 +318,9 @@ mod tests {
     }
 
     async fn echoes(server: ToolServer) {
-        let client = Client::connect(&server, "/", &Map::new()).await.unwrap();
+        let client = Client::connect(&server, "/", &Map::new(), None)
+            .await
+            .unwrap();
         assert_eq!(client.instructions.as_deref(), Some("Be brief."));
         assert_eq!(client.tools[0].name, "echo");
         for word in ["a", "b"] {
@@ -432,7 +440,7 @@ mod tests {
             env: None,
             always_load: None,
         };
-        let missing = Client::connect(&server, "/", &Map::new()).await;
+        let missing = Client::connect(&server, "/", &Map::new(), None).await;
         assert!(missing.err().unwrap().to_string().contains("/top/none"));
     }
 }

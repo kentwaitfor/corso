@@ -124,7 +124,10 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         skills: Skills::new(SkillFolders::new(&folder.0)),
         scripts: Scripts::new(Arc::clone(&updates)),
         tunnels,
-        changes: Arc::new(crate::plugin_changes::Changes::new(Arc::clone(&plugins))),
+        changes: Arc::new(crate::plugin_changes::Changes::new(
+            Arc::clone(&plugins),
+            Arc::default(),
+        )),
         plugins,
         tunnel_tickets: Default::default(),
         updates,

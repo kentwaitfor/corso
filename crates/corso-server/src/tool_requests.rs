@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use corso_agents::agent_tools::{Failure, Outcome, Rules, Toolbox};
+use corso_agents::agent_tools::{Failure, OtherAnswer, Outcome, Rules, Tool, Toolbox};
 use corso_agents::followers::Follow;
 use corso_agents::{AgentError, When, ambiguous};
 use corso_core::agents::caller::check_labels;
@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use super::given_tools::Given;
 use super::{Daemon, agent_requests, describe_agent};
 
 /// The tools that work so far.
@@ -98,6 +99,7 @@ pub struct Tools {
     /// `None` is the user, who may do everything.
     pub caller: Option<String>,
     pub rules: Rules,
+    pub given: Given,
 }
 
 #[derive(Deserialize)]
@@ -289,6 +291,19 @@ impl Toolbox for Tools {
             };
             outcome.map_err(Failure::from)
         })
+    }
+
+    fn others(&self) -> &[Tool] {
+        self.given.tools()
+    }
+
+    fn call_other<'a>(
+        &'a self,
+        tool: &'a str,
+        arguments: Map<String, Value>,
+    ) -> BoxFuture<'a, OtherAnswer> {
+        let agent = self.caller.as_deref().unwrap_or_default();
+        Box::pin(self.given.call(&self.daemon, agent, tool, arguments))
     }
 
     fn call_on<'a>(

@@ -6,6 +6,7 @@ use std::time::Duration;
 use corso_providers::program::{Language, Line, Program};
 use corso_system::child::Refusal;
 use corso_system::launch::command;
+use corso_system::preparing::Wrap;
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
@@ -24,10 +25,15 @@ impl Local {
     pub fn start<'a>(
         name: &str,
         arguments: &[String],
+        wrap: Option<&Wrap>,
         cwd: &str,
         environment: impl Iterator<Item = (&'a String, &'a String)>,
     ) -> Result<Self, Problem> {
-        let mut command = command(name);
+        let (program, arguments) = match wrap {
+            Some(wrap) => wrap.around(name.to_owned(), arguments.to_vec()),
+            None => (name.to_owned(), arguments.to_vec()),
+        };
+        let mut command = command(program);
         command
             .args(arguments)
             .current_dir(cwd)

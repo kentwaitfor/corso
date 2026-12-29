@@ -29,7 +29,7 @@ pub struct Door {
 pub fn providers(all: Providers, settings: &Map<String, Value>, door: &Door) -> Providers {
     let equip = |(id, provider): (String, Arc<dyn Provider>)| {
         let rules = Rules::read(settings, Some(&id));
-        if !rules.is_on() || !Switches::read(settings).are_served {
+        if !rules.are_for_agent() || !Switches::read(settings).are_served {
             return (id, provider);
         }
         let equipped = Equipped {
@@ -166,6 +166,10 @@ impl Provider for Equipped {
 
     fn takes_tool_servers(&self) -> bool {
         self.provider.takes_tool_servers()
+    }
+
+    fn takes_wrap(&self) -> bool {
+        self.provider.takes_wrap()
     }
 
     fn takes_instructions(&self) -> bool {

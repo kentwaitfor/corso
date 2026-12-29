@@ -60,6 +60,18 @@ pub enum ToPlugin {
     },
     /// Nobody waits for the answer any more.
     CancelHook(String),
+    /// An agent uses one of the plugin's tools. It answers like a call.
+    CallTool {
+        request: String,
+        /// As plugins see it.
+        agent: Value,
+        name: String,
+        input: Value,
+    },
+    /// Nobody waits for the answer any more.
+    CancelTool(String),
+    /// This agent does not have the plugin's tools any more.
+    DetachTools(String),
     /// Asks whether this provider can open tunnels. It answers like a call.
     TunnelStatus {
         request: String,
@@ -301,6 +313,29 @@ impl From<ToPlugin> for Parcel {
             ToPlugin::CancelHook(request) => {
                 let mut parcel = named("hook.cancel");
                 parcel.message.insert("requestId".into(), request.into());
+                parcel
+            }
+            ToPlugin::CallTool {
+                request,
+                agent,
+                name,
+                input,
+            } => {
+                let mut parcel = named("tool.call");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel.message.insert("agent".into(), agent);
+                parcel.message.insert("name".into(), name.into());
+                parcel.message.insert("input".into(), input);
+                parcel
+            }
+            ToPlugin::CancelTool(request) => {
+                let mut parcel = named("tool.cancel");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel
+            }
+            ToPlugin::DetachTools(agent) => {
+                let mut parcel = named("tools.detach");
+                parcel.message.insert("agentId".into(), agent.into());
                 parcel
             }
             ToPlugin::Unsubscribe(id) => {

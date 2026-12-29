@@ -182,6 +182,7 @@ impl SharedHelper {
         let with = json!({
             "options": options,
             "flags": flags,
+            "wrap": launch.wrap,
             "arguments": launch.arguments,
             "environment": environment,
         });

@@ -9,6 +9,8 @@ use std::process::ExitStatus;
 
 use tokio::process::Command;
 
+use crate::preparing::Wrap;
+
 /// About the daemon and the program that started it. An agent must not take them for its own.
 const FOREIGN: [&str; 8] = [
     "PASEO_NODE_ENV",
@@ -30,6 +32,8 @@ pub struct Launch {
     /// Before the arguments that the daemon adds.
     pub arguments: Vec<String>,
     pub environment: BTreeMap<String, String>,
+    /// Another program that runs this one.
+    pub wrap: Option<Wrap>,
 }
 
 impl Launch {
@@ -53,6 +57,7 @@ impl Launch {
             program: chosen.next().unwrap_or_else(|| usual.into()),
             arguments: chosen.collect(),
             environment,
+            wrap: None,
         }
     }
 
@@ -102,9 +107,16 @@ impl Launch {
 
     pub fn command(&self) -> Command {
         // A `PATH` of the user's settings is for the program, not for finding it.
-        let mut command = match self.find() {
-            Some(program) => command(program),
-            None => command(&self.program),
+        let found = self.find();
+        let mut command = match (&self.wrap, found) {
+            (Some(wrap), _) => {
+                let (program, arguments) = wrap.around(self.path(), vec![]);
+                let mut command = command(program);
+                command.args(arguments);
+                command
+            }
+            (None, Some(program)) => command(program),
+            (None, None) => command(&self.program),
         };
         command.args(&self.arguments).envs(&self.environment);
         command

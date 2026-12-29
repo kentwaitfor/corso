@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use corso_system::child::{ProcessGroup, lock};
 use corso_system::launch::{How, Launch};
+use corso_system::preparing::Wrap;
 use corso_system::starting::Start;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
@@ -27,6 +28,8 @@ pub struct Runner {
     cwd: String,
     /// What every command sees, besides what the agent adds.
     environment: BTreeMap<String, String>,
+    /// Another program that runs every command.
+    wrap: Option<Wrap>,
     all: Mutex<HashMap<String, Arc<Running>>>,
 }
 
@@ -77,10 +80,11 @@ impl Output {
 }
 
 impl Runner {
-    pub fn new(cwd: String, environment: BTreeMap<String, String>) -> Self {
+    pub fn new(cwd: String, environment: BTreeMap<String, String>, wrap: Option<Wrap>) -> Self {
         Self {
             cwd,
             environment,
+            wrap,
             all: Mutex::default(),
         }
     }
@@ -118,7 +122,9 @@ impl Runner {
                 environment.insert(name.into(), value.into());
             }
         }
-        let mut process = Launch::new(command, Some(words), environment).command();
+        let mut launch = Launch::new(command, Some(words), environment);
+        launch.wrap.clone_from(&self.wrap);
+        let mut process = launch.command();
         if is_line {
             process.env_remove("BASH_ENV");
         }
@@ -302,7 +308,7 @@ mod tests {
     use super::*;
 
     fn runner() -> Runner {
-        Runner::new("/".into(), BTreeMap::from([("A".into(), "1".into())]))
+        Runner::new("/".into(), BTreeMap::from([("A".into(), "1".into())]), None)
     }
 
     #[tokio::test]

@@ -30,8 +30,7 @@ pub struct Instructions {
 
 impl Instructions {
     /// `parts` are the ones of the agent and the ones for all agents. Each can be empty.
-    pub async fn read(parts: [&str; 2], server: &Server, cwd: &str) -> Self {
-        let text = joined(parts);
+    pub async fn read(text: String, server: &Server, cwd: &str) -> Self {
         let configured = if text.is_empty() {
             None
         } else {

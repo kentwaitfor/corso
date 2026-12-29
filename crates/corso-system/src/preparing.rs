@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 pub type Variables = BTreeMap<String, String>;
 
 /// A program that runs another one, which comes after its own arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "Vec<String>")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<String>", into = "Vec<String>")]
 pub struct Wrap {
     /// A whole path.
     program: String,
@@ -34,6 +34,21 @@ impl TryFrom<Vec<String>> for Wrap {
     }
 }
 
+impl From<Wrap> for Vec<String> {
+    fn from(wrap: Wrap) -> Self {
+        [vec![wrap.program], wrap.arguments].concat()
+    }
+}
+
+impl Wrap {
+    /// What to start for this program, with all arguments.
+    pub fn around(&self, program: String, own: Vec<String>) -> (String, Vec<String>) {
+        let before = self.arguments.iter().cloned();
+        let arguments = before.chain([program]).chain(own).collect();
+        (self.program.clone(), arguments)
+    }
+}
+
 /// How a program starts after others had their say.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Prepared {
@@ -46,14 +61,10 @@ pub struct Prepared {
 impl Prepared {
     /// What to start for this program, with all arguments.
     pub fn launch(&self, program: &str, arguments: &[&str]) -> (String, Vec<String>) {
-        let own = arguments.iter().map(|&one| one.to_owned());
+        let own = arguments.iter().map(|&one| one.to_owned()).collect();
         match &self.wrap {
-            None => (program.to_owned(), own.collect()),
-            Some(wrap) => {
-                let before = wrap.arguments.iter().cloned();
-                let before = before.chain([program.to_owned()]);
-                (wrap.program.clone(), before.chain(own).collect())
-            }
+            None => (program.to_owned(), own),
+            Some(wrap) => wrap.around(program.to_owned(), own),
         }
     }
 }

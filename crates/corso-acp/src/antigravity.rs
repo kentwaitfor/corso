@@ -193,6 +193,7 @@ impl Antigravity {
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.needed()?, &opening);
+        let instructions = opening.instructions(&self.instructions).join("\n\n");
         let Opening {
             cwd,
             config,
@@ -209,13 +210,9 @@ impl Antigravity {
 
         let mut params =
             json!({ "cwd": cwd, "mcpServers": servers(&tool_servers, Can::default()) });
-        let own = config.instructions.unwrap_or_default();
-        let instructions = [&*own, &self.instructions].map(str::trim);
-        let instructions: Vec<_> = instructions.into_iter().filter(|t| !t.is_empty()).collect();
         let can = &about["agentCapabilities"]["_meta"][ID]["systemPrompt"]["append"];
         if !instructions.is_empty() && *can == true {
-            let text = instructions.join("\n\n");
-            params["_meta"] = json!({ ID: { "systemPrompt": { "append": text } } });
+            params["_meta"] = json!({ ID: { "systemPrompt": { "append": instructions } } });
         }
         let start = Start {
             server,
@@ -513,6 +510,10 @@ impl Provider for Antigravity {
 
     fn open(&self, opening: Opening) -> BoxFuture<'_, Result<Opened, ProviderError>> {
         Box::pin(self.converse(opening))
+    }
+
+    fn takes_wrap(&self) -> bool {
+        true
     }
 
     fn takes_tool_servers(&self) -> bool {
