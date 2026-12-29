@@ -72,8 +72,6 @@ async function startRequestObserver(upstreamPort: number): Promise<{
 test("installs, reloads, turns off and removes plugins from folders", { timeout: 240_000 }, async () => {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), "paseo-plugin-cli-e2e-")));
   const context = await createE2ETestContext({ timeout: 45_000 });
-  context.workDir = await realpath(context.workDir);
-  context.paseoHome = await realpath(context.paseoHome);
   try {
     const scaffold = path.join(context.workDir, "authored-plugin");
     const init = await context.paseo(["plugin", "init", scaffold, "--json"]);
