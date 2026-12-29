@@ -15,6 +15,7 @@ use corso_agents::schedules::Schedules;
 use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
 use corso_config::listening::{Address, Listener, without_delay};
+use corso_config::log_lines::FATAL;
 use corso_config::passwords::Passwords;
 use corso_config::{Config, Settings, catalog_limit};
 use corso_events::EventBus;
@@ -343,7 +344,14 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     }
     stop_on_signals(stopping.clone())?;
     tokio::select! {
-        () = daemon.plugins.start() => {
+        started = daemon.plugins.start() => {
+            started.map_err(|error| anyhow::anyhow!("{error}"))?;
+            let plugins = Arc::clone(&daemon.plugins);
+            tokio::spawn(async move {
+                let reason = plugins.needed_one_failed().await;
+                tracing::error!(target: FATAL, "{reason}");
+                Notice::Fail { reason }.send();
+            });
             // The agents of a schedule may need a plugin.
             connections::schedule_runs::begin(&daemon);
             daemon.is_open.store(true, Ordering::SeqCst);

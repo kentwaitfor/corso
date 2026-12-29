@@ -52,6 +52,8 @@ pub enum Notice {
         terminals: TerminalFate,
         reason: String,
     },
+    /// The daemon must not go on, and a new worker would not help. The terminals end too.
+    Fail { reason: String },
     /// A client asked for the end of the whole daemon.
     Stop {
         terminals: TerminalFate,

@@ -175,6 +175,7 @@ impl Worker {
         let mut asked = None;
         let mut pending = String::new();
         let mut failed = false;
+        let mut must_not_go_on = false;
         let mut deadline = None;
         let worker = self.child.id();
         let supervisor = std::process::id();
@@ -200,6 +201,14 @@ impl Worker {
                     Notice::Restart { reason, terminals } => {
                         log.note("Worker requested restart", why(&reason, terminals));
                         (Asked::Restart(terminals), reason)
+                    }
+                    Notice::Fail { reason } => {
+                        log.note(
+                            "Worker reported fatal error; shutting down without restart",
+                            why(&reason, TerminalFate::End),
+                        );
+                        must_not_go_on = true;
+                        (Asked::Stop(TerminalFate::End), reason)
                     }
                     Notice::Stop { reason, terminals } => {
                         log.note("Worker requested shutdown", why(&reason, terminals));
@@ -236,7 +245,7 @@ impl Worker {
                 }
                 (_, Asked::Stop(_)) => {
                     let mut fields = why(&reason, ask.terminals());
-                    fields["exitCode"] = 0.into();
+                    fields["exitCode"] = u8::from(must_not_go_on).into();
                     log.note("Supervisor shutdown requested", fields);
                     log.say(&format!("{reason}. Stopping worker..."));
                 }
@@ -262,7 +271,10 @@ impl Worker {
         let status = status.ok();
         let (fields, exit) = ended(status);
         log.note("Worker exited", fields);
-        let next = after(asked, ready, failed, status);
+        let next = match after(asked, ready, failed, status) {
+            Next::Exit(0) if must_not_go_on => Next::Exit(1),
+            next => next,
+        };
         log.say(&match (asked, next) {
             _ if failed || (!ready && !matches!(asked, Some(Asked::Stop(_)))) => {
                 format!("Worker exited before successful readiness ({exit}). Supervisor exiting.")

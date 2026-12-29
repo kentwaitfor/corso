@@ -846,7 +846,7 @@ impl Live {
             return Ok(());
         };
         let id = self.state.lock().await.agent.id.clone();
-        if !self.brings_news(&id).await {
+        if !self.brings_news(&id).await.map_err(AgentError::Refused)? {
             return Ok(());
         }
         let is_idle = {
@@ -871,7 +871,7 @@ impl Live {
     }
 
     /// Asks those again who give something to the agent and changed. `true` if the conversation has to open again.
-    pub async fn brings_news(&self, agent: &str) -> bool {
+    pub async fn brings_news(&self, agent: &str) -> Result<bool, String> {
         let facts = async || {
             let agent = self.state.lock().await.agent.clone();
             Facts::from(&Agent::from(agent))

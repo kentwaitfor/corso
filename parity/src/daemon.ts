@@ -127,7 +127,7 @@ export class Daemon {
     const deadline = Date.now() + startLimitMs;
     try {
       while (!(await this.#answers())) {
-        if (child.exitCode !== null) throw new Error(`Daemon exited at startup. See ${logFile}`);
+        if (child.exitCode !== null) throw new Error(`Daemon exited at startup with code ${child.exitCode}. See ${logFile}`);
         if (Date.now() > deadline) throw new Error(`Daemon not ready after ${startLimitMs / 1000} s. See ${logFile}`);
         await delay(10);
       }
@@ -142,6 +142,14 @@ export class Daemon {
   get pid(): number {
     if (!this.#child?.pid) throw new Error("The daemon is not running");
     return this.#child.pid;
+  }
+
+  /** The exit code once it ended by itself, or `null` if a signal ended it. */
+  async ended(): Promise<number | null> {
+    const child = this.#child;
+    if (!child) throw new Error("The daemon is not running");
+    if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
+    return child.exitCode;
   }
 
   get url(): string {

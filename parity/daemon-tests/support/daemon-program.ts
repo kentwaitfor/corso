@@ -168,6 +168,8 @@ export class TestDaemon {
       return new TestDaemon(root, userHome, workDir, daemon, model);
     } catch (error) {
       await model?.stop();
+      const log = path.join(root, "daemon-output.log");
+      if (error instanceof Error && existsSync(log)) error.message += `\n${readFileSync(log, "utf8")}`;
       if (!process.env.PARITY_KEEP) await rm(root, { recursive: true, force: true });
       throw error;
     }
@@ -246,6 +248,11 @@ export class TestDaemon {
   /** The process that was started. Its children do part of the work. */
   get pid(): number {
     return this.#daemon.pid;
+  }
+
+  /** The exit code once the daemon ended by itself. */
+  ended(): Promise<number | null> {
+    return this.#daemon.ended();
   }
 
   /** Stops the daemon and starts it again, with everything that it saved. */

@@ -178,6 +178,14 @@ fn describe_workspace(workspace: &Workspace) -> Value {
 
 /// What plugins warn of before these workspaces are archived.
 pub async fn archive_warnings(daemon: &Daemon, ids: &[String]) -> Vec<WorkspaceArchiveWarning> {
+    if let Err(message) = daemon.plugins.needed_run().await {
+        return vec![WorkspaceArchiveWarning {
+            message,
+            code: Some("check_failed".into()),
+            params: None,
+            plugin: None,
+        }];
+    }
     let checks = ids.iter().map(|id| async move {
         match daemon.workspaces.find(id).await {
             Some(entry) => {

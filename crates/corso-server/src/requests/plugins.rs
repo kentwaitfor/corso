@@ -190,6 +190,16 @@ pub async fn answer(
                 )
             })
         }
+        Request::PluginSetRequiredRequest(it) => {
+            let changed = plugins.set_required(&it.plugin_id, it.required).await;
+            let request_id = it.request_id;
+            changed.map(|plugin| {
+                answer!(
+                    PluginSetRequiredResponse,
+                    PluginSetRequiredResponsePayload { request_id, plugin }
+                )
+            })
+        }
         Request::PluginDisableRequest(it) => {
             let (request_id, disabled) = (it.request_id, plugins.disable(&it.plugin_id).await);
             disabled.map(|plugin| {

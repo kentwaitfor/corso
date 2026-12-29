@@ -50,7 +50,7 @@ impl Preparing for Changes {
     fn terminal(&self, new: NewTerminal) -> BoxFuture<'_, Result<Prepared, String>> {
         Box::pin(async move {
             const HOOK: &str = "terminal.create.before";
-            match self.0.has_hook(HOOK) {
+            match self.0.may_change(HOOK) {
                 true => self.ask(HOOK, &new).await,
                 false => Ok(new.env.into()),
             }
@@ -60,7 +60,7 @@ impl Preparing for Changes {
     fn command(&self, new: NewCommand) -> BoxFuture<'_, Result<Prepared, String>> {
         Box::pin(async move {
             const HOOK: &str = "command.run.before";
-            match self.0.has_hook(HOOK) {
+            match self.0.may_change(HOOK) {
                 true => self.ask(HOOK, &new).await,
                 false => Ok(new.env.into()),
             }
@@ -70,7 +70,7 @@ impl Preparing for Changes {
 
 impl ChangesWorktrees for Changes {
     fn is_wanted(&self) -> bool {
-        self.0.has_hook(WORKTREE)
+        self.0.may_change(WORKTREE)
     }
 
     fn before(&self, request: WorktreeRequest) -> BoxFuture<'_, Result<WorktreeRequest, String>> {
@@ -94,7 +94,7 @@ impl ChangesWorktrees for Changes {
 impl ChangesAgents for Changes {
     fn agent(&self, plan: Plan) -> BoxFuture<'_, Result<Plan, String>> {
         Box::pin(async move {
-            if !self.0.has_hook(AGENT) {
+            if !self.0.may_change(AGENT) {
                 return Ok(plan);
             }
             let changed = self.0.before(AGENT, describe(&plan)).await?;
@@ -144,6 +144,10 @@ impl Givers for Changes {
 
     fn detach_all(&self, agent: &str) {
         self.0.detach_tools(None, agent);
+    }
+
+    fn needed(&self) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(self.0.needed_run())
     }
 
     fn settled(&self) -> BoxFuture<'_, ()> {
