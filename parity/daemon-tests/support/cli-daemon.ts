@@ -3,7 +3,7 @@
 // unless a test puts one in its own PATH.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -47,8 +47,10 @@ const SPEECH_AND_RELAY_OFF = {
 };
 
 export async function createTempDirs(): Promise<{ paseoHome: string; workDir: string }> {
-  const paseoHome = await mkdtemp(path.join(tmpdir(), "paseo-e2e-home-"));
-  const workDir = await mkdtemp(path.join(tmpdir(), "paseo-e2e-work-"));
+  // On macOS the folder for temporary files is behind a link, and programs tell the real one.
+  const root = await realpath(tmpdir());
+  const paseoHome = await mkdtemp(path.join(root, "paseo-e2e-home-"));
+  const workDir = await mkdtemp(path.join(root, "paseo-e2e-work-"));
   await mkdir(path.join(paseoHome, "agents"));
   return { paseoHome, workDir };
 }
