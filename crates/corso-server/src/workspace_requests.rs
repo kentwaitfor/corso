@@ -28,13 +28,15 @@ use corso_protocol::{
 };
 use corso_system::clock::now;
 use corso_tunnels::Service;
-use corso_workspaces::Cleared;
+use corso_workspaces::{Cleared, Entry};
+use futures_util::future::join_all;
 use indexmap::IndexMap;
 
 use super::Daemon;
 use super::clearing::{self, Lost, Stopped};
 use super::lanes::{Cancel, Ended, Return};
 use super::outbox::Outbox;
+use super::plugin_hooks;
 
 #[derive(Debug, thiserror::Error)]
 enum ArchiveError {
@@ -149,7 +151,7 @@ pub enum Put {
 /// Whether something can stop a workspace from being archived.
 #[derive(Clone)]
 pub enum Warn {
-    /// For a client that does not know about warnings.
+    /// For a client that does not know about warnings. Only a plugin can stop it.
     Never,
     /// Everything that is lost, but not that this agent still works.
     Except(Option<String>),
@@ -212,11 +214,24 @@ pub fn put_away(
             Some(found) => Some(daemon_.workspaces.turn(&found.workspace).await),
             None => None,
         };
-        if let Warn::Except(agent) = warn
-            && !force
-        {
+        if !force {
             let leaving = std::slice::from_ref(&id_);
-            let warnings = warnings_for(&daemon_, &id_, leaving, agent.as_deref()).await;
+            let is_here = |entry: &Entry| entry.workspace.archived_at.is_none();
+            // They can take long, so what we find out ourselves comes later.
+            let by_plugins = match found.as_ref().is_some_and(is_here) {
+                true => tokio::select! {
+                    found = plugin_hooks::archive_warnings(&daemon_, leaving) => found,
+                    () = cancel.wanted() => return Ended::Canceled(now()),
+                },
+                false => vec![],
+            };
+            let mut warnings = match warn {
+                Warn::Except(agent) => {
+                    warnings_for(&daemon_, &id_, leaving, agent.as_deref()).await
+                }
+                Warn::Never => vec![],
+            };
+            warnings.extend(by_plugins);
             if !warnings.is_empty() {
                 return Ended::Away(Put::Blocked(warnings));
             }
@@ -315,6 +330,18 @@ async fn warnings_for(
     warnings_about(daemon, &[id.to_owned()], lost, except).await
 }
 
+/// The same with what plugins say.
+async fn all_warnings_for(
+    daemon: &Daemon,
+    id: &str,
+    leaving: &[String],
+) -> Vec<WorkspaceArchiveWarning> {
+    let by_plugins = plugin_hooks::archive_warnings(daemon, &[id.to_owned()]).await;
+    let mut warnings = warnings_for(daemon, id, leaving, None).await;
+    warnings.extend(by_plugins);
+    warnings
+}
+
 /// What the user should know before these workspaces are archived, if so much is lost with them. It is fine if the
 /// agent `except` still works.
 pub async fn warnings_about(
@@ -395,35 +422,38 @@ pub async fn warnings_about(
 /// One line for a client that shows only that. `None` if there is nothing to warn about.
 pub fn summary(warnings: &[WorkspaceArchiveWarning]) -> Option<String> {
     let (first, more) = warnings.split_first()?;
-    let first = &first.message;
+    let first = match &first.plugin {
+        Some(plugin) => format!("{}: {}", plugin.name, first.message),
+        None => first.message.clone(),
+    };
     Some(match more.len() {
-        0 => first.clone(),
+        0 => first,
         1 => format!("{first} (+1 more warning)"),
         more => format!("{first} (+{more} more warnings)"),
     })
 }
 
 pub async fn inspect(daemon: &Daemon, request: WorkspaceArchiveInspectRequest) -> Answer {
-    let mut results = vec![];
-    let leaving = request.workspace_ids.clone();
-    for id in request.workspace_ids {
+    let leaving = &request.workspace_ids;
+    let results = leaving.iter().map(|id| async move {
         // One that comes back as soon as it is away can be archived again.
-        let queued = daemon.lanes.returned(&id).await == Return::Queued;
-        let error = match daemon.workspaces.find(&id).await {
+        let queued = daemon.lanes.returned(id).await == Return::Queued;
+        let error = match daemon.workspaces.find(id).await {
             None => Some(ArchiveError::Unknown(id.clone())),
             Some(entry) if !entry.active && !queued => Some(ArchiveError::Away),
             Some(_) => None,
         };
         let warnings = match error {
-            None => warnings_for(daemon, &id, &leaving, None).await,
+            None => all_warnings_for(daemon, id, leaving).await,
             Some(_) => vec![],
         };
-        results.push(WorkspaceArchiveInspectResponsePayloadResultsItem {
-            workspace_id: id,
+        WorkspaceArchiveInspectResponsePayloadResultsItem {
+            workspace_id: id.clone(),
             warnings,
             error: error.map(|error| error.to_string()),
-        });
-    }
+        }
+    });
+    let results = join_all(results).await;
     Answer::WorkspaceArchiveInspectResponse(Box::new(WorkspaceArchiveInspectResponse {
         r#type: Default::default(),
         payload: WorkspaceArchiveInspectResponsePayload {
@@ -451,11 +481,13 @@ pub async fn remove_project(
             .iter()
             .map(|one| one.workspace_id.clone())
             .collect();
-        for workspace in &workspaces {
-            let warnings = warnings_for(daemon, &workspace.workspace_id, &leaving, None).await;
+        let checks = leaving
+            .iter()
+            .map(|id| all_warnings_for(daemon, id, &leaving));
+        for (id, warnings) in leaving.iter().zip(join_all(checks).await) {
             if !warnings.is_empty() {
                 blocked.push(ProjectRemoveBlockedWorkspace {
-                    workspace_id: workspace.workspace_id.clone(),
+                    workspace_id: id.clone(),
                     warnings,
                 });
             }

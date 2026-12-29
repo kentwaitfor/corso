@@ -52,6 +52,14 @@ pub enum ToPlugin {
         input: Content,
     },
     Unsubscribe(String),
+    /// Tells the plugin what happens, or asks it about something that is about to happen. It answers like a call.
+    Hook {
+        request: String,
+        name: String,
+        input: Value,
+    },
+    /// Nobody waits for the answer any more.
+    CancelHook(String),
     /// Asks whether this provider can open tunnels. It answers like a call.
     TunnelStatus {
         request: String,
@@ -122,6 +130,8 @@ pub enum FromPlugin {
     OfSubscription(String, OfSubscription),
     /// These settings of its own are not as before.
     SettingsChanged(String),
+    /// It wants to hear of these from now on, and of no others.
+    Hooks(Vec<String>),
     /// It has these from now on, and no others.
     Tunnels(Vec<TunnelOffer>),
     OfTunnel(String, OfTunnel),
@@ -154,6 +164,8 @@ enum Raw {
     },
     #[serde(rename = "settings.changed", rename_all = "camelCase")]
     SettingsChanged { settings_id: String },
+    #[serde(rename = "hooks.changed")]
+    Hooks { hooks: Vec<String> },
     #[serde(rename = "tunnel_providers.changed", rename_all = "camelCase")]
     Tunnels { tunnel_providers: Vec<TunnelOffer> },
     #[serde(rename = "tunnel.event", rename_all = "camelCase")]
@@ -275,6 +287,22 @@ impl From<ToPlugin> for Parcel {
                 parcel.put("input", input);
                 parcel
             }
+            ToPlugin::Hook {
+                request,
+                name,
+                input,
+            } => {
+                let mut parcel = named("hook");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel.message.insert("name".into(), name.into());
+                parcel.message.insert("input".into(), input);
+                parcel
+            }
+            ToPlugin::CancelHook(request) => {
+                let mut parcel = named("hook.cancel");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel
+            }
             ToPlugin::Unsubscribe(id) => {
                 let mut parcel = named("unsubscribe");
                 parcel.message.insert("subscriptionId".into(), id.into());
@@ -382,6 +410,7 @@ impl TryFrom<Parcel> for FromPlugin {
                 error,
             } => Self::OfSubscription(subscription_id, OfSubscription::Over(error)),
             Raw::SettingsChanged { settings_id } => Self::SettingsChanged(settings_id),
+            Raw::Hooks { hooks } => Self::Hooks(hooks),
             Raw::Tunnels { tunnel_providers } => Self::Tunnels(tunnel_providers),
             Raw::TunnelEvent { exposure_id, event } => {
                 Self::OfTunnel(exposure_id, OfTunnel::News(event.into()))

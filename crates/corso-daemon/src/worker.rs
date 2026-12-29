@@ -60,6 +60,8 @@ use crate::older_agents;
 const LIMIT: Duration = Duration::from_secs(10);
 /// How long clients have to take their last messages. Longer than they wait for answers.
 const GOODBYES: Duration = Duration::from_secs(4);
+/// How long plugins may take for what they still heard of. As in Paseo.
+const HOOKS: Duration = Duration::from_secs(5);
 
 pub async fn run(config: Config) -> anyhow::Result<()> {
     let stopping = Stopping::default();
@@ -292,6 +294,10 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         followed.workspaces.follow_repositories(archived).await;
     });
     connections::pushing::follow(Arc::clone(&daemon));
+    connections::plugin_hooks::follow(&daemon).await;
+    let plugins = Arc::clone(&daemon.plugins);
+    let may_answer = move || plugins.has_hook("agent.permission.before");
+    daemon.followers.hold_questions(may_answer);
     let routes = connections::routes(Arc::clone(&daemon));
     let peer = match network {
         Some(Listener::Socket(..)) => Peer::Socket,
@@ -365,8 +371,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         };
         let updates = daemon.installations.updates.stop();
         let tunnels = daemon.tunnels.close_all();
-        let plugins = daemon.plugins.stop();
-        tokio::join!(daemon.agents.close(), terminals, updates, tunnels, plugins);
+        let agents = async {
+            daemon.agents.close().await;
+            // Plugins still hear that the agents are gone.
+            let heard = daemon.plugins.hooks_are_done();
+            if tokio::time::timeout(HOOKS, heard).await.is_err() {
+                tracing::warn!("Plugin lifecycle events did not finish");
+            }
+            daemon.plugins.stop().await;
+        };
+        tokio::join!(agents, terminals, updates, tunnels);
     };
     let ended = tokio::time::timeout(LIMIT, end).await;
     drop((notice, socket));

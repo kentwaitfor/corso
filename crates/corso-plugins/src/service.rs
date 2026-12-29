@@ -7,9 +7,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_config::Settings;
 use corso_events::{Event, EventBus};
-use corso_protocol::{PluginListItem, PluginStatus};
+use corso_protocol::{
+    PluginListItem, PluginStatus, WorkspaceArchiveWarning, WorkspaceArchiveWarningPlugin,
+};
 use corso_tunnels::{TunnelProvider, Tunnels};
 use futures_util::future::join_all;
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
@@ -103,12 +106,16 @@ pub struct Plugins {
     is_blocked: AtomicBool,
     /// The daemon is ending.
     is_over: AtomicBool,
+    /// Each hook that a plugin still works on holds a receiver.
+    hooks: watch::Sender<()>,
     count: AtomicU64,
 }
 
 /// A plugin that runs.
 struct Loaded {
     key: u64,
+    /// As people see it.
+    name: String,
     client: ClientPart,
     /// `None` for one that is only for the app.
     process: Option<(Arc<Plugin>, watch::Receiver<()>)>,
@@ -118,6 +125,30 @@ impl Loaded {
     fn tunnel_providers(&self) -> Vec<Arc<dyn TunnelProvider>> {
         let process = self.process.as_ref();
         process.map_or_else(Vec::new, |(plugin, _)| plugin.tunnel_providers())
+    }
+}
+
+/// What a plugin says before a workspace is archived.
+#[derive(Deserialize)]
+struct Found {
+    message: String,
+    code: Option<String>,
+}
+
+fn archive_check(answer: Content) -> Result<Vec<Found>, String> {
+    #[derive(Deserialize)]
+    struct Checked {
+        warnings: Vec<Found>,
+    }
+    let wrong = |why: &str| format!("workspace.archive.before returned an invalid result ({why})");
+    let Content::Json(answer) = answer else {
+        return Err(wrong("result: expected an object"));
+    };
+    let checked = serde_json::from_value::<Checked>(answer.unwrap_or_default());
+    let found = checked.map_err(|error| wrong(&error.to_string()))?.warnings;
+    match found.iter().any(|one| one.message.trim().is_empty()) {
+        true => Err(wrong("warnings: Expected a message")),
+        false => Ok(found),
     }
 }
 
@@ -162,6 +193,7 @@ impl Plugins {
             ending: Mutex::default(),
             is_blocked: AtomicBool::new(true),
             is_over: AtomicBool::new(false),
+            hooks: watch::Sender::default(),
             count: AtomicU64::new(1),
             setup,
         })
@@ -472,6 +504,78 @@ impl Plugins {
         plugin.subscribe(method, input).await.map_err(not_done)
     }
 
+    /// Whether a plugin wants to hear of this.
+    pub fn has_hook(&self, name: &str) -> bool {
+        !self.with_hook(name).is_empty()
+    }
+
+    fn with_hook(&self, name: &str) -> Vec<(PluginId, Arc<Plugin>)> {
+        let running = lock(&self.running);
+        let processes = running.iter().filter_map(|(id, loaded)| {
+            let (plugin, _) = loaded.process.as_ref()?;
+            plugin
+                .has_hook(name)
+                .then(|| (id.clone(), Arc::clone(plugin)))
+        });
+        processes.collect()
+    }
+
+    /// Tells all plugins that want to hear of it, and does not wait for them. What goes wrong is in their logs.
+    pub fn tell_hook(&self, name: &'static str, event: &Value) {
+        for (id, plugin) in self.with_hook(name) {
+            let works = self.hooks.subscribe();
+            let answer = plugin.hook(name, event.clone());
+            let logs = Arc::clone(&self.logs);
+            tokio::spawn(async move {
+                if let Err(error) = answer.await {
+                    let line = format!("Lifecycle hook {name} failed: {error}");
+                    logs.add(&id, Stream::Stderr, line.as_bytes());
+                }
+                drop(works);
+            });
+        }
+    }
+
+    /// What the user should know before this workspace is archived. All plugins look at the same time.
+    pub async fn archive_warnings(&self, workspace: Value) -> Vec<WorkspaceArchiveWarning> {
+        const NAME: &str = "workspace.archive.before";
+        let event = json!({ "workspace": workspace });
+        let checks = self.with_hook(NAME).into_iter().map(|(id, plugin)| {
+            let running = lock(&self.running);
+            let name = running.get(&id).map(|loaded| loaded.name.clone());
+            let by = WorkspaceArchiveWarningPlugin {
+                name: name.unwrap_or_else(|| id.to_string()),
+                id: id.to_string(),
+            };
+            let answer = plugin.hook(NAME, event.clone());
+            async move {
+                let answer = answer.await.map_err(|error| error.to_string());
+                let found = answer.and_then(archive_check).unwrap_or_else(|error| {
+                    let line = format!("Lifecycle hook {NAME} failed: {error}");
+                    self.logs.add(&id, Stream::Stderr, line.as_bytes());
+                    vec![Found {
+                        message: format!("Couldn't check this workspace: {error}"),
+                        code: Some("check_failed".into()),
+                    }]
+                });
+                let warning = |found: Found| WorkspaceArchiveWarning {
+                    message: found.message,
+                    code: found.code,
+                    params: None,
+                    plugin: Some(by.clone()),
+                };
+                found.into_iter().map(warning).collect::<Vec<_>>()
+            }
+        });
+        let checks: Vec<_> = checks.collect();
+        join_all(checks).await.concat()
+    }
+
+    /// Returns once no plugin works on a hook any more.
+    pub async fn hooks_are_done(&self) {
+        self.hooks.closed().await;
+    }
+
     /// `unknown` is for a plugin that is only for the app.
     fn process_of(&self, id: &PluginId, unknown: NoAnswer) -> Result<Arc<Plugin>, NotDone> {
         let running = lock(&self.running);
@@ -656,8 +760,10 @@ impl Plugins {
             }
             _ => None,
         };
+        let name = compiled.manifest.name;
         Ok(Loaded {
             key,
+            name: name.unwrap_or_else(|| id.to_string()),
             client: ClientPart {
                 id: id.to_string(),
                 hash: hash(&bundle),

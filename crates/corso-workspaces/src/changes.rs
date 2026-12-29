@@ -171,7 +171,9 @@ impl Directory {
         let projects = changed_projects(&known, &next);
         let mut before = known.workspaces.iter();
         let before = before.find(|one| one.workspace_id == id);
-        let since = before.and_then(|one| one.archived_at.clone());
+        let before = before.map(|one| one.archived_at.clone());
+        let is_new = before.is_none();
+        let since = before.flatten();
         self.save(&mut known, next)?;
         let entry = self.entry(&known, &id).ok_or(OpenError::NotFound(path))?;
         let updates = &self.repositories.updates;
@@ -186,6 +188,9 @@ impl Directory {
             updates.publish(Event::Project(project));
         }
         updates.publish(Event::Workspace(id));
+        if is_new {
+            updates.publish(Event::WorkspaceMade(Box::new(entry.workspace.clone())));
+        }
         // Of what Git said before, the answer has only the changed lines, like Paseo's. Lists and updates have the rest.
         Ok(Entry {
             git: None,
@@ -277,8 +282,13 @@ impl Directory {
             }
             self.save(&mut known, next)?;
             self.setups.forget(id);
+            let mut all = known.workspaces.iter();
+            let left = all.find(|one| one.workspace_id == id).cloned();
             drop(known);
             self.publish(Event::Workspace(id.into()));
+            if let Some(left) = left {
+                self.publish(Event::WorkspaceLeft(Box::new(left)));
+            }
         }
         Ok(())
     }

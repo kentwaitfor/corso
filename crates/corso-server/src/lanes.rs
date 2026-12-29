@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 type Done<T> = Shared<BoxFuture<'static, T>>;
 type Back = Result<(), String>;
@@ -23,11 +23,17 @@ pub enum Ended<T> {
 
 /// Tells whoever puts a workspace away to stop at the next good moment.
 #[derive(Debug, Clone, Default)]
-pub struct Cancel(Arc<AtomicBool>);
+pub struct Cancel(Arc<watch::Sender<bool>>);
 
 impl Cancel {
     pub fn is_wanted(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        *self.0.borrow()
+    }
+
+    /// Returns once it is.
+    pub async fn wanted(&self) {
+        // The sender is here, so this cannot fail.
+        let _ = self.0.subscribe().wait_for(|is_wanted| *is_wanted).await;
     }
 }
 
@@ -204,7 +210,7 @@ impl<T: Clone + Send + Sync + 'static> Lanes<T> {
             }
         };
         if let Some(leaving) = behind.as_ref().filter(|_| is_undo) {
-            leaving.cancel.0.store(true, Ordering::Relaxed);
+            leaving.cancel.0.send_replace(true);
         }
         let instead: Arc<OnceLock<Done<Back>>> = Arc::default();
         let (waits_for, other) = (behind.clone(), Arc::clone(&instead));

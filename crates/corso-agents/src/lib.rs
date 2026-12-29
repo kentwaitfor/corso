@@ -655,6 +655,9 @@ impl Agents {
             let mut all = self.live.write().await;
             if !self.closing.load(Ordering::SeqCst) {
                 all.insert(id, Arc::clone(&live));
+                drop(all);
+                let made = live.state.lock().await.agent.clone();
+                self.updates.publish(Event::AgentMade(made));
                 return Ok(live);
             }
         }

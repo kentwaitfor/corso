@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use corso_core::agents::Going;
 use corso_core::agents::letters::Sender;
+use corso_core::workspaces::Workspace;
 use corso_protocol::{CreationSnapshot, TunnelExposure};
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
@@ -32,6 +33,10 @@ pub enum Event {
     Agent(Snapshot),
     /// The same in the form of a saved agent, whose conversation is not open.
     AsSaved(Snapshot),
+    /// This agent is new, and its conversation is open.
+    AgentMade(Snapshot),
+    /// The conversation of this agent is over, until somebody opens it again.
+    AgentClosed(Snapshot),
     /// The agent with this id was deleted.
     Removed {
         agent: String,
@@ -47,6 +52,10 @@ pub enum Event {
     Subagent(Box<SubagentUpdate>),
     /// The workspace with this id was opened or put away, or its repository changed.
     Workspace(String),
+    /// This workspace is new.
+    WorkspaceMade(Box<Workspace>),
+    /// This workspace was put away.
+    WorkspaceLeft(Box<Workspace>),
     /// The workspace with this id is new, and its first agent is about to start. Clients see it as running when they
     /// first hear of it, because it would be among those that are done until then.
     Expects(String),
