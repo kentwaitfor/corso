@@ -4,7 +4,7 @@
 // hosts in `corso-core`.
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { connect, createServer as createTcpServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -357,6 +357,63 @@ test("disabled host configuration and source survive a fresh daemon instance", a
       status: "disabled",
     }),
   ]);
+});
+
+test("server plugins use ordinary remote SDK operations and retain qualified source ownership on B", async () => {
+  const b = await daemon();
+  const a = await daemon();
+  const { paseo, client } = await api(a);
+  await paseo.hosts.add({ connection: `127.0.0.1:${b.port}` });
+  const serverId = (await online(paseo)).hosts[0]!.serverId!;
+  const directory = join(a.workDir, "host-plugin");
+  await mkdir(directory);
+  await writeFile(
+    join(directory, "paseo-plugin.json"),
+    JSON.stringify({
+      id: "connected-host-test",
+      requirements: { paseo: ">=0.14.0" },
+    }),
+  );
+  await writeFile(
+    join(directory, "index.server.ts"),
+    `
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+const operate = defineRpc({ name: "operate", input: z.object({ serverId: z.string(), path: z.string() }), output: z.object({ workspaceId: z.string(), registrationId: z.string(), sourceId: z.string() }) });
+export default function contribute(server) {
+  server.handle(operate, async (input, context) => {
+    const remote = await context.paseo.hosts.client(input.serverId);
+    try {
+      const workspace = await remote.workspaces.create({ source: { kind: "directory", path: input.path }, title: "Plugin remote workspace" });
+      const host = await remote.hosts.add({ connection: "127.0.0.1:1", sourceKey: "plugin-stable", metadata: { team: "plugin" } });
+      return { workspaceId: workspace.id, registrationId: host.registrationId, sourceId: host.source.id };
+    } finally { await remote.dispose(); }
+  });
+  return () => {};
+}`,
+  );
+  await client.patchDaemonConfig({ pluginsEnabled: true });
+  await client.installDirectoryPlugin(directory);
+  const result = await client.invokePluginRpc("connected-host-test", "operate", {
+    serverId,
+    path: b.workDir,
+  });
+  expect(result).toEqual({
+    workspaceId: expect.stringMatching(/^wks_/),
+    registrationId: expect.stringMatching(/^hst_/),
+    sourceId: `route:owner:${a.serverId}:plugin%3Aconnected-host-test`,
+  });
+  const direct = await api(b);
+  expect((await direct.paseo.workspaces.list()).entries).toHaveLength(1);
+  expect((await direct.paseo.hosts.list()).hosts[0]).toMatchObject({
+    source: {
+      id: `route:owner:${a.serverId}:plugin%3Aconnected-host-test`,
+      key: "plugin-stable",
+    },
+    metadata: { team: "plugin" },
+  });
+  await client.removePlugin("connected-host-test");
+  expect((await direct.paseo.workspaces.list()).entries).toHaveLength(1);
 });
 
 test("CLI host commands manage the selected daemon and emit secret-free structured output", async () => {
