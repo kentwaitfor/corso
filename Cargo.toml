@@ -33,3 +33,7 @@ opt-level = 1
 
 [profile.dev.package.corso-terminals]
 opt-level = 1
+
+# Passes on what plugins stream. Paseo has a test of how fast that has to be.
+[profile.dev.package.corso-plugins]
+opt-level = 1

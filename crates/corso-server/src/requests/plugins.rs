@@ -4,14 +4,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use corso_plugins::log_tails::Line;
+use corso_plugins::messages::Content;
 use corso_plugins::process::Stream;
 use corso_plugins::service::NotDone;
 use corso_protocol::*;
 use corso_protocol::{SessionInboundMessage as Request, SessionOutboundMessage as Answer};
 
 use super::{Reply, not_done};
-use crate::Daemon;
 use crate::outbox::Outbox;
+use crate::{Daemon, plugin_calls};
 
 macro_rules! answer {
     ($name:ident, $payload:ident { $($field:ident $(: $value:expr)?),* $(,)? }) => {
@@ -27,7 +28,7 @@ pub async fn answer(
     daemon: &Arc<Daemon>,
     request: Request,
     text: &str,
-    _: &Outbox,
+    outbox: &Outbox,
 ) -> Result<Reply, Request> {
     let plugins = &daemon.plugins;
     let answered = match request {
@@ -130,6 +131,18 @@ pub async fn answer(
                     PluginRemoveResponsePayload { request_id }
                 )
             })
+        }
+        Request::PluginRpcInvokeRequest(mut it) => {
+            let input = Content::Json(it.input.take());
+            let answered = plugin_calls::call(daemon, *it, input, outbox).await;
+            match answered {
+                Ok(None) => return Ok(Reply::Nothing),
+                Ok(Some(answer)) => Ok(answer),
+                Err(why) => Err(why),
+            }
+        }
+        Request::PluginRpcSubscribeRequest(it) => {
+            return Ok(plugin_calls::follow(daemon, *it, text, outbox).await);
         }
         request => return Err(request),
     };

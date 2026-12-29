@@ -66,6 +66,8 @@ pub struct Form {
     pub replacements: bool,
     /// Knows this much about the helpers that providers start.
     pub subagents: SubagentForm,
+    /// Takes answers of plugins that are bytes.
+    pub plugin_bytes: bool,
     /// Follows the setup of one workspace, and gets no other news of that kind.
     pub setups: bool,
     /// Knows that a setup can wait until the user allows it.

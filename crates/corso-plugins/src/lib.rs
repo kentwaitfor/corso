@@ -2,6 +2,7 @@
 //! Those in TypeScript run in Node, on Paseo's own code.
 
 pub mod compiler;
+mod listeners;
 pub mod log_tails;
 pub mod messages;
 pub mod node;
@@ -11,4 +12,5 @@ pub mod running;
 pub mod service;
 pub mod sessions;
 pub mod source;
+pub mod subscriptions;
 pub mod tunnels;

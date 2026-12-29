@@ -16,12 +16,13 @@ use tokio::sync::{mpsc, watch};
 
 use crate::compiler::Compiler;
 use crate::log_tails::{Line, Lines, LogTails};
-use crate::messages::Initialize;
+use crate::messages::{Content, Initialize};
 use crate::node::NodeHost;
 use crate::process::{Launch, Stream};
-use crate::running::{Note, Plugin};
+use crate::running::{NoAnswer, Note, Plugin};
 use crate::sessions::{PluginId, Server};
 use crate::source::Source;
+use crate::subscriptions::Subscription;
 
 /// The plugins that Paseo brings with it. No other plugin can have their names, also where this daemon lacks one.
 const PASEOS: [&str; 21] = [
@@ -110,7 +111,7 @@ struct Loaded {
     key: u64,
     client: ClientPart,
     /// `None` for one that is only for the app.
-    process: Option<(Plugin, watch::Receiver<()>)>,
+    process: Option<(Arc<Plugin>, watch::Receiver<()>)>,
 }
 
 impl Loaded {
@@ -450,6 +451,38 @@ impl Plugins {
         }
     }
 
+    /// Calls something that a plugin offers.
+    pub async fn invoke(&self, id: &str, method: &str, input: Content) -> Result<Content, NotDone> {
+        let id = PluginId::new(id);
+        let unknown = NoAnswer::Unknown(id.clone(), method.into());
+        let plugin = self.process_of(&id, unknown)?;
+        plugin.invoke(method, input).await.map_err(not_done)
+    }
+
+    /// Asks a plugin for news.
+    pub async fn subscribe(
+        &self,
+        id: &str,
+        method: &str,
+        input: Content,
+    ) -> Result<Subscription, NotDone> {
+        let id = PluginId::new(id);
+        let unknown = NoAnswer::UnknownSubscription(id.clone(), method.into());
+        let plugin = self.process_of(&id, unknown)?;
+        plugin.subscribe(method, input).await.map_err(not_done)
+    }
+
+    /// `unknown` is for a plugin that is only for the app.
+    fn process_of(&self, id: &PluginId, unknown: NoAnswer) -> Result<Arc<Plugin>, NotDone> {
+        let running = lock(&self.running);
+        let loaded = running.get(id);
+        let loaded = loaded.ok_or_else(|| NotDone(format!("Plugin is not available: {id}")))?;
+        let process = loaded.process.as_ref();
+        process
+            .map(|(plugin, _)| Arc::clone(plugin))
+            .ok_or_else(|| not_done(unknown))
+    }
+
     fn can_be_taken(&self, id: &PluginId) -> Result<(), NotDone> {
         let why = match id.as_str() {
             "paseo" => format!("Plugin ID \"{id}\" is reserved for Paseo"),
@@ -642,7 +675,7 @@ impl Plugins {
         key: u64,
         folder: &Path,
         launch: Launch,
-    ) -> Result<(Plugin, watch::Receiver<()>), NotDone> {
+    ) -> Result<(Arc<Plugin>, watch::Receiver<()>), NotDone> {
         let settings = self.setup.settings_folder.join(id.as_str());
         let first = Initialize {
             plugin_id: id.to_string(),
@@ -663,6 +696,13 @@ impl Plugins {
                         lines.take(stream, &text, |line| logs.add(&name, stream, line));
                     }
                     Note::Line(stream, text) => logs.add(&name, stream, text.as_bytes()),
+                    Note::Settings(settings) => {
+                        if let Some(own) = own.upgrade() {
+                            let plugin = name.to_string();
+                            let changed = Event::PluginSettings { plugin, settings };
+                            own.setup.updates.publish(changed);
+                        }
+                    }
                     Note::Tunnels => {
                         if let Some(own) = own.upgrade() {
                             own.follow_tunnels(&name, key);
@@ -680,7 +720,7 @@ impl Plugins {
         });
         let server = Arc::clone(&self.setup.server);
         let plugin = Plugin::start(id.clone(), launch, first, server, notes);
-        Ok((plugin.await.map_err(not_done)?, is_over))
+        Ok((Arc::new(plugin.await.map_err(not_done)?), is_over))
     }
 
     /// A plugin has other tunnel providers now.

@@ -118,18 +118,6 @@ impl Outbox {
         wanted.map(changed).map(session).collect()
     }
 
-    pub(super) fn plugin(&self, plugin: &str) -> Vec<DaemonFrame> {
-        let wanted = self
-            .followers(Event::StatusPluginCatalogChanged)
-            .into_iter();
-        let told = wanted.map(|subscription| {
-            let id = subscription.map(|id| ("subscriptionId".into(), id.into()));
-            let fields = [("pluginId".into(), plugin.into())].into_iter().chain(id);
-            server_info::status("plugin_catalog_changed", fields.collect())
-        });
-        told.collect()
-    }
-
     pub(super) fn password(&self, daemon: &Daemon) -> Vec<DaemonFrame> {
         let wanted = self.followers(Event::StatusServerInfo).into_iter();
         wanted

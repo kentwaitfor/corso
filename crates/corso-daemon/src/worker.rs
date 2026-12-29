@@ -1,6 +1,7 @@
 //! The process that does the work: it opens the data folder, listens, and ends in good order.
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -247,6 +248,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         workspaces,
         listen: listen.clone(),
         more_addresses: MoreAddresses::new(bound.is_some()),
+        is_open: false.into(),
         stopping: stopping.clone(),
         pairing: Pairing {
             public_key: keys.public,
@@ -303,12 +305,6 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         stopping.clone(),
     );
     let servers = tokio::spawn(async { tokio::try_join!(strangers, owner) });
-    let own = Arc::clone(&daemon);
-    tokio::spawn(async move {
-        own.plugins.start().await;
-        // The agents of a schedule may need a plugin.
-        connections::schedule_runs::begin(&own);
-    });
     if let Some(own_door) = own_door {
         let routes = agent_door::alone(Arc::clone(&daemon));
         let routes = routes.into_make_service_with_connect_info::<SocketAddr>();
@@ -316,9 +312,17 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             .with_graceful_shutdown(begun(stopping.follow()));
         tokio::spawn(door.into_future());
     }
+    stop_on_signals(stopping.clone())?;
+    tokio::select! {
+        () = daemon.plugins.start() => {
+            // The agents of a schedule may need a plugin.
+            connections::schedule_runs::begin(&daemon);
+            daemon.is_open.store(true, Ordering::SeqCst);
+        }
+        () = begun(stopping.follow()) => {}
+    }
     daemon.more_addresses.follow(&daemon, config.more).await;
     Relay::follow(&daemon)?;
-    stop_on_signals(stopping.clone())?;
     tracing::info!(listen, home = %config.home.display(), "ready");
     Notice::ready(Endpoints {
         listen,

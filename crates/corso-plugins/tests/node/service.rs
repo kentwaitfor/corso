@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use corso_config::Settings;
 use corso_events::{Event, EventBus};
-use corso_plugins::messages::Frame;
+use corso_plugins::messages::{Content, Frame, OfSubscription};
 use corso_plugins::service::{Plugins, Setup};
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
 use corso_protocol::{PluginStatus, TunnelExposureState as State, TunnelProviderAvailability};
@@ -347,4 +347,92 @@ async fn a_plugin_changes_its_tunnel_providers_and_ends_with_a_tunnel_open() {
     };
     let limit = Duration::from_secs(10);
     tokio::time::timeout(limit, settles).await.unwrap();
+}
+
+/// It says how many follow it, and answers bytes with the same bytes.
+const CALLED: &str = r#"
+import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
+import { z } from "zod";
+
+const bytes = z.instanceof(Uint8Array);
+export default (server) => {
+  let followers = 0;
+  server.registerSettings(defineSettings({ id: "looks", scope: "host", version: 1, schema: z.object({ dark: z.boolean().default(true) }) }));
+  server.handle(defineRpc({ name: "echo", input: bytes, output: bytes }), (input) => input);
+  server.handle(defineRpc({ name: "followers", input: z.object({}), output: z.number() }), () => followers);
+  server.handle(defineRpc({ name: "never", input: z.object({}), output: z.null() }), () => new Promise(() => {}));
+  server.handle(defineSubscription({ name: "ticks", input: z.object({}), event: z.union([bytes, z.number()]) }), (_, { push, signal }) => {
+    followers += 1;
+    signal.addEventListener("abort", () => { followers -= 1; });
+    void push(1);
+    void push(new Uint8Array([2]));
+    return () => {};
+  });
+  return () => {};
+};
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_is_called_and_followed_until_it_stops() {
+    let test = Test::new().await;
+    let plugins = &test.plugins;
+    let (tell, mut changed) = mpsc::unbounded_channel();
+    test.updates.listen(move |update| match &**update {
+        Event::PluginSettings { plugin, settings } => {
+            tell.send((plugin.clone(), settings.clone())).is_ok()
+        }
+        _ => true,
+    });
+    let empty = || Content::Json(Some(json!({})));
+    let followers = async || plugins.invoke("small", "followers", empty()).await.unwrap();
+    let count = |count: u8| Content::Json(Some(count.into()));
+    let limit = Duration::from_secs(10);
+    test.install("small", CALLED).await.unwrap();
+
+    let bytes = Content::Bytes(vec![0, 255]);
+    let echo = plugins.invoke("small", "echo", bytes.clone()).await;
+    assert_eq!(echo.unwrap(), bytes);
+    let refused = [
+        ("none", "echo", "Plugin is not available: none"),
+        (
+            "small",
+            "ticks",
+            "Plugin small does not contribute RPC ticks",
+        ),
+    ];
+    for (id, method, why) in refused {
+        let error = plugins.invoke(id, method, empty()).await.unwrap_err();
+        assert_eq!(error.0, why);
+    }
+    let error = plugins.subscribe("small", "echo", empty()).await;
+    let why = "Plugin small does not contribute subscription echo";
+    assert_eq!(error.unwrap_err().0, why);
+
+    let first = plugins.subscribe("small", "ticks", empty()).await.unwrap();
+    let mut second = plugins.subscribe("small", "ticks", empty()).await.unwrap();
+    assert_eq!(followers().await, count(2));
+    drop(first);
+    assert_eq!(followers().await, count(1));
+    assert_eq!(second.next().await, OfSubscription::Event(count(1)));
+    let two = OfSubscription::Event(Content::Bytes(vec![2]));
+    assert_eq!(second.next().await, two);
+
+    let wish = json!({"revision": "missing", "values": {"dark": false}});
+    let wish = Content::Json(Some(wish));
+    let method = "settings.looks.write";
+    plugins.invoke("small", method, wish).await.unwrap();
+    let news = tokio::time::timeout(limit, changed.recv()).await.unwrap();
+    assert_eq!(news, Some(("small".into(), "looks".into())));
+
+    // Whoever waits for the plugin hears at once that it was stopped.
+    let (waits, stopped) = tokio::join!(plugins.invoke("small", "never", empty()), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        plugins.disable("small").await
+    });
+    stopped.unwrap();
+    let why = "Plugin stopped: small";
+    assert_eq!(waits.unwrap_err().0, why);
+    let over = tokio::time::timeout(limit, second.next()).await.unwrap();
+    assert_eq!(over, OfSubscription::Over(Some(why.into())));
 }

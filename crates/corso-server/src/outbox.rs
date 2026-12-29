@@ -36,6 +36,7 @@ mod icons;
 mod labels;
 mod looks;
 mod notices;
+mod plugins;
 mod programs;
 mod setups;
 mod terminals;
@@ -158,6 +159,8 @@ struct Wanted {
     labels: Vec<(String, u64)>,
     /// Dropped when the client wants no more news of a file.
     files: Vec<(String, oneshot::Sender<()>)>,
+    /// The same for news from plugins.
+    plugins: Vec<(String, oneshot::Sender<()>)>,
     /// Lists of terminals.
     terminals: Vec<WantedTerminals>,
     /// The terminals that the client shows.
@@ -243,8 +246,7 @@ impl Outbox {
             return Err(TooLarge { letters });
         }
         let size = text.len();
-        self.put(Waiting::new(text, size, &self.waiting).map(Outgoing::Text))
-            .await;
+        self.put(Waiting::new(text, size, &self.waiting).map(Outgoing::Text));
         Ok(())
     }
 
@@ -257,8 +259,7 @@ impl Outbox {
             tracing::error!(letters = error.letters, "a message is too large");
         })?;
         let size = page.len();
-        self.put(Waiting::new(page, size, &self.waiting).map(Outgoing::Page))
-            .await;
+        self.put(Waiting::new(page, size, &self.waiting).map(Outgoing::Page));
         Ok(())
     }
 
@@ -273,7 +274,7 @@ impl Outbox {
     }
 
     /// `None` stands for a message that is too much for a client that is far behind.
-    async fn put(&self, message: Option<Outgoing>) {
+    fn put(&self, message: Option<Outgoing>) {
         match message {
             Some(message) => {
                 let _ = self.queue.send(message);
@@ -297,8 +298,7 @@ impl Outbox {
             _ => 0,
         };
         let waiting = Waiting::new(Some(message), size, &self.waiting);
-        self.put(waiting.map(|message| Outgoing::Passed(message, done)))
-            .await;
+        self.put(waiting.map(|message| Outgoing::Passed(message, done)));
     }
 
     /// How many bytes the client has not taken yet.
@@ -364,6 +364,7 @@ impl Outbox {
             wanted.hosts.len(),
             wanted.tunnels.len(),
             wanted.files.len(),
+            wanted.plugins.len(),
             wanted.terminals.len(),
             wanted.shown.count(),
             wanted.labels.len(),
@@ -419,6 +420,7 @@ impl Outbox {
         wanted.tunnels.retain(|id| id != subscription);
         wanted.timelines.retain(|(id, _)| id != subscription);
         wanted.files.retain(|(id, _)| id != subscription);
+        wanted.plugins.retain(|(id, _)| id != subscription);
         wanted.terminals.retain(|one| one.id != subscription);
         wanted.shown.leave(|one| one.subscription == subscription);
         wanted.labels.retain(|(id, _)| id != subscription);
@@ -503,6 +505,7 @@ impl Outbox {
             Event::Hosts => self.host_list(daemon),
             Event::Tunnel(tunnel) => self.tunnel(tunnel, daemon).await,
             Event::Plugin(id) => self.plugin(id),
+            Event::PluginSettings { plugin, settings } => self.plugin_settings(plugin, settings),
             Event::Creation(at) => self.creation(at),
             Event::Setup(news) => self.setup(news),
             Event::Program(news) => self.program(news),
