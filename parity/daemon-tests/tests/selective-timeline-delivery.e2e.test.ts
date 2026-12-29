@@ -361,7 +361,7 @@ test("notification timeline items are sent only to clients that advertise suppor
   expect(legacyTimeline.endCursor).toEqual(capableTimeline.endCursor);
 });
 
-test("plugin timeline items are sent only to clients that advertise support (phase 7)", async () => {
+test("plugin timeline items are sent only to clients that advertise support", async () => {
   await daemon.close();
   daemon = await TestDaemon.start({ timelinePlugin: true });
   const capable = await connect({
@@ -789,7 +789,7 @@ test("blocked setup remains readable on mixed-capability sockets sharing a sessi
   expect(oldStatus.snapshot?.detail).toEqual(newStatus.snapshot?.detail);
 });
 
-test("plugin items are gated in provider child streams, child fetches, and rewind replay (phase 7)", async () => {
+test("plugin items are gated in provider child streams, child fetches, and rewind replay", async () => {
   await daemon.close();
   daemon = await TestDaemon.start({ timelinePlugin: true });
   const legacy = await connect({ clientId: "provider-shared", selective: false });

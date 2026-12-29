@@ -15,4 +15,5 @@ pub mod service;
 pub mod sessions;
 pub mod source;
 pub mod subscriptions;
+pub mod timeline;
 pub mod tunnels;

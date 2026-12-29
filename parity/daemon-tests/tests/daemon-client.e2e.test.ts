@@ -310,7 +310,7 @@ test("DaemonClient uploads a >24 MiB multi-photo batch sequentially with support
   }
 }, 60_000);
 
-test("DaemonClient delivers uploaded image attachments to plugin providers without leaking uploadedImage metadata (phase 7)", async () => {
+test("DaemonClient delivers uploaded image attachments to plugin providers without leaking uploadedImage metadata", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "paseo-plugin-img-e2e-"));
   const pluginDir = path.join(root, "plugin");
   const promptLogPath = path.join(root, "received-prompts.jsonl");

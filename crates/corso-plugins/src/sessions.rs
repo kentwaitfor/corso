@@ -31,6 +31,11 @@ impl PluginId {
         self.0.bytes().next().is_some_and(is_small) && self.0.bytes().all(is_fine)
     }
 
+    /// The plugin that has this name as a client.
+    pub fn of_client(client: &str) -> Option<Self> {
+        client.strip_prefix(CLIENT).map(Self::new)
+    }
+
     /// The name that the plugin has as a client.
     pub fn client(&self) -> String {
         format!("{CLIENT}{self}")

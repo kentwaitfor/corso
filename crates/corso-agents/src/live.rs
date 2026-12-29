@@ -113,6 +113,13 @@ struct Stop {
     outcome: watch::Receiver<Option<Result<(), AgentError>>>,
 }
 
+/// Where a row went that somebody added to a conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub seq: u64,
+    pub epoch: String,
+}
+
 /// Told when the follower waits. It goes on when the other end is gone.
 /// How a conversation is after it was opened anew.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2705,27 +2712,33 @@ impl State {
     }
 
     fn record_at(&mut self, item: Item, turn: Option<&str>, at: String) {
+        if let Err(error) = self.add_row(item, turn, at) {
+            tracing::error!(%error, agent = self.agent.id, "a row was lost");
+        }
+    }
+
+    /// Shows an item that is not from the agent's provider, and so belongs to no turn. `rewinds`
+    /// tells whether the one who asks knows of rewinds.
+    pub fn show(&mut self, item: Item, rewinds: bool) -> Result<Shown, AgentError> {
+        let seq = self.add_row(item, None, now())?;
+        let epoch = self.history()?.epoch_for(rewinds);
+        self.let_go();
+        self.agent.updated_at = now_after(&self.agent.updated_at);
+        self.publish_agent();
+        Ok(Shown { seq, epoch })
+    }
+
+    /// Adds a row to the conversation, unless it comes too late. Returns the number of the last row.
+    fn add_row(&mut self, item: Item, turn: Option<&str>, at: String) -> Result<u64, AgentError> {
         let item = item.limited();
         let agent = self.agent.id.clone();
         let provider = self.agent.provider.clone();
         let storage = Arc::clone(&self.storage);
-        let history = match self.history() {
-            Ok(history) => history,
-            Err(error) => {
-                tracing::error!(%error, agent, "a row was lost");
-                return;
-            }
-        };
+        let history = self.history()?;
         if history.is_retired(&item, turn) {
-            return;
+            return Ok(history.next_seq() - 1);
         }
-        let added = match history.append(&provider, item.clone(), turn, &at) {
-            Ok(added) => added,
-            Err(error) => {
-                tracing::error!(%error, agent, "a row was lost");
-                return;
-            }
-        };
+        let added = history.append(&provider, item.clone(), turn, &at)?;
         let (seq, start) = (added.seq, added.entry.seq_start);
         let saved = storage.conversations.add(&agent, &added, &item);
         history.shelved(start, saved.is_ok());
@@ -2740,6 +2753,7 @@ impl State {
             retirements: history.retirements(),
         };
         self.publish_news(turn, at, news);
+        Ok(seq)
     }
 
     /// Shows a message that only the provider has a name for.

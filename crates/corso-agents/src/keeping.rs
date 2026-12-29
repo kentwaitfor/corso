@@ -5,12 +5,13 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use corso_core::agents::news::End;
-use corso_core::agents::{Agent, Visibility, is_full_id, named, patch};
+use corso_core::agents::{Agent, Status, Visibility, is_full_id, named, patch};
+use corso_core::timeline::Item;
 use corso_events::{Event, Snapshot};
 use futures_util::future::join_all;
 use serde_json::{Map, Value};
 
-use super::live::{Away, Live, Refreshed, lock};
+use super::live::{Away, Live, Refreshed, Shown, lock};
 use super::{AgentError, Agents, in_background, now_after};
 
 impl Agents {
@@ -68,6 +69,26 @@ impl Agents {
         drop(state);
         live.saved().await?;
         Ok(notes)
+    }
+
+    /// Puts an item in an agent's conversation that is not from its provider. An agent that is not
+    /// open stays so. Returns when all of it is on the disk.
+    pub async fn show(&self, id: &str, item: Item, rewinds: bool) -> Result<Shown, AgentError> {
+        if !is_full_id(id) {
+            return Err(AgentError::NoIdForItem);
+        }
+        let unknown = || AgentError::UnknownAgent(id.into());
+        let live = self.find(id).await.map_err(|_| unknown())?;
+        let mut state = live.state.lock().await;
+        let agent = &state.agent;
+        let is_away = agent.archived_at.is_some() || agent.visibility == Visibility::Internal;
+        if agent.status() == Status::Closed && is_away {
+            return Err(unknown());
+        }
+        let shown = state.show(item, rewinds)?;
+        drop(state);
+        live.saved().await?;
+        Ok(shown)
     }
 
     /// Gives an agent its first workspace. For the user nothing happened to the agent.
