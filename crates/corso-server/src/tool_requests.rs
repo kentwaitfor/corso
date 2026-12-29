@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use corso_agents::agent_tools::{Failure, OtherAnswer, Outcome, Rules, Tool, Toolbox};
+use corso_agents::agent_tools::{Failure, Found, OtherAnswer, Outcome, Rules, Tool, Toolbox};
 use corso_agents::followers::Follow;
 use corso_agents::{AgentError, When, ambiguous};
+use corso_browser_tools::hosts;
 use corso_core::agents::caller::check_labels;
 use corso_core::agents::following::{Beginning, Following};
 use corso_core::agents::news::{QUEUED, about_waiting};
@@ -18,58 +19,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::given_tools::Given;
-use super::{Daemon, agent_requests, describe_agent};
-
-/// The tools that work so far.
-const READY: [&str; 47] = [
-    "list_hosts",
-    "create_workspace",
-    "list_workspaces",
-    "inspect_workspace",
-    "archive_workspace",
-    "create_agent",
-    "send_agent_prompt",
-    "subscribe_agent",
-    "unsubscribe_agent",
-    "list_agent_subscriptions",
-    "get_agent_status",
-    "list_agents",
-    "cancel_agent",
-    "archive_agent",
-    "kill_agent",
-    "update_agent",
-    "rename_workspace",
-    "update_workspace",
-    "list_workspace_scripts",
-    "start_workspace_script",
-    "stop_workspace_script",
-    "list_terminals",
-    "create_terminal",
-    "kill_terminal",
-    "capture_terminal",
-    "send_terminal_keys",
-    "create_schedule",
-    "create_heartbeat",
-    "delete_heartbeat",
-    "list_schedules",
-    "inspect_schedule",
-    "pause_schedule",
-    "resume_schedule",
-    "delete_schedule",
-    "update_schedule",
-    "schedule_logs",
-    "run_schedule_once",
-    "subscribe_change_request",
-    "unsubscribe_change_request",
-    "get_agent_activity",
-    "set_agent_mode",
-    "list_providers",
-    "list_models",
-    "list_profiles",
-    "inspect_provider",
-    "list_pending_permissions",
-    "respond_to_permission",
-];
+use super::{Daemon, agent_requests, browsers, describe_agent};
 
 pub(super) const NEWS: &str = "You are subscribed to this agent and will be notified when it settles, errors, needs input, or closes while active.";
 pub(super) const NO_NEWS: &str = "You are not subscribed to this agent and will not be notified automatically. Call subscribe_agent if you want lifecycle updates.";
@@ -202,15 +152,14 @@ impl Toolbox for Tools {
     }
 
     fn has(&self, tool: &str) -> bool {
-        let has = READY.contains(&tool) && self.rules.allow(tool);
-        has && (self.caller.is_some() || !FOR_AGENTS.contains(&tool))
+        self.rules.allow(tool) && (self.caller.is_some() || !FOR_AGENTS.contains(&tool))
     }
 
     fn call<'a>(
         &'a self,
         tool: &'a str,
         arguments: Map<String, Value>,
-    ) -> BoxFuture<'a, Result<Value, Failure>> {
+    ) -> BoxFuture<'a, Result<Found, Failure>> {
         Box::pin(async move {
             let outcome = match tool {
                 "list_hosts" => {
@@ -218,10 +167,15 @@ impl Toolbox for Tools {
                     let directory = directory.map_err(|fault| fault.message)?;
                     serde_json::to_value(directory).map_err(|error| error.to_string())
                 }
-                "create_workspace" => return self.new_workspace(read(arguments)?).await,
+                "create_workspace" => {
+                    return self.new_workspace(read(arguments)?).await.map(Found::from);
+                }
                 "list_workspaces" => self.workspaces(read(arguments)?).await,
                 "inspect_workspace" => self.workspace(read(arguments)?).await,
-                "archive_workspace" => return self.put_workspace_away(read(arguments)?).await,
+                "archive_workspace" => {
+                    let gone = self.put_workspace_away(read(arguments)?).await;
+                    return gone.map(Found::from);
+                }
                 "rename_workspace" => self.rename_workspace(read(arguments)?).await,
                 "update_workspace" => self.update_workspace(read(arguments)?).await,
                 "create_agent" => self.create(arguments).await,
@@ -287,9 +241,13 @@ impl Toolbox for Tools {
                 "inspect_provider" => self.inspect(arguments).await,
                 "list_pending_permissions" => Ok(self.permissions().await),
                 "respond_to_permission" => self.respond(read(arguments)?).await,
+                "browser_list_hosts" => return Ok(browsers::shown(hosts(&self.daemon.browsers))),
+                _ if let Some(command) = tool.strip_prefix("browser_") => {
+                    return Ok(self.browse(command, arguments).await?);
+                }
                 _ => Err(format!("This daemon does not have the tool {tool} yet")),
             };
-            outcome.map_err(Failure::from)
+            outcome.map(Found::from).map_err(Failure::from)
         })
     }
 

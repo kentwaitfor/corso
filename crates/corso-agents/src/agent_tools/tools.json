@@ -1,5 +1,577 @@
 [
   {
+    "name": "browser_list_hosts",
+    "title": "List browser hosts",
+    "description": "List connected Paseo browser hosts, including hosts with no tabs. Use a browserHostId from this list to choose where browser_new_tab opens.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "browser_list_tabs",
+    "title": "List browser tabs",
+    "description": "List open Paseo browser tabs for this agent's workspace across connected browser automation hosts. Use returned browserId values with tab-scoped tools.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "browser_new_tab",
+    "title": "Create browser tab",
+    "description": "Open a background browser tab in this agent's workspace. Choose a browserHostId when multiple browser hosts can open tabs. Use the returned browserId for tab commands.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "description": "An HTTP or HTTPS URL. A URL without a scheme uses HTTP.",
+          "type": "string"
+        },
+        "browserHostId": {
+          "description": "Destination ID from browser_list_hosts.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  },
+  {
+    "name": "browser_snapshot",
+    "title": "Snapshot browser page",
+    "description": "Return a model-readable snapshot of a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_click",
+    "title": "Click browser element",
+    "description": "Click an element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "doubleClick": {
+          "type": "boolean"
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "Alt",
+              "Control",
+              "Meta",
+              "Shift"
+            ]
+          }
+        }
+      },
+      "required": [
+        "ref",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_fill",
+    "title": "Fill browser element",
+    "description": "Fill an input-like element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "value": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "value",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_wait",
+    "title": "Wait for browser condition",
+    "description": "Wait until a Paseo browser tab contains text or reaches a URL fragment. Use browserId from browser_new_tab or browser_list_tabs; waits up to 5s by default on the browser host.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 30000
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_type",
+    "title": "Type into browser",
+    "description": "Type text into an element, or into the focused element when ref is omitted. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "text",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_keypress",
+    "title": "Press browser key",
+    "description": "Dispatch a keypress to an element, or to the focused element when ref is omitted. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "key",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_navigate",
+    "title": "Navigate browser",
+    "description": "Navigate a Paseo browser tab to a URL. Use browserId from browser_new_tab or browser_list_tabs; pass an http(s) URL or a scheme-less host URL, which is treated as http.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "url",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_back",
+    "title": "Browser back",
+    "description": "Go back in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_forward",
+    "title": "Browser forward",
+    "description": "Go forward in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_reload",
+    "title": "Browser reload",
+    "description": "Reload a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_screenshot",
+    "title": "Capture browser screenshot",
+    "description": "Capture a PNG screenshot of a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs. Set fullPage to true to capture the full page.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "fullPage": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_upload",
+    "title": "Upload files in browser",
+    "description": "Set workspace files on a file input in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "filePaths": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "filePaths",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_hover",
+    "title": "Hover browser element",
+    "description": "Hover an element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_select",
+    "title": "Select browser option",
+    "description": "Set a select element in a Paseo browser tab to a value. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "value": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "value",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_drag",
+    "title": "Drag browser element",
+    "description": "Drag one element onto another in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sourceRef": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "targetRef": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "sourceRef",
+        "targetRef",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_logs",
+    "title": "Read browser logs",
+    "description": "Read recent console messages and browser performance network entries for a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; maxEntries defaults to 50.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "maxEntries": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 200
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_evaluate",
+    "title": "Evaluate browser JavaScript",
+    "description": "Evaluate a JavaScript function in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; when ref is provided, refs come from the latest browser_snapshot and the resolved element is passed as the first argument.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "function": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "function",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_scroll",
+    "title": "Scroll browser",
+    "description": "Scroll a Paseo browser tab by deltaX/deltaY CSS pixels. Use browserId from browser_new_tab or browser_list_tabs; optional ref comes from the latest browser_snapshot and centers the wheel input over that element.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "deltaX": {
+          "type": "number"
+        },
+        "deltaY": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "browserId",
+        "deltaX",
+        "deltaY"
+      ]
+    }
+  },
+  {
+    "name": "browser_resize",
+    "title": "Resize browser viewport",
+    "description": "Resize a Paseo browser tab's resident webview viewport. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "width": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "browserId",
+        "width",
+        "height"
+      ]
+    }
+  },
+  {
+    "name": "browser_close_tab",
+    "title": "Close browser tab",
+    "description": "Close a Paseo browser tab, remove its resident webview, and unregister it from the browser automation host. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
     "name": "list_hosts",
     "title": "List hosts",
     "description": "Discover this host and registered destination hosts for fleet tools.",

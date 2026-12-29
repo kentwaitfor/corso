@@ -165,6 +165,16 @@ ours  crates/corso-server/src/provider_tools.rs
 ours  crates/corso-server/src/tool_requests.rs
 ours  crates/corso-server/src/workspace_tools.rs
 
+### Browser tools for agents
+paseo packages/protocol/src/browser-automation/
+paseo packages/protocol/src/messages.browser-automation*
+paseo packages/server/src/server/browser-tools/
+paseo packages/server/src/server/config-browser-tools*
+paseo packages/server/src/server/websocket-server.browser-tools*
+ours  crates/corso-agents/src/agent_tools/browsing.rs
+ours  crates/corso-browser-tools/
+ours  crates/corso-server/src/browsers.rs
+
 ### Rules for all providers
 paseo packages/server/src/executable-resolution/
 paseo packages/server/src/server/agent/agent-sdk-*
@@ -1464,14 +1474,9 @@ paseo packages/desktop/src/features/auto-updater*
 paseo packages/protocol/src/release-track*
 paseo packages/server/src/server/session/daemon/
 
-### Browser tools for agents
+### Automation of the browser pane
 paseo packages/app/src/desktop/browser/automation/
 paseo packages/desktop/src/features/browser-automation/
-paseo packages/protocol/src/browser-automation/
-paseo packages/protocol/src/messages.browser-automation*
-paseo packages/server/src/server/browser-tools/
-paseo packages/server/src/server/config-browser-tools*
-paseo packages/server/src/server/websocket-server.browser-tools*
 
 ### Usage of accounts
 note The meters that read saved sign-ins of Anthropic and OpenAI are left out for good.

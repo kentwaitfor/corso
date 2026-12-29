@@ -132,6 +132,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         )),
         plugins,
         tunnel_tickets: Default::default(),
+        browsers: Default::default(),
         updates,
         screens: Screens::default(),
         // Nobody listens there.
@@ -189,7 +190,7 @@ impl Client {
         let request = serde_json::from_value(request).unwrap();
         let session = &self.outbox.session;
         let working = session.load.begin(session, &request);
-        let left = requests::subscribe(request, "", &self.outbox, working).await;
+        let left = requests::subscribe(daemon, request, "", &self.outbox, working).await;
         assert!(left.is_none());
         loop {
             match self.inbox.queue.recv().await.unwrap() {

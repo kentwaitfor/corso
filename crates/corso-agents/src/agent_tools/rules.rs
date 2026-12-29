@@ -2,6 +2,8 @@
 
 use serde_json::{Map, Value};
 
+use super::browsing;
+
 /// The tools that watch pull requests.
 const WATCHES: [&str; 2] = ["subscribe_change_request", "unsubscribe_change_request"];
 
@@ -26,12 +28,13 @@ pub struct Rules {
     of_agents: bool,
     schedules: bool,
     watches: bool,
+    pages: bool,
     /// Whether agents have tools of others, such as plugins.
     of_others: bool,
     without: Vec<String>,
 }
 
-/// The switches for all agents. They are on unless the user turned them off.
+/// The switches for all agents. All but one are on unless the user turned them off.
 #[derive(Debug, Clone, Copy)]
 pub struct Switches {
     /// Whether agents get the tools.
@@ -42,6 +45,8 @@ pub struct Switches {
     pub schedules: bool,
     /// The tools that watch pull requests.
     pub watches: bool,
+    /// The tools that use web pages in an app. They are off unless the user turned them on.
+    pub pages: bool,
     /// Whether the tools can be reached.
     pub are_served: bool,
 }
@@ -56,6 +61,7 @@ impl Switches {
             of_agents: is("tools/groups/orchestration") != Some(false),
             schedules: is("tools/groups/schedules") != Some(false),
             watches: is("tools/groups/changeRequests") != Some(false),
+            pages: is("tools/groups/browser").or(is("browserTools/enabled")) == Some(true),
             are_served,
         }
     }
@@ -71,6 +77,8 @@ impl Rules {
                 of_agents: switches.of_agents,
                 schedules: switches.schedules,
                 watches: switches.watches,
+                // The user has no workspace that a tab could be in.
+                pages: false,
                 of_others: false,
                 without: vec![],
             };
@@ -85,6 +93,7 @@ impl Rules {
             of_agents: is_on && switches.of_agents,
             schedules: is_on && switches.schedules,
             watches: is_on && switches.watches,
+            pages: is_on && switches.pages,
             of_others: is_on,
             without: without.map(str::to_owned).collect(),
         }
@@ -92,7 +101,7 @@ impl Rules {
 
     /// Whether there is any tool at all.
     pub fn is_on(&self) -> bool {
-        self.of_agents || self.schedules || self.watches
+        self.of_agents || self.schedules || self.watches || self.pages
     }
 
     /// Whether this agent gets tools, even if every kind of the daemon's own is off.
@@ -115,6 +124,8 @@ impl Rules {
             self.watches
         } else if SCHEDULES.contains(&tool) {
             self.schedules
+        } else if browsing::is_one(tool) {
+            self.pages
         } else {
             self.of_agents
         };
@@ -163,6 +174,19 @@ mod tests {
                 .collect();
             let all = json!({ "tools": { "groups": off } });
             assert!(!read(all, caller).is_on());
+        }
+
+        let on = json!({ "tools": { "groups": { "browser": true } } });
+        let older = json!({ "browserTools": { "enabled": true } });
+        for on in [on, older] {
+            assert!(read(on.clone(), agent).allow("browser_click"));
+            assert!(!read(on, None).allow("browser_click"));
+        }
+        let off = json!({
+            "tools": { "groups": { "browser": false } }, "browserTools": { "enabled": true },
+        });
+        for off in [json!({}), off] {
+            assert!(!read(off, agent).allow("browser_click"));
         }
 
         let some = json!({

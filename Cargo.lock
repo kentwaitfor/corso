@@ -356,6 +356,19 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-browser-tools"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-protocol",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "tokio",
  "uuid",
 ]
 
@@ -664,6 +677,7 @@ dependencies = [
  "base64 0.23.1",
  "bcrypt",
  "corso-agents",
+ "corso-browser-tools",
  "corso-code-hosts",
  "corso-config",
  "corso-core",

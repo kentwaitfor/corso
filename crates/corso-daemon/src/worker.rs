@@ -239,6 +239,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             scripts: Scripts::new(Arc::clone(&updates)),
             tunnels,
             tunnel_tickets: Default::default(),
+            browsers: Default::default(),
             agents,
             followers,
             icons: Icons::new(&config.home),

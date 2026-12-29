@@ -33,10 +33,10 @@ pub fn shown(settings: &Settings) -> serde_json::Result<MutableDaemonConfig> {
             "orchestration": tools.of_agents,
             "changeRequests": tools.watches,
             "schedules": tools.schedules,
-            "browser": false,
+            "browser": tools.pages,
         } },
         "mcp": { "enabled": tools.are_served, "injectIntoAgents": tools.are_on },
-        "browserTools": { "enabled": false },
+        "browserTools": { "enabled": tools.pages },
         "usage": { "enabled": false },
     });
     shown.extend(fixed.as_object().cloned().unwrap_or_default());

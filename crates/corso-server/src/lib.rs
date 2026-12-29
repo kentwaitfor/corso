@@ -6,6 +6,7 @@ pub mod agent_hooks;
 mod agent_making;
 mod agent_requests;
 mod archives;
+mod browsers;
 mod change_requests;
 mod clearing;
 mod config_requests;
@@ -148,6 +149,7 @@ use corso_agents::catalogs::Known;
 use corso_agents::followers::Followers;
 use corso_agents::installations::Installations;
 use corso_agents::schedules::Schedules;
+use corso_browser_tools::Broker;
 use corso_code_hosts::CodeHosts;
 use corso_code_hosts::watches::Watches;
 use corso_config::Settings;
@@ -225,6 +227,8 @@ pub struct Daemon {
     /// Lets the plugins change what is about to be made.
     pub changes: Arc<Changes>,
     pub tunnel_tickets: TunnelTickets,
+    /// The apps that let agents use web pages.
+    pub browsers: Arc<Broker>,
     pub updates: Arc<EventBus>,
     pub screens: Screens,
     pub pushes: Pushes,
@@ -726,6 +730,11 @@ async fn serve(
         },
     };
     let (outbox, mut inbox) = Outbox::new(&daemon.updates, Arc::clone(&session), form);
+    if let Some(browser) = able.and_then(|able| able.browser_host.as_ref())
+        && outbox.form.old.is_some()
+    {
+        browsers::register_old(daemon, browser, &outbox);
+    }
     let ways = Ways::new(&outbox);
     let _screen = daemon.screens.open(&outbox);
     let mut receiving = Receiving::default();
@@ -983,7 +992,9 @@ async fn read(
     }
     let working = load.begin(&outbox.session, &request);
     let stops_with_client = matches!(request, SessionInboundMessage::WaitForFinishRequest(_));
-    if let Some((task, working)) = requests::subscribe(request, &text, outbox, working).await {
+    if let Some((task, working)) =
+        requests::subscribe(daemon, request, &text, outbox, working).await
+    {
         let (daemon, outbox) = (Arc::clone(daemon), outbox.clone());
         // A client can wait for an agent for hours, so the daemon's stop does not wait for that.
         let counted = (!stops_with_client).then(|| works.subscribe());

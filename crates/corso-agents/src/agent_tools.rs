@@ -2,6 +2,7 @@
 //! its own, so nothing is kept between two of them.
 
 mod arguments;
+mod browsing;
 pub mod creation;
 pub mod keys;
 mod rules;
@@ -55,6 +56,27 @@ pub type Arguments = Map<String, Value>;
 /// What a tool found out, or what the agent did wrong.
 pub type Outcome = Result<Value, String>;
 
+/// What a tool found out, for the model and for programs.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Found {
+    pub facts: Value,
+    /// What the model reads. `None` if it reads the facts.
+    pub said: Option<Said>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Said {
+    pub text: String,
+    /// A picture in PNG, as Base64.
+    pub picture: Option<String>,
+}
+
+impl From<Value> for Found {
+    fn from(facts: Value) -> Self {
+        Self { facts, said: None }
+    }
+}
+
 /// Why a tool did not work.
 #[derive(Debug, Default, PartialEq)]
 pub struct Failure {
@@ -100,7 +122,7 @@ pub trait Toolbox: Sync {
         &'a self,
         tool: &'a str,
         arguments: Map<String, Value>,
-    ) -> BoxFuture<'a, Result<Value, Failure>>;
+    ) -> BoxFuture<'a, Result<Found, Failure>>;
 
     /// The same on another daemon. Only the tools that work across daemons come here.
     fn call_on<'a>(

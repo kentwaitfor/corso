@@ -102,7 +102,7 @@ impl Client {
         let request: Request = serde_json::from_value(request).unwrap();
         tokio::spawn(async move {
             let working = outbox.session.load.begin(&outbox.session, &request);
-            let left = requests::subscribe(request, &text, &outbox, working).await;
+            let left = requests::subscribe(&daemon, request, &text, &outbox, working).await;
             if let Some((request, _working)) = left {
                 requests::answer(&daemon, request, &text, &outbox).await;
             }
