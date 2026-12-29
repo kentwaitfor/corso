@@ -49,7 +49,9 @@ mod parcels;
 mod password_requests;
 pub mod phones;
 mod pieces;
+mod plugin_calls;
 mod plugin_door;
+mod plugin_frames;
 mod program_requests;
 mod project_requests;
 mod projectless;
@@ -98,6 +100,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -229,6 +232,8 @@ pub struct Daemon {
     /// The address that clients reach.
     pub listen: String,
     pub more_addresses: MoreAddresses,
+    /// Whether clients are let in. They are not while the plugins start.
+    pub is_open: AtomicBool,
     pub stopping: Stopping,
     pub pairing: Pairing,
     pub relay: Relay,
@@ -276,7 +281,7 @@ async fn open(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let stopping = daemon.stopping.follow();
-    if stopping.borrow().is_some() {
+    if stopping.borrow().is_some() || !daemon.is_open.load(Ordering::SeqCst) {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     // The password can change from here on.
@@ -700,6 +705,7 @@ async fn serve(
         replays: names_it("terminal_chunked_replay"),
         setups: names_it("workspace_setup_observation"),
         blocked_setups: names_it("workspace_setup_blocked"),
+        plugin_bytes: names_it("plugin_binary_payloads"),
         rewinds: says(|able| able.timeline_rewind_operations),
         replacements: says(|able| able.timeline_replacement_invalidation),
         steers: names_it("agent_active_turn_behaviors"),
@@ -765,6 +771,10 @@ async fn serve(
                             }
                         }
                         Ok(Some(Message::Binary(bytes))) => {
+                            if let Some(call) = plugin_frames::call(&bytes) {
+                                plugin_calls::take(daemon, call, &outbox, &works);
+                                continue;
+                            }
                             if !outbox.session.rights().has(Permission::WorkspaceWrite) {
                                 continue;
                             }
@@ -798,7 +808,10 @@ async fn serve(
                     silence = Silence { until: silence.until + LAST_CHANCE, noticed: true };
                 }
                 goodbye = cut.comes(Some(&outbox.session.id)) => break Some(goodbye),
-                Ok(()) = arrivals.changed() => ways.revoke().await,
+                Ok(()) = arrivals.changed() => {
+                    outbox.revoke_plugins();
+                    ways.revoke().await;
+                }
                 // It would get a goodbye only after everything that it did not take.
                 () = inbox.behind.notified() => {
                     tracing::warn!(client = &*outbox.session.client, "a slow client is cut off");

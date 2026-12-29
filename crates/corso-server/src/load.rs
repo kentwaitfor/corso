@@ -165,6 +165,8 @@ pub struct Working {
     load: Load,
     session: Arc<Session>,
     kind: &'static str,
+    /// The plugin and what was asked of it. All such requests have the same kind.
+    plugin: Option<(String, String)>,
     since: Instant,
     number: u64,
     at_start: usize,
@@ -240,6 +242,15 @@ impl Load {
             session: Arc::clone(session),
             kind,
             since: Instant::now(),
+            plugin: match request {
+                Request::PluginRpcInvokeRequest(it) => {
+                    Some((it.plugin_id.clone(), it.method.clone()))
+                }
+                Request::PluginRpcSubscribeRequest(it) => {
+                    Some((it.plugin_id.clone(), it.method.clone()))
+                }
+                _ => None,
+            },
             number,
             at_start,
             all_at_start,
@@ -268,6 +279,8 @@ impl Drop for Working {
                 module = SERVER,
                 shared = ?self.session.mark,
                 requestType = self.kind,
+                pluginId = self.plugin.as_ref().map(|(plugin, _)| &**plugin),
+                method = self.plugin.as_ref().map(|(_, method)| &**method),
                 durationMs = rounded(took),
                 inflightRequests = done.peak,
                 inflightAtStart = self.at_start,

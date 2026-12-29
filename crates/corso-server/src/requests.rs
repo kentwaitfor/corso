@@ -275,7 +275,7 @@ fn broken(text: &str, error: &AgentError) -> DaemonFrame {
     not_done(text, &error.to_string())
 }
 
-fn not_done(text: &str, error: &str) -> DaemonFrame {
+pub fn not_done(text: &str, error: &str) -> DaemonFrame {
     failed(text, "handler_error", format!("Request failed: {error}"))
 }
 

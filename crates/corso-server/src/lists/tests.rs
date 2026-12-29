@@ -149,6 +149,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
             Some(Default::default()),
         ),
         listen: String::new(),
+        is_open: true.into(),
         stopping: Stopping::default(),
         pairing: Pairing {
             public_key: PublicKey("key".into()),

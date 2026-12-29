@@ -44,6 +44,14 @@ pub enum ToPlugin {
         method: String,
         input: Content,
     },
+    /// Asks for news, which come under the name that the daemon gives here. It answers like a call.
+    Subscribe {
+        request: String,
+        subscription: String,
+        method: String,
+        input: Content,
+    },
+    Unsubscribe(String),
     /// Asks whether this provider can open tunnels. It answers like a call.
     TunnelStatus {
         request: String,
@@ -85,6 +93,14 @@ pub struct TunnelOffer {
     pub docs: Option<String>,
 }
 
+/// What comes of a subscription.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OfSubscription {
+    Event(Content),
+    /// Nothing more comes. This has what went wrong.
+    Over(Option<String>),
+}
+
 /// What became of a tunnel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OfTunnel {
@@ -103,6 +119,9 @@ pub enum FromPlugin {
         request: String,
         answer: Result<Content, String>,
     },
+    OfSubscription(String, OfSubscription),
+    /// These settings of its own are not as before.
+    SettingsChanged(String),
     /// It has these from now on, and no others.
     Tunnels(Vec<TunnelOffer>),
     OfTunnel(String, OfTunnel),
@@ -126,6 +145,15 @@ enum Raw {
     Result { request_id: String },
     #[serde(rename = "error", rename_all = "camelCase")]
     Error { request_id: String, error: String },
+    #[serde(rename = "subscription.event", rename_all = "camelCase")]
+    SubscriptionEvent { subscription_id: String },
+    #[serde(rename = "subscription.closed", rename_all = "camelCase")]
+    SubscriptionClosed {
+        subscription_id: String,
+        error: Option<String>,
+    },
+    #[serde(rename = "settings.changed", rename_all = "camelCase")]
+    SettingsChanged { settings_id: String },
     #[serde(rename = "tunnel_providers.changed", rename_all = "camelCase")]
     Tunnels { tunnel_providers: Vec<TunnelOffer> },
     #[serde(rename = "tunnel.event", rename_all = "camelCase")]
@@ -233,6 +261,25 @@ impl From<ToPlugin> for Parcel {
                 parcel.put("input", input);
                 parcel
             }
+            ToPlugin::Subscribe {
+                request,
+                subscription,
+                method,
+                input,
+            } => {
+                let mut parcel = named("subscribe");
+                parcel.message.insert("requestId".into(), request.into());
+                let subscription = subscription.into();
+                parcel.message.insert("subscriptionId".into(), subscription);
+                parcel.message.insert("method".into(), method.into());
+                parcel.put("input", input);
+                parcel
+            }
+            ToPlugin::Unsubscribe(id) => {
+                let mut parcel = named("unsubscribe");
+                parcel.message.insert("subscriptionId".into(), id.into());
+                parcel
+            }
             ToPlugin::TunnelStatus { request, provider } => {
                 let mut parcel = named("tunnel.status");
                 parcel.message.insert("requestId".into(), request.into());
@@ -308,6 +355,9 @@ impl TryFrom<Parcel> for FromPlugin {
 
     fn try_from(mut parcel: Parcel) -> Result<Self, Unreadable> {
         let (output, data) = (parcel.take("output"), parcel.take("data"));
+        // The event of a tunnel is always JSON, and is read with the rest.
+        let is_pushed = parcel.message.get("type") == Some(&"subscription.event".into());
+        let pushed = is_pushed.then(|| parcel.take("event"));
         if let Some(bytes) = parcel.bytes {
             return Err(Unreadable(format!("no bytes belong in {}", bytes.field)));
         }
@@ -323,6 +373,15 @@ impl TryFrom<Parcel> for FromPlugin {
                 request: request_id,
                 answer: Err(error),
             },
+            Raw::SubscriptionEvent { subscription_id } => {
+                let event = pushed.unwrap_or(Content::Json(None));
+                Self::OfSubscription(subscription_id, OfSubscription::Event(event))
+            }
+            Raw::SubscriptionClosed {
+                subscription_id,
+                error,
+            } => Self::OfSubscription(subscription_id, OfSubscription::Over(error)),
+            Raw::SettingsChanged { settings_id } => Self::SettingsChanged(settings_id),
             Raw::Tunnels { tunnel_providers } => Self::Tunnels(tunnel_providers),
             Raw::TunnelEvent { exposure_id, event } => {
                 Self::OfTunnel(exposure_id, OfTunnel::News(event.into()))

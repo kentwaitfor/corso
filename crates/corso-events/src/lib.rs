@@ -102,6 +102,11 @@ pub enum Event {
     Tunnel(Box<TunnelExposure>),
     /// The plugin with this name was added, started, stopped or removed.
     Plugin(String),
+    /// These settings that a plugin keeps are not as before.
+    PluginSettings {
+        plugin: String,
+        settings: String,
+    },
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.

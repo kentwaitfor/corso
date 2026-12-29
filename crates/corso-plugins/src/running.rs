@@ -9,10 +9,14 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::messages::{Content, Frame, FromPlugin, Initialize, Ready, ToPlugin, TunnelOffer};
+use crate::listeners::Listeners;
+use crate::messages::{
+    Content, Frame, FromPlugin, Initialize, OfSubscription, OfTunnel, Ready, ToPlugin, TunnelOffer,
+};
 use crate::process::{Launch, News, Process, Stream};
 use crate::sessions::{NotAttached, PluginId, Server};
-use crate::tunnels::{Door, OpenTunnels};
+use crate::subscriptions::Subscription;
+use crate::tunnels::Door;
 use corso_tunnels::TunnelProvider;
 
 /// How long a plugin has to get ready, and to answer a call.
@@ -43,10 +47,15 @@ pub enum NotStarted {
 pub enum NoAnswer {
     #[error("Plugin {0} does not contribute RPC {1}")]
     Unknown(PluginId, String),
+    #[error("Plugin {0} does not contribute subscription {1}")]
+    UnknownSubscription(PluginId, String),
     #[error("Plugin RPC timed out: {0}.{1}")]
     TooSlow(PluginId, String),
     #[error("Plugin process exited: {0}")]
     Ended(PluginId),
+    /// The daemon stopped it.
+    #[error("Plugin stopped: {0}")]
+    Stopped(PluginId),
     /// What the plugin itself says.
     #[error("{0}")]
     Failed(String),
@@ -61,6 +70,8 @@ pub enum Note {
     Line(Stream, String),
     /// It has other tunnel providers than before.
     Tunnels,
+    /// These settings of its own are not as before.
+    Settings(String),
     /// Always the last one.
     Ended,
 }
@@ -74,7 +85,8 @@ pub struct Plugin {
     process: Arc<Process>,
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
-    open_tunnels: Arc<OpenTunnels>,
+    open_tunnels: Arc<Listeners<OfTunnel>>,
+    subscriptions: Arc<Listeners<OfSubscription>>,
 }
 
 impl Plugin {
@@ -97,6 +109,7 @@ impl Plugin {
             calls: Arc::default(),
             offers: Arc::default(),
             open_tunnels: Arc::default(),
+            subscriptions: Arc::default(),
         };
         let ready = async {
             keeper.attach()?;
@@ -110,6 +123,7 @@ impl Plugin {
                 let calls = Arc::clone(&keeper.calls);
                 let offers = Arc::clone(&keeper.offers);
                 let open_tunnels = Arc::clone(&keeper.open_tunnels);
+                let subscriptions = Arc::clone(&keeper.subscriptions);
                 tokio::spawn(keeper.keep(news));
                 Ok(Self {
                     id,
@@ -118,6 +132,7 @@ impl Plugin {
                     calls,
                     offers,
                     open_tunnels,
+                    subscriptions,
                 })
             }
             Err(error) => {
@@ -162,13 +177,50 @@ impl Plugin {
         offers.map(|offer| door.provider(offer)).collect()
     }
 
-    /// Returns once it has ended, by itself or by force.
+    /// Asks for the news of this name. They end when what this returns is dropped.
+    pub async fn subscribe(&self, method: &str, input: Content) -> Result<Subscription, NoAnswer> {
+        if !self.ready.subscriptions.iter().any(|known| known == method) {
+            return Err(NoAnswer::UnknownSubscription(
+                self.id.clone(),
+                method.into(),
+            ));
+        }
+        let name = self.calls.name();
+        let news = self.subscriptions.add(&name);
+        let news = news.ok_or_else(|| NoAnswer::Ended(self.id.clone()))?;
+        let subscription = Subscription::new(news, Arc::downgrade(&self.process));
+        let ask = |request| ToPlugin::Subscribe {
+            request,
+            subscription: name,
+            method: method.into(),
+            input,
+        };
+        let answer = self
+            .calls
+            .ask(&self.id, &self.process, method, ask, |_| None);
+        match answer.await {
+            Ok(_) => Ok(subscription),
+            Err(error) => {
+                // The plugin may still begin with it if it was only too slow.
+                if !matches!(error, NoAnswer::TooSlow(..)) {
+                    subscription.forget();
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Returns once it has ended, by itself or by force. Whoever waits for something from it learns that at once.
     pub async fn stop(&self) {
+        let why = NoAnswer::Stopped(self.id.clone());
+        self.subscriptions
+            .end(|| OfSubscription::Over(Some(why.to_string())));
+        self.calls.end(&why);
         self.process.stop().await;
     }
 }
 
-type Answer = Result<Content, String>;
+type Answer = Result<Content, NoAnswer>;
 
 /// The calls that wait for an answer.
 #[derive(Debug, Default)]
@@ -198,7 +250,7 @@ impl Calls {
             return Err(NoAnswer::Failed(error.to_string()));
         }
         match timeout(LIMIT, answer).await {
-            Ok(Ok(answer)) => answer.map_err(NoAnswer::Failed),
+            Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err(NoAnswer::Ended(plugin.clone())),
             Err(_) => {
                 self.take(&request);
@@ -210,8 +262,19 @@ impl Calls {
         }
     }
 
+    fn end(&self, why: &NoAnswer) {
+        for waits in self.waiting().take().into_iter().flatten() {
+            let _ = waits.1.send(Err(why.clone()));
+        }
+    }
+
+    /// One that no other call or subscription has.
+    fn name(&self) -> String {
+        self.count.fetch_add(1, Ordering::Relaxed).to_string()
+    }
+
     fn begin(&self) -> (String, oneshot::Receiver<Answer>) {
-        let request = self.count.fetch_add(1, Ordering::Relaxed).to_string();
+        let request = self.name();
         let (answer, waits) = oneshot::channel();
         if let Some(waiting) = &mut *self.waiting() {
             waiting.insert(request.clone(), answer);
@@ -247,7 +310,8 @@ struct Keeper {
     notes: mpsc::UnboundedSender<Note>,
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
-    open_tunnels: Arc<OpenTunnels>,
+    open_tunnels: Arc<Listeners<OfTunnel>>,
+    subscriptions: Arc<Listeners<OfSubscription>>,
 }
 
 impl Keeper {
@@ -304,14 +368,19 @@ impl Keeper {
                 News::Said(FromPlugin::Ready(mut ready)) => {
                     self.offer(std::mem::take(&mut ready.tunnels));
                     self.open_tunnels.begin();
+                    self.subscriptions.begin();
                     *self.calls.waiting() = Some(HashMap::new());
                     return Ok(ready);
                 }
                 News::Said(FromPlugin::Fatal(error)) => return Err(NotStarted::Refused(error)),
                 News::Said(FromPlugin::Frame(frame)) => self.pass(frame),
                 News::Said(FromPlugin::CloseConnection) => self.plugin_closed(),
+                News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
                 News::Said(
-                    FromPlugin::Answer { .. } | FromPlugin::Tunnels(_) | FromPlugin::OfTunnel(..),
+                    FromPlugin::OfSubscription(..)
+                    | FromPlugin::Answer { .. }
+                    | FromPlugin::Tunnels(_)
+                    | FromPlugin::OfTunnel(..),
                 ) => {}
                 News::Unreadable(error) => {
                     return Err(NotStarted::Unreadable(self.id.clone(), error));
@@ -329,7 +398,7 @@ impl Keeper {
             match news {
                 News::Said(FromPlugin::Answer { request, answer }) => {
                     if let Some(waits) = self.calls.take(&request) {
-                        let _ = waits.send(answer);
+                        let _ = waits.send(answer.map_err(NoAnswer::Failed));
                     }
                 }
                 News::Said(FromPlugin::Frame(frame)) => {
@@ -343,7 +412,11 @@ impl Keeper {
                     self.offer(offers);
                     self.note(Note::Tunnels);
                 }
-                News::Said(FromPlugin::OfTunnel(id, what)) => self.open_tunnels.hear(&id, what),
+                News::Said(FromPlugin::OfTunnel(id, what)) => self.open_tunnels.tell(&id, what),
+                News::Said(FromPlugin::OfSubscription(id, what)) => {
+                    self.subscriptions.tell(&id, what);
+                }
+                News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
                 News::Said(FromPlugin::Ready(_) | FromPlugin::Fatal(_)) => {}
                 News::Unreadable(error) => {
                     let id = &self.id;
@@ -359,8 +432,12 @@ impl Keeper {
                 News::Ended => break,
             }
         }
-        *self.calls.waiting() = None;
-        self.open_tunnels.end();
+        let why = NoAnswer::Ended(self.id.clone());
+        self.calls.end(&why);
+        self.open_tunnels
+            .end(|| OfTunnel::Gone(Some(why.to_string())));
+        self.subscriptions
+            .end(|| OfSubscription::Over(Some(why.to_string())));
         self.leave().await;
         self.note(Note::Ended);
     }

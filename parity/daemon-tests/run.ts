@@ -29,15 +29,17 @@ async function copyCodex(folder: string): Promise<void> {
   }
 }
 
-/** The result of each test, by file and title. */
-async function run(program: string | undefined, folder: string, names: string[]): Promise<Map<string, Outcome>> {
-  const file = path.join(folder, `${program ? "daemon" : "original"}.json`);
+type Results = Map<string, Outcome>;
+
+/** The result of each test, by file and title. `project` is one of those in vitest.config.ts. */
+async function run(project: string, program: string | undefined, folder: string, names: string[]): Promise<Results> {
+  const file = path.join(folder, `${program ? "daemon" : "original"}-${project}.json`);
   const vitest = path.join(HERE, "node_modules", "vitest", "vitest.mjs");
   const { PARITY_DAEMON: _, ...env } = process.env;
   const codex = path.join(folder, "codex");
   // On a Mac, nothing that the tests start can reach the internet, or the user's own Paseo and provider sign-ins.
   const sandbox = process.platform === "darwin" ? [path.join(HERE, "sandbox.mjs"), process.execPath] : [];
-  const args = [...sandbox, vitest, "run", "--configLoader=runner", "--reporter=./report.ts", ...names];
+  const args = [...sandbox, vitest, "run", "--configLoader=runner", "--reporter=./report.ts", "--passWithNoTests", "--project", project, ...names];
   const child = spawn(process.execPath, args, {
     cwd: HERE,
     env: { ...env, PARITY_REPORT: file, ...(existsSync(codex) && { PARITY_CODEX: codex }), ...(program && { PARITY_DAEMON: program }) },
@@ -49,9 +51,7 @@ async function run(program: string | undefined, folder: string, names: string[])
   if (!existsSync(file)) throw new Error(`Vitest did not run:\n${errors}`);
 
   const report = JSON.parse(await readFile(file, "utf8")) as Outcome[];
-  const results = new Map(report.map((outcome) => [outcome.test, outcome]));
-  if (results.size === 0) throw new Error(`No test ran:\n${errors}`);
-  return results;
+  return new Map(report.map((outcome) => [outcome.test, outcome]));
 }
 
 function print(label: string, test: string, why: string[]): void {
@@ -85,14 +85,17 @@ async function main(): Promise<void> {
   const folder = await mkdtemp(path.join(os.tmpdir(), "paseo-daemon-tests-results-"));
   try {
     await copyCodex(folder);
-    const [original, other] = await Promise.all([
-      run(undefined, folder, positionals),
-      program ? run(program, folder, positionals) : undefined,
-    ]);
-    const good = [report("Original", original, true)];
+    const daemons = program ? [undefined, program] : [undefined];
+    const [original, other] = await Promise.all(daemons.map((it) => run("usual", it, folder, positionals)));
+    // Tests of speed have the machine for themselves.
+    for (const [index, daemon] of daemons.entries()) {
+      for (const result of await run("speed", daemon, folder, positionals)) [original!, other!][index]!.set(...result);
+    }
+    if (original!.size === 0) throw new Error("No test ran");
+    const good = [report("Original", original!, true)];
     if (program && other) {
       good.push(report(path.basename(program), other, false));
-      const missing = [...original.keys()].filter((test) => !other.has(test));
+      const missing = [...original!.keys()].filter((test) => !other.has(test));
       for (const test of missing) console.log(`  DID NOT RUN ${test}`);
       good.push(missing.length === 0);
     }
