@@ -289,6 +289,17 @@ const TUNNELS: &str = r#"
     };
 "#;
 
+/// With one thread, the installation begins before anything that the switch leaves for later.
+#[tokio::test]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_runs_that_is_installed_right_after_plugins_are_turned_on() {
+    let test = Test::new().await;
+    test.switch(false).await;
+    test.switch(true).await;
+    assert_eq!(test.install("small", GOOD).await, Ok(PluginStatus::Running));
+    test.plugins.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Node program, which the check plugin-host installs"]
 async fn a_plugin_changes_its_tunnel_providers_and_ends_with_a_tunnel_open() {
