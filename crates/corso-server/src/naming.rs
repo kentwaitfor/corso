@@ -55,6 +55,12 @@ pub fn after(
 }
 
 impl Namer {
+    /// How many pictures came with the first message.
+    pub fn with_pictures(mut self, count: usize) -> Self {
+        self.beginning.pictures = count;
+        self
+    }
+
     /// Finds a title for a workspace.
     pub fn name(self, workspace: &Workspace) {
         let (id, cwd) = (workspace.workspace_id.clone(), workspace.cwd.clone());

@@ -14,6 +14,7 @@ use corso_core::workspaces::setup::{Setup, Stage, Stream};
 use corso_events::{Event, EventBus, SetupProgress};
 use corso_git as git;
 use corso_git::UnreadNote;
+use corso_system::preparing::{NewCommand, Preparing, Purpose, TerminalSource};
 use corso_system::shell::{self, Heard};
 use corso_system::starting;
 use corso_terminal_host::terminals::{FIRST_OUTPUT, Failed, Terminals, Wish};
@@ -192,6 +193,7 @@ pub struct Tools<'a> {
     pub setups: &'a Setups,
     pub configs: &'a ProjectConfigs,
     pub terminals: &'a Terminals,
+    pub preparing: &'a dyn Preparing,
 }
 
 /// The worktree that is prepared.
@@ -283,10 +285,26 @@ impl Work<'_> {
         line: &str,
         variables: &BTreeMap<String, String>,
     ) -> Result<(), String> {
+        let new = NewCommand {
+            workspace_id: Some(self.workspace.workspace_id.clone()),
+            cwd: self.workspace.cwd.clone(),
+            purpose: Purpose::Setup,
+            command: line.to_owned(),
+            env: variables.clone(),
+        };
+        let preparing = self.tools.preparing;
+        let prepared = tokio::select! {
+            prepared = preparing.command(new) => prepared,
+            () = self.turn.stopped() => {
+                return Err(format!("Worktree setup canceled before: {line}"));
+            }
+        };
+        let prepared =
+            prepared.map_err(|why| format!("Worktree setup command refused: {line}\n{why}"))?;
         self.setup.begin(line, &self.workspace.cwd);
         self.show();
         let began = Instant::now();
-        let mut running = match shell::start(line, &self.workspace.cwd, variables) {
+        let mut running = match shell::start(line, &self.workspace.cwd, &prepared) {
             Ok(running) => running,
             Err(why) => {
                 self.setup.write(Stream::Errors, &why);
@@ -339,6 +357,8 @@ impl Work<'_> {
             command: None,
             palette: None,
             size: None,
+            source: TerminalSource::Worktree,
+            input: Some(command.to_owned()),
         };
         // No client owns its colors.
         let terminal = terminals.open(wish, Uuid::nil()).await?.opened.id;

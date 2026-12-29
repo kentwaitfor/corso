@@ -9,8 +9,10 @@ use corso_core::workspaces::Workspace;
 use corso_git as git;
 use corso_git::{Loss, NotRemoved};
 use corso_system::files::real_path;
+use corso_system::preparing::{NewCommand, Preparing, Purpose, Variables};
 use corso_system::project_command::{self, End};
 use corso_workspaces::{Cleared, Own, own};
+use tokio::time::timeout;
 
 use super::Daemon;
 use super::lanes::Cancel;
@@ -94,15 +96,15 @@ pub async fn clear_worktree(
         Ok(Some((own.root.clone(), Cleared::Left(why))))
     };
     if Path::new(&own.root).exists() {
-        let mut folders: Vec<&str> = vec![];
+        let mut one_each: Vec<&Workspace> = vec![];
         for workspace in leaving {
-            if !folders.contains(&&*workspace.cwd) {
-                folders.push(&workspace.cwd);
+            if !one_each.iter().any(|one| one.cwd == workspace.cwd) {
+                one_each.push(workspace);
             }
         }
-        for cwd in folders {
+        for workspace in one_each {
             // Paseo does this also if another workspace still works there.
-            if let Some(why) = tear_down(daemon, cwd, own, cancel).await? {
+            if let Some(why) = tear_down(daemon, workspace, own, cancel).await? {
                 return left(why);
             }
         }
@@ -124,11 +126,12 @@ pub async fn clear_worktree(
 /// one of them failed.
 async fn tear_down(
     daemon: &Daemon,
-    cwd: &str,
+    workspace: &Workspace,
     own: &Own,
     cancel: &Cancel,
 ) -> Result<Option<String>, Stopped> {
     let Own { root, repository } = own;
+    let cwd = &*workspace.cwd;
     if daemon.workspaces.is_untrusted(root).await {
         return Ok(None);
     }
@@ -156,11 +159,30 @@ async fn tear_down(
     let note = git::note_of(root).await.unwrap_or_default();
     let port = note["runtime"]["worktreePort"].as_u64();
     variables.extend(port.map(|port| ("PASEO_WORKTREE_PORT", port.to_string())));
+    let variables = variables.into_iter();
+    let variables: Variables = variables
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
     let limit = teardown_limit(&config);
     let begun = Instant::now();
     for command in commands {
-        let rest = limit.saturating_sub(begun.elapsed());
-        let why = match project_command::run(&command, cwd, &variables, rest).await {
+        let rest = || limit.saturating_sub(begun.elapsed());
+        let new = NewCommand {
+            workspace_id: Some(workspace.workspace_id.clone()),
+            cwd: cwd.to_owned(),
+            purpose: Purpose::Teardown,
+            command: command.clone(),
+            env: variables.clone(),
+        };
+        let end = match timeout(rest(), daemon.changes.command(new)).await {
+            Ok(Ok(prepared)) => project_command::run(&command, cwd, &prepared, rest()).await,
+            Ok(Err(why)) => {
+                let why = format!("Worktree teardown command refused: {command}\n{why}");
+                return Ok(Some(why));
+            }
+            Err(_) => End::TookTooLong,
+        };
+        let why = match end {
             End::Ended { code: Some(0), .. } => continue,
             End::Ended { errors, .. } => errors,
             End::TookTooLong => format!("Timed out after {}s", limit.as_secs_f64()),

@@ -19,6 +19,7 @@ mod patch;
 pub mod provenance;
 mod push;
 mod refs;
+mod request;
 mod stashes;
 mod status;
 mod turns;
@@ -45,6 +46,7 @@ pub use refs::{
     BadStart, Base, BaseBranch, Basis, Compared, From, Named, OtherBase, Refs, Start, Update,
     is_apart,
 };
+pub use request::{ChangeRequestFacts, CheckoutRef, RequestKind, WorktreeRequest};
 pub use stashes::{Maker, Stash};
 pub use status::{Status, Tracking, Upstream};
 pub use turns::{Limits, Turn, Turns, Urgency};

@@ -14,6 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::child::ProcessGroup;
 use super::launch;
+use crate::preparing::{NewCommand, Preparing, Purpose, Variables};
 use crate::starting::Start;
 
 /// How long a project's own program for ports may take.
@@ -35,6 +36,9 @@ pub struct Place<'a> {
 /// The texts are Paseo's, because clients show them.
 #[derive(Debug, thiserror::Error)]
 pub enum NoPort {
+    /// Somebody does not want it to run.
+    #[error("Service port script '{program}' refused: {why}")]
+    Refused { program: String, why: String },
     #[error("Service port script '{program}' failed: {why}")]
     Failed { program: String, why: String },
     #[error("Service port script '{0}' must print exactly one TCP port")]
@@ -53,13 +57,11 @@ pub async fn find(
     source: &PortSource,
     place: Place<'_>,
     unavailable: &HashSet<Port>,
+    preparing: &dyn Preparing,
 ) -> Result<Port, NoPort> {
     let port = match source {
         PortSource::Program(program) => {
-            let printed = ask(program, place).await.map_err(|why| NoPort::Failed {
-                program: program.clone(),
-                why,
-            })?;
+            let printed = ask(program, place, preparing).await?;
             let program = program.clone();
             let printed = printed.trim().to_owned();
             if printed.is_empty() || !printed.bytes().all(|one| one.is_ascii_digit()) {
@@ -98,16 +100,45 @@ async fn free_in(range: &RangeInclusive<u16>, unavailable: &HashSet<Port>) -> Re
 }
 
 /// Runs the project's own program and returns what it printed.
-async fn ask(program: &str, place: Place<'_>) -> Result<String, String> {
+async fn ask(asked: &str, place: Place<'_>, preparing: &dyn Preparing) -> Result<String, NoPort> {
     let branch = place.branch.unwrap_or_default();
+    let variables = [
+        ("PASEO_SCRIPTNAME", place.service),
+        ("PASEO_WORKSPACE_ID", place.workspace),
+        ("PASEO_BRANCH_NAME", branch),
+        ("PASEO_WORKTREE_PATH", place.folder),
+    ];
+    let variables = variables.map(|(name, value)| (name.to_owned(), value.to_owned()));
+    let prepared = preparing.command(NewCommand {
+        workspace_id: Some(place.workspace.to_owned()),
+        cwd: place.folder.to_owned(),
+        purpose: Purpose::Port,
+        command: asked.to_owned(),
+        env: variables.into(),
+    });
+    let prepared = prepared.await.map_err(|why| NoPort::Refused {
+        program: asked.to_owned(),
+        why,
+    })?;
     let arguments = [place.service, place.workspace, branch, place.folder];
+    let (program, arguments) = prepared.launch(asked, &arguments);
+    let printed = run(&program, &arguments, place.folder, &prepared.variables).await;
+    printed.map_err(|why| NoPort::Failed {
+        program: asked.to_owned(),
+        why,
+    })
+}
+
+async fn run(
+    program: &str,
+    arguments: &[String],
+    folder: &str,
+    variables: &Variables,
+) -> Result<String, String> {
     let mut child = launch::command(program)
         .args(arguments)
-        .current_dir(place.folder)
-        .env("PASEO_SCRIPTNAME", place.service)
-        .env("PASEO_WORKSPACE_ID", place.workspace)
-        .env("PASEO_BRANCH_NAME", branch)
-        .env("PASEO_WORKTREE_PATH", place.folder)
+        .current_dir(folder)
+        .envs(variables)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -188,6 +219,7 @@ mod tests {
 
     use super::*;
     use crate::files::{TestFolder, real_path};
+    use crate::preparing::AsItIs;
 
     fn port_of(listener: &TcpListener) -> u16 {
         listener.local_addr().unwrap().port()
@@ -210,7 +242,7 @@ mod tests {
         let source = PortSource::Program("./port".into());
         let unavailable = unavailable.iter().map(|port| Port(*port)).collect();
         loop {
-            let found = find(&source, place, &unavailable).await;
+            let found = find(&source, place, &unavailable, &AsItIs).await;
             let found = found.map_err(|error| error.to_string().replace(place.folder, "FOLDER"));
             // A program that another test starts can hold the new file open for a moment, and Linux then refuses to run
             // it. Nobody writes to it any more, so this ends.
@@ -250,13 +282,13 @@ mod tests {
             branch: None,
             folder: "/",
         };
-        let any = find(&PortSource::Any, place, &HashSet::new()).await;
+        let any = find(&PortSource::Any, place, &HashSet::new(), &AsItIs).await;
         assert!(any.unwrap().real().is_some());
         let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let taken = (port_of(&taken), taken).0;
         let range = PortSource::Range(taken..=taken);
         let reserved = HashSet::from([Port(taken.into())]);
-        let none = find(&range, place, &reserved).await.unwrap_err();
+        let none = find(&range, place, &reserved, &AsItIs).await.unwrap_err();
         assert_eq!(
             none.to_string(),
             format!("No available service port in configured range {taken}-{taken}")

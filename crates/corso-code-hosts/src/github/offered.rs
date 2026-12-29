@@ -143,6 +143,7 @@ impl Found {
                 keeps_name: false,
             }),
             has_branch: true,
+            host: HostKind::GitHub,
         })
     }
 }

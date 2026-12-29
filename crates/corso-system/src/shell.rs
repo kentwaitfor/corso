@@ -1,6 +1,5 @@
 //! Runs the commands that a project has for its worktrees, and tells what they write while they run.
 
-use std::collections::BTreeMap;
 use std::io;
 use std::process::Stdio;
 use std::time::Duration;
@@ -13,6 +12,7 @@ use tokio::time::Instant;
 
 use super::child::ProcessGroup;
 use super::launch;
+use crate::preparing::Prepared;
 use crate::starting::Start;
 
 /// How long a command has to end by itself after it was asked to.
@@ -63,15 +63,12 @@ impl<R: AsyncRead + Unpin> Pipe<R> {
 }
 
 /// Starts a command line in `folder`. An error says what Paseo says then.
-pub fn start(
-    line: &str,
-    folder: &str,
-    variables: &BTreeMap<String, String>,
-) -> Result<Running, String> {
-    let mut child = launch::command("bash")
-        .args(["-c", line])
+pub fn start(line: &str, folder: &str, prepared: &Prepared) -> Result<Running, String> {
+    let (program, arguments) = prepared.launch("bash", &["-c", line]);
+    let mut child = launch::command(&program)
+        .args(arguments)
         .current_dir(folder)
-        .envs(variables)
+        .envs(&prepared.variables)
         // Bash would run this file first.
         .env_remove("BASH_ENV")
         .stdin(Stdio::null())
@@ -80,8 +77,8 @@ pub fn start(
         .process_group(0)
         .start()
         .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => "spawn bash ENOENT".to_owned(),
-            io::ErrorKind::PermissionDenied => "spawn bash EACCES".to_owned(),
+            io::ErrorKind::NotFound => format!("spawn {program} ENOENT"),
+            io::ErrorKind::PermissionDenied => format!("spawn {program} EACCES"),
             _ => error.to_string(),
         })?;
     let leader = child.id().and_then(|id| Pid::from_raw(id.cast_signed()));
@@ -134,11 +131,12 @@ impl Running {
 mod tests {
     use super::*;
     use crate::files::TestFolder;
+    use crate::preparing::Variables;
 
     async fn all(line: &str, folder: &TestFolder) -> (String, String, Option<i32>) {
-        let variables = [("NAME".to_owned(), "value".to_owned())].into();
+        let variables = Variables::from([("NAME".to_owned(), "value".to_owned())]);
         let folder = folder.0.to_string_lossy();
-        let mut running = start(line, &folder, &variables).unwrap();
+        let mut running = start(line, &folder, &variables.into()).unwrap();
         let (mut output, mut errors) = (String::new(), String::new());
         loop {
             match running.next().await {
@@ -160,7 +158,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_without_its_folder_does_not_start() {
-        let refused = start("true", "/no/such/folder", &BTreeMap::new());
+        let refused = start("true", "/no/such/folder", &Prepared::default());
         assert_eq!(refused.err().as_deref(), Some("spawn bash ENOENT"));
     }
 
@@ -170,7 +168,7 @@ mod tests {
         // The second one does not listen.
         let line = "sleep 60 & (trap '' TERM; echo ready; while :; do sleep 0.05; done)";
         let path = folder.0.to_string_lossy();
-        let mut running = start(line, &path, &BTreeMap::new()).unwrap();
+        let mut running = start(line, &path, &Prepared::default()).unwrap();
         let ready = Heard::Wrote(Stream::Output, "ready\n".into());
         assert_eq!(running.next().await, ready);
         running.stop().await;

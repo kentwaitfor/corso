@@ -2,6 +2,7 @@
 
 use super::Source;
 use super::provenance::repository_in;
+use crate::remotes::HostKind;
 
 /// What a pull request says about its branch, and where Git finds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,8 @@ pub struct Offered {
     pub fork: Option<Fork>,
     /// The host has a branch with them. After it was deleted, there are only the commits.
     pub has_branch: bool,
+    /// The kind of code host that has it.
+    pub host: HostKind,
     /// For the user, who did not say yet whether to trust it. That of a fork is never trusted.
     pub untrusted: Option<Source>,
 }
@@ -117,6 +120,7 @@ mod tests {
                 keeps_name: false,
             }),
             has_branch: true,
+            host: HostKind::GitHub,
             untrusted: Source::of_pull_request("github", 7, "ann/app"),
         }
     }

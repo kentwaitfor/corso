@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use corso_core::git::Lines;
 use corso_core::workspaces::setup::Stage;
@@ -62,6 +62,8 @@ pub struct Directory {
     archiving: StdMutex<HashMap<String, String>>,
     turns: worktrees::Turns,
     looks: missing::Looks,
+    /// Is asked about new worktrees.
+    changing: OnceLock<Arc<dyn git::Changing>>,
 }
 
 /// A workspace with its project, as they are now.
@@ -170,6 +172,7 @@ impl Directory {
             archiving: StdMutex::default(),
             turns: worktrees::Turns::default(),
             looks: missing::Looks::default(),
+            changing: OnceLock::new(),
         })
     }
 

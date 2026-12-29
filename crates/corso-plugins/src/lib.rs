@@ -2,6 +2,7 @@
 //! Those in TypeScript run in Node, on Paseo's own code.
 
 pub mod compiler;
+mod hook_rules;
 mod listeners;
 pub mod log_tails;
 pub mod messages;

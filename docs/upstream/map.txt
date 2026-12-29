@@ -405,6 +405,7 @@ ours  crates/corso-server/src/describe/scripts.rs
 ours  crates/corso-server/src/outbox/setups.rs
 ours  crates/corso-server/src/script_requests.rs
 ours  crates/corso-server/src/setup_requests.rs
+ours  crates/corso-system/src/preparing.rs
 ours  crates/corso-system/src/project_command.rs
 ours  crates/corso-system/src/service_ports.rs
 ours  crates/corso-system/src/shell.rs

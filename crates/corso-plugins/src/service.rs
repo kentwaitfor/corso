@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
 
 use crate::compiler::Compiler;
+use crate::hook_rules::{accept, worktree_path};
 use crate::log_tails::{Line, Lines, LogTails};
 use crate::messages::{Content, Initialize};
 use crate::node::NodeHost;
@@ -534,6 +535,42 @@ impl Plugins {
                 drop(works);
             });
         }
+    }
+
+    /// Lets all plugins that want to change this, one after another. An error says which plugin was against it.
+    pub async fn before(&self, name: &'static str, mut request: Value) -> Result<Value, String> {
+        for (id, plugin) in self.with_hook(name) {
+            let failed = |why: String| format!("Plugin {id} {name} failed: {why}");
+            let answer = plugin.hook(name, request.clone()).await;
+            let answer = match answer.map_err(|error| failed(error.to_string()))? {
+                Content::Json(answer) => answer.unwrap_or_default(),
+                Content::Bytes(_) => Value::Null,
+            };
+            request = accept(name, &request, answer).map_err(failed)?;
+            if name == "worktree.create.before" {
+                let text = |field: &str| request[field].as_str().unwrap_or_default().to_owned();
+                let (asked, repository) = (text("path"), text("repoRoot"));
+                let home = std::env::home_dir();
+                let path = worktree_path(&asked, &repository, home.as_deref()).map_err(failed)?;
+                request["path"] = path.into();
+            }
+        }
+        Ok(request)
+    }
+
+    /// Waits until the plugins whose ids fit did what they do with this, one after another.
+    pub async fn wait(
+        &self,
+        name: &'static str,
+        event: &Value,
+        fits: impl Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let plugins = self.with_hook(name).into_iter();
+        for (id, plugin) in plugins.filter(|(id, _)| fits(&id.to_string())) {
+            let done = plugin.hook(name, event.clone()).await;
+            done.map_err(|error| format!("Plugin {id} {name} failed: {error}"))?;
+        }
+        Ok(())
     }
 
     /// What the user should know before this workspace is archived. All plugins look at the same time.

@@ -50,8 +50,8 @@ pub use fetching::fetch;
 pub use files::rename_file;
 pub use lines::changed_lines;
 pub use making::{
-    Again, Made, NotMade, Tip, is_made, made_worktrees, main_checkout, make, make_again, remotes,
-    set_base, undo,
+    Again, Changing, Fresh, Made, Moment, NotMade, Tip, is_made, made_worktrees, main_checkout,
+    make, make_again, remotes, set_base, undo,
 };
 pub use merging::{Merge, merge_from, merge_into};
 pub use notes::{UnreadNote, change as change_note, noted};

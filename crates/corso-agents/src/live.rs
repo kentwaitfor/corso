@@ -42,6 +42,7 @@ use super::{
     is_command, journal, now_after, together,
 };
 use crate::catalogs::Catalogs;
+use crate::changing::Changer;
 use crate::followers::Seen;
 
 pub use rewind::RewindError;
@@ -71,6 +72,7 @@ pub struct Live {
     lane: Mutex<()>,
     /// For [`Live::provider`].
     catalogs: Arc<Catalogs>,
+    changer: Changer,
     /// The provider's conversation, while it is open.
     handle: StdMutex<Option<Arc<dyn Handle>>>,
     /// The number of the last conversation that was opened.
@@ -222,6 +224,7 @@ impl Live {
         agent: Snapshot,
         history: Option<Conversation>,
         catalogs: Arc<Catalogs>,
+        changer: Changer,
         storage: Arc<Storage>,
         updates: Arc<EventBus>,
     ) -> Self {
@@ -257,6 +260,7 @@ impl Live {
             order: Mutex::default(),
             lane: Mutex::default(),
             catalogs,
+            changer,
             handle: StdMutex::default(),
             conversation: AtomicU64::default(),
             stays: AtomicBool::default(),
@@ -360,6 +364,23 @@ impl Live {
         let mut agent: Agent = self.state.lock().await.agent.clone().into();
         let in_turn = matches!(what, Opens::InTurn);
         let forgets_error = matches!(what, Opens::Closed) && agent.status() == Status::Closed;
+        let is_first = agent.session.id.is_empty();
+        let title = match is_first {
+            true => {
+                let title = self
+                    .changer
+                    .change_again(&self.catalogs, &mut agent)
+                    .await?;
+                let known = &mut self.state.lock().await.agent;
+                known.provider.clone_from(&agent.provider);
+                known.title.clone_from(&agent.title);
+                known.metadata.clone_from(&agent.metadata);
+                known.config.clone_from(&agent.config);
+                known.variables.clone_from(&agent.variables);
+                title
+            }
+            false => agent.title_to_open().map(str::to_owned),
+        };
         let provider = self
             .catalogs
             .provider(&agent.provider)
@@ -381,7 +402,6 @@ impl Live {
                 .clone_from(&model);
             agent.config.model = model;
         }
-        let title = agent.title_to_open().map(str::to_owned);
         let waiting = self.state.lock().await.unanswered();
         let opening = Opening {
             waiting,
@@ -424,6 +444,10 @@ impl Live {
             state.publish_agent();
         }
         state.tell_of_opening(&*provider);
+        if is_first {
+            let made = state.agent.clone();
+            state.updates.publish(Event::AgentMade(made));
+        }
         self.connect(Arc::clone(&handle), events);
         Ok(handle)
     }

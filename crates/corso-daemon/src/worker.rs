@@ -28,6 +28,7 @@ use corso_server::far_watch::RemoteLookout;
 use corso_server::lifecycle::{Notice, Stopping, TerminalFate, begun};
 use corso_server::machines::KnownMachines;
 use corso_server::phones::PushService;
+use corso_server::plugin_changes::Changes;
 use corso_server::pushes::Pushes;
 use corso_server::skill_folders::SkillFolders;
 use corso_server::skills::Skills;
@@ -199,8 +200,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let built_in = built_in.collect();
     let tunnels = Arc::new(Tunnels::new(tunnels, Arc::clone(&updates)));
     let settings = Arc::new(config.settings);
-    let daemon = Arc::new_cyclic(|daemon| Daemon {
-        plugins: Plugins::new(Setup {
+    let daemon = Arc::new_cyclic(|daemon| {
+        let plugins = Plugins::new(Setup {
             version: PASEO_VERSION.into(),
             user_home: config.user_home.clone(),
             settings_folder: config.home.join("plugin-settings"),
@@ -209,57 +210,65 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             server: Arc::new(PluginDoor(Weak::clone(daemon))),
             updates: Arc::clone(&updates),
             tunnels: Arc::clone(&tunnels),
-        }),
-        terminals,
-        agent_hooks,
-        skills: Skills::new(SkillFolders::new(&config.user_home)),
-        scripts: Scripts::new(Arc::clone(&updates)),
-        tunnels,
-        tunnel_tickets: Default::default(),
-        agents,
-        followers,
-        icons: Icons::new(&config.home),
-        installations: Arc::new(Installations::new(Arc::clone(&updates))),
-        home: config.home.clone(),
-        code_hosts,
-        watches,
-        schedules,
-        creations: Creations::new(config.home.join("creations"), Arc::clone(&updates)),
-        lists: Lists::default(),
-        sessions: Sessions::new(Arc::clone(&updates)),
-        hosts: ConnectedHosts::load(
-            &config.home,
-            config.user_home.clone(),
-            &identity.server_id,
-            &identity.host_name,
-            machine_keys.clone(),
-            Arc::clone(&updates),
-        ),
-        machines: KnownMachines::new(machine_keys, machine_file, known_machines),
-        updates,
-        screens: Screens::default(),
-        pushes: Pushes::load(&config.home, push_service),
-        downloads: Downloads::default(),
-        lanes: connections::Lanes::default(),
-        diffs: Arc::default(),
-        identity,
-        passwords,
-        agent_keys,
-        settings,
-        providers: Box::new(make),
-        workspaces,
-        listen: listen.clone(),
-        more_addresses: MoreAddresses::new(bound.is_some()),
-        is_open: false.into(),
-        stopping: stopping.clone(),
-        pairing: Pairing {
-            public_key: keys.public,
-            relay: config.relay.public.clone(),
-        },
-        relay: Relay::new(config.relay, keys.keys),
-        web_app: WebApp {
-            folder: config.web_app,
-        },
+        });
+        let changes = Arc::new(Changes::new(Arc::clone(&plugins)));
+        terminals.prepare_with(Arc::clone(&changes) as _);
+        workspaces.change_with(Arc::clone(&changes) as _);
+        agents.change_with(Arc::clone(&changes) as _);
+        Daemon {
+            plugins,
+            changes,
+            terminals,
+            agent_hooks,
+            skills: Skills::new(SkillFolders::new(&config.user_home)),
+            scripts: Scripts::new(Arc::clone(&updates)),
+            tunnels,
+            tunnel_tickets: Default::default(),
+            agents,
+            followers,
+            icons: Icons::new(&config.home),
+            installations: Arc::new(Installations::new(Arc::clone(&updates))),
+            home: config.home.clone(),
+            code_hosts,
+            watches,
+            schedules,
+            creations: Creations::new(config.home.join("creations"), Arc::clone(&updates)),
+            lists: Lists::default(),
+            sessions: Sessions::new(Arc::clone(&updates)),
+            hosts: ConnectedHosts::load(
+                &config.home,
+                config.user_home.clone(),
+                &identity.server_id,
+                &identity.host_name,
+                machine_keys.clone(),
+                Arc::clone(&updates),
+            ),
+            machines: KnownMachines::new(machine_keys, machine_file, known_machines),
+            updates,
+            screens: Screens::default(),
+            pushes: Pushes::load(&config.home, push_service),
+            downloads: Downloads::default(),
+            lanes: connections::Lanes::default(),
+            diffs: Arc::default(),
+            identity,
+            passwords,
+            agent_keys,
+            settings,
+            providers: Box::new(make),
+            workspaces,
+            listen: listen.clone(),
+            more_addresses: MoreAddresses::new(bound.is_some()),
+            is_open: false.into(),
+            stopping: stopping.clone(),
+            pairing: Pairing {
+                public_key: keys.public,
+                relay: config.relay.public.clone(),
+            },
+            relay: Relay::new(config.relay, keys.keys),
+            web_app: WebApp {
+                folder: config.web_app,
+            },
+        }
     });
     // It can be another one since the last time.
     daemon.machines.follow(&daemon.passwords);

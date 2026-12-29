@@ -2,6 +2,7 @@
 
 use corso_agents::agent_tools::{Outcome, keys};
 use corso_core::workspaces::Wishes;
+use corso_system::preparing::TerminalSource;
 use corso_terminal_host::terminals::{Shown, Wish};
 use corso_terminals::Id;
 use serde::Deserialize;
@@ -126,6 +127,8 @@ impl Tools {
             command: None,
             palette: None,
             size: None,
+            source: TerminalSource::Agent,
+            input: None,
         };
         // No client owns its colors.
         let opened = self.daemon.terminals.open(wish, Uuid::nil()).await;

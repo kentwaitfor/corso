@@ -135,6 +135,7 @@ impl GitLab {
                 keeps_name: true,
             }),
             has_branch: true,
+            host: HostKind::GitLab,
         })
     }
 }

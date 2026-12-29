@@ -11,6 +11,7 @@ use corso_core::scripts::{
 };
 use corso_core::workspaces::Workspace;
 use corso_events::{Event, EventBus};
+use corso_system::preparing::{Preparing, TerminalSource};
 use corso_system::service_ports::{self, NoPort, Place};
 use corso_terminal_host::terminals::{FIRST_OUTPUT, Failed, Happened, Terminals, Wish};
 use corso_terminals::{Environment, Id};
@@ -123,6 +124,7 @@ impl Scripts {
     pub async fn start(
         &self,
         terminals: &Terminals,
+        preparing: &dyn Preparing,
         home: &Home,
         name: &str,
         alone: bool,
@@ -144,7 +146,7 @@ impl Scripts {
                 let own = config["worktree"].get("servicePorts");
                 let source = own.map_or(usual, PortSource::read);
                 let renewed = before.as_ref().map(|_| name);
-                let ports = self.plan(home, &all, renewed, &source).await?;
+                let ports = self.plan(preparing, home, &all, renewed, &source).await?;
                 // The plan has every service of the project.
                 let port = ports.get(name).copied().unwrap_or(Port(0));
                 let environment = of_service(port, &ports, alone);
@@ -166,6 +168,8 @@ impl Scripts {
                     command: None,
                     palette: None,
                     size: None,
+                    source: TerminalSource::Script,
+                    input: Some(script.command.clone()),
                 };
                 // No client owns its colors.
                 terminals.open(wish, Uuid::nil()).await?.opened.id
@@ -221,6 +225,7 @@ impl Scripts {
     /// another port.
     async fn plan(
         &self,
+        preparing: &dyn Preparing,
         home: &Home,
         scripts: &[(String, Script)],
         renewed: Option<&str>,
@@ -250,7 +255,7 @@ impl Scripts {
                 branch: home.branch.as_deref(),
                 folder: &home.folder,
             };
-            let port = match service_ports::find(source, place, &unavailable).await {
+            let port = match service_ports::find(source, place, &unavailable, preparing).await {
                 Ok(port) => port,
                 Err(error) => {
                     lock(&self.ports).give_up(draft);
@@ -336,6 +341,8 @@ pub fn usual_ports(settings: &serde_json::Value) -> Result<PortSource, String> {
 mod tests {
     use serde_json::json;
 
+    use corso_system::preparing::AsItIs;
+
     use super::*;
 
     #[tokio::test]
@@ -355,7 +362,8 @@ mod tests {
             ("api".to_owned(), service(None)),
             ("fixed".to_owned(), service(Some(Port(7)))),
         ];
-        let plan = async |renewed, source| scripts.plan(&home, &all, renewed, &source).await;
+        let plan =
+            async |renewed, source| scripts.plan(&AsItIs, &home, &all, renewed, &source).await;
         let first = plan(None, PortSource::Any).await.unwrap();
         assert_eq!((first.len(), first["fixed"]), (3, Port(7)));
         let same = plan(None, PortSource::Any).await.unwrap();

@@ -84,6 +84,16 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
     let machine_keys = MachineKeys::make(rand::fill);
     let tunnels = corso_tunnels::built_in(&folder.0);
     let tunnels = Arc::new(Tunnels::new(tunnels, Arc::clone(&updates)));
+    let plugins = Plugins::new(corso_plugins::service::Setup {
+        version: "0.22.4".into(),
+        user_home: folder.0.clone(),
+        settings_folder: folder.0.join("plugin-settings"),
+        built_in: vec![],
+        settings: Arc::default(),
+        server: Arc::new(crate::PluginDoor(Default::default())),
+        updates: Arc::clone(&updates),
+        tunnels: Arc::clone(&tunnels),
+    });
     Daemon {
         home: folder.0.clone(),
         followers: agents.tell_followers("s".into()).await.unwrap(),
@@ -113,17 +123,9 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         agent_hooks: AgentHooks::new(&folder.0, |_| None),
         skills: Skills::new(SkillFolders::new(&folder.0)),
         scripts: Scripts::new(Arc::clone(&updates)),
-        tunnels: Arc::clone(&tunnels),
-        plugins: Plugins::new(corso_plugins::service::Setup {
-            version: "0.22.4".into(),
-            user_home: folder.0.clone(),
-            settings_folder: folder.0.join("plugin-settings"),
-            built_in: vec![],
-            settings: Arc::default(),
-            server: Arc::new(crate::PluginDoor(Default::default())),
-            updates: Arc::clone(&updates),
-            tunnels,
-        }),
+        tunnels,
+        changes: Arc::new(crate::plugin_changes::Changes::new(Arc::clone(&plugins))),
+        plugins,
         tunnel_tickets: Default::default(),
         updates,
         screens: Screens::default(),

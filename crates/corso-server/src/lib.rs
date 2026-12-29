@@ -50,6 +50,7 @@ mod password_requests;
 pub mod phones;
 mod pieces;
 mod plugin_calls;
+pub mod plugin_changes;
 mod plugin_door;
 mod plugin_frames;
 pub mod plugin_hooks;
@@ -123,6 +124,7 @@ use tokio::sync::{mpsc, watch};
 
 use self::outbox::{Outbox, Outgoing};
 use self::parcels::Parcels;
+use self::plugin_changes::Changes;
 use self::provider_requests::{Form, Old, Rows, SubagentForm};
 use self::receiving::Receiving;
 use self::rights::Rights;
@@ -219,6 +221,8 @@ pub struct Daemon {
     pub scripts: Scripts,
     pub tunnels: Arc<Tunnels>,
     pub plugins: Arc<Plugins>,
+    /// Lets the plugins change what is about to be made.
+    pub changes: Arc<Changes>,
     pub tunnel_tickets: TunnelTickets,
     pub updates: Arc<EventBus>,
     pub screens: Screens,
