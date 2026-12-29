@@ -519,6 +519,7 @@ dependencies = [
  "indexmap",
  "jiff",
  "notify",
+ "percent-encoding",
  "rand 0.10.5",
  "rustix",
  "serde_json",
@@ -526,6 +527,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -587,6 +589,7 @@ dependencies = [
  "corso-system",
  "corso-tunnels",
  "futures-util",
+ "indexmap",
  "jiff",
  "rustix",
  "serde",
@@ -595,6 +598,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 

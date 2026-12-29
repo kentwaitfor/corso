@@ -143,6 +143,10 @@ pub struct Config {
     pub relay: RelaySettings,
     /// Takes the place of the service that reaches phones, for tests.
     pub push_service: Option<String>,
+    /// The list of plugins to use instead of Paseo's.
+    pub plugin_registry: Option<String>,
+    /// How to sign in to lists of plugins, by their hosts, as the file has it.
+    pub plugin_registries: Value,
     /// Offers the test provider.
     pub development: bool,
     /// Paseo's desktop app started this daemon.
@@ -204,6 +208,8 @@ impl Config {
             git,
             relay,
             push_service: variable("PASEO_PUSH_URL"),
+            plugin_registry: variable("PASEO_PLUGIN_REGISTRY"),
+            plugin_registries: saved["pluginRegistries"].clone(),
             server_id: variable("PASEO_SERVER_ID"),
             password,
             desktop: variable("PASEO_DESKTOP_MANAGED").as_deref() == Some("1"),

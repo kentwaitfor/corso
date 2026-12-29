@@ -23,6 +23,8 @@ use corso_opencode as opencode;
 use corso_plugins::providers::PluginProviders;
 use corso_plugins::service::{Plugins, Setup};
 use corso_plugins::sessions::PluginId;
+use corso_plugins::sources::Sources as PluginSources;
+use corso_plugins::sources::registry::Registries;
 use corso_server as connections;
 use corso_server::agent_hooks::AgentHooks;
 use corso_server::far_watch::RemoteLookout;
@@ -204,12 +206,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let built_in = tunnels.iter().map(|it| PluginId::new(&*it.about().plugin));
     let built_in = built_in.collect();
     let tunnels = Arc::new(Tunnels::new(tunnels, Arc::clone(&updates)));
+    let registries = Registries::new(config.plugin_registry, &config.plugin_registries);
+    let plugin_sources = PluginSources::open(&config.home, registries)
+        .context("cannot read where the plugins are from")?;
     let settings = Arc::new(config.settings);
     let daemon = Arc::new_cyclic(|daemon| {
         let plugins = Plugins::new(Setup {
             version: PASEO_VERSION.into(),
             user_home: config.user_home.clone(),
             settings_folder: config.home.join("plugin-settings"),
+            sources: plugin_sources,
             built_in,
             settings: Arc::clone(&settings),
             server: Arc::new(PluginDoor(Weak::clone(daemon))),

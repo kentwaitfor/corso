@@ -9,6 +9,7 @@ use corso_events::{Event, EventBus};
 use corso_plugins::messages::{Content, Frame, OfSubscription};
 use corso_plugins::service::{Plugins, Setup, ToolAnswer};
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
+use corso_plugins::sources::Sources;
 use corso_protocol::{PluginStatus, TunnelExposureState as State, TunnelProviderAvailability};
 use corso_system::files::TestFolder;
 use corso_tunnels::{Tunnels, Wish};
@@ -69,6 +70,7 @@ impl Test {
             version: "0.22.4".into(),
             user_home: folder.0.clone(),
             settings_folder: folder.0.join("plugin-settings"),
+            sources: Sources::open(&folder.0, Default::default()).unwrap(),
             built_in: vec![PluginId::new("built-in")],
             settings: Arc::clone(&settings),
             server: Arc::new(Stub),

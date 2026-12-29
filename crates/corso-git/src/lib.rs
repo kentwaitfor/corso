@@ -28,6 +28,7 @@ mod removing;
 mod report;
 mod sending;
 mod shared;
+pub mod sources;
 #[cfg(any(test, feature = "test-helpers"))]
 pub mod test_helpers;
 mod turns;
