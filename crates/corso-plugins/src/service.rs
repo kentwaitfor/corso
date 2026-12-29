@@ -11,7 +11,7 @@ use corso_protocol::{
     PluginListItem, PluginStatus, WorkspaceArchiveWarning, WorkspaceArchiveWarningPlugin,
 };
 use corso_tunnels::{TunnelProvider, Tunnels};
-use futures_util::future::join_all;
+use futures_util::future::{FutureExt, join_all};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -108,7 +108,7 @@ pub struct Plugins {
     /// Plugins that are being turned off or removed. Whoever waits hears of the end when the sender is dropped.
     leaving: Mutex<HashMap<PluginId, (u64, watch::Receiver<()>)>>,
     /// Changes wait for each other.
-    turn: tokio::sync::Mutex<()>,
+    turn: Arc<tokio::sync::Mutex<()>>,
     /// Whether the switch for all plugins was on when we looked last.
     are_on: Mutex<bool>,
     /// While plugins still end because all were turned off.
@@ -227,7 +227,7 @@ impl Plugins {
             running: Mutex::default(),
             errors: Mutex::default(),
             leaving: Mutex::default(),
-            turn: tokio::sync::Mutex::default(),
+            turn: Arc::default(),
             are_on: Mutex::new(false),
             ending: Mutex::default(),
             is_blocked: AtomicBool::new(true),
@@ -380,8 +380,16 @@ impl Plugins {
         }
         let own = Arc::clone(self);
         if now {
+            // It asks for its turn now, not when the task begins. Otherwise an installation that follows could be first
+            // and find that plugins are still off.
+            let turn = Arc::clone(&self.turn).lock_owned();
+            let mut turn = Box::pin(tokio::task::unconstrained(turn));
+            let at_once = turn.as_mut().now_or_never();
             tokio::spawn(async move {
-                let _turn = own.turn.lock().await;
+                let _turn = match at_once {
+                    Some(turn) => turn,
+                    None => turn.await,
+                };
                 let ending = lock(&own.ending).clone();
                 if let Some(ending) = ending {
                     gone(ending).await;
