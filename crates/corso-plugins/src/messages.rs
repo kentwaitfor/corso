@@ -7,6 +7,7 @@ use corso_tunnels::{News, Target};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::notifications::{Outcome, Unfit};
 use crate::parcels::{Bytes, Parcel};
 use crate::providers::wire::{ProviderOffer, Said, ToProvider};
 use crate::worktrees::{ManagerOffer, Task};
@@ -98,6 +99,11 @@ pub enum ToPlugin {
     },
     CloseTunnel(String),
     ToProvider(Box<ToProvider>),
+    /// What became of a notification, or why it cannot be one.
+    Notified {
+        request: String,
+        answer: Result<Outcome, Unfit>,
+    },
     Frame(Frame),
     /// The plugin's connection as a client is over.
     CloseConnection,
@@ -186,6 +192,11 @@ pub enum FromPlugin {
     Tunnels(Vec<TunnelOffer>),
     OfTunnel(String, OfTunnel),
     OfConnection(String, OfConnection),
+    /// It wants the user to know this. It waits for what becomes of it.
+    Notify {
+        request: String,
+        input: Value,
+    },
     /// The program of a provider printed this while it updates itself.
     Updating(String, Piece),
     Frame(Frame),
@@ -271,6 +282,12 @@ enum Raw {
     Updating {
         request_id: String,
         report: RawPiece,
+    },
+    #[serde(rename = "notification.send", rename_all = "camelCase")]
+    Notify {
+        request_id: String,
+        #[serde(default)]
+        input: Value,
     },
     #[serde(rename = "paseo_frame", rename_all = "camelCase")]
     Frame { is_binary: bool },
@@ -500,6 +517,16 @@ impl From<ToPlugin> for Parcel {
                 },
                 bytes: None,
             },
+            ToPlugin::Notified { request, answer } => {
+                let (kind, field, what) = match answer {
+                    Ok(outcome) => ("notification.result", "result", json!(outcome)),
+                    Err(error) => ("notification.error", "error", error.to_string().into()),
+                };
+                let mut parcel = named(kind);
+                parcel.message.insert("requestId".into(), request.into());
+                parcel.message.insert(field.into(), what);
+                parcel
+            }
             ToPlugin::Frame(frame) => {
                 let mut parcel = named("paseo_frame");
                 let is_binary = matches!(frame, Frame::Binary(_));
@@ -626,6 +653,10 @@ impl TryFrom<Parcel> for FromPlugin {
                 connection_id,
                 error,
             } => of(connection_id, OfConnection::Closed(error)),
+            Raw::Notify { request_id, input } => Self::Notify {
+                request: request_id,
+                input,
+            },
             Raw::Updating { request_id, report } => Self::Updating(request_id, report.into()),
             Raw::Frame { is_binary } => Self::Frame(match (is_binary, data) {
                 (true, Content::Bytes(bytes)) => Frame::Binary(bytes),

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
@@ -13,6 +13,7 @@ use crate::listeners::Listeners;
 use crate::messages::{
     Content, Frame, FromPlugin, Initialize, OfSubscription, OfTunnel, Ready, ToPlugin, TunnelOffer,
 };
+use crate::notifications::Notifier;
 use crate::process::{Launch, News, Process, Stream};
 use crate::providers::wire::ToProvider;
 use crate::providers::{Connections, Way};
@@ -125,6 +126,7 @@ impl Plugin {
             subscriptions: Arc::default(),
             connections: Arc::default(),
             updates: Arc::default(),
+            notifier: Notifier::new(Instant::now()),
         };
         let version = first.app_version.clone();
         let ready = async {
@@ -528,6 +530,7 @@ struct Keeper {
     subscriptions: Arc<Listeners<OfSubscription>>,
     connections: Arc<Connections>,
     updates: Arc<Listeners<Piece>>,
+    notifier: Notifier,
 }
 
 impl Keeper {
@@ -541,6 +544,14 @@ impl Keeper {
 
     fn offer(&self, offers: Vec<TunnelOffer>) {
         *self.offers.lock().unwrap_or_else(PoisonError::into_inner) = offers;
+    }
+
+    fn notify(&mut self, request: String, input: &Value) {
+        let show = |notice| self.server.notify(notice);
+        let answer = self.notifier.send(&self.id, input, Instant::now(), show);
+        if let Some(process) = self.process.upgrade() {
+            let _ = process.tell(ToPlugin::Notified { request, answer });
+        }
     }
 
     fn attach(&mut self) -> Result<(), NotAttached> {
@@ -612,6 +623,7 @@ impl Keeper {
                     | FromPlugin::Tunnels(_)
                     | FromPlugin::OfConnection(..)
                     | FromPlugin::Updating(..)
+                    | FromPlugin::Notify { .. }
                     | FromPlugin::OfTunnel(..),
                 ) => {}
                 News::Unreadable(error) => {
@@ -656,6 +668,7 @@ impl Keeper {
                     }
                 }
                 News::Said(FromPlugin::Updating(id, piece)) => self.updates.tell(&id, piece),
+                News::Said(FromPlugin::Notify { request, input }) => self.notify(request, &input),
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
                 News::Said(FromPlugin::Hooks(names)) => self.hook(names),
                 News::Said(FromPlugin::Manager(offer)) => self.manage(offer),
@@ -737,6 +750,7 @@ fn is_hello(frame: &Frame) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use corso_events::PluginNotice;
     use corso_system::files::TestFolder;
     use futures_util::future::BoxFuture;
     use serde_json::json;
@@ -788,6 +802,10 @@ mod tests {
     struct Stub(mpsc::UnboundedSender<Side>);
 
     impl Server for Stub {
+        fn notify(&self, _: PluginNotice) -> bool {
+            unreachable!()
+        }
+
         fn providers_changed(&self) -> BoxFuture<'_, ()> {
             unreachable!()
         }

@@ -47,9 +47,10 @@ pub use looks::Looks;
 pub use terminals::{NoSlot, TerminalFilter, WantedTerminals};
 
 /// What tells the user to look at something.
-const NOTICES: [SessionEvent; 2] = [
+const NOTICES: [SessionEvent; 3] = [
     SessionEvent::AgentAttentionRequired,
     SessionEvent::TerminalAttentionRequired,
+    SessionEvent::PluginNotification,
 ];
 
 /// A message was over [`wire::LARGEST`] and did not go out.
@@ -510,6 +511,7 @@ impl Outbox {
             Event::Hosts => self.host_list(daemon),
             Event::Tunnel(tunnel) => self.tunnel(tunnel, daemon).await,
             Event::Plugin(id) => self.plugin(id),
+            Event::PluginNotice(notice, told) => self.plugin_notice(notice, *told, daemon),
             Event::PluginSettings { plugin, settings } => self.plugin_settings(plugin, settings),
             Event::Creation(at) => self.creation(at),
             Event::Setup(news) => self.setup(news),

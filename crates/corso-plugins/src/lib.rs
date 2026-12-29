@@ -7,6 +7,7 @@ mod listeners;
 pub mod log_tails;
 pub mod messages;
 pub mod node;
+pub mod notifications;
 pub mod parcels;
 pub mod process;
 pub mod providers;

@@ -536,6 +536,64 @@ for (const { what, name, disabled } of CLASHES) {
   );
 }
 
+const NOTIFIES = `
+import { z } from "zod";
+import { defineAgentTool } from "@getpaseo/plugin/server";
+const notifyTool = defineAgentTool({
+  name: "notify_done",
+  description: "Notify the user via context.notifications",
+  input: z.object({ message: z.string().min(1) }),
+  async execute(input, { agent, notifications }) {
+    const sent = await notifications.send({
+      title: "Tool finished",
+      body: input.message,
+      open: { type: "agent", agentId: agent.id },
+    });
+    return { text: JSON.stringify(sent), structuredContent: sent };
+  },
+});
+export default function contribute(server) {
+  server.addHook("agent.open.before", async ({ request }) => ({
+    ...request,
+    tools: [...request.tools, notifyTool],
+  }));
+  return () => {};
+}
+`;
+
+withPlugin("agent tool execute receives context.notifications and delivers plugin.notification", NOTIFIES, async (h) => {
+  const received: object[] = [];
+  const feed = h.client.observeEvents(["plugin.notification"], { notifications: true });
+  feed.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type === "plugin.notification") received.push(message.payload);
+    },
+  });
+  await feed.ready;
+  h.client.sendHeartbeat({
+    deviceType: "web",
+    focusedAgentId: "other-agent",
+    lastActivityAt: new Date().toISOString(),
+    appVisible: true,
+  });
+
+  const a = await h.create();
+  const result = await h.given().call("notify_done", { message: "Deployment finished" });
+  expect(result.isError).not.toBe(true);
+  const sent = JSON.parse(text(result)) as { notificationId: string };
+  expect(sent).toEqual({ status: "sent", notificationId: expect.any(String) });
+  await expect.poll(() => received.length).toBe(1);
+  expect(received[0]).toMatchObject({
+    pluginId: "tools-test",
+    notificationId: sent.notificationId,
+    title: "Tool finished",
+    body: "Deployment finished",
+    open: { type: "agent", agentId: a.id },
+    shouldNotify: true,
+  });
+});
+
 // From plugin-examples/agent-tools.
 const NOTES = `
 import { writeFile } from "node:fs/promises";

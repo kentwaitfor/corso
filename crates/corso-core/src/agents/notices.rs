@@ -27,6 +27,8 @@ pub struct Presence {
 pub enum Subject<'a> {
     Agent(&'a str),
     Terminal(&'a str),
+    /// Something that no client says it shows.
+    Other,
 }
 
 impl Subject<'_> {
@@ -34,6 +36,7 @@ impl Subject<'_> {
         let (shown, id) = match self {
             Self::Agent(id) => (&presence.agent, id),
             Self::Terminal(id) => (&presence.terminal, id),
+            Self::Other => return false,
         };
         presence.visible && shown.as_deref() == Some(id)
     }
@@ -93,7 +96,7 @@ pub fn body(reason: Reason, message: Option<&str>, request: Option<&Request>) ->
     };
     let text = text.map(|text| plain_text::strip(&text));
     match text.filter(|text| !text.is_empty()) {
-        Some(text) => shorten(text),
+        Some(text) => shorten(text, LIMIT),
         None => otherwise.into(),
     }
 }
@@ -131,11 +134,12 @@ fn details(request: &Request) -> String {
     details.unwrap_or_else(|| kind.into())
 }
 
-fn shorten(text: String) -> String {
-    if text.encode_utf16().count() <= LIMIT {
+/// Cuts a text that is longer than this, as JavaScript counts it.
+pub fn shorten(text: String, limit: usize) -> String {
+    if text.encode_utf16().count() <= limit {
         return text;
     }
-    let mut left = LIMIT - 3;
+    let mut left = limit.saturating_sub(3);
     let fits = |letter: &char| {
         let size = letter.len_utf16();
         let fits = size <= left;

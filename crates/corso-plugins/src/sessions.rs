@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use corso_events::PluginNotice;
 use futures_util::future::BoxFuture;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -57,6 +58,9 @@ pub fn is_plugins(client: &str) -> bool {
 pub trait Server: Send + Sync + 'static {
     /// Takes a plugin as a client, which has yet to say hello.
     fn attach(&self, plugin: &PluginId) -> Result<Connection, NotAttached>;
+
+    /// Tells the user what a plugin says, at once. Returns `false` if they look at what it is about already.
+    fn notify(&self, notice: PluginNotice) -> bool;
 
     /// Plugins brought other AI providers than before, or took some away.
     fn providers_changed(&self) -> BoxFuture<'_, ()>;

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use corso_core::agents::{Reason, notices};
 use corso_core::pushes::{Kind, Message};
-use corso_events::{Event, Notice, TerminalNotice, Told};
+use corso_events::{Event, Notice, PluginNotice, TerminalNotice, Told};
 use corso_terminals::Attention;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -15,7 +15,9 @@ use super::Daemon;
 pub fn follow(daemon: Arc<Daemon>) {
     let (queue, mut waiting) = mpsc::unbounded_channel();
     daemon.updates.listen(move |update| match &**update {
-        Event::Notice(_) | Event::TerminalNotice(_) => queue.send(Arc::clone(update)).is_ok(),
+        Event::Notice(_) | Event::TerminalNotice(_) | Event::PluginNotice(..) => {
+            queue.send(Arc::clone(update)).is_ok()
+        }
         _ => !queue.is_closed(),
     });
     tokio::spawn(async move {
@@ -24,7 +26,7 @@ pub fn follow(daemon: Arc<Daemon>) {
                 continue;
             };
             let daemon = Arc::clone(&daemon);
-            tokio::spawn(async move { daemon.pushes.send(&message, kind).await });
+            tokio::spawn(async move { daemon.pushes.send(&message, &kind).await });
         }
     });
 }
@@ -40,6 +42,9 @@ async fn for_phones(update: &Event, daemon: &Daemon) -> Option<(Message, Kind)> 
             let places = daemon.workspaces.places().await;
             let told = daemon.screens.told_of_terminal(notice, &places);
             (told == Told::Phones).then(|| about_terminal(notice, server))
+        }
+        Event::PluginNotice(notice, told) => {
+            (*told == Told::Phones).then(|| about_plugin(notice, server))
         }
         _ => None,
     }
@@ -74,6 +79,23 @@ fn about_terminal(notice: &TerminalNotice, server: &str) -> (Message, Kind) {
         "workspaceId": terminal.workspace,
     });
     (message(notice.title(), &terminal.name, data), kind)
+}
+
+fn about_plugin(notice: &PluginNotice, server: &str) -> (Message, Kind) {
+    let mut data = json!({
+        "kind": "plugin",
+        "serverId": server,
+        "pluginId": notice.plugin,
+        "notificationId": notice.id,
+    });
+    if let Some(open) = &notice.open {
+        data["open"] = json!(open);
+    }
+    if let Some(more) = &notice.data {
+        data["data"] = json!(more);
+    }
+    let kind = Kind::Plugin(notice.plugin.clone());
+    (message(&notice.title, &notice.body, data), kind)
 }
 
 fn message(title: &str, body: &str, data: Value) -> Message {

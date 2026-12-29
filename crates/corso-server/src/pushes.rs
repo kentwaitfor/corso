@@ -64,7 +64,7 @@ impl Pushes {
         Ok(Some(phones.all().len()))
     }
 
-    pub async fn send(&self, message: &Message, kind: Kind) {
+    pub async fn send(&self, message: &Message, kind: &Kind) {
         let addressed = self.addressed(message, kind);
         let count: usize = addressed.iter().map(|(tokens, _)| tokens.len()).sum();
         tracing::info!(count, ?kind, "sending a message to phones");
@@ -75,7 +75,7 @@ impl Pushes {
         }
     }
 
-    fn addressed(&self, message: &Message, kind: Kind) -> Vec<(Vec<String>, Message)> {
+    fn addressed(&self, message: &Message, kind: &Kind) -> Vec<(Vec<String>, Message)> {
         let now = now();
         // Those that were not heard of for long get nothing, also if that cannot be saved.
         let _ = self.change(|phones| phones.active(now));

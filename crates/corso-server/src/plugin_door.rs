@@ -5,6 +5,7 @@ use std::sync::Weak;
 use std::task::{Context, Poll};
 
 use axum::extract::ws::Message;
+use corso_events::{Event, PluginNotice, Told};
 use corso_plugins::messages::Frame;
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
 use futures_util::future::BoxFuture;
@@ -30,6 +31,17 @@ impl Server for PluginDoor {
                 tracing::error!(%error, "cannot take the AI providers of a plugin");
             }
         })
+    }
+
+    fn notify(&self, notice: PluginNotice) -> bool {
+        let Some(daemon) = self.0.upgrade() else {
+            return false;
+        };
+        let told = daemon.screens.told_of_plugin(&notice);
+        daemon
+            .updates
+            .publish(Event::PluginNotice(Box::new(notice), told));
+        told != Told::Nobody
     }
 
     fn attach(&self, plugin: &PluginId) -> Result<Connection, NotAttached> {

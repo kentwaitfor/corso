@@ -15,6 +15,7 @@ mod agents;
 mod conversations;
 mod labels;
 mod offers;
+mod plugins;
 pub mod programs;
 mod setups;
 mod snapshot;
@@ -24,6 +25,7 @@ pub use agents::{Departure, Notice, SubagentEvent, SubagentUpdate};
 pub use conversations::{ConversationEvent, Retired, Stream};
 pub use labels::LabelChange;
 pub use offers::{Entry, Folder, Offer, Offered};
+pub use plugins::PluginNotice;
 pub use setups::SetupProgress;
 pub use snapshot::{Snapshot, Version};
 pub use terminals::TerminalNotice;
@@ -116,6 +118,8 @@ pub enum Event {
         plugin: String,
         settings: String,
     },
+    /// A plugin wants the user to know something. Who tells them is decided already.
+    PluginNotice(Box<PluginNotice>, Told),
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.
