@@ -502,6 +502,8 @@ dependencies = [
  "corso-core",
  "corso-protocol",
  "corso-terminals",
+ "indexmap",
+ "serde_json",
  "tokio",
  "uuid",
 ]

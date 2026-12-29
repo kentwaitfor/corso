@@ -8,13 +8,15 @@ const LEASE_MS: i64 = 48 * 60 * 60 * 1000;
 const HIDDEN: &str = "Open Paseo to view.";
 
 /// What a message is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     AgentPermission,
     AgentError,
     AgentFinished,
     TerminalNeedsInput,
     TerminalFinished,
+    /// Something from the plugin with this name.
+    Plugin(String),
 }
 
 /// What the phone shows, and what its app needs to open the right screen.
@@ -27,16 +29,26 @@ pub struct Message {
 
 impl Message {
     /// The message without texts and paths, for a user who wants none of them to leave the daemon.
-    fn hide(&self, kind: Kind) -> Self {
+    fn hide(&self, kind: &Kind) -> Self {
         use Kind::*;
         let shown: &[&str] = match kind {
             AgentPermission | AgentError | AgentFinished => &["serverId", "agentId"],
             TerminalNeedsInput | TerminalFinished => &["serverId", "workspaceId", "terminalId"],
+            Plugin(_) => &["kind", "serverId", "pluginId", "notificationId", "open"],
         };
         let mut data = self.data.clone();
         data.retain(|name, _| shown.contains(&name.as_str()));
+        // What a screen gets can be anything.
+        if let Some(Value::Object(open)) = data.get_mut("open") {
+            open.shift_remove("params");
+        }
+        let title = match kind {
+            // The plugin wrote it.
+            Plugin(_) => "Plugin notification",
+            _ => &self.title,
+        };
         Self {
-            title: self.title.clone(),
+            title: title.into(),
             body: HIDDEN.into(),
             data,
         }
@@ -106,7 +118,7 @@ impl Preferences {
         })
     }
 
-    fn wants(&self, kind: Kind) -> bool {
+    fn wants(&self, kind: &Kind) -> bool {
         self.enabled
             && match kind {
                 Kind::AgentPermission => self.agent_permission,
@@ -114,6 +126,7 @@ impl Preferences {
                 Kind::AgentFinished => self.agent_finished,
                 Kind::TerminalNeedsInput => self.terminal_needs_input,
                 Kind::TerminalFinished => self.terminal_finished,
+                Kind::Plugin(plugin) => self.plugins && !self.muted.contains(plugin),
             }
     }
 }
@@ -198,7 +211,7 @@ impl Phones {
     }
 
     /// Who gets the message, and in which form.
-    pub fn addressed(&self, message: &Message, kind: Kind) -> Vec<(Vec<String>, Message)> {
+    pub fn addressed(&self, message: &Message, kind: &Kind) -> Vec<(Vec<String>, Message)> {
         let (mut open, mut hidden) = (vec![], vec![]);
         for phone in &self.0 {
             let old = Preferences::of_old_app;
@@ -241,7 +254,7 @@ mod tests {
         phones.unwrap()
     }
 
-    fn tokens(phones: &Phones, kind: Kind) -> usize {
+    fn tokens(phones: &Phones, kind: &Kind) -> usize {
         let message = Message {
             title: "t".into(),
             body: "b".into(),
@@ -277,7 +290,7 @@ mod tests {
                 TerminalNeedsInput,
                 TerminalFinished,
             ];
-            all.map(|kind| tokens(&phones, kind))
+            all.map(|kind| tokens(&phones, &kind))
         };
         assert_eq!(heard(with(None)), [1, 0, 1, 1, 1]);
         assert_eq!(heard(with(Some(json!({})))), [1, 1, 0, 1, 0]);
@@ -316,7 +329,7 @@ mod tests {
             body: "secret".into(),
             data: data.as_object().unwrap().clone(),
         };
-        let sent = phones.addressed(&message, Kind::TerminalNeedsInput);
+        let sent = phones.addressed(&message, &Kind::TerminalNeedsInput);
         assert_eq!(sent[0], (vec!["open".into()], message.clone()));
         let (tokens, hidden) = &sent[1];
         assert_eq!(tokens, &["p"]);
@@ -327,7 +340,7 @@ mod tests {
         // About an agent, not even the workspace.
         let data = json!({ "serverId": "s", "workspaceId": "w", "agentId": "a", "reason": "x" });
         let data = data.as_object().unwrap().clone();
-        let hidden = Message { data, ..message }.hide(Kind::AgentFinished);
+        let hidden = Message { data, ..message }.hide(&Kind::AgentFinished);
         let left = json!({ "serverId": "s", "agentId": "a" });
         assert_eq!(Value::Object(hidden.data), left);
     }
@@ -339,5 +352,35 @@ mod tests {
         assert_eq!(phone.expires_at, NOW + 5 + LEASE_MS);
         assert!(phone.preferences.is_some());
         assert_eq!(from_address(" ", &known, NOW), None);
+    }
+
+    #[test]
+    fn plugins_can_be_muted_and_say_little_to_who_hides_previews() {
+        let kind = |plugin: &str| Kind::Plugin(plugin.into());
+        let plugins = |plugins: Value| with(Some(json!({ "plugins": plugins })));
+        let muted = plugins(json!({ "enabled": true, "muted": ["a"] }));
+        assert_eq!(tokens(&muted, &kind("a")), 0);
+        assert_eq!(tokens(&muted, &kind("b")), 1);
+        let off = plugins(json!({ "enabled": false, "muted": [] }));
+        assert_eq!(tokens(&off, &kind("b")), 0);
+
+        let data = json!({
+            "kind": "plugin", "serverId": "s", "pluginId": "a", "notificationId": "n",
+            "open": { "type": "screen", "screenId": "main", "params": { "log": "secret" } },
+            "data": { "more": "secret" },
+        });
+        let message = Message {
+            title: "secret".into(),
+            body: "secret".into(),
+            data: data.as_object().unwrap().clone(),
+        };
+        let hidden = message.hide(&kind("a"));
+        assert_eq!(hidden.title, "Plugin notification");
+        assert_eq!(hidden.body, HIDDEN);
+        let expected = json!({
+            "kind": "plugin", "serverId": "s", "pluginId": "a", "notificationId": "n",
+            "open": { "type": "screen", "screenId": "main" },
+        });
+        assert_eq!(Value::Object(hidden.data), expected);
     }
 }

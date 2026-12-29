@@ -1,13 +1,15 @@
-//! Tells the client that the user should look at an agent or a terminal.
+//! Tells the client that the user should look at an agent or a terminal, or what a plugin has to say.
 
 use corso_core::agents::notices::Presence;
 use corso_protocol::{
-    ClientHeartbeatMessage, DaemonFrame, SessionEventSubscription as Event, SessionOutboundMessage,
-    TerminalAttentionRequired, TerminalAttentionRequiredPayload,
-    TerminalAttentionRequiredPayloadReason as TerminalReason,
+    ClientHeartbeatMessage, DaemonFrame, PluginNotificationMessage,
+    PluginNotificationMessagePayload, PluginNotificationOpenTarget,
+    SessionEventSubscription as Event, SessionOutboundMessage, TerminalAttentionRequired,
+    TerminalAttentionRequiredPayload, TerminalAttentionRequiredPayloadReason as TerminalReason,
 };
 
-use corso_events::{Notice, TerminalNotice, Told};
+use corso_events::{Notice, PluginNotice, TerminalNotice, Told};
+use corso_plugins::sessions::is_plugins;
 use corso_terminal_host::terminals::Places;
 use corso_terminals::{Attention, Opened};
 
@@ -64,6 +66,19 @@ impl Outbox {
         presence.filter(|_| notifies).cloned()
     }
 
+    /// The same about what plugins say. They do not hear it themselves.
+    pub fn presence_for_plugins(&self) -> Option<Presence> {
+        let event = Event::PluginNotification;
+        let notifies = !is_plugins(&self.session.client)
+            && match self.form.old {
+                Some(_) => !self.followers(event).is_empty(),
+                None => self.wanted().notifies(event),
+            };
+        let wanted = self.wanted();
+        let presence = wanted.presence.as_ref();
+        presence.filter(|_| notifies).cloned()
+    }
+
     fn may_notify(&self, subscription: &str, event: Event) -> bool {
         let wanted = self.wanted();
         let mut notifying = wanted.notifying.iter();
@@ -113,6 +128,44 @@ impl Outbox {
             messages.push(session(SessionOutboundMessage::TerminalAttentionRequired(
                 message,
             )));
+        }
+        messages
+    }
+
+    /// Tells the client what a plugin wants the user to know.
+    pub(super) fn plugin_notice(
+        &self,
+        notice: &PluginNotice,
+        told: Told,
+        daemon: &Daemon,
+    ) -> Vec<DaemonFrame> {
+        let event = Event::PluginNotification;
+        if is_plugins(&self.session.client) {
+            return vec![];
+        }
+        let mut notifies = told == Told::Client(self.id);
+        let mut messages = vec![];
+        for id in self.followers(event) {
+            let may = id.as_ref().is_none_or(|id| self.may_notify(id, event));
+            let notify = notifies && may;
+            notifies &= !notify;
+            let notice = notice.clone();
+            let message = PluginNotificationMessage {
+                r#type: Default::default(),
+                payload: PluginNotificationMessagePayload {
+                    subscription_id: id,
+                    server_id: Some(daemon.identity.server_id.clone()),
+                    plugin_id: notice.plugin,
+                    notification_id: notice.id,
+                    title: notice.title,
+                    body: notice.body,
+                    open: notice.open.map(PluginNotificationOpenTarget::Option),
+                    data: notice.data,
+                    should_notify: notify,
+                },
+            };
+            let message = Box::new(message);
+            messages.push(session(SessionOutboundMessage::PluginNotification(message)));
         }
         messages
     }

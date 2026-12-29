@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corso_core::agents::notices::{self, Presence, Recipient, Subject};
-use corso_events::{Notice, TerminalNotice, Told};
+use corso_events::{Notice, PluginNotice, TerminalNotice, Told};
 use corso_terminal_host::terminals::Places;
 use uuid::Uuid;
 
@@ -64,6 +64,12 @@ impl Screens {
         let subject = Subject::Terminal(notice.terminal.id.as_str());
         let presence = |outbox: &Outbox| outbox.presence_for(&notice.terminal, places);
         *notice.told.get_or_init(|| self.pick(subject, presence))
+    }
+
+    /// The same for what a plugin says.
+    pub fn told_of_plugin(&self, notice: &PluginNotice) -> Told {
+        let subject = notice.agent().map_or(Subject::Other, Subject::Agent);
+        self.pick(subject, Outbox::presence_for_plugins)
     }
 
     fn pick(&self, subject: Subject, presence: impl Fn(&Outbox) -> Option<Presence>) -> Told {

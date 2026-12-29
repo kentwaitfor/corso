@@ -20,6 +20,10 @@ use tokio::sync::mpsc;
 struct Stub;
 
 impl Server for Stub {
+    fn notify(&self, _: corso_events::PluginNotice) -> bool {
+        true
+    }
+
     fn providers_changed(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
