@@ -40,6 +40,8 @@ pub struct Background {
     changed: watch::Sender<()>,
     /// The ids of what goes on, as last told.
     listed: watch::Sender<Vec<String>>,
+    /// Held while Codex is asked for the list.
+    reading: tokio::sync::Mutex<()>,
 }
 
 impl Background {
@@ -49,6 +51,7 @@ impl Background {
             own: Mutex::default(),
             changed: watch::Sender::new(()),
             listed: watch::Sender::default(),
+            reading: tokio::sync::Mutex::default(),
         }
     }
 
@@ -130,12 +133,33 @@ impl Background {
         }
     }
 
+    /// Whether Codex can end without ending something else. `is_used` tells of what is not in the background.
+    pub async fn can_stop(
+        &self,
+        server: &Server,
+        thread: &str,
+        is_used: impl Fn() -> bool,
+    ) -> Result<bool, ProviderError> {
+        // The daemon asks for the list by itself after each turn. That is no use of Codex, so this waits for the answer
+        // and holds the next such question back.
+        let _alone = self.reading.lock().await;
+        if server.has_ended() {
+            return Ok(true);
+        }
+        if is_used() || server.is_asked() {
+            return Ok(false);
+        }
+        let rests = rests(server, thread).await?;
+        Ok(rests && !is_used() && !server.is_asked())
+    }
+
     /// Asks for everything that goes on without a turn.
-    async fn read(&self, talk: &Talk) -> Result<Vec<Work>, Refusal> {
+    async fn read(&self, server: &Server) -> Result<Vec<Work>, Refusal> {
+        let _alone = self.reading.lock().await;
         let threads = lock(&self.threads).clone();
         let mut all = vec![];
         for thread in &threads {
-            let terminals = terminals(&talk.server, thread).await?;
+            let terminals = terminals(server, thread).await?;
             if terminals.is_empty() && !self.is_current(thread) {
                 lock(&self.threads).retain(|other| other != thread);
             }
@@ -154,7 +178,7 @@ impl Background {
 
 /// Whether no thread of the server runs a command. An older Codex does not know the question, and
 /// then nobody knows the answer.
-pub async fn rests(server: &Server, thread: &str) -> Result<bool, ProviderError> {
+async fn rests(server: &Server, thread: &str) -> Result<bool, ProviderError> {
     let unclear = || ProviderError("Codex did not say what runs in the background".into());
     let answer = server.ask_within(ANSWER_LIMIT, "thread/loaded/list", json!({}));
     let mut answer = answer.await.map_err(refused)?;
@@ -225,7 +249,7 @@ pub async fn watch(talk: Weak<Talk>, mut changed: watch::Receiver<()>) {
         loop {
             let Some(talk) = talk.upgrade() else { return };
             changed.mark_unchanged();
-            let read = talk.background.read(&talk).await;
+            let read = talk.background.read(&talk.server).await;
             failed = match read {
                 // An answer from before a change says nothing.
                 Ok(_) if changed.has_changed().unwrap_or(false) => continue,
@@ -261,7 +285,9 @@ mod tests {
     use std::collections::BTreeMap;
 
     use corso_system::launch::Launch;
+    use tokio::sync::mpsc;
 
+    use super::super::server::Incoming;
     use super::*;
 
     /// A Codex with the threads "own" and "other". `$1` is what it says about the commands of the
@@ -271,6 +297,7 @@ while IFS= read -r line; do
   id=${line#*\"id\":}; id=${id%%[,\}]*}
   result='{}'
   case $line in
+    *'"threadId":"slow"'*) sleep 0.3; result='{"data":[],"nextCursor":null}' ;;
     *thread/loaded/list*) result='{"data":["own","other"]}' ;;
     *'"threadId":"own"'*) result='{"data":[],"nextCursor":null}' ;;
     *'"threadId":"other"'*) result=$1 ;;
@@ -279,12 +306,39 @@ while IFS= read -r line; do
   printf '{"id":%s,"result":%s}\n' "$id" "$result"
 done"#;
 
-    async fn rests_with(others: &str) -> Result<bool, ProviderError> {
+    async fn server(others: &str) -> (Server, mpsc::UnboundedReceiver<Incoming>) {
         let command = ["/bin/sh", "-c", PROGRAM, "codex", others];
         let command = command.map(str::to_owned).to_vec();
         let launch = Launch::new("codex", Some(command), BTreeMap::new());
-        let (server, _incoming) = Server::start(&launch, &[]).await.unwrap().unwrap();
+        Server::start(&launch, &[]).await.unwrap().unwrap()
+    }
+
+    async fn rests_with(others: &str) -> Result<bool, ProviderError> {
+        let (server, _incoming) = server(others).await;
         rests(&server, "own").await
+    }
+
+    #[tokio::test]
+    async fn asking_for_the_list_is_no_use_of_codex() {
+        let (server, _incoming) = server(r#"{"data":[],"nextCursor":null}"#).await;
+        let background = Background::new("slow".into());
+        let can_stop = async {
+            while !server.is_asked() {
+                tokio::task::yield_now().await;
+            }
+            background.can_stop(&server, "own", || false).await
+        };
+        let (listed, can_stop) = tokio::join!(background.read(&server), can_stop);
+        assert!(listed.unwrap().is_empty());
+        assert_eq!(can_stop, Ok(true));
+        assert_eq!(
+            background.can_stop(&server, "own", || true).await,
+            Ok(false)
+        );
+        let other = server.ask_within(ANSWER_LIMIT, "ask", json!({ "threadId": "slow" }));
+        let can_stop = background.can_stop(&server, "own", || false);
+        let (_, can_stop) = tokio::join!(other, can_stop);
+        assert_eq!(can_stop, Ok(false));
     }
 
     #[tokio::test]
