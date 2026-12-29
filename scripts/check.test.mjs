@@ -6,7 +6,8 @@ const all = (changed, options) => choose(changed, { system: "linux", ...options 
 const ALWAYS = ["private-details", "upstream-map"];
 /** Without the checks that every change calls for. */
 const names = (changed, options) => all(changed, options).filter((name) => !ALWAYS.includes(name));
-const CLIENT = ["client-format", "client-lint", "client-test", "client-original"];
+const CLIENT_TESTS = ["client-test-units", "client-test-a-to-m", "client-test-the-rest"];
+const CLIENT = ["client-format", "client-lint", ...CLIENT_TESTS, "client-original"];
 
 test("every change is searched for private details and for files without a place in the map", () => {
   assert.deepEqual(all(["docs/port-plan.md"]), ALWAYS);
@@ -113,7 +114,7 @@ test("on GitHub every check that builds the clients first gets the libraries tha
   const before = process.env.GITHUB_ACTIONS;
   process.env.GITHUB_ACTIONS = "true";
   try {
-    for (const name of ["client-lint", "client-test", "client-original"]) {
+    for (const name of ["client-lint", ...CLIENT_TESTS, "client-original"]) {
       const { commands } = CHECKS_IN_ORDER.find((check) => check.name === name);
       assert.match(commands({}).at(0).at(-1), /libfontconfig-dev/, name);
     }
@@ -154,4 +155,14 @@ test("a check that names no machine still runs, with the others", () => {
     { name: "others", only: "new,newer" },
     { name: "slow", only: "slow" },
   ]);
+});
+
+test("the parts of the client tests are all that `cargo test` runs, whatever a test file is called", () => {
+  const parts = CLIENT_TESTS.flatMap((name) => CHECKS_IN_ORDER.find((check) => check.name === name).commands({}))
+    .filter(([command]) => command === "cargo")
+    .map(([, ...options]) => options);
+  for (const options of parts) assert.deepEqual(options.slice(0, 3), ["test", "--locked", "--workspace"]);
+  const chosen = parts.map((options) => options.slice(3));
+  // The second pattern of names is the opposite of the first.
+  assert.deepEqual(chosen, [["--lib", "--bins", "--examples"], ["--doc"], ["--test", "[a-m]*"], ["--test", "[!a-m]*"]]);
 });

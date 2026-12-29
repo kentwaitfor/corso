@@ -33,6 +33,8 @@ groups can change without a change to the repository's rules.
 
 `job` in `CHECKS_IN_ORDER` names the group. A check without one runs on the machine named `others`, so none can be
 forgotten. Give a check that builds or takes over a minute a group. Checks that use the same build belong together.
+The tests of the clients are the exception: linking their many programs takes so long that three checks share them by the
+name of the test file.
 `node scripts/check.mjs --jobs` shows the groups for your changes. The nightly run keeps the checks on one machine,
 because it fills the build caches.
 
