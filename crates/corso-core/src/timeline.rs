@@ -95,6 +95,24 @@ impl Item {
         }
     }
 
+    /// The name of an item of a plugin, which a later one with the same name replaces.
+    pub(crate) fn plugin_name(&self) -> Option<String> {
+        let Self::Other(fields) = self else {
+            return None;
+        };
+        let field = |name| fields.get(name).and_then(Value::as_str);
+        (field("type") == Some("plugin"))
+            .then(|| Some(format!("{}/{}", field("pluginId")?, field("id")?)))?
+    }
+
+    /// What later rows of the same thing are known by, if they become a part of this one.
+    pub fn identity(&self) -> Option<String> {
+        match self {
+            Self::ToolCall(call) => Some(call.call_id.clone()),
+            other => other.plugin_name(),
+        }
+    }
+
     /// Whether the agent moved to another provider here.
     pub fn is_move(&self) -> bool {
         self.kind() == "provider_switch"

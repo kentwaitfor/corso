@@ -529,11 +529,8 @@ pub(super) fn add(
 }
 
 fn insert(sql: &Transaction, scope: i64, entry: &Entry) -> rusqlite::Result<()> {
-    let identity = match &entry.item {
-        Item::ToolCall(call) => Some(&call.call_id),
-        _ => None,
-    };
-    if let Some(identity) = identity {
+    let identity = entry.item.identity();
+    if let Some(identity) = &identity {
         sql.execute(
             "UPDATE timeline_rows SET identity_live = 0 \
              WHERE scope_id = ? AND identity = ? AND identity_live = 1",
@@ -578,6 +575,10 @@ fn save(sql: &Transaction, scope: i64, entry: &Entry) -> rusqlite::Result<()> {
         |row| row.get(0),
     )?;
     let mut row: Map<String, Value> = serde_json::from_str(&known).unwrap_or_default();
+    // An entry that a plugin replaced can have lost these.
+    for name in ["turnId", "turnMetrics"] {
+        row.remove(name);
+    }
     row.extend(fields(entry));
     sql.execute(
         "UPDATE timeline_rows SET seq_end = ?, turn_id = ?, turn_trigger = ?, row = ? \
@@ -864,6 +865,59 @@ mod tests {
     }
 
     /// The values follow from the code that writes these tables in Paseo.
+    #[test]
+    fn a_later_item_of_a_plugin_replaces_the_earlier_one() {
+        let (_folder, store) = store();
+        let mut history = store.create("a", "p", "e").unwrap();
+        let of_plugin = |plugin: &str, state: &str| {
+            let item = json!({
+                "type": "plugin", "id": "1", "pluginId": plugin, "kind": "k", "version": 1,
+                "data": state,
+            });
+            serde_json::from_value::<Item>(item).unwrap()
+        };
+        let mut add = |item: Item, turn: Option<&str>, at: &str| {
+            let added = history.append("p", item.clone(), turn, at).unwrap();
+            let start = added.entry.seq_start;
+            store.add("a", &added, &item).unwrap();
+            history.shelved(start, true);
+            if turn == Some("t") {
+                let facts = vec![Metric::new("n", "1")];
+                let entry = history.set_metrics(turn, facts).unwrap().unwrap();
+                store.update("a", entry).unwrap();
+            }
+        };
+        add(of_plugin("x", "one"), Some("t"), "then");
+        add(of_plugin("y", "other"), None, "then");
+        add(of_plugin("x", "two"), None, "now");
+
+        // Also after the daemon started again.
+        let mut history = store.load("a", "p").unwrap().unwrap();
+        let entries = history.entries().unwrap();
+        let [first, second] = &entries[..] else {
+            panic!("{entries:?}");
+        };
+        assert_eq!(first.item, of_plugin("x", "two"));
+        assert_eq!((first.seq_start, first.seq_end), (1, 3));
+        assert_eq!((&*first.timestamp, &first.turn_id), ("now", &None));
+        assert_eq!(first.turn_metrics, None);
+        assert_eq!(first.collapsed, ["identity"]);
+        assert_eq!(second.item, of_plugin("y", "other"));
+
+        let later = history.append("p", of_plugin("x", "three"), None, "now");
+        let later = later.unwrap();
+        assert!(later.joined);
+        assert_eq!(later.entry.seq_start, 1);
+        let live = store.database.read(|sql| {
+            sql.query_row(
+                "SELECT GROUP_CONCAT(identity || identity_live) FROM timeline_rows",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+        });
+        assert_eq!(live.unwrap(), "x/11,y/11");
+    }
+
     #[test]
     fn a_rewind_leaves_what_paseo_reads() {
         let (_folder, store) = store();

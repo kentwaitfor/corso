@@ -85,6 +85,8 @@ pub enum AgentError {
     Unnamed(#[from] NoAgent),
     #[error("archiveAgent: agentId must be a UUID")]
     NoId,
+    #[error("appendTimelineItem: agentId must be a UUID")]
+    NoIdForItem,
     #[error("requireAgent: agentId must be a UUID")]
     NoAgentId,
     #[error("Provider subagent not found")]

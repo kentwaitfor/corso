@@ -558,8 +558,8 @@ impl<S: Shelf> History<S> {
         found
     }
 
-    /// Adds a row. Text joins the message right before it, and an update
-    /// of a tool call joins the call.
+    /// Adds a row. Text joins the message right before it, an update
+    /// of a tool call joins the call, and an item of a plugin replaces the one with its name.
     pub fn append(
         &mut self,
         provider: &str,
@@ -586,6 +586,14 @@ impl<S: Shelf> History<S> {
         {
             match (&mut entry.item, item) {
                 (Item::ToolCall(call), Item::ToolCall(later)) => call.update(*later),
+                (earlier, later) if later.plugin_name().is_some() => {
+                    *earlier = later;
+                    entry.provider = provider.into();
+                    if entry.turn_id.as_deref() != turn {
+                        entry.turn_id = turn.map(Into::into);
+                        entry.turn_metrics = None;
+                    }
+                }
                 (text, later) => append_text(text, &later),
             }
             entry.timestamp = now.into();
@@ -600,9 +608,12 @@ impl<S: Shelf> History<S> {
             if *state == State::Shelved {
                 *state = State::Changed;
             }
-            let turn = self.outlines[index].turn.take();
-            self.outlines[index] = Outline::of(entry);
-            self.outlines[index].turn = turn;
+            let before = self.outlines[index].turn.take();
+            let mut outline = Outline::of(entry);
+            if before.as_deref() == turn {
+                outline.turn = before;
+            }
+            self.outlines[index] = outline;
         } else {
             let prompt = match &item {
                 Item::UserMessage {
@@ -911,6 +922,13 @@ impl<S: Shelf> History<S> {
         Some(self.len() - self.segment().len() + place)
     }
 
+    /// The latest item of a plugin with this name, since the agent has its provider.
+    fn plugin_item(&self, name: &str) -> Option<usize> {
+        let mut entries = self.segment().iter();
+        let place = entries.rposition(|entry| entry.is_plugins(name))?;
+        Some(self.len() - self.segment().len() + place)
+    }
+
     /// The entry that a new row becomes a part of, and how. That entry is in memory then.
     fn joins(
         &mut self,
@@ -927,6 +945,13 @@ impl<S: Shelf> History<S> {
             };
             let is_there = self.hold(earlier)?.is_some();
             return Ok(is_there.then_some((earlier, "tool_lifecycle")));
+        }
+        if let Some(name) = item.plugin_name() {
+            let Some(earlier) = self.plugin_item(&name) else {
+                return Ok(None);
+            };
+            let is_there = self.hold(earlier)?.is_some();
+            return Ok(is_there.then_some((earlier, "identity")));
         }
         let how = match item {
             Item::AssistantMessage { .. } => "assistant_merge",

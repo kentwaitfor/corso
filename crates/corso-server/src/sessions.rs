@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::extract::ws::CloseFrame;
 use corso_events::{Event, EventBus};
+use corso_plugins::sessions::PluginId;
 use corso_protocol::{HelloClientInfo, WSClientType};
 use corso_system::log_values::{Json, Shared};
 use tokio::sync::watch;
@@ -145,6 +146,12 @@ impl Session {
 
     pub fn is_plugin(&self) -> bool {
         self.peer == Peer::Plugin
+    }
+
+    /// The plugin whose connection it is.
+    pub fn plugin(&self) -> Option<PluginId> {
+        let plugin = self.is_plugin().then(|| PluginId::of_client(&self.client));
+        plugin.flatten()
     }
 
     pub fn rights(&self) -> Rights {

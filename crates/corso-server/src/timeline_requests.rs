@@ -4,13 +4,15 @@ use std::ops::ControlFlow;
 
 use corso_agents::Reading;
 use corso_core::timeline::Part;
+use corso_plugins::timeline::PluginItem;
 use corso_protocol::{
+    AgentTimelineAppendRequest, AgentTimelineAppendResponse, AgentTimelineAppendResponsePayload,
     AgentTimelineCursor, FetchAgentTimelineRequestMessage,
     FetchAgentTimelineRequestMessageDirection as Asked, FetchAgentTimelineResponseMessage,
     FetchAgentTimelineResponseMessagePayload as Answered,
     FetchAgentTimelineResponseMessagePayloadDirection as Direction,
     FetchAgentTimelineResponseMessagePayloadProjection,
-    FetchAgentTimelineResponseMessagePayloadWindow as PageWindow, SessionOutboundMessage,
+    FetchAgentTimelineResponseMessagePayloadWindow as PageWindow, SessionOutboundMessage as Answer,
 };
 
 use super::outbox::{Outbox, TooLarge};
@@ -52,13 +54,11 @@ fn refusal(error: TooLarge, empty: Answered) -> Option<Answered> {
     })
 }
 
-fn message(payload: Answered) -> SessionOutboundMessage {
-    SessionOutboundMessage::FetchAgentTimelineResponse(Box::new(
-        FetchAgentTimelineResponseMessage {
-            r#type: Default::default(),
-            payload,
-        },
-    ))
+fn message(payload: Answered) -> Answer {
+    Answer::FetchAgentTimelineResponse(Box::new(FetchAgentTimelineResponseMessage {
+        r#type: Default::default(),
+        payload,
+    }))
 }
 
 fn asked(request: &FetchAgentTimelineRequestMessage) -> Asked {
@@ -99,6 +99,35 @@ fn empty(request: &FetchAgentTimelineRequestMessage) -> Answered {
         active_segment_start_seq: None,
         error: None,
     }
+}
+
+/// Puts an item of a plugin in the conversation of an agent.
+pub async fn append(
+    daemon: &Daemon,
+    request: AgentTimelineAppendRequest,
+    outbox: &Outbox,
+) -> Result<Answer, String> {
+    let plugin = outbox.session.plugin();
+    let plugin = plugin.ok_or("Only plugin sessions can append plugin timeline items")?;
+    let item = request.item;
+    let item = PluginItem::new(&plugin, item.id, item.kind, item.version, item.data);
+    let item = item.map_err(|error| error.to_string())?;
+    let rewinds = outbox.form.rewinds;
+    let shown = daemon
+        .agents
+        .show(&request.agent_id, item.into(), rewinds)
+        .await;
+    let shown = shown.map_err(|error| error.to_string())?;
+    Ok(Answer::AgentTimelineAppendResponse(Box::new(
+        AgentTimelineAppendResponse {
+            r#type: Default::default(),
+            payload: AgentTimelineAppendResponsePayload {
+                request_id: request.request_id,
+                seq: shown.seq.cast_signed(),
+                epoch: shown.epoch,
+            },
+        },
+    )))
 }
 
 async fn read(

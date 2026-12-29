@@ -53,11 +53,10 @@ pub async fn answer(
             let frame = refreshed.unwrap_or_else(|e| failed(text, "agent_refresh_failed", e));
             frame.into()
         }
-        Request::AgentTimelineAppendRequest(_) => not_done(
-            text,
-            "Only plugin sessions can append plugin timeline items",
-        )
-        .into(),
+        Request::AgentTimelineAppendRequest(request) => {
+            let shown = timeline_requests::append(daemon, *request, outbox).await;
+            shown.map_or_else(|error| not_done(text, &error).into(), Reply::from)
+        }
         Request::AgentUnarchiveRequest(request) => {
             keeping_requests::unarchive(daemon, *request).await.into()
         }

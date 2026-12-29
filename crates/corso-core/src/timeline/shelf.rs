@@ -49,6 +49,8 @@ pub(super) enum Kind {
         id: Box<str>,
         runs: bool,
     },
+    /// An item of a plugin, by its name.
+    Plugin(Box<str>),
     Move,
     Other,
 }
@@ -70,7 +72,10 @@ impl Outline {
                 runs: call.status == ToolStatus::Running,
             },
             item if item.is_move() => Kind::Move,
-            _ => Kind::Other,
+            item => match item.plugin_name() {
+                Some(name) => Kind::Plugin(name.into()),
+                None => Kind::Other,
+            },
         };
         Self {
             seq_start: entry.seq_start,
@@ -93,6 +98,10 @@ impl Outline {
 
     pub(super) fn is_call(&self, call: &str) -> bool {
         matches!(&self.kind, Kind::Call { id, .. } if **id == *call)
+    }
+
+    pub(super) fn is_plugins(&self, name: &str) -> bool {
+        matches!(&self.kind, Kind::Plugin(known) if **known == *name)
     }
 
     pub(super) fn ranges(&self) -> impl Iterator<Item = Range> {
