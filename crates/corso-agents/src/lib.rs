@@ -603,7 +603,8 @@ impl Agents {
     pub async fn given_tools(&self, id: &str) -> Vec<AttachedTool> {
         let live = self.live.read().await.get(id).cloned();
         if let Some(live) = live {
-            live.brings_news(id).await;
+            // Those that are gone give nothing.
+            let _ = live.brings_news(id).await;
         }
         self.attachments.tools(id)
     }

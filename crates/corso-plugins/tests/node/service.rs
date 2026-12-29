@@ -78,7 +78,7 @@ impl Test {
             tunnels: Arc::clone(&tunnels),
             providers: Arc::default(),
         });
-        plugins.start().await;
+        plugins.start().await.unwrap();
         Self {
             plugins,
             settings,

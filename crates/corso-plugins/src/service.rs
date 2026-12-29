@@ -121,6 +121,12 @@ pub struct Plugins {
     hooks: watch::Sender<()>,
     /// Each plugin that ends only to start again holds a receiver.
     restarts: watch::Sender<()>,
+    /// The same for those that the daemon must not work without.
+    needed_restarts: watch::Sender<()>,
+    /// Why the daemon has to end, once one of these is gone.
+    failure: watch::Sender<Option<String>>,
+    /// All had their turn after the start of the daemon.
+    has_started: AtomicBool,
     count: AtomicU64,
 }
 
@@ -228,13 +234,27 @@ impl Plugins {
             is_over: AtomicBool::new(false),
             hooks: watch::Sender::default(),
             restarts: watch::Sender::default(),
+            needed_restarts: watch::Sender::default(),
+            failure: watch::Sender::default(),
+            has_started: AtomicBool::new(false),
             count: AtomicU64::new(1),
             setup,
         })
     }
 
-    /// Starts all that are on.
-    pub async fn start(self: &Arc<Self>) {
+    /// Starts all that are on. The daemon must not go on if one does not run that the user marked as required.
+    pub async fn start(self: &Arc<Self>) -> Result<(), NotDone> {
+        let mut needed = self.ids();
+        needed.retain(|id| self.is_needed(id));
+        needed.sort();
+        if !needed.is_empty() && !self.setup.settings.runs_plugins() {
+            let (these, way) = (these_plugins(&needed), way_out(&needed));
+            let all = needed.iter().map(PluginId::as_str).collect::<Vec<_>>();
+            return Err(NotDone(format!(
+                "{these} failed to start because plugins are disabled: {}. Enable plugins with \"paseo daemon config set pluginsEnabled true\", or clear the required flag with \"{way}\" or in config.json.",
+                all.join(", ")
+            )));
+        }
         for id in &self.setup.built_in {
             for text in ["Loading plugin", "Plugin ready"] {
                 self.log(id, Stream::Stdout, text);
@@ -244,7 +264,8 @@ impl Plugins {
         *lock(&self.are_on) = are_on;
         self.is_blocked.store(!are_on, Ordering::SeqCst);
         if !are_on {
-            return;
+            self.has_started.store(true, Ordering::SeqCst);
+            return Ok(());
         }
         let ids = self.ids().into_iter().filter(|id| self.is_on(id));
         let starts: Vec<_> = ids
@@ -259,6 +280,88 @@ impl Plugins {
         for start in starts {
             let _ = start.await;
         }
+        self.has_started.store(true, Ordering::SeqCst);
+        needed.retain(|id| !self.is_running(id));
+        if needed.is_empty() {
+            return Ok(());
+        }
+        let (these, way) = (these_plugins(&needed), way_out(&needed));
+        let errors = lock(&self.errors).clone();
+        let why = |id: &PluginId| {
+            errors
+                .get(id)
+                .map_or("plugin did not start", String::as_str)
+        };
+        let all = needed.iter().map(|id| format!("{id} ({})", why(id)));
+        let all = all.collect::<Vec<_>>().join("; ");
+        self.stop_all().await;
+        Err(NotDone(format!(
+            "{these} failed to start: {all}. Fix the plugin, or clear the required flag with \"{way}\" or in config.json."
+        )))
+    }
+
+    /// Returns why the daemon has to end, once a plugin that it must not work without is gone.
+    pub async fn needed_one_failed(&self) -> String {
+        let mut failure = self.failure.subscribe();
+        loop {
+            let why = failure.borrow_and_update().clone();
+            if let Some(why) = why {
+                return why;
+            }
+            if failure.changed().await.is_err() {
+                // We have the sender ourselves.
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+
+    /// Waits while a plugin starts again that nothing may happen without. An error means that such a one is gone.
+    pub async fn needed_run(&self) -> Result<(), String> {
+        self.needed_restarts.closed().await;
+        match self.failure.borrow().is_some() {
+            true => Err("A required plugin failed; daemon is shutting down".into()),
+            false => Ok(()),
+        }
+    }
+
+    /// Whether a plugin may have something to say to this. Then [`Self::before`] has to be asked.
+    pub fn may_change(&self, hook: &str) -> bool {
+        self.needed_restarts.receiver_count() > 0
+            || self.failure.borrow().is_some()
+            || self.has_hook(hook)
+    }
+
+    /// Only the first failure counts.
+    fn fail(&self, id: &PluginId, reason: &str) {
+        self.failure.send_if_modified(|failure| {
+            let is_first = failure.is_none();
+            failure.get_or_insert_with(|| {
+                let way = way_out(std::slice::from_ref(id));
+                format!(
+                    "Required plugin \"{id}\" stopped unexpectedly ({reason}). Stopping daemon to fail closed. Fix the plugin, or clear the required flag with \"{way}\" or in config.json."
+                )
+            });
+            is_first
+        });
+    }
+
+    /// The same if the daemon still needs the plugin, which the user can change meanwhile.
+    async fn fail_if_needed(&self, id: &PluginId, reason: &str) {
+        self.wait_for_leaving(id).await;
+        if self.is_needed(id) && self.may_run(id) {
+            self.fail(id, reason);
+        }
+    }
+
+    fn is_needed(&self, id: &PluginId) -> bool {
+        let source = self.source(id);
+        source.is_ok_and(|it| it["enabled"] != false && it["required"] == true)
+    }
+
+    /// Who holds this keeps those waiting that need this plugin.
+    fn restarting(&self, is_needed: bool) -> (watch::Receiver<()>, Option<watch::Receiver<()>>) {
+        let needed = is_needed.then(|| self.needed_restarts.subscribe());
+        (self.restarts.subscribe(), needed)
     }
 
     /// Ends all, and starts none any more.
@@ -614,7 +717,7 @@ impl Plugins {
             sources.discard(&candidate).await;
             return Err(error);
         }
-        let restarts = self.restarts.subscribe();
+        let restarts = self.restarting(self.source(&id)?["required"] == true);
         let replaced = self.replace(&id, &old, &candidate).await;
         drop(restarts);
         replaced?;
@@ -661,13 +764,20 @@ impl Plugins {
             false => Ok(()),
         };
         self.setup.sources.discard(candidate).await;
+        let told = match restored {
+            Ok(()) => error,
+            Err(again) => {
+                self.fail_if_needed(id, &again.0).await;
+                NotDone(format!(
+                    "Update failed: {error}; restoring previous plugin also failed: {again}"
+                ))
+            }
+        };
         self.tell(id);
-        restored.map_err(|again| {
-            NotDone(format!(
-                "Update failed: {error}; restoring previous plugin also failed: {again}"
-            ))
-        })?;
-        Err(error)
+        if !self.is_running(id) {
+            self.fail_if_needed(id, &told.0).await;
+        }
+        Err(told)
     }
 
     pub async fn reload(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
@@ -680,16 +790,20 @@ impl Plugins {
         if !self.setup.settings.runs_plugins() {
             return Err(NotDone("Plugins are globally disabled".into()));
         }
-        if source["required"] == true {
+        let is_needed = source["required"] == true;
+        if is_needed {
             // The one that runs stays if the new one is wrong.
             let folder = resolved(&self.folder(&id)?);
             let compiled = self.compiler.compile(&folder, &self.setup.version).await;
             compiled.map_err(not_done)?;
         }
         lock(&self.errors).remove(&id);
-        let restarts = self.restarts.subscribe();
+        let restarts = self.restarting(is_needed);
         self.stop_one(&id).await;
         let started = self.start_or_say(&id).await;
+        if let Err(error) = &started {
+            self.fail_if_needed(&id, &error.0).await;
+        }
         drop(restarts);
         started?;
         self.tell(&id);
@@ -698,17 +812,87 @@ impl Plugins {
 
     pub async fn enable(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
         let id = PluginId::new(id);
+        let mut is_needed = false;
         self.change_own(&id, |own| {
+            is_needed = own.get("required") == Some(&true.into());
             own.insert("enabled".into(), true.into());
         })
         .await?;
+        let _restarts = is_needed.then(|| self.restarting(true));
         lock(&self.errors).remove(&id);
         let _turn = self.turn.lock().await;
         self.wait_for_leaving(&id).await;
         let source = self.source(&id)?;
         let runs = self.setup.settings.runs_plugins() && !self.is_running(&id);
-        if source["enabled"] != false && runs {
-            self.start_or_say(&id).await?;
+        if source["enabled"] != false
+            && runs
+            && let Err(error) = self.start_or_say(&id).await
+        {
+            if source["required"] == true {
+                self.turn_off_again(&id).await;
+            }
+            return Err(error);
+        }
+        self.tell(&id);
+        self.item(&id).await
+    }
+
+    /// A plugin that the daemon needs but that does not start is off, as before.
+    async fn turn_off_again(&self, id: &PluginId) {
+        let turned_off = self.change_own(id, |own| {
+            own.insert("enabled".into(), false.into());
+        });
+        if let Err(error) = turned_off.await {
+            self.fail_if_needed(id, &error.0).await;
+        }
+    }
+
+    /// Says whether the daemon must not work without this plugin.
+    pub async fn set_required(&self, id: &str, required: bool) -> Result<PluginListItem, NotDone> {
+        let id = PluginId::new(id);
+        let _turn = self.turn.lock().await;
+        let source = self.source(&id)?;
+        if !required {
+            self.change_own(&id, |own| {
+                own.shift_remove("required");
+            })
+            .await?;
+            self.tell(&id);
+            return self.item(&id).await;
+        }
+        if !self.setup.settings.runs_plugins() {
+            let why = "Cannot mark a plugin as required while plugins are disabled";
+            return Err(NotDone(why.into()));
+        }
+        let is_off = || {
+            NotDone(format!(
+                "Cannot mark disabled plugin \"{id}\" as required; enable it first"
+            ))
+        };
+        if source["enabled"] == false {
+            return Err(is_off());
+        }
+        if !self.is_running(&id) {
+            return Err(NotDone(format!(
+                "Cannot mark failed plugin \"{id}\" as required; fix and reload it first"
+            )));
+        }
+        let marked = self.change(&id, |before| {
+            let mut own = before.ok_or_else(|| format!("Plugin is not configured: {id}"))?;
+            if own["enabled"] == false {
+                return Err(is_off().0);
+            }
+            own["required"] = true.into();
+            Ok(Some(own))
+        });
+        marked.await?;
+        if !self.is_running(&id) && self.is_needed(&id) && !self.is_over.load(Ordering::SeqCst) {
+            let why = lock(&self.errors).get(&id).cloned();
+            let usual = || "Plugin exited while being marked as required".into();
+            self.fail(&id, &why.unwrap_or_else(usual));
+            return Err(NotDone(format!(
+                "Required plugin \"{id}\" exited while saving configuration; daemon is shutting down"
+            )));
         }
         self.tell(&id);
         self.item(&id).await
@@ -885,6 +1069,7 @@ impl Plugins {
 
     /// Lets all plugins that want to change this, one after another. An error says which plugin was against it.
     pub async fn before(&self, name: &'static str, mut request: Value) -> Result<Value, String> {
+        self.needed_run().await?;
         for (id, plugin) in self.with_hook(name) {
             let failed = |why: String| format!("Plugin {id} {name} failed: {why}");
             let answer = plugin.hook(name, request.clone()).await;
@@ -1276,7 +1461,11 @@ impl Plugins {
         };
         if gone.is_some() {
             let why = format!("Plugin process exited: {id}");
-            lock(&self.errors).insert(id.clone(), why);
+            lock(&self.errors).insert(id.clone(), why.clone());
+            let is_over = self.is_over.load(Ordering::SeqCst);
+            if self.has_started.load(Ordering::SeqCst) && !is_over && self.is_needed(id) {
+                self.fail(id, &why);
+            }
             self.forget_providers(id).await;
             self.tell(id);
         }
@@ -1336,6 +1525,22 @@ async fn shown_of_manifest(folder: &Path) -> Vec<(&'static str, Value)> {
     ];
     let shown = shown.into_iter();
     shown.filter_map(|(name, it)| Some((name, it?))).collect()
+}
+
+fn these_plugins(ids: &[PluginId]) -> &'static str {
+    match ids {
+        [_] => "Required plugin",
+        _ => "Required plugins",
+    }
+}
+
+/// What the user can enter if the daemon does not start because of these.
+fn way_out(ids: &[PluginId]) -> String {
+    let id = match ids {
+        [id] => id.as_str(),
+        _ => "<id>",
+    };
+    format!("paseo plugin unrequire {id} --offline")
 }
 
 fn taken(id: &PluginId) -> String {

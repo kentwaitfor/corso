@@ -69,6 +69,10 @@ impl Givers for Stand {
 
     fn detach_all(&self, _agent: &str) {}
 
+    fn needed(&self) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn settled(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
@@ -137,6 +141,7 @@ impl Test {
         self.attachments
             .refresh("a", async || Facts::default())
             .await
+            .unwrap()
     }
 
     fn tools(&self) -> Vec<String> {

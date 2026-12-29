@@ -817,7 +817,7 @@ pub async fn create_workspace(
     let (request_id, key) = (request.request_id.clone(), request.idempotency_key.clone());
     let follow = request.subscribe == Some(true);
     let screen = on_screen(outbox);
-    let change = daemon.plugins.has_hook(WORKSPACE_HOOK).then(|| {
+    let change = daemon.plugins.may_change(WORKSPACE_HOOK).then(|| {
         let daemon = Arc::clone(daemon);
         let (request, named_for, screen) = (request.clone(), named_for.clone(), screen.clone());
         let change = move || -> BoxFuture<'static, _> {

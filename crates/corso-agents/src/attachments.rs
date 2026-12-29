@@ -144,7 +144,10 @@ pub trait Givers: Send + Sync {
 
     fn detach_all(&self, agent: &str);
 
-    /// Waits while some of them start again.
+    /// Waits while some of them start again that no agent may open without. An error means that one of these is gone.
+    fn needed(&self) -> BoxFuture<'_, Result<(), String>>;
+
+    /// Waits while any of them start again.
     fn settled(&self) -> BoxFuture<'_, ()>;
 }
 
@@ -242,6 +245,10 @@ impl Givers for Nobody {
 
     fn detach_all(&self, _: &str) {}
 
+    fn needed(&self) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn settled(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
@@ -278,6 +285,7 @@ impl Attachments {
 
     /// Asks everybody. The conversation that is open keeps what it has until [`Self::launched`].
     pub async fn open(&self, base: OpenRequest) -> Result<Together, String> {
+        self.givers().needed().await?;
         let agent = base.agent_id.clone();
         let lane = self.lane(&agent);
         let _alone = lane.lock().await;
@@ -396,8 +404,13 @@ impl Attachments {
 
     /// Asks those again that changed since the conversation opened. Says whether it has to open again for the rest.
     /// `facts` are those of now.
-    pub async fn refresh(&self, agent: &str, facts: impl AsyncFnOnce() -> Facts) -> bool {
+    pub async fn refresh(
+        &self,
+        agent: &str,
+        facts: impl AsyncFnOnce() -> Facts,
+    ) -> Result<bool, String> {
         self.givers().settled().await;
+        self.givers().needed().await?;
         let current = |known: &Known| match known.open.get(agent) {
             // An opening that is under way brings its own.
             Some(open) if !known.pending.contains_key(agent) => {
@@ -410,14 +423,14 @@ impl Attachments {
         };
         let looked = current(&self.known());
         if let Err(is_stale) = looked {
-            return is_stale;
+            return Ok(is_stale);
         }
         let lane = self.lane(agent);
         let _alone = lane.lock().await;
         let looked = current(&self.known());
         let before = match looked {
             Ok(before) => before,
-            Err(is_stale) => return is_stale,
+            Err(is_stale) => return Ok(is_stale),
         };
         let (gifts, asked) = self.ask_changed(&before, facts).await;
         let is_stale = gifts.iter().any(|gift| gift.failed)
@@ -426,7 +439,7 @@ impl Attachments {
         match known.open.get_mut(agent) {
             Some(open) => {
                 (open.gifts, open.is_stale) = (gifts, is_stale);
-                is_stale
+                Ok(is_stale)
             }
             None => {
                 // It closed in the meantime, before they attached their tools again.
@@ -434,7 +447,7 @@ impl Attachments {
                 for giver in asked {
                     self.givers().detach(&giver, agent);
                 }
-                false
+                Ok(false)
             }
         }
     }
