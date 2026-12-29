@@ -10,6 +10,7 @@ publish.workspace = true
 corso-config = { path = "../corso-config" }
 corso-core = { path = "../corso-core" }
 corso-events = { path = "../corso-events" }
+corso-git = { path = "../corso-git" }
 corso-protocol = { path = "../corso-protocol" }
 corso-providers = { path = "../corso-providers" }
 corso-system = { path = "../corso-system" }

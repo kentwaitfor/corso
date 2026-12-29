@@ -220,6 +220,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         let changes = Arc::new(Changes::new(Arc::clone(&plugins), Arc::clone(&settings)));
         terminals.prepare_with(Arc::clone(&changes) as _);
         workspaces.change_with(Arc::clone(&changes) as _);
+        workspaces.manage_with(Arc::clone(&plugins) as _);
         agents.change_with(Arc::clone(&changes) as _);
         agents.attachments().give_with(Arc::clone(&changes) as _);
         Daemon {

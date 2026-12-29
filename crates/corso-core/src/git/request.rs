@@ -78,6 +78,18 @@ pub struct CheckoutRef {
 }
 
 impl RequestKind {
+    /// The same new branch with the full name of its base.
+    #[must_use]
+    pub fn with_base(self, base: &str) -> Self {
+        match self {
+            Self::BranchOff { start_point, .. } => Self::BranchOff {
+                base_ref: base.to_owned(),
+                start_point,
+            },
+            other => other,
+        }
+    }
+
     /// `base` is the branch that shall get the commits of the pull request.
     pub fn offered(offered: &Offered, base: String) -> Self {
         let fork = offered.fork.as_ref();

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use corso_core::workspaces::{Workspace, WorkspaceKind};
 use corso_protocol::{
     CheckoutDiffGetResponsePayloadError as CheckoutError,
     CheckoutDiffGetResponsePayloadErrorCode as ErrorCode, PaseoWorktreeArchiveRequest,
@@ -143,9 +144,12 @@ async fn all_there(
     outbox: &Outbox,
 ) -> Result<Archived, NotAway> {
     let workspaces = &daemon.workspaces;
-    let own = workspaces.own_at(path).await.ok_or(NotAway::NotOurs)?;
+    let mut own = workspaces.own_at(path).await.ok_or(NotAway::NotOurs)?;
     let _turn = workspaces.turn_at(&own.root).await;
     let leaving = workspaces.in_worktree(&own).await;
+    let mut there = leaving.iter();
+    let first = there.find(|one| one.kind == WorkspaceKind::Worktree);
+    own.manager = first.or(leaving.first()).and_then(Workspace::manager);
     let ids: Vec<_> = leaving.iter().map(|one| one.workspace_id.clone()).collect();
     if !force {
         let by_plugins = plugin_hooks::archive_warnings(daemon, &ids).await;

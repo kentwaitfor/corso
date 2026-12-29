@@ -501,6 +501,7 @@ impl Run<'_, '_> {
             let workspaces = self.makers.workspaces;
             let (entry, describe): (_, fn(_, _, _) -> _) = match place {
                 Location::There(path) => {
+                    let _turn = workspaces.turn_in(&path).await;
                     (workspaces.create(&path, wishes).await?, describe::workspace)
                 }
                 Location::NewFolder => (

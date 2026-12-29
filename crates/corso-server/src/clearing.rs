@@ -130,7 +130,9 @@ async fn tear_down(
     own: &Own,
     cancel: &Cancel,
 ) -> Result<Option<String>, Stopped> {
-    let Own { root, repository } = own;
+    let Own {
+        root, repository, ..
+    } = own;
     let cwd = &*workspace.cwd;
     if daemon.workspaces.is_untrusted(root).await {
         return Ok(None);

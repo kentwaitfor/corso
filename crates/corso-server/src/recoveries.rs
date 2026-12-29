@@ -12,6 +12,7 @@ use corso_protocol::{
     WorkspaceRecoveryRestoreResponsePayload, WorkspaceRecoveryState,
     WorkspaceRecoveryStateRecoverable, WorkspaceRecoveryStateUnavailable,
 };
+use corso_system::clock::now;
 use corso_workspaces::Entry;
 
 use super::{Daemon, merge_archives};
@@ -159,7 +160,10 @@ async fn bring_back_now(daemon: &Daemon, id: &str) -> Result<(), String> {
             made.map_err(|error| error.to_string())?;
         }
         Way::Worktree(source) => {
-            let made = daemon.workspaces.make_again(&workspace, &source).await;
+            let made = daemon
+                .workspaces
+                .make_again(&workspace, &source, &now())
+                .await;
             made.map_err(|error| error.to_string())?;
         }
     }

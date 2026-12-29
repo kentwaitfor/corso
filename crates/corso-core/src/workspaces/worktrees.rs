@@ -1,7 +1,7 @@
 //! Workspaces in worktrees that Paseo made for them.
 
 use super::{Checkout, CreateError, Folder, Managed, Ours, Surroundings, Wishes, Workspaces};
-use crate::git::Source;
+use crate::git::{ManagerId, Source};
 
 /// A worktree that was made for a new workspace.
 pub struct NewWorktree<'a> {
@@ -19,6 +19,8 @@ pub struct NewWorktree<'a> {
     pub base: &'a str,
     /// Whose code is in it, if the user does not trust it.
     pub untrusted: Option<Source>,
+    /// The plugin that made it.
+    pub manager: Option<ManagerId>,
 }
 
 impl Workspaces {
@@ -49,6 +51,7 @@ impl Workspaces {
             ours: Some(Ours {
                 base: Some(new.base.into()),
                 untrusted: new.untrusted.clone(),
+                manager: new.manager.clone(),
             }),
         };
         let folder = Folder {
@@ -127,6 +130,7 @@ mod tests {
             branch: "fix",
             base: "refs/heads/main",
             untrusted: None,
+            manager: None,
         };
         let around = Surroundings {
             server_id: "srv",

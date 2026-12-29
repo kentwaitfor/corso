@@ -19,6 +19,7 @@ use crate::providers::{Connections, Way};
 use crate::sessions::{NotAttached, PluginId, Server};
 use crate::subscriptions::Subscription;
 use crate::tunnels::Door;
+use crate::worktrees::{ManagerOffer, Task};
 use corso_core::program_updates::Piece;
 use corso_tunnels::TunnelProvider;
 
@@ -91,6 +92,8 @@ pub struct Plugin {
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
     hooks: Arc<Mutex<Vec<String>>>,
+    /// How it takes care of worktrees now.
+    pub(crate) manager: Arc<Mutex<Option<ManagerOffer>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
     /// The way to its AI providers.
@@ -117,6 +120,7 @@ impl Plugin {
             calls: Arc::default(),
             offers: Arc::default(),
             hooks: Arc::default(),
+            manager: Arc::default(),
             open_tunnels: Arc::default(),
             subscriptions: Arc::default(),
             connections: Arc::default(),
@@ -135,6 +139,7 @@ impl Plugin {
                 let calls = Arc::clone(&keeper.calls);
                 let offers = Arc::clone(&keeper.offers);
                 let hooks = Arc::clone(&keeper.hooks);
+                let manager = Arc::clone(&keeper.manager);
                 let open_tunnels = Arc::clone(&keeper.open_tunnels);
                 let subscriptions = Arc::clone(&keeper.subscriptions);
                 let way = Way {
@@ -153,6 +158,7 @@ impl Plugin {
                     calls,
                     offers,
                     hooks,
+                    manager,
                     open_tunnels,
                     subscriptions,
                     way,
@@ -249,6 +255,26 @@ impl Plugin {
                 asked,
                 forget,
             )
+            .await
+    }
+
+    /// Asks for something to be done with a worktree. Dropping this ends the plugin's work.
+    pub(crate) async fn manage(
+        &self,
+        task: Task,
+        input: Value,
+        limit: Duration,
+    ) -> Result<Content, NoAnswer> {
+        let ask = |request| ToPlugin::Worktree {
+            request,
+            task,
+            input,
+        };
+        let forget = |request| Some(ToPlugin::CancelWorktree(request));
+        let asked = self.calls.tell(&self.process, ask)?;
+        let (id, process) = (&self.id, &self.process);
+        self.calls
+            .answer_within(limit, id, process, task.name(), asked, forget)
             .await
     }
 
@@ -497,6 +523,7 @@ struct Keeper {
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
     hooks: Arc<Mutex<Vec<String>>>,
+    manager: Arc<Mutex<Option<ManagerOffer>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
     connections: Arc<Connections>,
@@ -504,6 +531,10 @@ struct Keeper {
 }
 
 impl Keeper {
+    fn manage(&self, offer: Option<ManagerOffer>) {
+        *self.manager.lock().unwrap_or_else(PoisonError::into_inner) = offer;
+    }
+
     fn hook(&self, names: Vec<String>) {
         *self.hooks.lock().unwrap_or_else(PoisonError::into_inner) = names;
     }
@@ -561,6 +592,7 @@ impl Keeper {
                 News::Said(FromPlugin::Ready(mut ready)) => {
                     self.offer(std::mem::take(&mut ready.tunnels));
                     self.hook(std::mem::take(&mut ready.hooks));
+                    self.manage(ready.manager.take());
                     self.open_tunnels.begin();
                     self.subscriptions.begin();
                     self.connections.begin();
@@ -572,8 +604,8 @@ impl Keeper {
                 News::Said(FromPlugin::Frame(frame)) => self.pass(frame),
                 News::Said(FromPlugin::CloseConnection) => self.plugin_closed(),
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
-                // What it wants to hear of comes again when it is ready.
-                News::Said(FromPlugin::Hooks(_)) => {}
+                // What it wants to hear of, and to take care of, comes again when it is ready.
+                News::Said(FromPlugin::Hooks(_) | FromPlugin::Manager(_)) => {}
                 News::Said(
                     FromPlugin::OfSubscription(..)
                     | FromPlugin::Answer { .. }
@@ -626,6 +658,7 @@ impl Keeper {
                 News::Said(FromPlugin::Updating(id, piece)) => self.updates.tell(&id, piece),
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
                 News::Said(FromPlugin::Hooks(names)) => self.hook(names),
+                News::Said(FromPlugin::Manager(offer)) => self.manage(offer),
                 News::Said(FromPlugin::Ready(_) | FromPlugin::Fatal(_)) => {}
                 News::Unreadable(error) => self.give_up(&error.to_string()),
                 News::Printed(stream, text) => self.note(Note::Printed(stream, text)),

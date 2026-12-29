@@ -579,6 +579,7 @@ dependencies = [
  "corso-config",
  "corso-core",
  "corso-events",
+ "corso-git",
  "corso-protocol",
  "corso-providers",
  "corso-system",

@@ -255,6 +255,7 @@ mod tests {
             ours: Some(crate::workspaces::Ours {
                 base: None,
                 untrusted: untrusted.cloned(),
+                manager: None,
             }),
         };
         let mut away = workspace(serde_json::Value::Null);

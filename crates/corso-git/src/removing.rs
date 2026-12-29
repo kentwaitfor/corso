@@ -4,10 +4,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use corso_core::git::managers::{ManagerId, Reason, ToRemove};
 use corso_core::git::{NOTE, Worktree};
 use serde_json::Value;
 
 use super::command::{Call, Failure, run};
+use super::making::{Managing, shown_branch as branch_for_plugins};
 use super::worktrees::real;
 use super::{Places, git};
 
@@ -37,10 +39,31 @@ pub enum NotRemoved {
     Changed,
     #[error("Refusing to delete worktree {root}: contains nested Git worktree {inner}")]
     Nested { root: String, inner: String },
+    /// The plugin that takes care of it says why.
+    #[error("{0}")]
+    Refused(String),
+    #[error(
+        "Plugin {manager} worktree.remove reported removed, but the directory still exists: {root}"
+    )]
+    StillThere { manager: ManagerId, root: String },
     #[error(transparent)]
     Git(#[from] Failure),
     #[error(transparent)]
     System(#[from] io::Error),
+}
+
+/// A worktree that has to go.
+#[derive(Clone, Copy)]
+pub struct Removal<'a> {
+    pub repository: &'a str,
+    pub root: &'a str,
+    /// The plugin that made it.
+    pub manager: Option<&'a ManagerId>,
+    pub managing: Option<&'a dyn Managing>,
+    pub reason: Reason,
+    /// Without it, the worktree stays if anything in it is not committed.
+    pub force: bool,
+    pub is_untrusted: bool,
 }
 
 /// What nobody could get back after a worktree is deleted.
@@ -184,7 +207,7 @@ pub async fn note_of(root: &str) -> Option<Value> {
 }
 
 /// Makes sure that Git never cleans up the last commit of a worktree, also if no branch has it.
-pub(super) async fn keep_commit(root: &str) -> Result<(), Failure> {
+async fn keep_commit(root: &str) -> Result<(), Failure> {
     if let Some(commit) = commit(root).await {
         let name = format!("refs/paseo/kept-commits/{commit}");
         let keep = Call::new(root, &["update-ref", &name, &commit]);
@@ -193,13 +216,13 @@ pub(super) async fn keep_commit(root: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Deletes the worktree at `root`, which has to be one that the daemon wrote down as its own. Its last commit
-/// stays. Without `force`, it stays too if anything in it is not committed.
+/// Deletes a worktree, which has to be one that the daemon wrote down as its own. Its last commit stays.
 ///
 /// If somebody put a link where the worktree was, the folder behind it is deleted and the link stays. Paseo does so,
 /// and the port copies it on purpose, even for a link to the repository itself or to a folder above it (issue 312).
-pub async fn remove(repository: &str, root: &str, force: bool) -> Result<(), NotRemoved> {
-    let root = &real(root);
+pub async fn remove(removal: Removal<'_>) -> Result<(), NotRemoved> {
+    let (repository, force) = (removal.repository, removal.force);
+    let root = &real(removal.root);
     let is_there = Path::new(root).exists();
     if is_there {
         let (ours, there) = tokio::join!(Places::of(repository), Places::of(root));
@@ -211,7 +234,9 @@ pub async fn remove(repository: &str, root: &str, force: bool) -> Result<(), Not
         if !force && !status(root, &[]).await?.is_empty() {
             return Err(NotRemoved::Changed);
         }
-        keep_commit(root).await?;
+        if by_manager(Removal { root, ..removal }).await? {
+            return Ok(());
+        }
     }
     match force {
         true => Ok(erase(repository, root).await?),
@@ -220,8 +245,78 @@ pub async fn remove(repository: &str, root: &str, force: bool) -> Result<(), Not
     }
 }
 
+/// Deletes a worktree that was just made.
+pub(super) async fn roll_back(removal: Removal<'_>) -> Result<(), NotRemoved> {
+    let Removal {
+        repository, root, ..
+    } = removal;
+    match removal.manager {
+        Some(_) if Path::new(root).exists() && by_manager(removal).await? => return Ok(()),
+        Some(_) => {}
+        // Its last commit can be found again, like that of every worktree that Paseo removes.
+        None => {
+            let _ = keep_commit(root).await;
+        }
+    }
+    Ok(erase(repository, root).await?)
+}
+
+/// Keeps the last commit of a worktree, and lets the plugin that made it delete it. Returns whether it did.
+async fn by_manager(removal: Removal<'_>) -> Result<bool, NotRemoved> {
+    let Removal {
+        repository, root, ..
+    } = removal;
+    let Some(manager) = removal.manager else {
+        keep_commit(root).await?;
+        return Ok(false);
+    };
+    refuse_nested(root).await?;
+    let branch = branch_for_plugins(root).await;
+    keep_commit(root).await?;
+    let Some(managing) = removal.managing else {
+        return Ok(false);
+    };
+    let leaving = ToRemove {
+        repo_root: repository.to_owned(),
+        path: root.to_owned(),
+        branch,
+        reason: removal.reason,
+        force: removal.force,
+        is_untrusted: removal.is_untrusted,
+    };
+    let is_gone = managing.remove(manager, leaving).await;
+    if !is_gone.map_err(NotRemoved::Refused)? {
+        return Ok(false);
+    }
+    if Path::new(root).exists() {
+        let (manager, root) = (manager.clone(), root.to_owned());
+        return Err(NotRemoved::StillThere { manager, root });
+    }
+    prune(repository).await;
+    Ok(true)
+}
+
+/// Lets Git forget worktrees whose folders are gone.
+async fn prune(repository: &str) {
+    let prune = Call::new(repository, &["worktree", "prune"]).changes();
+    let _ = prune.run().await;
+}
+
+/// A worktree does not go while another one is in it.
+async fn refuse_nested(root: &str) -> Result<(), NotRemoved> {
+    let folder = root.to_owned();
+    let inner = tokio::task::spawn_blocking(move || repositories_in(Path::new(&folder)));
+    for inner in inner.await.map_err(io::Error::other)?? {
+        if is_worktree(&inner).await {
+            let root = root.to_owned();
+            return Err(NotRemoved::Nested { root, inner });
+        }
+    }
+    Ok(())
+}
+
 /// Deletes a worktree with everything in it.
-pub(super) async fn erase(repository: &str, root: &str) -> io::Result<()> {
+async fn erase(repository: &str, root: &str) -> io::Result<()> {
     let remove = ["worktree", "remove", root, "--force"];
     // It can fail after it deleted a part, so the folder counts and not the answer.
     let _ = Call::new(repository, &remove).changes().run().await;
@@ -238,8 +333,7 @@ pub(super) async fn erase(repository: &str, root: &str) -> io::Result<()> {
         }
     }
     deleted?;
-    let prune = Call::new(repository, &["worktree", "prune"]).changes();
-    let _ = prune.run().await;
+    prune(repository).await;
     Ok(())
 }
 
@@ -250,14 +344,7 @@ async fn remove_clean(repository: &str, root: &str) -> Result<(), NotRemoved> {
         return Ok(());
     };
     if error.to_string().ends_with(HAS_SUBMODULES) {
-        let folder = root.to_owned();
-        let inner = tokio::task::spawn_blocking(move || repositories_in(Path::new(&folder)));
-        for inner in inner.await.map_err(io::Error::other)?? {
-            if is_worktree(&inner).await {
-                let root = root.to_owned();
-                return Err(NotRemoved::Nested { root, inner });
-            }
-        }
+        refuse_nested(root).await?;
         // Somebody may have worked there meanwhile.
         if !status(root, &[]).await?.is_empty() {
             return Err(NotRemoved::Changed);

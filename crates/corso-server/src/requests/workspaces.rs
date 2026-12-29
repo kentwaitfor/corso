@@ -173,7 +173,10 @@ async fn open_project(
     let workspaces = &daemon.workspaces;
     let opened = match !outbox.form.projectless && workspaces.is_managed_there(&request.cwd) {
         true => Err(OpenError::NeedsNewer),
-        false => workspaces.open(&request.cwd).await,
+        false => {
+            let _turn = workspaces.turn_in(&request.cwd).await;
+            workspaces.open(&request.cwd).await
+        }
     };
     let (workspace, error, error_code) = match opened {
         Ok(entry) => {

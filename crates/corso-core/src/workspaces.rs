@@ -17,7 +17,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::git::Source;
+use crate::git::{ManagerId, Source};
 
 pub use older::Resident;
 pub use remote::project_key;
@@ -48,6 +48,8 @@ pub struct Ours {
     pub base: Option<String>,
     /// Whose code is in it, if the user does not trust it.
     pub untrusted: Option<Source>,
+    /// The plugin that made it.
+    pub manager: Option<ManagerId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,12 +145,30 @@ pub struct Workspace {
 
 /// What a worktree was at when its workspace was archived. Only that needs it.
 const HEAD: &str = "head";
+/// The plugin that takes care of its worktree.
+const MANAGER: &str = "worktreeManagerPluginId";
 
 impl Workspace {
     /// What its worktree was at when it was archived: the full name of a branch, or a commit.
     pub fn head(&self) -> Option<&str> {
         let head = self.extra.get(HEAD)?.as_str()?;
         Some(head).filter(|head| !head.is_empty())
+    }
+
+    pub fn manager(&self) -> Option<ManagerId> {
+        ManagerId::deserialize(self.extra.get(MANAGER)?).ok()
+    }
+
+    /// Returns whether that is new.
+    pub fn manage_with(&mut self, manager: Option<&ManagerId>) -> bool {
+        if self.manager().as_ref() == manager {
+            return false;
+        }
+        match manager {
+            Some(manager) => self.extra.insert(MANAGER.into(), manager.as_str().into()),
+            None => self.extra.shift_remove(MANAGER),
+        };
+        true
     }
 
     pub fn name(&self) -> &str {
@@ -576,6 +596,10 @@ impl Workspaces {
             Checkout::Git { ours, .. } => ours.as_ref().and_then(|ours| ours.base.clone()),
             Checkout::None => None,
         };
+        let manager = match folder.checkout {
+            Checkout::Git { ours, .. } => ours.as_ref().and_then(|ours| ours.manager.as_ref()),
+            Checkout::None => None,
+        };
         let source = match is_made {
             true => None,
             false => self.source_at(folder.path, folder.checkout).flatten(),
@@ -612,6 +636,7 @@ impl Workspaces {
         if let Some(source) = source {
             workspace.distrust(&source);
         }
+        workspace.manage_with(manager.filter(|_| !is_made));
         let id = workspace.workspace_id.clone();
         self.workspaces.push(workspace);
         id

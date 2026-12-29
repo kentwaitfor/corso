@@ -4,10 +4,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use corso_core::git::managers::Reason;
 use corso_core::git::provenance::{BadSource, branch_key, remote_key, untrusted};
 use corso_core::git::{
-    BadName, BadStart, Config, NOTE, NewName, Note, Offered, Refs, Source, Start, Wanted,
-    folder_name, free_name,
+    BadName, BadStart, Config, ManagerId, NOTE, NewName, Note, Offered, Refs, Source, Start,
+    Wanted, folder_name, free_name,
 };
 use corso_system::files;
 use sha2::{Digest, Sha256};
@@ -15,17 +16,23 @@ use sha2::{Digest, Sha256};
 use super::branches::{NotDone, check_name};
 use super::command::{Call, Failure, run};
 use super::notes::{change as change_note, kept_base, noted};
-use super::removing;
+use super::removing::{self, NotRemoved, Removal};
 use super::worktrees::{Place, is_below, is_placed, real, worktrees};
 use super::{Places, git, read_refs};
 
 mod again;
 mod changing;
+mod destination;
 mod includes;
+mod managing;
 mod offered;
 
 pub use again::{Again, Tip, make_again};
 pub use changing::{Changing, Fresh, Moment};
+pub use destination::destination;
+use managing::Asked;
+pub(crate) use managing::shown_branch;
+pub use managing::{Managing, NotAdopted};
 pub use offered::remotes;
 
 /// The newest commits of a base are nice to have, and nobody should wait long for them.
@@ -85,6 +92,8 @@ pub enum NotMade {
     /// Somebody else does not want it.
     #[error("{0}")]
     Refused(String),
+    #[error("Plugin {0} {1}")]
+    NotAdopted(ManagerId, Box<NotAdopted>),
     #[error("Cannot change base: missing worktree metadata")]
     NoNote,
     #[error(transparent)]
@@ -94,6 +103,14 @@ pub enum NotMade {
 }
 
 impl NotMade {
+    /// The same after what was made is gone again, or is not.
+    fn after(self, undone: Result<(), NotRemoved>) -> Self {
+        match undone {
+            Ok(()) => self,
+            Err(also) => io::Error::other(format!("{self}; rollback also failed: {also}")).into(),
+        }
+    }
+
     /// What clients tell the reasons apart by.
     pub fn code(&self) -> &'static str {
         match self {
@@ -117,6 +134,16 @@ pub struct Made {
     pub base: String,
     /// Whose code is in it, if the user does not trust it.
     pub untrusted: Option<Source>,
+    /// The plugin that made it.
+    pub manager: Option<ManagerId>,
+}
+
+/// Others who have a part in new worktrees.
+#[derive(Clone, Copy, Default)]
+pub struct Others<'a> {
+    /// Is asked before and after.
+    pub changing: Option<&'a dyn Changing>,
+    pub managing: Option<&'a dyn Managing>,
 }
 
 /// A branch for a new worktree, and what Git needs to hear for it.
@@ -131,6 +158,20 @@ struct Plan {
     untrusted: Option<Source>,
 }
 
+impl Plan {
+    /// For a worktree that somebody else made.
+    fn there(branch: String, base: String) -> Self {
+        Self {
+            branch,
+            base,
+            args: vec![],
+            fetched: None,
+            offer: None,
+            untrusted: None,
+        }
+    }
+}
+
 /// What is to be made of the branches and names that somebody asked for.
 enum Intent {
     New {
@@ -139,6 +180,8 @@ enum Intent {
         base: Option<String>,
         /// Where it starts if that is not its base.
         start: Option<String>,
+        /// The newest commits of the base are here.
+        is_fresh: bool,
         /// What the code host says. Without it, the settings of the repository count.
         untrusted: Option<Source>,
     },
@@ -154,13 +197,13 @@ enum Intent {
 }
 
 /// Makes a worktree in a folder below `all`. `source` is a folder in the repository, and `name` is for the new
-/// folder. `changing` is asked before and after. Undoes everything if something goes wrong.
+/// folder. Undoes everything if something goes wrong.
 pub async fn make(
     source: &str,
     name: Option<&str>,
     wanted: Wanted,
     all: &Path,
-    changing: Option<&dyn Changing>,
+    others: Others<'_>,
 ) -> Result<Made, NotMade> {
     let repository = repository(source, all).await.ok_or(NotMade::NoRepository)?;
     kept_base(source, all).map_err(Failure::from)?;
@@ -172,24 +215,39 @@ pub async fn make(
         Wanted::New { name: Some(_), .. } | Wanted::After { name: Some(_), .. }
     );
     let (mut name, mut intent) = intent(&repository, name, wanted).await?;
-    let mut path = None;
-    if let Some(changing) = changing.filter(|changing| changing.is_wanted()) {
-        let changed = changing::change(changing, &repository, source, all, &name, intent).await?;
-        let place;
-        (name, intent, place) = changed;
-        path = Some(PathBuf::from(place));
+    let changing = others.changing.filter(|changing| changing.is_wanted());
+    let managing = others.managing.filter(|managing| managing.makes());
+    let mut request = None;
+    if changing.is_some() || managing.is_some() {
+        let changed;
+        (name, intent, changed) =
+            changing::change(changing, &repository, source, all, &name, intent).await?;
+        request = Some(changed);
     }
     let can_be_named = is_unnamed && matches!(intent, Intent::New { .. });
-    let plan = plan(&repository, &name, intent).await?;
-    let root = match add(&repository, &name, &plan, all, path).await {
-        Ok(root) => root,
-        Err(error) => {
-            if let Some(commit) = &plan.fetched {
-                forget(&repository, &plan.branch, commit).await;
-            }
-            return Err(error);
+    // Without a change, Git's way finds its folder itself.
+    let changed = request.as_ref().filter(|_| changing.is_some());
+    let path = changed.map(|request| PathBuf::from(&request.path));
+    let asked = match (managing, request) {
+        (Some(managing), Some(request)) => {
+            managing::ask(managing, &repository, request, intent).await?
+        }
+        _ => Asked::Declined(intent),
+    };
+    let (root, plan, manager) = match asked {
+        Asked::Made {
+            root,
+            manager,
+            plan,
+        } => (root, *plan, Some(manager)),
+        Asked::Declined(intent) => {
+            let plan = plan(&repository, &name, intent).await?;
+            let root = add_or_forget(&repository, &name, &plan, all, path).await?;
+            (root, plan, None)
         }
     };
+    // Whoever makes the worktree names it too.
+    let can_be_named = can_be_named && manager.is_none();
     let cwd = Path::new(&root).join(&below).to_string_lossy().into_owned();
     let made = Made {
         cwd: cwd.trim_end_matches('/').to_owned(),
@@ -198,13 +256,12 @@ pub async fn make(
         branch: plan.branch,
         base: plan.base,
         untrusted: plan.untrusted,
+        manager,
     };
-    match finish(&made, source, can_be_named, plan.offer.as_ref(), changing).await {
+    let offer = plan.offer.as_ref();
+    match finish(&made, source, can_be_named, offer, others.changing).await {
         Ok(()) => Ok(made),
-        Err(error) => Err(match undo(&made).await {
-            Ok(()) => error,
-            Err(also) => io::Error::other(format!("{error}; rollback also failed: {also}")).into(),
-        }),
+        Err(error) => Err(error.after(undo(&made, others.managing).await)),
     }
 }
 
@@ -226,6 +283,7 @@ async fn intent(
                 branch: branch.unwrap_or_else(|| name.as_str().to_owned()),
                 base,
                 start: None,
+                is_fresh: false,
                 untrusted: None,
             };
             (name, intent)
@@ -240,6 +298,7 @@ async fn intent(
                 branch: branch.unwrap_or_else(|| name.as_str().to_owned()),
                 base: Some(base),
                 start: Some(start),
+                is_fresh: false,
                 untrusted: offered.untrusted,
             };
             (name, intent)
@@ -265,10 +324,11 @@ async fn plan(repository: &str, name: &NewName, intent: Intent) -> Result<Plan, 
             branch,
             base,
             start,
+            is_fresh,
             untrusted,
         } => {
             let (base, start) = (base.as_deref(), start.as_deref());
-            let plan = new_branch(repository, &branch, base, start, name).await?;
+            let plan = new_branch(repository, &branch, base, start, is_fresh, name).await?;
             (plan, untrusted)
         }
         Intent::Known { branch, untrusted } => {
@@ -283,10 +343,17 @@ async fn plan(repository: &str, name: &NewName, intent: Intent) -> Result<Plan, 
 }
 
 /// Deletes a worktree that was just made, because nobody will know of it. Its branch stays.
-pub async fn undo(made: &Made) -> io::Result<()> {
-    // Its last commit can be found again, like that of every worktree that Paseo removes.
-    let _ = removing::keep_commit(&made.root).await;
-    removing::erase(&made.repository, &made.root).await
+pub async fn undo(made: &Made, managing: Option<&dyn Managing>) -> Result<(), NotRemoved> {
+    let removal = Removal {
+        repository: &made.repository,
+        root: &made.root,
+        manager: made.manager.as_ref(),
+        managing,
+        reason: Reason::Rollback,
+        force: true,
+        is_untrusted: made.untrusted.is_some(),
+    };
+    removing::roll_back(removal).await
 }
 
 /// The worktrees of a repository that Paseo made.
@@ -366,24 +433,16 @@ async fn new_branch(
     branch: &str,
     base: Option<&str>,
     from: Option<&str>,
+    is_fresh: bool,
     name: &NewName,
 ) -> Result<Plan, NotMade> {
     let refs = read_refs(repository).await?;
-    let base = match base {
-        Some(asked) => start(repository, &refs, asked).await?,
-        None => {
-            let current = current(repository).await;
-            let base = refs.base(current.as_deref()).ok_or(NotMade::NoBase)?;
-            base.reference
-        }
-    };
-    let config = config(repository).await;
-    let untrusted = match untrusted(&config, &refs, &format!("refs/heads/{branch}"))? {
-        Some(source) => Some(source),
-        None => untrusted(&config, &refs, &base)?,
-    };
+    let base = base_of_new(repository, &refs, base).await?;
+    let untrusted = source_of_new(repository, &refs, branch, &base).await?;
     check(repository, branch).await?;
-    refresh(repository, &refs, &base).await;
+    if !is_fresh {
+        refresh(repository, &refs, &base).await;
+    }
     // A branch that is there already stays as it is, and the new one starts from it.
     let (wanted, from) = match refs.has_local(branch) {
         true => (name.as_str(), branch),
@@ -397,6 +456,72 @@ async fn new_branch(
         fetched: None,
         offer: None,
         untrusted,
+    })
+}
+
+async fn base_of_new(
+    repository: &str,
+    refs: &Refs,
+    asked: Option<&str>,
+) -> Result<String, NotMade> {
+    if let Some(asked) = asked {
+        return start(repository, refs, asked).await;
+    }
+    let current = current(repository).await;
+    let base = refs.base(current.as_deref()).ok_or(NotMade::NoBase)?;
+    Ok(base.reference)
+}
+
+/// Whose code a new branch has, if the user does not trust it.
+async fn source_of_new(
+    repository: &str,
+    refs: &Refs,
+    branch: &str,
+    base: &str,
+) -> Result<Option<Source>, NotMade> {
+    let config = config(repository).await;
+    Ok(
+        match untrusted(&config, refs, &format!("refs/heads/{branch}"))? {
+            Some(source) => Some(source),
+            None => untrusted(&config, refs, base)?,
+        },
+    )
+}
+
+/// Finds out what somebody else needs to know to make this.
+async fn prepare(repository: &str, intent: Intent) -> Result<Intent, NotMade> {
+    Ok(match intent {
+        Intent::New {
+            branch,
+            base,
+            start,
+            is_fresh: _,
+            untrusted,
+        } => {
+            let refs = read_refs(repository).await?;
+            let base = base_of_new(repository, &refs, base.as_deref()).await?;
+            let untrusted = match untrusted {
+                Some(source) => Some(source),
+                None => source_of_new(repository, &refs, &branch, &base).await?,
+            };
+            refresh(repository, &refs, &base).await;
+            Intent::New {
+                branch,
+                base: Some(base),
+                start,
+                is_fresh: true,
+                untrusted,
+            }
+        }
+        Intent::Known {
+            branch,
+            untrusted: None,
+        } => {
+            let refs = read_refs(repository).await?;
+            let untrusted = untrusted(&config(repository).await, &refs, &branch)?;
+            Intent::Known { branch, untrusted }
+        }
+        other => other,
     })
 }
 
@@ -423,11 +548,7 @@ async fn known_branch(repository: &str, branch: &str) -> Result<Plan, NotMade> {
         get(repository, &refs, branch).await?;
         refs = read_refs(repository).await?;
     }
-    let current = current(repository).await;
-    let base = match refs.base(current.as_deref()) {
-        Some(base) => base.reference,
-        None => format!("refs/heads/{}", current.as_deref().unwrap_or(branch)),
-    };
+    let base = base_of_known(repository, &refs, branch).await;
     let list = ["worktree", "list", "--porcelain", "-z"];
     let list = run(repository, &list).await?.text();
     let line = format!("branch refs/heads/{branch}");
@@ -453,6 +574,15 @@ async fn known_branch(repository: &str, branch: &str) -> Result<Plan, NotMade> {
         offer: None,
         untrusted,
     })
+}
+
+/// What a branch that is there already is compared with.
+async fn base_of_known(repository: &str, refs: &Refs, branch: &str) -> String {
+    let current = current(repository).await;
+    match refs.base(current.as_deref()) {
+        Some(base) => base.reference,
+        None => format!("refs/heads/{}", current.as_deref().unwrap_or(branch)),
+    }
 }
 
 /// Gets a branch that is only on a remote.
@@ -550,6 +680,21 @@ fn folder_for(first: &str, name: &NewName, all: &Path) -> PathBuf {
     root
 }
 
+/// Makes the worktree itself. If that fails, a branch that came for it goes again.
+async fn add_or_forget(
+    repository: &str,
+    name: &NewName,
+    plan: &Plan,
+    all: &Path,
+    path: Option<PathBuf>,
+) -> Result<String, NotMade> {
+    let added = add(repository, name, plan, all, path).await;
+    if let (Err(_), Some(commit)) = (&added, &plan.fetched) {
+        forget(repository, &plan.branch, commit).await;
+    }
+    added
+}
+
 /// Makes the worktree itself, at the usual place if there is no `path`. Returns where it is.
 async fn add(
     repository: &str,
@@ -587,7 +732,13 @@ async fn finish(
         }
         None => Note::new(&made.branch, &made.base, can_be_named),
     };
-    write_note(&made.root, &note.untrusted(made.untrusted.clone())).await?;
+    write_note(
+        &made.root,
+        &note
+            .untrusted(made.untrusted.clone())
+            .managed_by(made.manager.clone()),
+    )
+    .await?;
     if let Some(source) = &made.untrusted {
         // Whoever makes another worktree from this branch hears of it too.
         distrust(&made.repository, &branch_key(&made.branch), source).await?;
@@ -695,7 +846,7 @@ mod tests {
                 name,
                 wanted,
                 &self.base.join("worktrees"),
-                None,
+                Others::default(),
             )
             .await
         }
@@ -993,7 +1144,14 @@ mod tests {
             let base = set_base(&made.root, "main").await;
             assert!(matches!(base, Err(NotMade::Git(Failure::Note(_)))));
             assert!(is_made(&made.root, &all));
-            let next = make(&made.root, Some("next"), new(None, None), &all, None).await;
+            let next = make(
+                &made.root,
+                Some("next"),
+                new(None, None),
+                &all,
+                Others::default(),
+            )
+            .await;
             assert!(matches!(next, Err(NotMade::Git(Failure::Note(_)))));
 
             let elsewhere = test.base.join("none");
@@ -1022,7 +1180,11 @@ mod tests {
         async fn make(&self, test: &Test) -> Result<Made, NotMade> {
             let all = test.base.join("worktrees");
             let wanted = new(Some("asked"), None);
-            make(&test.path("repo/app"), None, wanted, &all, Some(self)).await
+            let others = Others {
+                changing: Some(self),
+                managing: None,
+            };
+            make(&test.path("repo/app"), None, wanted, &all, others).await
         }
     }
 

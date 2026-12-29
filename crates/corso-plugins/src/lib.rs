@@ -17,3 +17,4 @@ pub mod source;
 pub mod subscriptions;
 pub mod timeline;
 pub mod tunnels;
+pub mod worktrees;

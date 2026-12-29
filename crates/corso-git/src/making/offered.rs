@@ -46,7 +46,7 @@ pub(super) async fn plan(
     }
 }
 
-async fn finish_plan(
+pub(super) async fn finish_plan(
     repository: &str,
     offered: &Offered,
     branch: &str,
@@ -95,7 +95,11 @@ pub(super) async fn base_name(repository: &str, named: &str) -> Result<String, N
 }
 
 /// Gets the commits from the first remote that has them. Returns its name.
-async fn fetch(repository: &str, offered: &Offered, to: &str) -> Result<String, NotMade> {
+pub(super) async fn fetch(
+    repository: &str,
+    offered: &Offered,
+    to: &str,
+) -> Result<String, NotMade> {
     let mut last = String::new();
     for OfferedAt { remote, reference } in &offered.at {
         let what = format!("+{reference}:{to}");
