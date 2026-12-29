@@ -577,8 +577,10 @@ name = "corso-plugins"
 version = "0.22.4-alpha.1"
 dependencies = [
  "corso-config",
+ "corso-core",
  "corso-events",
  "corso-protocol",
+ "corso-providers",
  "corso-system",
  "corso-tunnels",
  "futures-util",
@@ -590,6 +592,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

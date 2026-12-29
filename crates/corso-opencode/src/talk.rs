@@ -447,7 +447,9 @@ impl Talk {
         let mut body = json!({ "delivery": "steer", "metadata": self.name(prompt) });
         content.add_to(&mut body);
         self.ask("/prompt", &body).await?;
-        // The message counts as the answer to whatever the agent waits for.
+        if !prompt.answers_requests {
+            return Ok(true);
+        }
         for request in self.waiting(|_| true) {
             let why = "The user answered with a message instead of approving. Their message \
                        follows.";
@@ -722,7 +724,7 @@ impl Talk {
         }
         Ok(Rewound {
             cut: Some(corso_core::timeline::Cut::AtTarget),
-            saved: None,
+            ..Rewound::default()
         })
     }
 

@@ -14,9 +14,12 @@ use crate::messages::{
     Content, Frame, FromPlugin, Initialize, OfSubscription, OfTunnel, Ready, ToPlugin, TunnelOffer,
 };
 use crate::process::{Launch, News, Process, Stream};
+use crate::providers::wire::ToProvider;
+use crate::providers::{Connections, Way};
 use crate::sessions::{NotAttached, PluginId, Server};
 use crate::subscriptions::Subscription;
 use crate::tunnels::Door;
+use corso_core::program_updates::Piece;
 use corso_tunnels::TunnelProvider;
 
 /// How long a plugin has to get ready, and to answer a call.
@@ -90,6 +93,8 @@ pub struct Plugin {
     hooks: Arc<Mutex<Vec<String>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
+    /// The way to its AI providers.
+    pub(crate) way: Way,
 }
 
 impl Plugin {
@@ -114,7 +119,10 @@ impl Plugin {
             hooks: Arc::default(),
             open_tunnels: Arc::default(),
             subscriptions: Arc::default(),
+            connections: Arc::default(),
+            updates: Arc::default(),
         };
+        let version = first.app_version.clone();
         let ready = async {
             keeper.attach()?;
             process.tell(ToPlugin::Initialize(first))?;
@@ -129,6 +137,14 @@ impl Plugin {
                 let hooks = Arc::clone(&keeper.hooks);
                 let open_tunnels = Arc::clone(&keeper.open_tunnels);
                 let subscriptions = Arc::clone(&keeper.subscriptions);
+                let way = Way {
+                    plugin: id.clone(),
+                    version,
+                    process: Arc::downgrade(&process),
+                    calls: Arc::clone(&calls),
+                    connections: Arc::clone(&keeper.connections),
+                    updates: Arc::clone(&keeper.updates),
+                };
                 tokio::spawn(keeper.keep(news));
                 Ok(Self {
                     id,
@@ -139,6 +155,7 @@ impl Plugin {
                     hooks,
                     open_tunnels,
                     subscriptions,
+                    way,
                 })
             }
             Err(error) => {
@@ -274,11 +291,18 @@ impl Plugin {
         }
     }
 
+    /// Closes the connections to its AI providers. No new ones open.
+    pub fn close_providers(&self) {
+        let why = NoAnswer::Stopped(self.id.clone()).to_string();
+        self.way.connections.retire(&self.process, &why);
+    }
+
     /// Returns once it has ended, by itself or by force. Whoever waits for something from it learns that at once.
     pub async fn stop(&self) {
         let why = NoAnswer::Stopped(self.id.clone());
         self.subscriptions
             .end(|| OfSubscription::Over(Some(why.to_string())));
+        self.close_providers();
         self.calls.end(&why);
         self.process.stop().await;
     }
@@ -386,6 +410,44 @@ impl Calls {
         }
     }
 
+    /// Lets a provider's program update itself, which can take any time. `report` gets what that prints.
+    pub async fn update(
+        way: &Way,
+        ask: impl FnOnce(String) -> ToProvider,
+        report: &(dyn Fn(Piece) + Sync),
+    ) -> Result<Value, String> {
+        let gone = || NoAnswer::Ended(way.plugin.clone());
+        let process = way.process.upgrade().ok_or_else(|| gone().to_string())?;
+        let mut pieces = None;
+        let asked = way.calls.tell(&process, |request| {
+            // Before the plugin hears of it, so that nothing is lost.
+            pieces = way.updates.add(&request);
+            ToPlugin::ToProvider(Box::new(ask(request)))
+        });
+        let asked = asked.map_err(|error| error.to_string())?;
+        let mut pieces = pieces.ok_or_else(|| gone().to_string())?;
+        let cancel = |request_id| {
+            let cancel = ToProvider::CancelInstallation { request_id };
+            Some(ToPlugin::ToProvider(Box::new(cancel)))
+        };
+        let what = "provider.installation.update";
+        let answer =
+            way.calls
+                .answer_within(Duration::MAX, &way.plugin, &process, what, asked, cancel);
+        let mut answer = std::pin::pin!(answer);
+        let answer = loop {
+            tokio::select! {
+                biased;
+                Some(piece) = pieces.next() => report(piece),
+                answer = &mut answer => break answer,
+            }
+        };
+        match answer.map_err(|error| error.to_string())? {
+            Content::Json(answer) => Ok(answer.unwrap_or_default()),
+            Content::Bytes(_) => Err(format!("The plugin answered {what} with bytes")),
+        }
+    }
+
     fn end(&self, why: &NoAnswer) {
         for waits in self.waiting().take().into_iter().flatten() {
             let _ = waits.1.send(Err(why.clone()));
@@ -437,6 +499,8 @@ struct Keeper {
     hooks: Arc<Mutex<Vec<String>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
+    connections: Arc<Connections>,
+    updates: Arc<Listeners<Piece>>,
 }
 
 impl Keeper {
@@ -499,6 +563,8 @@ impl Keeper {
                     self.hook(std::mem::take(&mut ready.hooks));
                     self.open_tunnels.begin();
                     self.subscriptions.begin();
+                    self.connections.begin();
+                    self.updates.begin();
                     *self.calls.waiting() = Some(HashMap::new());
                     return Ok(ready);
                 }
@@ -512,6 +578,8 @@ impl Keeper {
                     FromPlugin::OfSubscription(..)
                     | FromPlugin::Answer { .. }
                     | FromPlugin::Tunnels(_)
+                    | FromPlugin::OfConnection(..)
+                    | FromPlugin::Updating(..)
                     | FromPlugin::OfTunnel(..),
                 ) => {}
                 News::Unreadable(error) => {
@@ -548,19 +616,18 @@ impl Keeper {
                 News::Said(FromPlugin::OfSubscription(id, what)) => {
                     self.subscriptions.tell(&id, what);
                 }
+                News::Said(FromPlugin::OfConnection(id, what)) => {
+                    let process = self.process.upgrade();
+                    let told = self.connections.tell(process.as_deref(), &id, what);
+                    if let Err(error) = told {
+                        self.give_up(&error);
+                    }
+                }
+                News::Said(FromPlugin::Updating(id, piece)) => self.updates.tell(&id, piece),
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
                 News::Said(FromPlugin::Hooks(names)) => self.hook(names),
                 News::Said(FromPlugin::Ready(_) | FromPlugin::Fatal(_)) => {}
-                News::Unreadable(error) => {
-                    let id = &self.id;
-                    self.line(
-                        Stream::Stderr,
-                        format!("Plugin {id} sent an invalid message: {error}"),
-                    );
-                    if let Some(process) = self.process.upgrade() {
-                        process.terminate();
-                    }
-                }
+                News::Unreadable(error) => self.give_up(&error.to_string()),
                 News::Printed(stream, text) => self.note(Note::Printed(stream, text)),
                 News::Ended => break,
             }
@@ -571,8 +638,20 @@ impl Keeper {
             .end(|| OfTunnel::Gone(Some(why.to_string())));
         self.subscriptions
             .end(|| OfSubscription::Over(Some(why.to_string())));
+        self.connections.end(&why.to_string());
+        self.updates.close();
         self.leave().await;
         self.note(Note::Ended);
+    }
+
+    /// Ends a plugin that says something that nobody can read.
+    fn give_up(&self, error: &str) {
+        let id = &self.id;
+        let text = format!("Plugin {id} sent an invalid message: {error}");
+        self.line(Stream::Stderr, text);
+        if let Some(process) = self.process.upgrade() {
+            process.terminate();
+        }
     }
 
     fn is_open(&self) -> bool {
@@ -626,6 +705,7 @@ fn is_hello(frame: &Frame) -> bool {
 #[cfg(test)]
 mod tests {
     use corso_system::files::TestFolder;
+    use futures_util::future::BoxFuture;
     use serde_json::json;
     use tokio::task::JoinHandle;
 
@@ -675,6 +755,10 @@ mod tests {
     struct Stub(mpsc::UnboundedSender<Side>);
 
     impl Server for Stub {
+        fn providers_changed(&self) -> BoxFuture<'_, ()> {
+            unreachable!()
+        }
+
         fn attach(&self, _: &PluginId) -> Result<Connection, NotAttached> {
             let (to_daemon, from_plugin) = mpsc::unbounded_channel();
             let (to_plugin, from_daemon) = mpsc::channel(1);

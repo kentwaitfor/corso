@@ -281,7 +281,7 @@ impl Acp {
             talk.configure(&wanted, resume.is_some()).await
         };
         if let Err(error) = opened.await {
-            corso_providers::Handle::close(&*talk).await;
+            let _ = corso_providers::Handle::close(&*talk).await;
             return Err(error);
         }
 

@@ -33,6 +33,8 @@ pub struct Prompt {
     pub ids: Vec<String>,
     /// Its message has no id, and is shown under the name that the provider gives it.
     pub needs_name: bool,
+    /// Given in the middle of a turn, it is also the answer to whatever the agent waits for.
+    pub answers_requests: bool,
 }
 
 impl From<&str> for Prompt {

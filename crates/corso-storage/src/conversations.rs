@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use corso_core::timeline::{
-    Appended, Entry, History, Intent, Item, Outline, Retired, Retirement, Shelf,
+    Appended, Entry, History, Intent, Item, Metric, Outline, Retired, Retirement, Shelf,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
@@ -121,7 +121,7 @@ impl Conversations {
         agent: &str,
         history: &mut Conversation,
         provider: &str,
-        rows: Vec<(Item, String)>,
+        rows: Vec<NewRow>,
     ) -> rusqlite::Result<()> {
         let rows = Rows::added_to(history, provider, rows)?;
         self.database.write(|sql| {
@@ -311,6 +311,24 @@ impl Conversations {
 
 /// Rows that were added to a conversation and are not saved yet. They are kept apart because the
 /// conversation may read from the database while they are added, and not while they are saved.
+/// A row of a conversation from before.
+pub struct NewRow {
+    pub item: Item,
+    pub at: String,
+    /// The facts of a turn that ended with it.
+    pub metrics: Vec<Metric>,
+}
+
+impl From<(Item, String)> for NewRow {
+    fn from((item, at): (Item, String)) -> Self {
+        Self {
+            item,
+            at,
+            metrics: vec![],
+        }
+    }
+}
+
 pub(super) struct Rows(Vec<Row>);
 
 struct Row {
@@ -324,22 +342,30 @@ impl Rows {
     pub(super) fn added_to(
         history: &mut Conversation,
         provider: &str,
-        rows: Vec<(Item, String)>,
+        rows: Vec<NewRow>,
     ) -> rusqlite::Result<Self> {
-        let add = |(item, at): (Item, String)| {
+        let mut all: Vec<Row> = Vec::with_capacity(rows.len());
+        for NewRow { item, at, metrics } in rows {
             let piece = item.limited();
             let added = history.append(provider, piece.clone(), None, &at)?;
-            Ok(Row {
+            all.push(Row {
                 seq: added.seq,
                 entry: added.entry.clone(),
                 joined: added.joined,
                 piece,
-            })
-        };
-        rows.into_iter()
-            .map(add)
-            .collect::<Result<_, _>>()
-            .map(Self)
+            });
+            if metrics.is_empty() {
+                continue;
+            }
+            if let Some(footer) = history.set_metrics(None, metrics)? {
+                let mut known = all.iter_mut().rev();
+                let row = known.find(|row| row.entry.seq_start == footer.seq_start);
+                if let Some(row) = row {
+                    row.entry = footer.clone();
+                }
+            }
+        }
+        Ok(Self(all))
     }
 
     pub(super) fn save(&self, sql: &Transaction, scope: i64) -> rusqlite::Result<()> {
@@ -695,7 +721,7 @@ impl<'de> Deserialize<'de> for Lossy {
 
 #[cfg(test)]
 mod tests {
-    use corso_core::timeline::{Metric, Part, ToolStatus};
+    use corso_core::timeline::{Part, ToolStatus};
 
     use super::*;
     use corso_core::timeline::ToolCall;
@@ -760,10 +786,51 @@ mod tests {
             history.shelved(start, true);
         }
         let facts = vec![Metric::new("Model", "x")];
-        let entry = history.set_metrics("t", facts).unwrap().unwrap();
+        let entry = history.set_metrics(Some("t"), facts).unwrap().unwrap();
         store.update("a", entry).unwrap();
         assert_same(&store.load("a", "p").unwrap().unwrap(), &history);
         assert!(store.load("b", "p").unwrap().is_none());
+    }
+
+    #[test]
+    fn the_facts_of_earlier_turns_are_on_their_last_messages() {
+        let (_folder, store) = store();
+        let mut history = store.create("a", "p", "e").unwrap();
+        let user = |text: &str| Item::UserMessage {
+            text: text.into(),
+            message_id: None,
+            client_message_id: None,
+            images: vec![],
+        };
+        let said = |text: &str| Item::AssistantMessage {
+            text: text.into(),
+            message_id: None,
+        };
+        let fact = |value: &str| vec![Metric::new("n", value)];
+        let row = |item, metrics| NewRow {
+            item,
+            at: "now".into(),
+            metrics,
+        };
+        let rows = vec![
+            row(user("one"), vec![]),
+            row(said("a"), vec![]),
+            row(said("b"), vec![]),
+            row(tool(ToolStatus::Completed), fact("1")),
+            // Nothing came after it, so nothing can have them.
+            row(user("two"), fact("2")),
+            row(user("three"), vec![]),
+            row(said("c"), fact("3")),
+        ];
+        store.add_all("a", &mut history, "p", rows).unwrap();
+        let entries = history.entries().unwrap();
+        let facts = entries.iter().map(|entry| {
+            let facts = entry.turn_metrics.as_ref()?;
+            Some(&*facts[0].value)
+        });
+        let facts: Vec<_> = facts.collect();
+        assert_eq!(facts, [None, Some("1"), None, None, None, Some("3")]);
+        assert_same(&store.load("a", "p").unwrap().unwrap(), &history);
     }
 
     /// The values follow from the code that writes these tables in Paseo.

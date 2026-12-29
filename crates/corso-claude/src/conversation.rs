@@ -1,6 +1,6 @@
 //! Turns what Claude Code says into what happened in the agent's turns.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use corso_core::agents::subagents::Status;
@@ -95,12 +95,16 @@ pub struct Conversation {
     meter: Meter,
     waiting: IndexMap<String, Request>,
     /// Messages for the running turn that Claude has not read.
-    unread: HashSet<String>,
+    unread: HashMap<String, Unread>,
     /// Messages of a stopped turn that Claude has not read and must not begin.
     taken_back: Vec<String>,
     seen: HashSet<String>,
     subagents: Subagents,
     going: Going,
+}
+
+struct Unread {
+    answers_requests: bool,
 }
 
 struct Turn {
@@ -148,7 +152,7 @@ impl Conversation {
             tokens,
             meter: Meter::default(),
             waiting: IndexMap::new(),
-            unread: HashSet::new(),
+            unread: HashMap::new(),
             taken_back: vec![],
             seen: HashSet::new(),
             subagents: Subagents::new(start.earlier.helpers),
@@ -260,11 +264,14 @@ impl Conversation {
     }
 
     /// Notes a message for the running turn, which also counts as the answer to every request.
-    pub fn steer(&mut self, message: String) -> (Vec<Event>, Replies) {
+    pub fn steer(&mut self, message: String, answers_requests: bool) -> (Vec<Event>, Replies) {
         self.messages.push(message.clone());
-        self.unread.insert(message);
+        self.unread.insert(message, Unread { answers_requests });
         let mut events = vec![];
         let mut replies = vec![];
+        if !answers_requests {
+            return (events, replies);
+        }
         for (id, request) in std::mem::take(&mut self.waiting) {
             replies.push((id, self.refuse(&request, REPLACED_BY_MESSAGE, &mut events)));
         }
@@ -286,7 +293,8 @@ impl Conversation {
             .filter(|current| current.id == turn)?
             .asked;
         self.interrupted = self.working;
-        self.taken_back.extend(self.unread.drain());
+        self.taken_back
+            .extend(self.unread.drain().map(|(message, _)| message));
         if !asked {
             let mut events = self.stop_calls();
             events.extend(self.complete_unasked());
@@ -474,7 +482,7 @@ impl Conversation {
         }
         let request = ask.request(self.before_plan.as_deref());
         let mut events = vec![self.event(What::Asked(Box::new(request.clone())))];
-        if !self.unread.is_empty() {
+        if self.unread.values().any(|unread| unread.answers_requests) {
             let reply = self.refuse(&request, REPLACED_BY_MESSAGE, &mut events);
             return (events, Some(reply));
         }

@@ -638,7 +638,7 @@ impl Handle for Talk {
         lock(&self.over).is_some() || self.server.has_ended()
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         Box::pin(async {
             let was_over = lock(&self.over)
                 .replace("ACP session is closed".into())
@@ -657,6 +657,7 @@ impl Handle for Talk {
                 }
             }
             self.server.close().await;
+            Ok(())
         })
     }
 }

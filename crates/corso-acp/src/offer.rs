@@ -196,6 +196,7 @@ impl Offer {
         Catalog {
             models,
             modes: self.modes(),
+            default_mode: None,
         }
     }
 

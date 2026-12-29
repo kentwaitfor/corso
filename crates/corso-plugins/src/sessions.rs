@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use futures_util::future::BoxFuture;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -51,6 +52,9 @@ pub fn is_plugins(client: &str) -> bool {
 pub trait Server: Send + Sync + 'static {
     /// Takes a plugin as a client, which has yet to say hello.
     fn attach(&self, plugin: &PluginId) -> Result<Connection, NotAttached>;
+
+    /// Plugins brought other AI providers than before, or took some away.
+    fn providers_changed(&self) -> BoxFuture<'_, ()>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

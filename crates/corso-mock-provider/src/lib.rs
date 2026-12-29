@@ -19,8 +19,8 @@ use corso_core::agents::{
 };
 use corso_core::timeline::{Cut, Item};
 use corso_providers::{
-    Changed, Event, Extent, Handle, Opened, Opening, Past, Provider, ProviderError, Rewound, Row,
-    Search, What, refuse_fixed_options,
+    Changed, Event, Extent, Handle, NotRewound, Opened, Opening, Past, Provider, ProviderError,
+    Rewound, Row, Search, What, refuse_fixed_options,
 };
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
@@ -68,6 +68,7 @@ impl Provider for Mock {
             Ok(Some(Catalog {
                 models: models(),
                 modes: modes(),
+                default_mode: None,
             }))
         })
     }
@@ -135,7 +136,7 @@ impl Provider for Mock {
     ) -> BoxFuture<'a, Result<Past, ProviderError>> {
         let said = lock(&self.said).get(session).map(|said| lock(said).clone());
         let rows = said.unwrap_or_default().into_iter();
-        let rows = rows.map(|item| Row { item, at: None }).collect();
+        let rows = rows.map(|item| Row::new(item, None)).collect();
         Box::pin(async {
             Ok(Past {
                 rows,
@@ -341,16 +342,17 @@ impl Handle for Conversation {
         &'a self,
         message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         Box::pin(async move {
             if let Some(error) = &self.state.lock().await.stays {
-                return Err(ProviderError(error.clone()));
+                return Err(ProviderError(error.clone()).into());
             }
             let mut said = lock(&self.said);
             let Some(place) = said.iter().position(|item| name(item) == Some(message)) else {
                 return Err(ProviderError(format!(
                     "Mock rewind target {message} was not found in session history"
-                )));
+                ))
+                .into());
             };
             if extent == Extent::Files {
                 return Ok(Rewound::default());
@@ -358,7 +360,7 @@ impl Handle for Conversation {
             said.truncate(place);
             Ok(Rewound {
                 cut: Some(Cut::AtTarget),
-                saved: None,
+                ..Rewound::default()
             })
         })
     }

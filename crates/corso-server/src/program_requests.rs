@@ -59,17 +59,17 @@ fn checked_as(check: Result<Check, String>) -> ProviderInstallationUpdateCheck {
                 status: Default::default(),
             },
         )),
-        Ok(Check::Available(version)) => ProviderInstallationUpdateCheck::Available(Box::new(
-            ProviderInstallationUpdateCheckAvailable {
+        Ok(Check::Available { versions, message }) => ProviderInstallationUpdateCheck::Available(
+            Box::new(ProviderInstallationUpdateCheckAvailable {
                 status: Default::default(),
-                versions: Some(vec![version]),
-                message: None,
-            },
-        )),
+                versions,
+                message,
+            }),
+        ),
         Ok(Check::Unknown(why)) => ProviderInstallationUpdateCheck::Unknown(Box::new(
             ProviderInstallationUpdateCheckUnknown {
                 status: Default::default(),
-                message: Some(why),
+                message: why,
             },
         )),
         Err(message) => {

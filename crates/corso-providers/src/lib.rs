@@ -94,6 +94,8 @@ pub enum What {
     },
     /// What the provider's settings are set to, where the provider decided that.
     Options(Map<String, Value>),
+    /// The provider changed several of these together.
+    Set(Box<NowSet>),
     /// One of [`Session::facts`]. Clients see it with the next change.
     Fact {
         name: String,
@@ -112,6 +114,18 @@ pub enum What {
     },
     /// Always the last event of a turn. Between turns only a failure counts.
     Ended(Outcome),
+}
+
+/// How a conversation is set up from now on.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NowSet {
+    pub model: Option<String>,
+    pub mode: Option<String>,
+    pub modes: Vec<Mode>,
+    pub thinking: Option<String>,
+    pub settings: Vec<Setting>,
+    /// What the provider's settings are set to, by their names.
+    pub options: Map<String, Value>,
 }
 
 /// What goes back to an earlier message.
@@ -149,6 +163,23 @@ pub struct Rewound {
     pub cut: Option<Cut>,
     /// The conversation goes on under this name.
     pub saved: Option<Saved>,
+    /// The conversation has to be opened again before it can go on.
+    pub reopens: bool,
+}
+
+/// Why the provider did not go back.
+#[derive(Debug, Clone)]
+pub enum NotRewound {
+    /// Everything is as before.
+    Unchanged(ProviderError),
+    /// It may have gone back all the same.
+    Unsure(ProviderError),
+}
+
+impl From<ProviderError> for NotRewound {
+    fn from(error: ProviderError) -> Self {
+        Self::Unchanged(error)
+    }
 }
 
 impl Opening {
@@ -219,6 +250,18 @@ pub struct Search {
 pub struct Row {
     pub item: Item,
     pub at: Option<String>,
+    /// The facts of a turn that ended with it.
+    pub metrics: Vec<Metric>,
+}
+
+impl Row {
+    pub fn new(item: Item, at: Option<String>) -> Self {
+        Self {
+            item,
+            at,
+            metrics: vec![],
+        }
+    }
 }
 
 /// An earlier conversation.
@@ -236,6 +279,16 @@ pub struct Past {
     pub rows: Vec<Row>,
     /// What is known about the helpers in it, in order.
     pub subagents: Vec<subagents::Change>,
+}
+
+impl From<Vec<Item>> for Past {
+    fn from(items: Vec<Item>) -> Self {
+        let rows = items.into_iter().map(|item| Row::new(item, None));
+        Self {
+            rows: rows.collect(),
+            ..Self::default()
+        }
+    }
 }
 
 /// How hard a model can think.
@@ -305,10 +358,10 @@ pub fn invalid_at(provider: &str, issues: &[(String, String)]) -> ProviderError 
 }
 
 /// Web pages of the provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pages {
-    pub install: &'static str,
-    pub update: Option<&'static str>,
+    pub install: Option<String>,
+    pub update: Option<String>,
 }
 
 /// Whether a provider's program is there.
@@ -351,6 +404,22 @@ pub trait Provider: Send + Sync {
     /// Whether the folder makes no difference to [`Provider::catalog`].
     fn offers_same_everywhere(&self) -> bool {
         false
+    }
+
+    /// What the provider offers if there is no folder. `home` is where most look then.
+    fn general_catalog<'a>(
+        &'a self,
+        home: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Catalog>, ProviderError>> {
+        self.catalog(home)
+    }
+
+    /// Folders for which this is the same share what [`Provider::catalog`] says. `None` if each has its own.
+    fn catalog_key<'a>(
+        &'a self,
+        _cwd: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProviderError>> {
+        Box::pin(async { Ok(None) })
     }
 
     /// Whether only the user can have [`Provider::catalog`] asked again, because it takes long.
@@ -456,12 +525,19 @@ pub trait Provider: Send + Sync {
     }
 
     /// Reads an earlier conversation. `None` if the provider cannot do that.
+    ///
+    /// See also [`Provider::tells_past_when_open`].
     fn past<'a>(
         &'a self,
         _session: &'a str,
         _cwd: &'a str,
     ) -> BoxFuture<'a, Result<Option<Past>, ProviderError>> {
         Box::pin(async { Ok(None) })
+    }
+
+    /// Whether [`Handle::repeated`] tells of an earlier conversation once it is open, and nothing can before.
+    fn tells_past_when_open(&self) -> bool {
+        false
     }
 
     /// Reads what a conversation holds that was just opened again.
@@ -590,23 +666,21 @@ pub trait Handle: Send + Sync {
     }
 
     /// Goes back to before a message, under the name that [`What::Named`] gave it. No turn runs.
-    /// After an error everything is as before.
     fn rewind<'a>(
         &'a self,
         _message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         Box::pin(async move {
             let what = extent.name();
-            Err(ProviderError(format!(
-                "Provider does not support rewinding {what}"
-            )))
+            let error = format!("Provider does not support rewinding {what}");
+            Err(ProviderError(error).into())
         })
     }
 
     /// What the provider repeated when it opened the conversation again. It tells that only once.
     /// `None` if [`Provider::replay`] knows it.
-    fn repeated(&self) -> Option<Vec<Item>> {
+    fn repeated(&self) -> Option<Past> {
         None
     }
 
@@ -642,14 +716,21 @@ pub trait Handle: Send + Sync {
         false
     }
 
+    /// Whether the conversation ended before the provider took the message or the change that just failed. It can be
+    /// given once more to the conversation when that is open again.
+    fn is_stale(&self) -> bool {
+        false
+    }
+
     /// Whether the conversation has ended, so that nothing can be sent any more. The end of its
     /// events may still be on the way.
     fn is_over(&self) -> bool {
         false
     }
 
-    /// Ends the conversation in good order, so that the provider can save it.
-    fn close(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
+    /// Ends the conversation in good order, so that the provider can save it. After an error it is still there, and
+    /// this can be tried again. So it can if the caller stops waiting.
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
+        Box::pin(async { Ok(()) })
     }
 }

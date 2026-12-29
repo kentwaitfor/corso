@@ -93,6 +93,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         server: Arc::new(crate::PluginDoor(Default::default())),
         updates: Arc::clone(&updates),
         tunnels: Arc::clone(&tunnels),
+        providers: Arc::default(),
     });
     Daemon {
         home: folder.0.clone(),

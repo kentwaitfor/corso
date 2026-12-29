@@ -5,9 +5,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use corso_core::agents::{Answer, Block, Change, Command, Outcome, Prompt, Saved, written};
-use corso_core::timeline::Item;
 use corso_providers::journal::Journal;
-use corso_providers::{Changed, Event, Handle, ProviderError, What, refuse_fixed_options};
+use corso_providers::{Changed, Event, Handle, Past, ProviderError, What, refuse_fixed_options};
 use corso_system::child::{Refusal, lock};
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
@@ -479,8 +478,8 @@ impl Handle for Talk {
         })
     }
 
-    fn repeated(&self) -> Option<Vec<Item>> {
-        Some(lock(&self.conversation).repeated())
+    fn repeated(&self) -> Option<Past> {
+        Some(lock(&self.conversation).repeated().into())
     }
 
     fn can_steer(&self) -> bool {
@@ -637,7 +636,7 @@ impl Handle for Talk {
         self.can.reopen() && (lock(&self.over).is_some() || self.server.has_ended())
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         Box::pin(async {
             let was_over = lock(&self.over)
                 .replace(format!("{ID} session is closed"))
@@ -664,6 +663,7 @@ impl Handle for Talk {
             }
             self.runner.stop_all().await;
             self.server.close().await;
+            Ok(())
         })
     }
 }

@@ -29,6 +29,9 @@ pub struct About {
 pub struct Catalog {
     pub models: Vec<Model>,
     pub modes: Vec<Mode>,
+    /// The mode for agents that ask for none, where [`About::default_mode`] does not say it.
+    #[serde(default)]
+    pub default_mode: Option<String>,
 }
 
 impl Catalog {
@@ -77,6 +80,7 @@ impl OwnModel {
         model.description = self.description.or(model.description.take());
         model.default = self.default.or(model.default);
         if let Some(thinking) = self.thinking {
+            model.has_no_thinking = thinking.is_empty();
             model.thinking = thinking;
         }
         model.default_thinking = self.default_thinking.or(model.default_thinking.take());
@@ -111,6 +115,9 @@ pub struct Model {
     pub context_window: Option<u64>,
     /// How hard the model can think, if there is a choice.
     pub thinking: Vec<Thinking>,
+    /// Whether the provider said that there is no choice, and not just nothing about it.
+    #[serde(default)]
+    pub has_no_thinking: bool,
     pub default_thinking: Option<String>,
     pub metadata: Map<String, Value>,
 }
@@ -188,6 +195,7 @@ mod tests {
         let mut catalog = Catalog {
             models: vec![model("a", "A"), model("b", "B"), model("a", "Again")],
             modes: vec![],
+            default_mode: None,
         };
         catalog.add(vec![OwnModel {
             id: "a".into(),
@@ -211,6 +219,7 @@ mod tests {
             let mut catalog = Catalog {
                 models: models.into(),
                 modes: vec![],
+                default_mode: None,
             };
             catalog.add(added);
             let models = catalog.models.iter();

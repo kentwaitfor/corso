@@ -159,9 +159,9 @@ impl Handle for Program {
         self.0.0.lock().unwrap().stays
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         self.0.0.lock().unwrap().closed.push(self.1.clone());
-        Box::pin(async {})
+        Box::pin(async { Ok(()) })
     }
 }
 

@@ -179,7 +179,7 @@ impl Installations {
         let version = match self.look(id, &provider, again).await {
             Ok(Installation::Present { version }) => version,
             Ok(Installation::Missing) => {
-                return Ok(Some(Ok(Check::Unknown("Not installed".into()))));
+                return Ok(Some(Ok(Check::unknown("Not installed"))));
             }
             Err(error) => return Ok(Some(Err(error))),
         };
@@ -193,7 +193,7 @@ impl Installations {
             }
         };
         let fresh = |answer: &Result<Check, String>| match answer {
-            Ok(Check::Current | Check::Available(_)) => CHECK_FRESH,
+            Ok(Check::Current | Check::Available { .. }) => CHECK_FRESH,
             Ok(Check::Unknown(_)) | Err(_) => FRESH,
         };
         let version = version.as_deref();
@@ -454,7 +454,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn asks_for_the_latest_release_only_now_and_then() {
         let test = Test::new();
-        let newer = Ok(Check::Available("2.0.0".into()));
+        let newer = Ok(Check::available("2.0.0"));
         assert_eq!(test.check(false).await, newer);
         after(59 * 60).await;
         assert_eq!(test.check(false).await, newer);
@@ -487,7 +487,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_update_makes_older_answers_worthless() {
         let test = Test::new();
-        let newer = Ok(Check::Available("2.0.0".into()));
+        let newer = Ok(Check::available("2.0.0"));
         assert_eq!(test.check(false).await, newer);
         let id = test.update().id;
         assert_eq!(test.update().id, id);

@@ -12,6 +12,7 @@ use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
 use corso_protocol::{PluginStatus, TunnelExposureState as State, TunnelProviderAvailability};
 use corso_system::files::TestFolder;
 use corso_tunnels::{Tunnels, Wish};
+use futures_util::future::BoxFuture;
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -19,6 +20,10 @@ use tokio::sync::mpsc;
 struct Stub;
 
 impl Server for Stub {
+    fn providers_changed(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+
     fn attach(&self, _: &PluginId) -> Result<Connection, NotAttached> {
         let (to_daemon, mut from_plugin) = mpsc::unbounded_channel();
         let (to_plugin, from_daemon) = mpsc::channel(1);
@@ -65,6 +70,7 @@ impl Test {
             server: Arc::new(Stub),
             updates: Arc::clone(&updates),
             tunnels: Arc::clone(&tunnels),
+            providers: Arc::default(),
         });
         plugins.start().await;
         Self {

@@ -24,6 +24,12 @@ struct Memory {
     lies: bool,
     /// Does not find its messages.
     forgets: bool,
+    /// Fails without saying whether it went back.
+    is_unsure: bool,
+    /// Has to be opened again after going back.
+    reopens: bool,
+    /// How often it does not open.
+    failures: usize,
 }
 
 struct QuietHandle(Quiet, mpsc::Sender<Event>);
@@ -38,6 +44,13 @@ impl Provider for Quiet {
     }
 
     fn open(&self, opening: Opening) -> BoxFuture<'_, Result<Opened, ProviderError>> {
+        {
+            let mut memory = self.0.lock().unwrap();
+            if memory.failures > 0 {
+                memory.failures -= 1;
+                return Box::pin(async { Err(ProviderError("does not open".into())) });
+            }
+        }
         let (sender, events) = mpsc::channel(8);
         let mut session = opening.resume.unwrap_or_else(|| Session {
             id: "s".into(),
@@ -115,15 +128,22 @@ impl Handle for QuietHandle {
         &'a self,
         message: &'a str,
         _: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         Box::pin(async move {
             let mut memory = self.0.0.lock().unwrap();
+            if memory.is_unsure {
+                return Err(NotRewound::Unsure(ProviderError("no answer".into())));
+            }
             let place = memory.messages.iter().position(|name| name == message);
             let place = place.ok_or_else(|| ProviderError("no such message".into()))?;
             if !memory.lies {
                 memory.messages.truncate(place);
             }
-            Ok(Rewound::default())
+            Ok(Rewound {
+                cut: memory.reopens.then_some(Cut::AtTarget),
+                reopens: memory.reopens,
+                ..Rewound::default()
+            })
         })
     }
 
@@ -282,4 +302,34 @@ async fn nothing_goes_to_a_provider_that_may_have_gone_back() {
     assert_eq!(test.say("three").await.as_deref(), Some(UNSURE));
     assert_eq!(test.rewind("one").await.unwrap_err(), UNSURE);
     assert_eq!(test.provider.0.lock().unwrap().messages.len(), 2);
+}
+
+#[tokio::test]
+async fn a_provider_that_fails_in_the_middle_of_a_rewind_may_have_done_it() {
+    let test = Test::new(&["one", "two"]).await;
+    test.provider.0.lock().unwrap().is_unsure = true;
+    assert_eq!(test.rewind("two").await.unwrap_err(), UNSURE);
+    // Files alone leave no doubt about the conversation.
+    let files = test.agents.rewind("a", "two", Extent::Files, None).await;
+    assert_ne!(files.unwrap_err().to_string(), UNSURE);
+    assert_eq!(test.say("three").await.as_deref(), Some(UNSURE));
+    assert_eq!(test.said().await, ["one", "two", "three"]);
+}
+
+#[tokio::test]
+async fn a_rewind_that_is_half_done_holds_messages_back_until_the_conversation_opens() {
+    let test = Test::new(&["one", "two", "three"]).await;
+    {
+        let mut memory = test.provider.0.lock().unwrap();
+        (memory.reopens, memory.failures) = (true, 1);
+    }
+    assert_eq!(test.rewind("three").await.unwrap_err(), "does not open");
+    assert_eq!(test.said().await, ["one", "two"]);
+    let half_done = RewindError::HalfDone.to_string();
+    assert_eq!(test.say("four").await, Some(half_done));
+    assert_eq!(test.provider.0.lock().unwrap().messages.len(), 2);
+
+    test.rewind("two").await.unwrap();
+    assert_eq!(test.say("five").await, None);
+    assert_eq!(test.said().await, ["one", "five"]);
 }

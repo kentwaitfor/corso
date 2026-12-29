@@ -19,7 +19,7 @@ use std::sync::Arc;
 use anyhow::Context;
 
 use crate::uploads::Uploads;
-pub use conversations::{Conversation, Conversations};
+pub use conversations::{Conversation, Conversations, NewRow};
 pub use copying::Moved;
 pub use database::Database;
 pub use moving::Moving;

@@ -34,6 +34,8 @@ pub struct Launch {
     pub environment: BTreeMap<String, String>,
     /// Another program that runs this one.
     pub wrap: Option<Wrap>,
+    /// Whether a `PATH` of the user's settings is also for finding the program, and not only for the program.
+    pub finds_in_own_path: bool,
 }
 
 impl Launch {
@@ -58,6 +60,7 @@ impl Launch {
             arguments: chosen.collect(),
             environment,
             wrap: None,
+            finds_in_own_path: false,
         }
     }
 
@@ -85,7 +88,9 @@ impl Launch {
 
     /// All programs with this name that a shell could find.
     pub fn find_all(&self) -> impl Iterator<Item = PathBuf> {
-        let folders = std::env::var_os("PATH").unwrap_or_default();
+        let own = self.setting("PATH").filter(|_| self.finds_in_own_path);
+        let folders = own.map_or_else(|| std::env::var_os("PATH"), |own| Some(own.into()));
+        let folders = folders.unwrap_or_default();
         let folders: Vec<_> = std::env::split_paths(&folders).collect();
         let programs = folders.into_iter().map(|folder| folder.join(&self.program));
         programs.filter(can_run)
@@ -106,7 +111,6 @@ impl Launch {
     }
 
     pub fn command(&self) -> Command {
-        // A `PATH` of the user's settings is for the program, not for finding it.
         let found = self.find();
         let mut command = match (&self.wrap, found) {
             (Some(wrap), _) => {

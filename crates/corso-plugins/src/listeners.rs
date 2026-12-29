@@ -49,6 +49,11 @@ impl<T> Listeners<T> {
         }
     }
 
+    /// Nobody hears anything any more.
+    pub fn close(&self) {
+        self.all().take();
+    }
+
     /// Everybody hears this last, and nobody hears anything after it.
     pub fn end(&self, last: impl Fn() -> T) {
         for hears in self.all().take().into_iter().flatten() {

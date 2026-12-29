@@ -178,8 +178,8 @@ pub async fn inspect(
         Err(error) => (None, Some(error)),
     };
     let installation = found.map(|(found, look)| ProviderInstallation {
-        install_url: Some(found.pages.install.into()),
-        update_url: found.pages.update.map(Into::into),
+        install_url: found.pages.install,
+        update_url: found.pages.update,
         inspection: Some(match look {
             Ok(Installation::Present { version }) => ProviderInstallationInspection::Installed(
                 Box::new(ProviderInstallationInspectionInstalled {
@@ -554,6 +554,7 @@ fn entry(entry: Entry) -> ProviderSnapshotEntry {
     let (catalog, fetched_at) = ready.unzip();
     let catalog = catalog.as_deref();
     let models = catalog.map(|catalog| catalog.models.iter().cloned());
+    let usual_mode = || catalog.and_then(|catalog| catalog.default_mode.clone());
     ProviderSnapshotEntry {
         models: models.map(|models| models.map(|one| model(&provider, one)).collect()),
         modes: catalog.map(|catalog| catalog.modes.iter().map(describe_agent::mode).collect()),
@@ -571,7 +572,7 @@ fn entry(entry: Entry) -> ProviderSnapshotEntry {
         description: Some(about.description),
         icon_svg: about.icon,
         docs_url: about.docs,
-        default_mode_id: Some(about.default_mode),
+        default_mode_id: Some(about.default_mode.or_else(usual_mode)),
         launch_wrap: takes_wrap.then_some(true),
         shown_models: Some(about.shown_models).filter(|models| !models.is_empty()),
     }
@@ -598,7 +599,7 @@ pub fn model(provider: &str, model: Model) -> ProviderSnapshotEntryModelsItem {
         metadata: Some(model.metadata.into_iter().collect::<IndexMap<_, _>>())
             .filter(|metadata| !metadata.is_empty()),
         context_window_max_tokens: model.context_window.map(|size| Number::from(size as f64)),
-        thinking_options: Some(levels).filter(|levels| !levels.is_empty()),
+        thinking_options: Some(levels).filter(|levels| model.has_no_thinking || !levels.is_empty()),
         default_thinking_option_id: model.default_thinking,
         legacy: model.older.then_some(true),
     }

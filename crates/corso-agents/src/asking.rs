@@ -148,7 +148,7 @@ impl Agents {
                 }
             }
         }
-        handle.close().await;
+        crate::close_unused(&*handle).await;
         last
     }
 }

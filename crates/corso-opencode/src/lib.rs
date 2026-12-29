@@ -43,8 +43,8 @@ use corso_providers::pictures::Album;
 use corso_providers::program::{for_agent, installed};
 use corso_providers::updater;
 use corso_providers::{
-    Changed, Event, Extent, Handle, Installation, Opened, Opening, Pages, Past, Provider,
-    ProviderError, Report, Rewound, Row, Search, Stop, Updater,
+    Changed, Event, Extent, Handle, Installation, NotRewound, Opened, Opening, Pages, Past,
+    Provider, ProviderError, Report, Rewound, Row, Search, Stop, Updater,
 };
 use corso_system::child::lock;
 use corso_system::http::{Api, Failure};
@@ -78,10 +78,12 @@ const INSTRUCTIONS: &str = "/instructions/entries/paseo";
 const PAGE: usize = 50;
 const SCAN_LIMIT: usize = 500;
 
-const PAGES: Pages = Pages {
-    install: "https://opencode.ai/docs/",
-    update: None,
-};
+fn pages() -> Pages {
+    Pages {
+        install: Some("https://opencode.ai/docs/".into()),
+        update: None,
+    }
+}
 
 const UPDATED: &str = "OpenCode is updated. Restart the Paseo daemon to use the new version; \
                        agents keep the running OpenCode server until then.";
@@ -462,10 +464,7 @@ impl OpenCode {
                         item
                     }
                 };
-                rows.push(Row {
-                    item,
-                    at: Some(format!("{at:.3}")),
-                });
+                rows.push(Row::new(item, Some(format!("{at:.3}"))));
             }
         }
         Ok(Past {
@@ -771,7 +770,7 @@ impl Provider for OpenCode {
     }
 
     fn pages(&self) -> Option<Pages> {
-        Some(PAGES)
+        Some(pages())
     }
 
     fn inspect(&self) -> BoxFuture<'_, Result<Installation, ProviderError>> {
@@ -883,17 +882,17 @@ impl Handle for Conversation {
         &'a self,
         message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         Box::pin(async move {
             let files = match extent {
                 Extent::Conversation => false,
                 Extent::Both => true,
                 Extent::Files => {
                     let why = "Provider does not support rewinding files";
-                    return Err(ProviderError(why.into()));
+                    return Err(ProviderError(why.into()).into());
                 }
             };
-            self.talk.rewind(message, files).await
+            Ok(self.talk.rewind(message, files).await?)
         })
     }
 
@@ -929,18 +928,19 @@ impl Handle for Conversation {
         lock(&self.talk.state).is_over() || lock(&self.server).as_ref().is_some_and(has_ended)
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         Box::pin(async {
             self.following.abort();
             self.talk.end();
             let Some(server) = lock(&self.server).take() else {
-                return;
+                return Ok(());
             };
             self.talk.binding.end().await;
             if self.passing {
                 remove(&self.talk.api, &self.talk.id).await;
             }
             release(server).await;
+            Ok(())
         })
     }
 }
@@ -1072,13 +1072,13 @@ mod tests {
             panic!("the turn went on");
         };
         assert!(error.ends_with("stopped accepting connections"), "{error}");
-        scene.opened.handle.close().await;
+        scene.opened.handle.close().await.unwrap();
     }
 
     #[tokio::test]
     async fn the_plugin_forgets_a_conversation_that_is_closed() {
         let scene = Scene::open(json!({})).await;
-        scene.opened.handle.close().await;
+        scene.opened.handle.close().await.unwrap();
         let forget = "POST /api/rpc/paseo.bridge/unbind";
         assert_eq!(scene.server.asked_for(forget).len(), 1);
     }
@@ -1260,7 +1260,7 @@ mod tests {
         scene.say("1", "hello").await;
         scene.end().await;
         let session = scene.opened.session.clone();
-        scene.opened.handle.close().await;
+        scene.opened.handle.close().await.unwrap();
         let past = scene.opencode.past(&session.id, "").await.unwrap().unwrap();
         assert_eq!(past.rows.len(), 2);
         assert_eq!(past.title.as_deref(), Some("Named"));
@@ -1276,7 +1276,7 @@ mod tests {
         assert!(helpers(&events).is_empty());
         assert_eq!(scene.server.asked_for("POST /api/session").len(), 1);
         // The conversation stays in OpenCode's list.
-        scene.opened.handle.close().await;
+        scene.opened.handle.close().await.unwrap();
         assert!(
             scene
                 .server
@@ -1422,7 +1422,7 @@ mod tests {
         assert_eq!(handle.can_stop().await, Ok(true));
         scene.server.leave_running("sh_1");
         assert_eq!(handle.can_stop().await, Ok(false));
-        handle.close().await;
+        handle.close().await.unwrap();
         assert_eq!(handle.can_stop().await, Ok(false));
         assert!(handle.stays_after_end());
     }

@@ -42,8 +42,9 @@ use corso_providers::program::{for_agent, installed};
 use corso_providers::releases::Releases;
 use corso_providers::updater;
 use corso_providers::{
-    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, Opened, Opening, Pages,
-    Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER, Updater, What,
+    CLAUDE, Changed, Checker, Event, Extent, Handle, Installation, Levels, NotRewound, Opened,
+    Opening, Pages, Past, Provider, ProviderError, Report, Rewound, Search, Stop, THINKING_LATER,
+    Updater, What,
 };
 use corso_system::launch::Launch;
 use corso_system::starting::output_of;
@@ -68,10 +69,12 @@ const WORK_STOP_LIMIT: Duration = Duration::from_secs(15);
 const STOPPED: &str = "stopped";
 pub const ID: &str = CLAUDE;
 const NAME: &str = "Claude Code";
-const PAGES: Pages = Pages {
-    install: "https://code.claude.com/docs/en/setup#install-claude-code",
-    update: Some("https://code.claude.com/docs/en/setup#update-claude-code"),
-};
+fn pages() -> Pages {
+    Pages {
+        install: Some("https://code.claude.com/docs/en/setup#install-claude-code".into()),
+        update: Some("https://code.claude.com/docs/en/setup#update-claude-code".into()),
+    }
+}
 
 const MISSING: &str = "Claude Code is not installed";
 
@@ -138,6 +141,7 @@ impl Provider for Claude {
             Ok(Some(Catalog {
                 models: models::offered(installed.version, own),
                 modes: setup::modes(),
+                default_mode: None,
             }))
         })
     }
@@ -147,7 +151,7 @@ impl Provider for Claude {
     }
 
     fn pages(&self) -> Option<Pages> {
-        Some(PAGES)
+        Some(pages())
     }
 
     fn inspect(&self) -> BoxFuture<'_, Result<Installation, ProviderError>> {
@@ -298,10 +302,10 @@ impl Checker for Claude {
         Box::pin(async {
             let Some(installed) = installed else {
                 let why = "The configured command does not report its version";
-                return Ok(Check::Unknown(why.into()));
+                return Ok(Check::unknown(why));
             };
             let Some(program) = updater::real_path(&self.launch).await else {
-                return Ok(Check::Unknown(MISSING.into()));
+                return Ok(Check::unknown(MISSING));
             };
             let folder = setup::folder(&self.launch);
             let channel = setup::update_channel(folder.as_deref()).await;
@@ -906,7 +910,9 @@ impl Talk {
                 return Ok(false);
             };
             state.stop_waits = false;
-            let (events, replies) = state.conversation.steer(id.clone());
+            let (events, replies) = state
+                .conversation
+                .steer(id.clone(), prompt.answers_requests);
             self.publish(events).await;
             (helper, replies)
         };
@@ -1073,12 +1079,12 @@ impl Handle for Talk {
         &'a self,
         message: &'a str,
         extent: Extent,
-    ) -> BoxFuture<'a, Result<Rewound, ProviderError>> {
+    ) -> BoxFuture<'a, Result<Rewound, NotRewound>> {
         Box::pin(async move {
             let lane = Arc::clone(&self.lane).lock_owned().await;
             let done = self.go_back(message, extent).await;
             self.sent(self.state.lock().await, lane).await;
-            done
+            Ok(done?)
         })
     }
 
@@ -1103,7 +1109,7 @@ impl Handle for Talk {
         })
     }
 
-    fn close(&self) -> BoxFuture<'_, ()> {
+    fn close(&self) -> BoxFuture<'_, Result<(), ProviderError>> {
         Box::pin(async {
             let helper = {
                 let mut state = self.state.lock().await;
@@ -1116,6 +1122,7 @@ impl Handle for Talk {
                 helper.close().await;
             }
             self.journal.is_closed();
+            Ok(())
         })
     }
 }

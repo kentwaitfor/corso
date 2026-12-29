@@ -107,7 +107,11 @@ impl Subagents {
         provider: &str,
         rows: Vec<(Item, String)>,
     ) -> rusqlite::Result<bool> {
-        let rows = Rows::added_to(history, provider, rows)?;
+        let rows = Rows::added_to(
+            history,
+            provider,
+            rows.into_iter().map(Into::into).collect(),
+        )?;
         let scope = self.database.write(|sql| {
             let scope = match find(sql, agent, id)? {
                 Some((_, child)) if child.retired => return Ok(None),
