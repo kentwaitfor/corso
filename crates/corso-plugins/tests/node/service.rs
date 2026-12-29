@@ -436,3 +436,64 @@ async fn a_plugin_is_called_and_followed_until_it_stops() {
     let over = tokio::time::timeout(limit, second.next()).await.unwrap();
     assert_eq!(over, OfSubscription::Over(Some(why.into())));
 }
+
+/// Writes down what it hears, and takes its time.
+const HOOKED: &str = r#"
+export default (server) => {
+  server.addHook("workspace.create.after", async ({ workspace }) => {
+    await new Promise((done) => setTimeout(done, 300));
+    console.log("heard of " + workspace.id);
+  });
+  server.addHook("workspace.archive.before", ({ workspace }, { signal }) => {
+    if (workspace.id === "quick") return { warnings: [{ message: "Careful", code: "mine" }] };
+    console.log("looks");
+    return new Promise((_, fail) => signal.addEventListener("abort", () => {
+      console.log("gives up");
+      fail(new Error("over"));
+    }));
+  });
+  return () => {};
+};"#;
+
+#[tokio::test]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_hears_of_what_happens_and_warns() {
+    let test = Test::new().await;
+    let plugins = &test.plugins;
+    let limit = Duration::from_secs(10);
+    assert!(!plugins.has_hook("workspace.create.after"));
+    test.install("small", HOOKED).await.unwrap();
+    assert!(plugins.has_hook("workspace.create.after"));
+    assert!(!plugins.has_hook("agent.turn.before"));
+
+    let workspace = |id: &str| json!({"id": id});
+    let event = json!({"workspace": workspace("one")});
+    plugins.tell_hook("workspace.create.after", &event);
+    let done = tokio::time::timeout(limit, plugins.hooks_are_done()).await;
+    done.unwrap();
+    let said = async |text: &str| {
+        let is_there = || {
+            let lines = plugins.logs("small").unwrap();
+            lines.iter().any(|line| line.text == text)
+        };
+        while !is_there() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(limit, said("heard of one"))
+        .await
+        .unwrap();
+
+    let warnings = plugins.archive_warnings(workspace("quick")).await;
+    let warnings = serde_json::to_value(warnings).unwrap();
+    let by = json!({"id": "small", "name": "Shown"});
+    let expected = json!([{"message": "Careful", "code": "mine", "plugin": by}]);
+    assert_eq!(warnings, expected);
+
+    // The plugin hears that nobody waits any more.
+    tokio::select! {
+        warnings = plugins.archive_warnings(workspace("slow")) => panic!("{warnings:?}"),
+        () = said("looks") => {}
+    }
+    tokio::time::timeout(limit, said("gives up")).await.unwrap();
+}

@@ -11,7 +11,7 @@ use corso_core::agents::following::{
     Sight, Step, View,
 };
 use corso_core::agents::letters::{From, Letter, Sender};
-use corso_core::agents::{Outcome, Status};
+use corso_core::agents::{Outcome, Request, Status};
 use corso_core::timeline::{Item, ToolStatus};
 use corso_events::{
     ConversationEvent, Departure, Event as DaemonEvent, EventBus, Snapshot, Stream,
@@ -56,9 +56,21 @@ enum Input {
     Told(String),
     /// The agent on another daemon that this subscription is for did something.
     Saw(String, FarEvent),
+    /// Whoever could have answered this question instead of the user had the time for it.
+    Waited(Question),
     Call(Box<dyn FnOnce(&mut Desk) + Send>),
     Stop,
 }
+
+/// A question of an agent.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Question {
+    agent: String,
+    request: String,
+}
+
+/// How long the followers of an agent hear nothing of its question while a plugin may answer it.
+const GRACE: Duration = Duration::from_secs(20);
 
 /// How an agent begins to follow another one.
 #[derive(Debug, Clone, Default)]
@@ -92,7 +104,9 @@ impl Followers {
             follows: Follows::new(server.clone()),
             sights: Sights {
                 agents: sights.collect(),
+                held: HashMap::new(),
             },
+            holds: Box::new(|| false),
             server,
             storage,
             post,
@@ -115,6 +129,13 @@ impl Followers {
                 desk.watch(id, watched.agent, watched.server);
             }
         };
+        // It fails if the work has ended already.
+        let _ = self.inbox.send(Input::Call(Box::new(begin)));
+    }
+
+    /// While `holds` says so, others may answer an agent's question before its followers hear of it.
+    pub fn hold_questions(&self, holds: impl Fn() -> bool + Send + 'static) {
+        let begin = move |desk: &mut Desk| desk.holds = Box::new(holds);
         // It fails if the work has ended already.
         let _ = self.inbox.send(Input::Call(Box::new(begin)));
     }
@@ -239,11 +260,20 @@ impl Seen {
 
 struct Sights {
     agents: HashMap<String, Seen>,
+    /// Questions that their followers do not hear of yet.
+    held: HashMap<Question, Box<Request>>,
 }
 
 impl Sight for Sights {
     fn view(&self, agent: &str) -> Option<View> {
         let Seen { agent, answer, .. } = self.agents.get(agent)?;
+        let is_told = |request: &&Request| {
+            let question = Question {
+                agent: agent.id.clone(),
+                request: request.id.clone(),
+            };
+            !self.held.contains_key(&question)
+        };
         Some(View {
             title: agent.title.clone(),
             status: agent.status(),
@@ -251,7 +281,7 @@ impl Sight for Sights {
             last_turn: agent.last_turn().map(str::to_owned),
             answer: answer.clone(),
             error: agent.last_error.clone(),
-            requests: agent.requests().to_vec(),
+            requests: agent.requests().iter().filter(is_told).cloned().collect(),
             updated_at: agent.updated_at.clone(),
         })
     }
@@ -288,6 +318,7 @@ pub struct Desk {
     server: String,
     storage: Arc<Storage>,
     post: Arc<dyn Post>,
+    holds: Box<dyn Fn() -> bool + Send>,
     /// Weak, so that the task ends when nobody else needs it.
     inbox: mpsc::WeakUnboundedSender<Input>,
     lookout: Option<Arc<dyn Lookout>>,
@@ -312,6 +343,7 @@ impl Desk {
             match input {
                 Input::Update(update) => self.hear(&update),
                 Input::Told(id) => self.follows.told(&self.sights, &id),
+                Input::Waited(question) => self.waited(question),
                 Input::Saw(id, event) => self.follows.saw(&self.sights, &id, event),
                 Input::Call(call) => call(&mut self),
                 Input::Stop => return,
@@ -418,8 +450,17 @@ impl Desk {
                 Event::Started
             }
             ConversationEvent::Row { item, .. } => return self.read_row(stream, item),
+            ConversationEvent::Asked(request) if (self.holds)() => {
+                return self.hold(&stream.agent, request);
+            }
             ConversationEvent::Asked(request) => Event::Asked(request.clone()),
-            ConversationEvent::Answered { request, .. } => Event::Answered(request.clone()),
+            ConversationEvent::Answered { request, .. } => {
+                self.sights.held.remove(&Question {
+                    agent: stream.agent.clone(),
+                    request: request.clone(),
+                });
+                Event::Answered(request.clone())
+            }
             ConversationEvent::Ended {
                 outcome, next_turn, ..
             } => {
@@ -442,6 +483,31 @@ impl Desk {
             ConversationEvent::Saved(_) => return,
         };
         self.follows.happened(&self.sights, &stream.agent, event);
+    }
+
+    fn hold(&mut self, agent: &str, request: &Request) {
+        let question = Question {
+            agent: agent.into(),
+            request: request.id.clone(),
+        };
+        let request = Box::new(request.clone());
+        if self.sights.held.insert(question.clone(), request).is_some() {
+            return;
+        }
+        let inbox = self.inbox.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(GRACE).await;
+            if let Some(inbox) = inbox.upgrade() {
+                let _ = inbox.send(Input::Waited(question));
+            }
+        });
+    }
+
+    fn waited(&mut self, question: Question) {
+        if let Some(request) = self.sights.held.remove(&question) {
+            let asked = Event::Asked(request);
+            self.follows.happened(&self.sights, &question.agent, asked);
+        }
     }
 
     fn read_row(&mut self, stream: &Stream, item: &Item) {
@@ -851,6 +917,43 @@ mod tests {
         assert_eq!(scene.letters().await, []);
         tokio::time::sleep(RETRY * 4).await;
         assert_eq!(scene.letters().await.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_question_waits_while_a_plugin_may_answer_it() {
+        let (a, mut b, c) = (agent("a"), agent("b"), agent("c"));
+        let scene = Scene::new(&[&a, &b, &c]).await;
+        scene.followers.hold_questions(|| true);
+        scene.follow("a", "b").await;
+        let request = |id: &str| -> Request {
+            let request = json!({"id": id, "provider": "codex", "name": "shell", "kind": "tool"});
+            serde_json::from_value(request).unwrap()
+        };
+        b.start("1".into(), "now").unwrap();
+        scene.news(&b, "1", ConversationEvent::Started);
+        for id in ["answered", "open"] {
+            b.ask(request(id), "now");
+            scene.updates.publish(DaemonEvent::Agent(b.clone().into()));
+            let asked = ConversationEvent::Asked(Box::new(request(id)));
+            scene.news(&b, "1", asked);
+        }
+        b.answered("answered", "now").unwrap();
+        scene.updates.publish(DaemonEvent::Agent(b.clone().into()));
+        let answer = json!({"behavior": "allow"});
+        let answered = ConversationEvent::Answered {
+            request: "answered".into(),
+            answer: serde_json::from_value(answer).unwrap(),
+        };
+        scene.news(&b, "1", answered);
+        // Somebody who only looks now has to wait too.
+        scene.follow("c", "b").await;
+        assert_eq!(scene.letters().await, []);
+        tokio::time::sleep(GRACE + RETRY).await;
+        let letters = scene.letters().await;
+        let to: BTreeSet<_> = letters.iter().map(|(to, _)| &**to).collect();
+        assert_eq!((letters.len(), to), (2, BTreeSet::from(["a", "c"])));
+        let is_open = |(_, letter): &(String, Letter)| letter.text.contains("\"open\"");
+        assert!(letters.iter().all(is_open), "{letters:?}");
     }
 
     /// Notes who is watched.

@@ -18,6 +18,7 @@ use super::Daemon;
 use super::clearing::{self, Stopped};
 use super::lanes::{Cancel, Ended};
 use super::outbox::Outbox;
+use super::plugin_hooks;
 use super::workspace_requests::{
     By, Put, Warn, put_away, put_record_away, summary, warnings_about,
 };
@@ -146,9 +147,14 @@ async fn all_there(
     let _turn = workspaces.turn_at(&own.root).await;
     let leaving = workspaces.in_worktree(&own).await;
     let ids: Vec<_> = leaving.iter().map(|one| one.workspace_id.clone()).collect();
-    if outbox.form.warnings && !force {
-        let lost = clearing::loss_of_worktree(daemon, &own, &ids).await;
-        let warnings = warnings_about(daemon, &ids, lost, None).await;
+    if !force {
+        let by_plugins = plugin_hooks::archive_warnings(daemon, &ids).await;
+        let mut warnings = vec![];
+        if outbox.form.warnings {
+            let lost = clearing::loss_of_worktree(daemon, &own, &ids).await;
+            warnings = warnings_about(daemon, &ids, lost, None).await;
+        }
+        warnings.extend(by_plugins);
         if !warnings.is_empty() {
             return Err(NotAway::Blocked(warnings));
         }

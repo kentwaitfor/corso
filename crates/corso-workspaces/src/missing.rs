@@ -121,12 +121,18 @@ impl Directory {
                 tracing::warn!(%error, "cannot archive workspaces whose folders are gone");
                 return places;
             }
+            let left = known.workspaces.iter();
+            let left = left.filter(|one| missing.contains(&one.workspace_id));
+            let left: Vec<_> = left.cloned().collect();
             drop(known);
             for id in &missing {
                 tracing::info!(id, "archived a workspace, because its folder is gone");
                 self.setups.forget(id);
                 archived(id);
                 self.publish(Event::Workspace(id.clone()));
+            }
+            for workspace in left {
+                self.publish(Event::WorkspaceLeft(Box::new(workspace)));
             }
         }
         seen.extend(places);

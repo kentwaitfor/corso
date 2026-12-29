@@ -52,6 +52,7 @@ mod pieces;
 mod plugin_calls;
 mod plugin_door;
 mod plugin_frames;
+pub mod plugin_hooks;
 mod program_requests;
 mod project_requests;
 mod projectless;

@@ -674,7 +674,7 @@ impl Live {
             // Nobody hears that the provider's program ends in the middle of its work.
             follower.abort();
         }
-        self.shut().await;
+        self.shut_for_good().await;
         // From now on clients read what is saved, and that does not have what only an open conversation knows.
         self.state.lock().await.agent.lose();
         if let Some((provider, session)) = self.keeper().await
@@ -726,8 +726,14 @@ impl Live {
             Status::Closed => Opens::Closed,
             _ => Opens::Again,
         };
+        let was_open = !matches!(what, Opens::Closed);
         self.shut().await;
-        self.open_anew(what).await?;
+        if let Err(error) = self.open_anew(what).await {
+            if was_open {
+                self.tell_of_close().await;
+            }
+            return Err(error);
+        }
         let diverged = !self.catch_up().await?;
         let mut state = self.state.lock().await;
         state.publish_agent();
@@ -823,7 +829,26 @@ impl Live {
     /// Ends the provider's conversation and everything that goes on in it.
     pub async fn put_down(&self) {
         let _lane = self.alone().await;
+        self.shut_for_good().await;
+    }
+
+    /// [`Self::shut`] for an agent that rests from then on.
+    async fn shut_for_good(&self) {
+        let was_open = self.is_open().await;
         self.shut().await;
+        if was_open {
+            self.tell_of_close().await;
+        }
+    }
+
+    async fn is_open(&self) -> bool {
+        self.state.lock().await.agent.status() != Status::Closed
+    }
+
+    async fn tell_of_close(&self) {
+        let state = self.state.lock().await;
+        let closed = Event::AgentClosed(state.agent.clone());
+        state.updates.publish(closed);
     }
 
     /// `None` if the agent has no conversation. The caller holds the locks of the agent `held`, and
@@ -859,18 +884,24 @@ impl Live {
     /// Ends the provider's conversation, also if its program ended by itself. Only called with the
     /// locks of [`Self::alone`] held.
     pub async fn rest(&self) {
+        let is_told = self.is_open().await;
         let was_open = self.shut_quietly().await;
-        let mut state = self.state.lock().await;
-        if !was_open {
-            state.agent.close();
-            self.changed.send_replace(());
+        {
+            let mut state = self.state.lock().await;
+            if !was_open {
+                state.agent.close();
+                self.changed.send_replace(());
+            }
+            state.publish_agent();
         }
-        state.publish_agent();
+        if is_told {
+            self.tell_of_close().await;
+        }
     }
 
     /// Ends the provider's conversation and saves the agent for the last time.
     pub async fn close(&self) {
-        {
+        let was_open = {
             let mut state = self.state.lock().await;
             state.flush();
             journal::closes(&state.agent);
@@ -878,18 +909,23 @@ impl Live {
             let provider = open.and_then(|_| self.catalogs.provider(&state.agent.provider));
             state.give_up_calls(provider.as_deref());
             state.stop_subagents();
-            if state.agent.status() != Status::Closed {
+            let was_open = state.agent.status() != Status::Closed;
+            if was_open {
                 state.agent.close();
                 state.publish_agent();
             }
             state.saves = None;
-        }
+            was_open
+        };
         self.changed.send_replace(());
         let handle = lock(&self.handle).take();
         if let Some(handle) = handle {
             handle.close().await;
         }
         journal::is_closed(&self.state.lock().await.agent);
+        if was_open {
+            self.tell_of_close().await;
+        }
         let saver = lock(&self.saver).take();
         if let Some(saver) = saver
             && let Err(error) = saver.await

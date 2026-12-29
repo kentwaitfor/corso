@@ -85,6 +85,7 @@ pub struct Plugin {
     process: Arc<Process>,
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
+    hooks: Arc<Mutex<Vec<String>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
 }
@@ -108,6 +109,7 @@ impl Plugin {
             notes,
             calls: Arc::default(),
             offers: Arc::default(),
+            hooks: Arc::default(),
             open_tunnels: Arc::default(),
             subscriptions: Arc::default(),
         };
@@ -122,6 +124,7 @@ impl Plugin {
                 tracing::info!(pluginId = %id, methods = ?ready.methods, "Loaded plugin");
                 let calls = Arc::clone(&keeper.calls);
                 let offers = Arc::clone(&keeper.offers);
+                let hooks = Arc::clone(&keeper.hooks);
                 let open_tunnels = Arc::clone(&keeper.open_tunnels);
                 let subscriptions = Arc::clone(&keeper.subscriptions);
                 tokio::spawn(keeper.keep(news));
@@ -131,6 +134,7 @@ impl Plugin {
                     process,
                     calls,
                     offers,
+                    hooks,
                     open_tunnels,
                     subscriptions,
                 })
@@ -175,6 +179,31 @@ impl Plugin {
         let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
         let offers = offers.iter().cloned();
         offers.map(|offer| door.provider(offer)).collect()
+    }
+
+    /// Whether the plugin wants to hear of this.
+    pub fn has_hook(&self, name: &str) -> bool {
+        let hooks = self.hooks.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.iter().any(|hook| hook == name)
+    }
+
+    /// Tells the plugin at once, so that it hears of everything in order. What this returns waits for its answer.
+    pub fn hook(
+        self: Arc<Self>,
+        name: &str,
+        input: Value,
+    ) -> impl Future<Output = Result<Content, NoAnswer>> + Send + use<> {
+        let ask = |request| ToPlugin::Hook {
+            request,
+            name: name.into(),
+            input,
+        };
+        let asked = self.calls.tell(&self.process, ask);
+        async move {
+            let forget = |request| Some(ToPlugin::CancelHook(request));
+            let (id, process) = (&self.id, &self.process);
+            self.calls.answer(id, process, "hook", asked?, forget).await
+        }
     }
 
     /// Asks for the news of this name. They end when what this returns is dropped.
@@ -222,6 +251,30 @@ impl Plugin {
 
 type Answer = Result<Content, NoAnswer>;
 
+/// A request that the plugin has already.
+struct Asked {
+    request: String,
+    answer: oneshot::Receiver<Answer>,
+}
+
+/// Tells the plugin that nobody waits any more, if this is dropped before the answer came.
+struct Waits<'a, F: FnOnce(String) -> Option<ToPlugin>> {
+    calls: &'a Calls,
+    process: &'a Process,
+    open: Option<(String, F)>,
+}
+
+impl<F: FnOnce(String) -> Option<ToPlugin>> Drop for Waits<'_, F> {
+    fn drop(&mut self) {
+        if let Some((request, forget)) = self.open.take() {
+            self.calls.take(&request);
+            if let Some(forget) = forget(request) {
+                let _ = self.process.tell(forget);
+            }
+        }
+    }
+}
+
 /// The calls that wait for an answer.
 #[derive(Debug, Default)]
 pub(crate) struct Calls {
@@ -244,21 +297,44 @@ impl Calls {
         ask: impl FnOnce(String) -> ToPlugin,
         forget: impl FnOnce(String) -> Option<ToPlugin>,
     ) -> Result<Content, NoAnswer> {
+        let asked = self.tell(process, ask)?;
+        self.answer(plugin, process, what, asked, forget).await
+    }
+
+    fn tell(
+        &self,
+        process: &Process,
+        ask: impl FnOnce(String) -> ToPlugin,
+    ) -> Result<Asked, NoAnswer> {
         let (request, answer) = self.begin();
         if let Err(error) = process.tell(ask(request.clone())) {
             self.take(&request);
             return Err(NoAnswer::Failed(error.to_string()));
         }
-        match timeout(LIMIT, answer).await {
+        Ok(Asked { request, answer })
+    }
+
+    async fn answer(
+        &self,
+        plugin: &PluginId,
+        process: &Process,
+        what: &str,
+        Asked { request, answer }: Asked,
+        forget: impl FnOnce(String) -> Option<ToPlugin>,
+    ) -> Result<Content, NoAnswer> {
+        let mut waits = Waits {
+            calls: self,
+            process,
+            open: Some((request, forget)),
+        };
+        let answer = timeout(LIMIT, answer).await;
+        if answer.is_ok() {
+            waits.open = None;
+        }
+        match answer {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err(NoAnswer::Ended(plugin.clone())),
-            Err(_) => {
-                self.take(&request);
-                if let Some(forget) = forget(request) {
-                    let _ = process.tell(forget);
-                }
-                Err(NoAnswer::TooSlow(plugin.clone(), what.into()))
-            }
+            Err(_) => Err(NoAnswer::TooSlow(plugin.clone(), what.into())),
         }
     }
 
@@ -310,11 +386,16 @@ struct Keeper {
     notes: mpsc::UnboundedSender<Note>,
     calls: Arc<Calls>,
     offers: Arc<Mutex<Vec<TunnelOffer>>>,
+    hooks: Arc<Mutex<Vec<String>>>,
     open_tunnels: Arc<Listeners<OfTunnel>>,
     subscriptions: Arc<Listeners<OfSubscription>>,
 }
 
 impl Keeper {
+    fn hook(&self, names: Vec<String>) {
+        *self.hooks.lock().unwrap_or_else(PoisonError::into_inner) = names;
+    }
+
     fn offer(&self, offers: Vec<TunnelOffer>) {
         *self.offers.lock().unwrap_or_else(PoisonError::into_inner) = offers;
     }
@@ -367,6 +448,7 @@ impl Keeper {
             match news {
                 News::Said(FromPlugin::Ready(mut ready)) => {
                     self.offer(std::mem::take(&mut ready.tunnels));
+                    self.hook(std::mem::take(&mut ready.hooks));
                     self.open_tunnels.begin();
                     self.subscriptions.begin();
                     *self.calls.waiting() = Some(HashMap::new());
@@ -376,6 +458,8 @@ impl Keeper {
                 News::Said(FromPlugin::Frame(frame)) => self.pass(frame),
                 News::Said(FromPlugin::CloseConnection) => self.plugin_closed(),
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
+                // What it wants to hear of comes again when it is ready.
+                News::Said(FromPlugin::Hooks(_)) => {}
                 News::Said(
                     FromPlugin::OfSubscription(..)
                     | FromPlugin::Answer { .. }
@@ -417,6 +501,7 @@ impl Keeper {
                     self.subscriptions.tell(&id, what);
                 }
                 News::Said(FromPlugin::SettingsChanged(id)) => self.note(Note::Settings(id)),
+                News::Said(FromPlugin::Hooks(names)) => self.hook(names),
                 News::Said(FromPlugin::Ready(_) | FromPlugin::Fatal(_)) => {}
                 News::Unreadable(error) => {
                     let id = &self.id;

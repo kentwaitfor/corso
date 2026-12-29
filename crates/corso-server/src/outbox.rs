@@ -478,6 +478,11 @@ impl Outbox {
             } => self.removed_project(project, workspaces, daemon).await,
             Event::Label(news) => self.label(news),
             Event::Queue { agent, .. } => self.queue(agent, daemon).await,
+            // These are for plugins.
+            Event::AgentMade(_)
+            | Event::AgentClosed(_)
+            | Event::WorkspaceMade(_)
+            | Event::WorkspaceLeft(_) => vec![],
             // These are for agents that follow other agents.
             Event::Message { .. }
             | Event::Leaves(_)
