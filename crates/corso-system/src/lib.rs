@@ -19,6 +19,7 @@ pub mod machine_file;
 pub mod node;
 pub mod open_files;
 pub mod owner_socket;
+pub mod preparing;
 pub mod processes;
 pub mod project_command;
 pub mod response;

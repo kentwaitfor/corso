@@ -11,6 +11,7 @@ use corso_core::agents::Standing;
 use corso_core::suggestions::holds;
 use corso_events::{Event as DaemonEvent, EventBus, TerminalNotice};
 use corso_screen::{InputModes, Palette, Size};
+use corso_system::preparing::{NewTerminal, Preparing, TerminalSource};
 use corso_terminals::{
     Activity, Attention, Cut, Environment, Id, Lines, Listed, News, Opened, Reported,
     Request as Opening, Revision, Start, Working,
@@ -53,6 +54,9 @@ pub struct Wish {
     pub command: Option<(String, Vec<String>)>,
     pub palette: Option<Palette>,
     pub size: Option<Size>,
+    pub source: TerminalSource,
+    /// What will be typed into it at the start.
+    pub input: Option<String>,
 }
 
 /// How a terminal shows in lists.
@@ -121,6 +125,9 @@ pub enum Failed {
     NoWorker(#[from] NoWorker),
     #[error(transparent)]
     Unanswered(#[from] Unanswered),
+    /// Somebody does not want it to open.
+    #[error("{0}")]
+    Refused(String),
 }
 
 struct Entry {
@@ -164,6 +171,7 @@ pub struct Terminals {
     reports: Option<String>,
     /// Variables for all terminals in a folder.
     environments: Mutex<HashMap<PathBuf, Environment>>,
+    preparing: OnceLock<Arc<dyn Preparing>>,
 }
 
 impl Terminals {
@@ -191,6 +199,7 @@ impl Terminals {
             hub,
             owners: Mutex::default(),
             environments: Mutex::default(),
+            preparing: OnceLock::new(),
             reports,
         }
     }
@@ -198,6 +207,37 @@ impl Terminals {
     /// Set when a later Paseo has all terminals. Then this daemon knows none of them.
     pub fn newer(&self) -> Option<&Newer> {
         self.workers.newer()
+    }
+
+    /// Asks this before each new terminal from now on. Only the first call counts.
+    pub fn prepare_with(&self, preparing: Arc<dyn Preparing>) {
+        let _ = self.preparing.set(preparing);
+    }
+
+    async fn prepare(&self, wish: &mut Wish) -> Result<(), Failed> {
+        let Some(preparing) = self.preparing.get() else {
+            return Ok(());
+        };
+        let (command, args) = wish.command.clone().unzip();
+        let args = args.unwrap_or_default();
+        let new = NewTerminal {
+            workspace_id: wish.workspace.clone(),
+            cwd: wish.cwd.clone(),
+            source: wish.source,
+            name: wish.name.clone(),
+            command: command.clone(),
+            args: args.clone(),
+            input: wish.input.clone(),
+            env: std::mem::take(&mut wish.environment),
+        };
+        let prepared = preparing.terminal(new).await.map_err(Failed::Refused)?;
+        if prepared.wrap.is_some() {
+            let program = command.unwrap_or_else(|| self.start.shell().to_owned());
+            let args: Vec<_> = args.iter().map(String::as_str).collect();
+            wish.command = Some(prepared.launch(&program, &args));
+        }
+        wish.environment = prepared.variables;
+        Ok(())
     }
 
     /// All terminals that open in a folder from now on have these variables.
@@ -214,7 +254,8 @@ impl Terminals {
     }
 
     /// Opens a terminal for a client on the connection `by`.
-    pub async fn open(&self, wish: Wish, by: Uuid) -> Result<Shown, Failed> {
+    pub async fn open(&self, mut wish: Wish, by: Uuid) -> Result<Shown, Failed> {
+        self.prepare(&mut wish).await?;
         let member = self.workers.current().await?;
         let id = Uuid::new_v4().to_string();
         let token = BASE64_URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());

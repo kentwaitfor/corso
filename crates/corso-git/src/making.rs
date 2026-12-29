@@ -20,10 +20,12 @@ use super::worktrees::{Place, is_below, is_placed, real, worktrees};
 use super::{Places, git, read_refs};
 
 mod again;
+mod changing;
 mod includes;
 mod offered;
 
 pub use again::{Again, Tip, make_again};
+pub use changing::{Changing, Fresh, Moment};
 pub use offered::remotes;
 
 /// The newest commits of a base are nice to have, and nobody should wait long for them.
@@ -80,6 +82,9 @@ pub enum NotMade {
     /// A plugin of Paseo does this.
     #[error("Plugin worktree-include worktree.create.after failed: {0}")]
     NotIncluded(Box<includes::NotIncluded>),
+    /// Somebody else does not want it.
+    #[error("{0}")]
+    Refused(String),
     #[error("Cannot change base: missing worktree metadata")]
     NoNote,
     #[error(transparent)]
@@ -126,25 +131,57 @@ struct Plan {
     untrusted: Option<Source>,
 }
 
+/// What is to be made of the branches and names that somebody asked for.
+enum Intent {
+    New {
+        branch: String,
+        /// Without one, the main branch of the repository.
+        base: Option<String>,
+        /// Where it starts if that is not its base.
+        start: Option<String>,
+        /// What the code host says. Without it, the settings of the repository count.
+        untrusted: Option<Source>,
+    },
+    Known {
+        branch: String,
+        untrusted: Option<Source>,
+    },
+    Offered {
+        /// The name for the local branch.
+        branch: String,
+        offered: Box<Offered>,
+    },
+}
+
 /// Makes a worktree in a folder below `all`. `source` is a folder in the repository, and `name` is for the new
-/// folder. Undoes everything if something goes wrong.
+/// folder. `changing` is asked before and after. Undoes everything if something goes wrong.
 pub async fn make(
     source: &str,
     name: Option<&str>,
     wanted: Wanted,
     all: &Path,
+    changing: Option<&dyn Changing>,
 ) -> Result<Made, NotMade> {
     let repository = repository(source, all).await.ok_or(NotMade::NoRepository)?;
     kept_base(source, all).map_err(Failure::from)?;
     let below = below_root(source).await?;
     let name = name.filter(|name| !name.is_empty());
     let name = name.map(NewName::simplified).transpose()?;
-    let is_unnamed = matches!(
+    let is_unnamed = !matches!(
         wanted,
-        Wanted::New { name: None, .. } | Wanted::After { name: None, .. }
+        Wanted::New { name: Some(_), .. } | Wanted::After { name: Some(_), .. }
     );
-    let (name, plan) = plan(&repository, name, wanted).await?;
-    let root = match add(&repository, &name, &plan, all).await {
+    let (mut name, mut intent) = intent(&repository, name, wanted).await?;
+    let mut path = None;
+    if let Some(changing) = changing.filter(|changing| changing.is_wanted()) {
+        let changed = changing::change(changing, &repository, source, all, &name, intent).await?;
+        let place;
+        (name, intent, place) = changed;
+        path = Some(PathBuf::from(place));
+    }
+    let can_be_named = is_unnamed && matches!(intent, Intent::New { .. });
+    let plan = plan(&repository, &name, intent).await?;
+    let root = match add(&repository, &name, &plan, all, path).await {
         Ok(root) => root,
         Err(error) => {
             if let Some(commit) = &plan.fetched {
@@ -162,7 +199,7 @@ pub async fn make(
         base: plan.base,
         untrusted: plan.untrusted,
     };
-    match finish(&made, source, is_unnamed, plan.offer.as_ref()).await {
+    match finish(&made, source, can_be_named, plan.offer.as_ref(), changing).await {
         Ok(()) => Ok(made),
         Err(error) => Err(match undo(&made).await {
             Ok(()) => error,
@@ -171,11 +208,11 @@ pub async fn make(
     }
 }
 
-async fn plan(
+async fn intent(
     repository: &str,
     name: Option<NewName>,
     wanted: Wanted,
-) -> Result<(NewName, Plan), NotMade> {
+) -> Result<(NewName, Intent), NotMade> {
     // A folder without a name of its own gets that of its branch.
     let named = |name: Option<NewName>, branch: &Option<String>| match (name, branch) {
         (Some(name), _) => Ok(name),
@@ -185,34 +222,64 @@ async fn plan(
     Ok(match wanted {
         Wanted::New { name: branch, base } => {
             let name = named(name, &branch)?;
-            let branch = branch.unwrap_or_else(|| name.as_str().to_owned());
-            let plan = new_branch(repository, &branch, base.as_deref(), None, &name).await?;
-            (name, plan)
+            let intent = Intent::New {
+                branch: branch.unwrap_or_else(|| name.as_str().to_owned()),
+                base,
+                start: None,
+                untrusted: None,
+            };
+            (name, intent)
         }
         Wanted::After {
             name: branch,
             offered,
         } => {
             let name = named(name, &branch)?;
-            let branch = branch.unwrap_or_else(|| name.as_str().to_owned());
             let (start, base) = offered::aside(repository, &offered).await?;
-            let mut plan =
-                new_branch(repository, &branch, Some(&base), Some(&start), &name).await?;
-            if offered.untrusted.is_some() {
-                plan.untrusted = offered.untrusted;
-            }
-            (name, plan)
+            let intent = Intent::New {
+                branch: branch.unwrap_or_else(|| name.as_str().to_owned()),
+                base: Some(base),
+                start: Some(start),
+                untrusted: offered.untrusted,
+            };
+            (name, intent)
         }
         Wanted::Known(branch) if branch.is_empty() => return Err(NotMade::NoTarget),
         Wanted::Known(branch) => {
             let name = name.map_or_else(|| NewName::simplified(&branch), Ok)?;
-            (name, known_branch(repository, &branch).await?)
+            let untrusted = None;
+            (name, Intent::Known { branch, untrusted })
         }
         Wanted::Offered(offered) => {
-            let name = name.map_or_else(|| NewName::simplified(&offered.local_name()), Ok)?;
-            (name, offered::plan(repository, &offered).await?)
+            let branch = offered.local_name();
+            let name = name.map_or_else(|| NewName::simplified(&branch), Ok)?;
+            let offered = Box::new(offered);
+            (name, Intent::Offered { branch, offered })
         }
     })
+}
+
+async fn plan(repository: &str, name: &NewName, intent: Intent) -> Result<Plan, NotMade> {
+    let (plan, untrusted) = match intent {
+        Intent::New {
+            branch,
+            base,
+            start,
+            untrusted,
+        } => {
+            let (base, start) = (base.as_deref(), start.as_deref());
+            let plan = new_branch(repository, &branch, base, start, name).await?;
+            (plan, untrusted)
+        }
+        Intent::Known { branch, untrusted } => {
+            (known_branch(repository, &branch).await?, untrusted)
+        }
+        Intent::Offered { branch, offered } => {
+            (offered::plan(repository, &offered, &branch).await?, None)
+        }
+    };
+    let untrusted = untrusted.or(plan.untrusted);
+    Ok(Plan { untrusted, ..plan })
 }
 
 /// Deletes a worktree that was just made, because nobody will know of it. Its branch stays.
@@ -470,16 +537,33 @@ async fn forget(repository: &str, branch: &str, commit: &str) {
     }
 }
 
-/// Makes the worktree itself. Returns where it is.
-async fn add(repository: &str, name: &NewName, plan: &Plan, all: &Path) -> Result<String, NotMade> {
-    let folder = folder_of(&first_folder(repository).await, all);
-    tokio::fs::create_dir_all(&folder).await?;
+/// Where a new worktree goes. Nothing is there yet.
+fn folder_for(first: &str, name: &NewName, all: &Path) -> PathBuf {
+    let folder = folder_of(first, all);
     let mut root = folder.join(name.as_str());
     for number in 1.. {
         if !root.exists() {
             break;
         }
         root = folder.join(format!("{}-{number}", name.as_str()));
+    }
+    root
+}
+
+/// Makes the worktree itself, at the usual place if there is no `path`. Returns where it is.
+async fn add(
+    repository: &str,
+    name: &NewName,
+    plan: &Plan,
+    all: &Path,
+    path: Option<PathBuf>,
+) -> Result<String, NotMade> {
+    let root = match path {
+        Some(path) => path,
+        None => folder_for(&first_folder(repository).await, name, all),
+    };
+    if let Some(folder) = root.parent() {
+        tokio::fs::create_dir_all(folder).await?;
     }
     let root = root.to_string_lossy();
     let args: Vec<&str> = plan.args.iter().map(String::as_str).collect();
@@ -494,6 +578,7 @@ async fn finish(
     source: &str,
     can_be_named: bool,
     offer: Option<&(Offered, Option<String>, offered::Links)>,
+    changing: Option<&dyn Changing>,
 ) -> Result<(), NotMade> {
     let note = match offer {
         Some((offered, known, links)) => {
@@ -508,12 +593,27 @@ async fn finish(
         distrust(&made.repository, &branch_key(&made.branch), source).await?;
     }
     copy_settings(&made.repository, &made.root).await?;
+    let checkout = Places::of(source).await.ok_or(NotMade::NoRepository)?;
+    let tell = async |moment| {
+        let Some(changing) = changing else {
+            return Ok(());
+        };
+        let fresh = Fresh {
+            path: made.root.clone(),
+            branch: made.branch.clone(),
+            source_checkout: checkout.root.clone(),
+            is_untrusted: made.untrusted.is_some(),
+        };
+        let told = changing.after(fresh, moment).await;
+        told.map_err(NotMade::Refused)
+    };
+    tell(Moment::BeforeIncludes).await?;
     if made.untrusted.is_none() {
         // Somebody else's code must not get the user's passwords.
-        let checkout = Places::of(source).await.ok_or(NotMade::NoRepository)?;
         let included = includes::include(&checkout.root, &made.root).await;
         included.map_err(|error| NotMade::NotIncluded(Box::new(error)))?;
     }
+    tell(Moment::AfterIncludes).await?;
     if !Path::new(&made.cwd).is_dir() {
         return Err(NotMade::FolderMissing(made.cwd.clone()));
     }
@@ -552,7 +652,9 @@ async fn copy_settings(from: &str, to: &str) -> Result<(), NotMade> {
 
 #[cfg(test)]
 mod tests {
+    use corso_core::git::WorktreeRequest;
     use corso_system::files::TestFolder;
+    use futures_util::future::BoxFuture;
 
     use super::*;
     use crate::test_helpers::commands;
@@ -593,6 +695,7 @@ mod tests {
                 name,
                 wanted,
                 &self.base.join("worktrees"),
+                None,
             )
             .await
         }
@@ -890,13 +993,98 @@ mod tests {
             let base = set_base(&made.root, "main").await;
             assert!(matches!(base, Err(NotMade::Git(Failure::Note(_)))));
             assert!(is_made(&made.root, &all));
-            let next = make(&made.root, Some("next"), new(None, None), &all).await;
+            let next = make(&made.root, Some("next"), new(None, None), &all, None).await;
             assert!(matches!(next, Err(NotMade::Git(Failure::Note(_)))));
 
             let elsewhere = test.base.join("none");
             assert!(!is_made(&made.root, &elsewhere));
             let state = report(&made.root, &elsewhere).await.unwrap().unwrap();
             assert_eq!(state.base.unwrap().name, "main");
+        }
+    }
+
+    /// Moves each worktree to another folder and branch, and may refuse it once it is there.
+    struct Mover {
+        folder: PathBuf,
+        refuses: Option<Moment>,
+        told: std::sync::Mutex<Vec<(Fresh, Moment)>>,
+    }
+
+    impl Mover {
+        fn new(test: &Test, refuses: Option<Moment>) -> Self {
+            Self {
+                folder: test.base.join("elsewhere/moved"),
+                refuses,
+                told: std::sync::Mutex::default(),
+            }
+        }
+
+        async fn make(&self, test: &Test) -> Result<Made, NotMade> {
+            let all = test.base.join("worktrees");
+            let wanted = new(Some("asked"), None);
+            make(&test.path("repo/app"), None, wanted, &all, Some(self)).await
+        }
+    }
+
+    impl Changing for Mover {
+        fn is_wanted(&self) -> bool {
+            true
+        }
+
+        fn before(
+            &self,
+            request: WorktreeRequest,
+        ) -> BoxFuture<'_, Result<WorktreeRequest, String>> {
+            Box::pin(async move {
+                assert_eq!((&*request.branch, &*request.slug), ("asked", "asked"));
+                assert_eq!(request.source_checkout, request.repo_root);
+                Ok(WorktreeRequest {
+                    branch: "changed".into(),
+                    path: self.folder.to_str().unwrap().into(),
+                    ..request
+                })
+            })
+        }
+
+        fn after(&self, fresh: Fresh, moment: Moment) -> BoxFuture<'_, Result<(), String>> {
+            self.told.lock().unwrap().push((fresh, moment));
+            let answer = match self.refuses == Some(moment) {
+                true => Err("not here".into()),
+                false => Ok(()),
+            };
+            Box::pin(async { answer })
+        }
+    }
+
+    #[tokio::test]
+    async fn others_can_change_a_worktree_and_hear_when_it_is_there() {
+        let test = Test::new().await;
+        let mover = Mover::new(&test, None);
+        let made = mover.make(&test).await.unwrap();
+        assert_eq!(made.root, test.path("elsewhere/moved"));
+        assert_eq!(made.cwd, test.path("elsewhere/moved/app"));
+        assert_eq!((&*made.branch, &*made.base), ("changed", "refs/heads/main"));
+        let fresh = Fresh {
+            path: made.root,
+            branch: "changed".into(),
+            source_checkout: test.path("repo"),
+            is_untrusted: false,
+        };
+        let told = [Moment::BeforeIncludes, Moment::AfterIncludes];
+        let told = told.map(|moment| (fresh.clone(), moment));
+        assert_eq!(*mover.told.lock().unwrap(), told);
+    }
+
+    #[tokio::test]
+    async fn only_the_branch_is_left_of_a_worktree_that_others_refuse() {
+        let test = Test::new().await;
+        let repository = test.path("repo");
+        for moment in [Moment::BeforeIncludes, Moment::AfterIncludes] {
+            let refused = Mover::new(&test, Some(moment)).make(&test).await;
+            assert_eq!(refused.unwrap_err().to_string(), "not here");
+            assert!(!test.base.join("elsewhere/moved").exists());
+            assert!(tip(&repository, "changed").await.is_some());
+            commands(&repository, &["branch -q -D changed"]).await;
         }
     }
 }

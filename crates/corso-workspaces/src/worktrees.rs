@@ -9,7 +9,7 @@ use corso_core::git::{Note, Wanted};
 use corso_core::workspaces::{Managed, NewWorktree, Wishes, Workspace, WorkspaceKind};
 use corso_events::Event;
 use corso_git as git;
-use corso_git::{Again, Made, NotMade, NotRemoved, Place, Tip};
+use corso_git::{Again, Changing, Made, NotMade, NotRemoved, Place, Tip};
 use corso_system::files::certain_path;
 use serde_json::Value;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -251,6 +251,11 @@ impl Directory {
         self
     }
 
+    /// Asks this about new worktrees from now on. Only the first call counts.
+    pub fn change_with(&self, changing: Arc<dyn Changing>) {
+        let _ = self.changing.set(changing);
+    }
+
     /// The folder that all new worktrees are in.
     pub fn all_worktrees(&self) -> &Path {
         &self.worktrees
@@ -265,9 +270,10 @@ impl Directory {
         let project = wishes.project.as_deref();
         let folder = self.source_folder(source.folder, project).await?;
         let name = source.name.as_deref();
+        let changing = self.changing.get().map(|changing| &**changing);
         let made = match self.is_apart(&folder) {
             true => return Err(NotMade::NoRepository.into()),
-            false => git::make(&folder, name, source.wanted, &self.worktrees).await?,
+            false => git::make(&folder, name, source.wanted, &self.worktrees, changing).await?,
         };
         let entry = self.move_in(&folder, &made, wishes).await;
         let Err(error) = entry else {

@@ -26,10 +26,13 @@ struct Target {
 }
 
 /// Gets the branch of a pull request under a name that is free here.
-pub(super) async fn plan(repository: &str, offered: &Offered) -> Result<Plan, NotMade> {
-    let wanted = offered.local_name();
-    check(repository, &wanted).await?;
-    let branch = free_name(&wanted, &read_refs(repository).await?.locals());
+pub(super) async fn plan(
+    repository: &str,
+    offered: &Offered,
+    wanted: &str,
+) -> Result<Plan, NotMade> {
+    check(repository, wanted).await?;
+    let branch = free_name(wanted, &read_refs(repository).await?.locals());
     let from = fetch(repository, offered, &format!("refs/heads/{branch}")).await?;
     let fetched = tip(repository, &branch).await;
     let planned = finish_plan(repository, offered, &branch, &from).await;
@@ -81,7 +84,7 @@ pub(super) async fn aside(
 }
 
 /// The name of the branch that gets the commits.
-async fn base_name(repository: &str, named: &str) -> Result<String, NotMade> {
+pub(super) async fn base_name(repository: &str, named: &str) -> Result<String, NotMade> {
     let named = named.trim();
     if !named.is_empty() {
         return Ok(named.to_owned());

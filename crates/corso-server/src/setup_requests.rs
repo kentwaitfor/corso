@@ -45,6 +45,7 @@ pub fn begin(daemon: &Arc<Daemon>, workspace: &Workspace) {
             setups: &daemon.workspaces.setups,
             configs: &daemon.scripts.configs,
             terminals: &daemon.terminals,
+            preparing: &*daemon.changes,
         };
         setups::run(tools, &workspace, turn).await;
     });

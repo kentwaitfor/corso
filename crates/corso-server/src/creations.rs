@@ -21,6 +21,7 @@ use corso_system::files;
 use corso_tunnels::Tunnels;
 use corso_workspaces::scripts::Scripts;
 use corso_workspaces::{Directory, OpenError, resolved};
+use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -50,7 +51,19 @@ pub struct Order {
     pub namer: Option<Namer>,
     /// Prepares the new worktree of that workspace.
     pub prepare: Option<Prepare>,
+    /// Lets others change the workspace before it is made. A creation that is done does not ask them again.
+    pub change: Option<Change>,
 }
+
+/// A workspace after others had their say.
+pub struct Changed {
+    pub workspace: NewWorkspace,
+    pub namer: Option<Namer>,
+    pub prepare: Option<Prepare>,
+}
+
+/// An error says why there will be no workspace.
+pub type Change = Box<dyn FnOnce() -> BoxFuture<'static, Result<Changed, String>> + Send + Sync>;
 
 pub type Prepare = Box<dyn FnOnce(&Workspace) + Send + Sync>;
 
@@ -184,6 +197,9 @@ enum StepError {
     Agent(#[from] AgentError),
     #[error("{0}")]
     Refused(&'static str),
+    /// Somebody else does not want it.
+    #[error("{0}")]
+    Unwanted(String),
     #[error("Agent directory must be inside the workspace source")]
     Outside,
     #[error("Workspace {0} not found")]
@@ -220,8 +236,7 @@ const WORKSPACE: &str = "workspace";
 const AGENT: &str = "agent";
 
 /// Hears about each step of a creation.
-pub type Tell<'a> =
-    dyn Fn(CreationSnapshot) -> futures_util::future::BoxFuture<'a, ()> + Send + Sync + 'a;
+pub type Tell<'a> = dyn Fn(CreationSnapshot) -> BoxFuture<'a, ()> + Send + Sync + 'a;
 
 impl Creations {
     pub fn new(folder: PathBuf, updates: Arc<EventBus>) -> Self {
@@ -465,6 +480,14 @@ impl Run<'_, '_> {
             if let Some(why) = new.refused {
                 return Err(StepError::Refused(why));
             }
+            let new = match order.change.take() {
+                Some(change) => {
+                    let changed = change().await.map_err(StepError::Unwanted)?;
+                    (order.namer, order.prepare) = (changed.namer, changed.prepare);
+                    changed.workspace
+                }
+                None => new,
+            };
             let NewWorkspace {
                 place, mut wishes, ..
             } = new;
@@ -1014,6 +1037,7 @@ mod tests {
                 agent,
                 namer: None,
                 prepare: None,
+                change: None,
             };
             let makers = Makers {
                 agents: &self.agents,

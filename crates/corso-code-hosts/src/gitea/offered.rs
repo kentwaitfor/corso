@@ -110,6 +110,7 @@ impl Gitea {
                 keeps_name: false,
             }),
             has_branch,
+            host: place.kind,
             untrusted: untrusted.transpose()?,
         })
     }

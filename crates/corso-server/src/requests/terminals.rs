@@ -14,6 +14,7 @@ use corso_protocol::{
     TerminalInputMessagePaletteIntent, TerminalInputMessageResizeIntent,
 };
 use corso_screen::Palette;
+use corso_system::preparing::TerminalSource;
 use corso_terminal_host::Newer;
 use corso_terminal_host::terminals::{Intent, Shown, Wish};
 use corso_terminals::Id;
@@ -195,6 +196,8 @@ async fn open(
         size: request
             .size
             .map(|asked| size(asked.cols as f64, asked.rows as f64)),
+        source: TerminalSource::Client,
+        input: None,
     };
     let opened = daemon.terminals.open(wish, outbox.id).await;
     opened.map_err(|error| {

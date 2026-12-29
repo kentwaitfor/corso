@@ -7,6 +7,7 @@ pub mod agent_tools;
 mod asking;
 mod callers;
 pub mod catalogs;
+mod changing;
 mod drafts;
 pub mod followers;
 mod idling;
@@ -54,7 +55,9 @@ pub use self::live::failure as turn_failure;
 use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
 use crate::catalogs::{Catalogs, Known, Providers};
+use crate::changing::Changer;
 pub use asking::Question;
+pub use changing::Changing;
 pub use idling::stop_idle;
 pub use import::Resumption;
 pub use subagents::SubagentReading;
@@ -66,6 +69,9 @@ const START_LIMIT: Duration = Duration::from_secs(120);
 pub enum AgentError {
     #[error("Agent not found: {0}")]
     NotFound(String),
+    /// Somebody else does not want it.
+    #[error("{0}")]
+    Refused(String),
     #[error("Agent is archived: {0}")]
     Archived(String),
     #[error("{0}")]
@@ -205,6 +211,7 @@ pub struct Agents {
     strays: SyncMutex<Vec<Departure>>,
     /// When an agent was last archived.
     last_archive: SyncMutex<String>,
+    changer: Changer,
 }
 
 /// When a message reaches an agent that is in the middle of a turn. Without a turn, each of them
@@ -498,6 +505,7 @@ impl Agents {
             closing: AtomicBool::new(false),
             strays: SyncMutex::default(),
             last_archive: SyncMutex::default(),
+            changer: Changer::default(),
         };
         let mut waiting = agents.storage.waiting.all()?;
         let mut moving: HashMap<_, _> =
@@ -548,7 +556,11 @@ impl Agents {
     fn watch(&self, agent: impl Into<Snapshot>, history: Option<Conversation>) -> Arc<Live> {
         let catalogs = Arc::clone(&self.catalogs);
         let (storage, updates) = (Arc::clone(&self.storage), Arc::clone(&self.updates));
-        Arc::new(Live::new(agent.into(), history, catalogs, storage, updates))
+        let changer = self.changer.clone();
+        let agent = agent.into();
+        Arc::new(Live::new(
+            agent, history, catalogs, changer, storage, updates,
+        ))
     }
 
     /// What a provider offers for new agents in a folder. An error if there can be none.
@@ -562,6 +574,11 @@ impl Agents {
             Offered::Broken(error) => Err(ProviderError(error).into()),
             Offered::Missing | Offered::Loading => Err(AgentError::Unavailable(id())),
         }
+    }
+
+    /// Asks this about new agents from now on. Only the first call counts.
+    pub fn change_with(&self, changing: Arc<dyn Changing>) {
+        self.changer.set(changing);
     }
 
     /// Creates an agent. Clients hear that it is ready with [`Agents::announce`].
@@ -585,6 +602,9 @@ impl Agents {
         mut plan: Plan,
         past: Option<(Session, Option<Past>)>,
     ) -> Result<Arc<Live>, AgentError> {
+        if past.is_none() {
+            plan = self.changer.change(&self.catalogs, plan).await?;
+        }
         let provider = self.provider(&plan.provider)?;
         check_folder(&plan.cwd).await?;
         if self.live.read().await.contains_key(&plan.id) {

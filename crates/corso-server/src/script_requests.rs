@@ -130,7 +130,14 @@ async fn launch(
     }
     let started = daemon
         .scripts
-        .start(&daemon.terminals, &home, name, alone, usual)
+        .start(
+            &daemon.terminals,
+            &*daemon.changes,
+            &home,
+            name,
+            alone,
+            usual,
+        )
         .await;
     let terminal = started.inspect_err(|error| {
         tracing::error!(%error, script = name, "a script did not start");
