@@ -190,23 +190,29 @@ export const CHECKS_IN_ORDER = [
         : [["echo", `Skipped the browser, because Rust's ${WEB} target is not installed here`]]),
     ],
   },
-  {
-    name: "client-test",
-    job: "client-test",
+  // Together these three are `cargo test --workspace`, whose 200 programs take one machine of GitHub's over ten minutes to
+  // link and run. All name the whole workspace, so that each compiles the libraries in the same way.
+  ...[
+    ["client-test-units", "client-original", ["--lib", "--bins", "--examples"], ["--doc"]],
+    ["client-test-a-to-m", "client-test-a-to-m", ["--test", "[a-m]*"]],
+    ["client-test-the-rest", "client-test-the-rest", ["--test", "[!a-m]*"]],
+  ].map(([name, job, ...parts]) => ({
+    name,
+    job,
     caches: ["clients"],
     needs: "clients/Cargo.toml",
     when: CLIENTS,
     folder: "clients",
     commands: () => [
-      // On GitHub it does not share a machine with `client-lint`.
+      // On GitHub none of them shares a machine with `client-lint`.
       ...librariesOfGpui(),
-      ["cargo", "test", "--locked", "--workspace"],
+      ...parts.map((part) => ["cargo", "test", "--locked", "--workspace", ...part]),
     ],
-  },
+  })),
   {
     // The clients with the original client and daemon, which are installed in parity.
     name: "client-original",
-    job: "client-test",
+    job: "client-original",
     caches: ["clients", "npm"],
     needs: "clients/compare/check.mjs",
     when: (file) => CLIENTS.test(file) || /^parity\/(src\/daemon\.ts|package(-lock)?\.json)$/.test(file),
