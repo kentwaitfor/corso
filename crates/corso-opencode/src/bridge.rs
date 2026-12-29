@@ -16,6 +16,7 @@ use corso_core::timeline::McpTool;
 use corso_providers::ProviderError;
 use corso_system::child::lock;
 use corso_system::http::Api;
+use corso_system::preparing::Wrap;
 use hyper::Method;
 use serde_json::{Map, Value, json};
 use tokio::task::AbortHandle;
@@ -44,9 +45,10 @@ impl Tools {
         servers: ToolServers,
         cwd: &str,
         environment: &Map<String, Value>,
+        wrap: Option<&Wrap>,
     ) -> Result<Self, ProviderError> {
         let connect = |(name, server): (String, ToolServer)| async move {
-            let client = Client::connect(&server, cwd, environment).await;
+            let client = Client::connect(&server, cwd, environment, wrap).await;
             client
                 .map(|client| (name.clone(), client))
                 .map_err(|error| {
@@ -499,7 +501,7 @@ mod tests {
         for (name, tool) in servers {
             all.insert((*name).into(), server(tool).await);
         }
-        Tools::connect(all, "/", &Map::new()).await
+        Tools::connect(all, "/", &Map::new(), None).await
     }
 
     /// Asks as the plugin does.
@@ -617,7 +619,7 @@ mod tests {
                 always_load: None,
             }),
         );
-        let error = Tools::connect(servers, "/", &Map::new())
+        let error = Tools::connect(servers, "/", &Map::new(), None)
             .await
             .err()
             .unwrap();

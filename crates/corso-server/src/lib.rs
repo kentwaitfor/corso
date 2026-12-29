@@ -20,6 +20,7 @@ mod far_tools;
 pub mod far_watch;
 mod file_requests;
 mod frames;
+mod given_tools;
 mod guard;
 mod handshake;
 pub mod host_lines;

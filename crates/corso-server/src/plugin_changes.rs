@@ -3,10 +3,13 @@
 use std::sync::Arc;
 
 use corso_agents::Changing as ChangesAgents;
+use corso_agents::agent_tools::{Rules, Switches, TOOLS};
+use corso_agents::attachments::{Extras, Giver, Givers, OpenRequest, ToolRules};
 use corso_core::agents::{Config, Plan};
 use corso_core::git::WorktreeRequest;
 use corso_git::{Changing as ChangesWorktrees, Fresh, Moment};
 use corso_plugins::service::Plugins;
+use corso_plugins::sessions::PluginId;
 use corso_protocol::CreateAgentRequestMessageConfig;
 use corso_system::preparing::{NewCommand, NewTerminal, Prepared, Preparing};
 use futures_util::future::BoxFuture;
@@ -16,6 +19,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::agent_requests::{options, tool_policy, tool_servers};
+use corso_config::Settings;
 
 const AGENT: &str = "agent.create.before";
 const WORKTREE: &str = "worktree.create.before";
@@ -23,11 +27,11 @@ const WORKTREE_MADE: &str = "worktree.create.after";
 /// The plugin of Paseo that copies ignored files. This daemon does it itself, but at the same place in the order.
 const INCLUDES: &str = "worktree-include";
 
-pub struct Changes(Arc<Plugins>);
+pub struct Changes(Arc<Plugins>, Arc<Settings>);
 
 impl Changes {
-    pub fn new(plugins: Arc<Plugins>) -> Self {
-        Self(plugins)
+    pub fn new(plugins: Arc<Plugins>, settings: Arc<Settings>) -> Self {
+        Self(plugins, settings)
     }
 
     async fn ask<T: DeserializeOwned>(
@@ -98,6 +102,58 @@ impl ChangesAgents for Changes {
                 .map_err(|error| format!("{AGENT} returned an invalid result ({error})"))
         })
     }
+}
+
+impl Givers for Changes {
+    fn rules(&self, provider: &str) -> ToolRules {
+        let settings = self.1.chosen();
+        let rules = Rules::read(&settings, Some(provider));
+        ToolRules {
+            are_on: rules.are_for_agent() && Switches::read(&settings).are_served,
+            disabled: rules.without().to_vec(),
+            reserved: TOOLS.iter().map(|tool| tool.name.clone()).collect(),
+        }
+    }
+
+    fn running(&self) -> Vec<Giver> {
+        let openers = self.0.openers().into_iter();
+        let giver = |(id, start): (_, u64)| Giver {
+            id: PluginId::to_string(&id),
+            instance: start.to_string(),
+        };
+        openers.map(giver).collect()
+    }
+
+    fn open<'a>(
+        &'a self,
+        giver: &'a Giver,
+        request: &'a OpenRequest,
+    ) -> BoxFuture<'a, Result<Extras, String>> {
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let answer = self.0.before_open(&giver.id, start_of(giver), &request);
+            serde_json::from_value(answer.await?)
+                .map_err(|error| format!("agent.open.before returned an invalid result ({error})"))
+        })
+    }
+
+    fn detach(&self, giver: &Giver, agent: &str) {
+        let plugin = (&*giver.id, start_of(giver));
+        self.0.detach_tools(Some(plugin), agent);
+    }
+
+    fn detach_all(&self, agent: &str) {
+        self.0.detach_tools(None, agent);
+    }
+
+    fn settled(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.0.restarts_are_done())
+    }
+}
+
+/// The number that [`Givers::running`] made the name of. No start has the number 0.
+pub fn start_of(giver: &Giver) -> u64 {
+    giver.instance.parse().unwrap_or_default()
 }
 
 /// An agent in the form in which plugins see it.

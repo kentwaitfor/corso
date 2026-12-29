@@ -23,6 +23,7 @@ use crate::{Opening, ProviderError};
 pub fn for_agent(launch: &Launch, opening: &Opening) -> Launch {
     let mut launch = launch.clone();
     launch.add(opening.variables.iter());
+    launch.wrap.clone_from(&opening.wrap);
     let mut tell = |name: &str, value: &str| {
         launch.environment.insert(name.into(), value.into());
     };

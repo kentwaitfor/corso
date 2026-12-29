@@ -22,8 +22,10 @@ use futures_util::StreamExt;
 use futures_util::stream::{once, unfold};
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 use super::Daemon;
+use super::given_tools::Given;
 use super::guard::{self, Peer, bearer};
 use super::terminal_reports;
 use super::tool_requests::Tools;
@@ -135,8 +137,16 @@ async fn serve(
         let status = StatusCode::METHOD_NOT_ALLOWED;
         return written(refuse(status, -32000, "Method not allowed", &Value::Null));
     }
+    let rules = Rules::read(&settings, caller.provider.as_deref());
+    let given = match &caller.agent {
+        Some(agent) => daemon.agents.given_tools(agent).await,
+        None => vec![],
+    };
+    // It is dropped with this request, if the caller leaves.
+    let (_stays, stays) = watch::channel(());
     let tools = Tools {
-        rules: Rules::read(&settings, caller.provider.as_deref()),
+        given: Given::new(given, &rules, stays),
+        rules,
         caller: caller.agent,
         daemon,
     };

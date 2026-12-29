@@ -8,7 +8,7 @@ mod newer;
 use axum::http::{HeaderMap, StatusCode, header};
 use serde_json::{Map, Value, json};
 
-use super::{Failure, Toolbox, arguments, tools};
+use super::{Failure, OtherAnswer, Tool, Toolbox, arguments, tools};
 use newer::Form;
 
 /// The newest comes first.
@@ -301,7 +301,9 @@ async fn answer_one(
                 return Err(Mistake::new(INTERNAL, mistake));
             }
             let tools = tools(toolbox.is_for_an_agent()).filter(|tool| toolbox.has(&tool.name));
-            Ok(json!({ "tools": tools.collect::<Vec<_>>() }))
+            let mut tools: Vec<&Tool> = tools.collect();
+            tools.extend(toolbox.others());
+            Ok(json!({ "tools": tools }))
         }
         "tools/call" => use_tool(params, toolbox).await,
         _ => Err(Mistake::new(NO_METHOD, "Method not found")),
@@ -341,14 +343,20 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
         let mistake = Mistake::new(WRONG_PARAMS, "Invalid or expired requestState");
         return Err(mistake.with(json!({ "reason": "invalid_request_state" })));
     }
-    let tool = tools(toolbox.is_for_an_agent()).find(|tool| tool.name == name);
-    let Some(tool) = tool.filter(|tool| toolbox.has(&tool.name)) else {
+    let own = tools(toolbox.is_for_an_agent()).find(|tool| tool.name == name);
+    let other = || toolbox.others().iter().find(|tool| tool.name == name);
+    let is_own = own.is_some();
+    let tool = own.filter(|tool| toolbox.has(&tool.name));
+    let Some(tool) = tool.or_else(|| other().filter(|_| !is_own)) else {
         return Err(Mistake::new(WRONG_PARAMS, format!("Tool {name} not found")));
     };
     if let Err(mistakes) = arguments::check(&name, &tool.input, &mut given) {
         let text = format!("Input validation error: Invalid arguments for tool {name}: {mistakes}");
         let content = json!([{ "type": "text", "text": text }]);
         return Ok(json!({ "content": content, "isError": true }));
+    }
+    if !is_own {
+        return Ok(shown(toolbox.call_other(&name, given).await));
     }
     if !ACROSS.contains(&&*name) {
         return Ok(match toolbox.call(&name, given).await {
@@ -388,6 +396,19 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
             told(failure, true)
         }
     })
+}
+
+fn shown(answer: OtherAnswer) -> Value {
+    let text = answer.text.or_else(|| answer.facts.as_ref().map(for_model));
+    let content = text.map(|text| json!({ "type": "text", "text": text }));
+    let mut result = json!({ "content": content.into_iter().collect::<Vec<_>>() });
+    if let Some(facts) = answer.facts {
+        result["structuredContent"] = facts;
+    }
+    if let Some(is_error) = answer.is_error {
+        result["isError"] = is_error.into();
+    }
+    result
 }
 
 fn told(found: Value, failed: bool) -> Value {
@@ -475,6 +496,69 @@ mod tests {
         }
     }
 
+    /// The same with tools of others.
+    struct Given(Vec<Tool>);
+
+    impl Toolbox for Given {
+        fn server(&self) -> &str {
+            Empty.server()
+        }
+
+        fn is_for_an_agent(&self) -> bool {
+            Empty.is_for_an_agent()
+        }
+
+        fn has(&self, tool: &str) -> bool {
+            Empty.has(tool)
+        }
+
+        fn call<'a>(
+            &'a self,
+            tool: &'a str,
+            arguments: Map<String, Value>,
+        ) -> BoxFuture<'a, Result<Value, Failure>> {
+            Empty.call(tool, arguments)
+        }
+
+        fn call_on<'a>(
+            &'a self,
+            server: &'a str,
+            tool: &'a str,
+            arguments: Map<String, Value>,
+        ) -> BoxFuture<'a, Result<Value, Failure>> {
+            Empty.call_on(server, tool, arguments)
+        }
+
+        fn others(&self) -> &[Tool] {
+            &self.0
+        }
+
+        fn call_other<'a>(
+            &'a self,
+            _: &'a str,
+            arguments: Map<String, Value>,
+        ) -> BoxFuture<'a, OtherAnswer> {
+            let answer = match arguments["text"].as_str() {
+                Some("facts") => OtherAnswer {
+                    text: None,
+                    facts: Some(json!({ "status": "created" })),
+                    is_error: None,
+                },
+                Some("nothing") => OtherAnswer {
+                    text: None,
+                    facts: None,
+                    is_error: None,
+                },
+                text => OtherAnswer {
+                    text: text.map(str::to_owned),
+                    facts: None,
+                    is_error: Some(true),
+                },
+            };
+            std::future::ready(answer).boxed()
+        }
+    }
+
     /// What Paseo's own server answered.
     #[derive(Deserialize)]
     struct Recorded {
@@ -486,12 +570,20 @@ mod tests {
     }
 
     async fn ask(headers: &Map<String, Value>, request: &Value) -> (u16, String) {
+        ask_of(&Empty, headers, request).await
+    }
+
+    async fn ask_of(
+        toolbox: &dyn Toolbox,
+        headers: &Map<String, Value>,
+        request: &Value,
+    ) -> (u16, String) {
         let mut sent = HeaderMap::new();
         for (name, value) in headers {
             let name: header::HeaderName = name.parse().unwrap();
             sent.insert(name, value.as_str().unwrap().parse().unwrap());
         }
-        let reply = answer(&sent, request.to_string().as_bytes(), &Empty).await;
+        let reply = answer(&sent, request.to_string().as_bytes(), toolbox).await;
         let body = match reply.body {
             Body::Empty => String::new(),
             Body::Json(text) | Body::Events(text) | Body::Listening(text) => text,
@@ -508,8 +600,12 @@ mod tests {
     }
 
     async fn result(method: &str, params: Value) -> Value {
+        result_of(&Empty, method, params).await
+    }
+
+    async fn result_of(toolbox: &dyn Toolbox, method: &str, params: Value) -> Value {
         let request = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-        let (status, body) = ask(&usual(), &request).await;
+        let (status, body) = ask_of(toolbox, &usual(), &request).await;
         assert_eq!(status, 200);
         let data = body.split_once("data: ").unwrap().1;
         serde_json::from_str::<Value>(data).unwrap()["result"].take()
@@ -549,5 +645,44 @@ mod tests {
             (&failed["structuredContent"], &failed["isError"]),
             (&form, &json!(true))
         );
+    }
+
+    #[tokio::test]
+    async fn tools_of_others_are_listed_and_used_but_never_hide_an_own_one() {
+        let tool = |name: &str| Tool {
+            name: name.into(),
+            title: None,
+            description: "From a plugin".into(),
+            input: json!({
+                "type": "object",
+                "properties": { "text": { "type": "string", "minLength": 1 } },
+                "required": ["text"],
+            }),
+        };
+        let given = Given(vec![tool("echo"), tool("kill_agent")]);
+        let listed = result_of(&given, "tools/list", json!({})).await;
+        let last = listed["tools"].as_array().unwrap().iter().rev().nth(1);
+        assert_eq!(last, Some(&serde_json::to_value(tool("echo")).unwrap()));
+
+        let text = |text: &str| json!([{ "type": "text", "text": text }]);
+        for (said, expected) in [
+            ("oh", json!({ "content": text("oh"), "isError": true })),
+            ("nothing", json!({ "content": [] })),
+            (
+                "facts",
+                json!({ "content": text(r#"{"status":"created"}"#), "structuredContent": { "status": "created" } }),
+            ),
+        ] {
+            let params = json!({ "name": "echo", "arguments": { "text": said } });
+            assert_eq!(result_of(&given, "tools/call", params).await, expected);
+        }
+        let wrong = json!({ "name": "echo", "arguments": { "text": "" } });
+        let wrong = result_of(&given, "tools/call", wrong).await;
+        assert_eq!(wrong["isError"], true);
+
+        // The caller may not use the daemon's own tool of this name, so it gets none.
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "kill_agent", "arguments": { "text": "a" } } });
+        let (_, body) = ask_of(&given, &usual(), &request).await;
+        assert!(body.contains("Tool kill_agent not found"), "{body}");
     }
 }

@@ -21,6 +21,8 @@ use corso_tunnels::TunnelProvider;
 
 /// How long a plugin has to get ready, and to answer a call.
 const LIMIT: Duration = Duration::from_secs(30);
+/// How long a tool of an agent can take.
+const TOOL_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// How long a plugin that did not get ready has to end.
 const LAST_CHANCE: Duration = Duration::from_secs(2);
 
@@ -206,6 +208,39 @@ impl Plugin {
         }
     }
 
+    /// Lets an agent use one of the plugin's tools. Dropping this ends the tool's work.
+    pub async fn call_tool(
+        &self,
+        agent: Value,
+        name: &str,
+        input: Value,
+    ) -> Result<Content, NoAnswer> {
+        let ask = |request| ToPlugin::CallTool {
+            request,
+            agent,
+            name: name.into(),
+            input,
+        };
+        let forget = |request| Some(ToPlugin::CancelTool(request));
+        let asked = self.calls.tell(&self.process, ask)?;
+        self.calls
+            .answer_within(
+                TOOL_LIMIT,
+                &self.id,
+                &self.process,
+                "tool.call",
+                asked,
+                forget,
+            )
+            .await
+    }
+
+    /// The agent does not have the plugin's tools any more.
+    pub fn detach_tools(&self, agent: &str) {
+        // One that ended has none either.
+        let _ = self.process.tell(ToPlugin::DetachTools(agent.into()));
+    }
+
     /// Asks for the news of this name. They end when what this returns is dropped.
     pub async fn subscribe(&self, method: &str, input: Content) -> Result<Subscription, NoAnswer> {
         if !self.ready.subscriptions.iter().any(|known| known == method) {
@@ -319,6 +354,19 @@ impl Calls {
         plugin: &PluginId,
         process: &Process,
         what: &str,
+        asked: Asked,
+        forget: impl FnOnce(String) -> Option<ToPlugin>,
+    ) -> Result<Content, NoAnswer> {
+        self.answer_within(LIMIT, plugin, process, what, asked, forget)
+            .await
+    }
+
+    async fn answer_within(
+        &self,
+        limit: Duration,
+        plugin: &PluginId,
+        process: &Process,
+        what: &str,
         Asked { request, answer }: Asked,
         forget: impl FnOnce(String) -> Option<ToPlugin>,
     ) -> Result<Content, NoAnswer> {
@@ -327,7 +375,7 @@ impl Calls {
             process,
             open: Some((request, forget)),
         };
-        let answer = timeout(LIMIT, answer).await;
+        let answer = timeout(limit, answer).await;
         if answer.is_ok() {
             waits.open = None;
         }

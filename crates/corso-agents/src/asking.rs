@@ -6,7 +6,9 @@ use std::time::Duration;
 use corso_core::agents::{Config, Helper, Offer, Outcome};
 use corso_core::timeline::History;
 
-use super::Agents;
+use super::{AgentError, Agents};
+use crate::attachments::launching::Occasion;
+use crate::attachments::{Attachments, Facts, OpenReason};
 use corso_events::Offered;
 use corso_providers::{Event, Handle, Opened, Opening, ProviderError, What};
 use corso_system::clock::now;
@@ -27,6 +29,15 @@ pub struct Question<'a, T> {
     pub read: &'a (dyn Fn(&str) -> Result<T, Vec<String>> + Sync),
     /// The words for the next try.
     pub again: &'a (dyn Fn(&str, &[String]) -> String + Sync),
+}
+
+/// Whoever answers too late is only dropped. Others must not keep what they gave it.
+struct Ends<'a>(&'a Attachments, String);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.close(&self.1);
+    }
 }
 
 impl Agents {
@@ -94,9 +105,25 @@ impl Agents {
             passing: true,
             ..Opening::default()
         };
+        let occasion = Occasion {
+            provider: &*provider,
+            name: &helper.provider,
+            reason: OpenReason::Create,
+            facts: Facts {
+                title: opening.title.clone(),
+                ..Facts::default()
+            },
+            is_internal: true,
+        };
+        let _ends = Ends(&self.attachments, opening.agent.clone());
+        let failed = |error: AgentError| ProviderError(error.to_string());
+        let opening = self.attachments.prepare(occasion, opening).await;
+        let opened = self
+            .attachments
+            .launch(&*provider, opening.map_err(failed)?);
         let Opened {
             mut events, handle, ..
-        } = provider.open(opening).await?;
+        } = opened.await.map_err(failed)?;
         let mut text = question.text.clone();
         let mut last = Err(ProviderError(String::new()));
         for _ in 0..TRIES {

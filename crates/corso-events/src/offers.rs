@@ -34,6 +34,8 @@ impl Offered {
 pub struct Entry {
     pub provider: String,
     pub about: About,
+    /// Whether another program can run the provider's.
+    pub takes_wrap: bool,
     pub offered: Offered,
 }
 

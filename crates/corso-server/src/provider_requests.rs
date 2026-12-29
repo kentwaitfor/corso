@@ -538,6 +538,7 @@ fn entry(entry: Entry) -> ProviderSnapshotEntry {
     let Entry {
         provider,
         about,
+        takes_wrap,
         offered,
     } = entry;
     let (status, ready, error) = match offered {
@@ -571,7 +572,7 @@ fn entry(entry: Entry) -> ProviderSnapshotEntry {
         icon_svg: about.icon,
         docs_url: about.docs,
         default_mode_id: Some(about.default_mode),
-        launch_wrap: None,
+        launch_wrap: takes_wrap.then_some(true),
         shown_models: Some(about.shown_models).filter(|models| !models.is_empty()),
     }
 }
@@ -675,6 +676,7 @@ mod tests {
         let entry = |at: &str| Entry {
             provider: "mock".into(),
             about: mock.about(),
+            takes_wrap: false,
             offered: Offered::Ready {
                 catalog: catalog.clone(),
                 at: at.into(),
@@ -703,6 +705,7 @@ mod tests {
             entry(Entry {
                 provider: "x".into(),
                 about: About::default(),
+                takes_wrap: false,
                 offered,
             })
         };

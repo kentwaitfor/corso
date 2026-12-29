@@ -41,6 +41,8 @@ use super::{
     AgentError, Message, NotWaiting, Queued, When, check_enabled, check_folder, in_background,
     is_command, journal, now_after, together,
 };
+use crate::attachments::launching::Occasion;
+use crate::attachments::{Attachments, Facts, OpenReason};
 use crate::catalogs::Catalogs;
 use crate::changing::Changer;
 use crate::followers::Seen;
@@ -52,6 +54,8 @@ pub use switch::SwitchError;
 const STOP_ANSWER_LIMIT: Duration = Duration::from_secs(30);
 /// How long the end of a turn may take after that. A turn that the provider stopped then counts
 /// as over.
+/// How long a provider may think about whether its program can be stopped.
+const PROBE_LIMIT: Duration = Duration::from_secs(10);
 const STOP_LIMIT: Duration = Duration::from_secs(2);
 
 /// A Stop ends the provider's program if the one before is at least this old and still waits.
@@ -73,6 +77,7 @@ pub struct Live {
     /// For [`Live::provider`].
     catalogs: Arc<Catalogs>,
     changer: Changer,
+    attachments: Arc<Attachments>,
     /// The provider's conversation, while it is open.
     handle: StdMutex<Option<Arc<dyn Handle>>>,
     /// The number of the last conversation that was opened.
@@ -219,12 +224,22 @@ enum Opens {
     InTurn,
 }
 
+/// All that is needed to open a conversation again.
+struct Readied {
+    what: Opens,
+    provider: Arc<dyn Provider>,
+    opening: Opening,
+    /// The provider has no conversation yet.
+    is_first: bool,
+}
+
 impl Live {
     pub fn new(
         agent: Snapshot,
         history: Option<Conversation>,
         catalogs: Arc<Catalogs>,
         changer: Changer,
+        attachments: Arc<Attachments>,
         storage: Arc<Storage>,
         updates: Arc<EventBus>,
     ) -> Self {
@@ -261,6 +276,7 @@ impl Live {
             lane: Mutex::default(),
             catalogs,
             changer,
+            attachments,
             handle: StdMutex::default(),
             conversation: AtomicU64::default(),
             stays: AtomicBool::default(),
@@ -361,9 +377,13 @@ impl Live {
 
     /// Opens the provider's conversation again. Only called with the lane held.
     async fn connect_again(self: &Arc<Self>, what: Opens) -> Result<Arc<dyn Handle>, AgentError> {
+        let readied = self.ready(what).await?;
+        self.connect_with(readied).await
+    }
+
+    /// Everything before the provider opens it, which can fail without a harm to one that is open.
+    async fn ready(&self, what: Opens) -> Result<Readied, AgentError> {
         let mut agent: Agent = self.state.lock().await.agent.clone().into();
-        let in_turn = matches!(what, Opens::InTurn);
-        let forgets_error = matches!(what, Opens::Closed) && agent.status() == Status::Closed;
         let is_first = agent.session.id.is_empty();
         let title = match is_first {
             true => {
@@ -402,20 +422,59 @@ impl Live {
                 .clone_from(&model);
             agent.config.model = model;
         }
-        let waiting = self.state.lock().await.unanswered();
+        let occasion = |reason| Occasion {
+            provider: &*provider,
+            name: &agent.provider,
+            reason,
+            facts: Facts::from(&agent),
+            is_internal: agent.visibility == Visibility::Internal,
+        };
+        let occasion = match what {
+            Opens::Closed => Some(occasion(OpenReason::Resume)),
+            Opens::Again => Some(occasion(OpenReason::Refresh)),
+            Opens::InTurn => None,
+        };
         let opening = Opening {
-            waiting,
-            agent: agent.id,
-            workspace: agent.workspace_id,
+            agent: agent.id.clone(),
+            workspace: agent.workspace_id.clone(),
             title,
-            cwd: agent.cwd,
-            config: agent.config,
-            variables: agent.variables,
-            resume: Some(agent.session).filter(|session| !session.id.is_empty()),
+            cwd: agent.cwd.clone(),
+            config: agent.config.clone(),
+            variables: agent.variables.clone(),
             passing: false,
             ..Opening::default()
         };
-        let opened = provider.open(opening).await;
+        let opening = match occasion {
+            Some(occasion) => self.attachments.prepare(occasion, opening).await?,
+            None => self.attachments.prepare_again(opening)?,
+        };
+        Ok(Readied {
+            what,
+            provider,
+            opening,
+            is_first,
+        })
+    }
+
+    async fn connect_with(
+        self: &Arc<Self>,
+        readied: Readied,
+    ) -> Result<Arc<dyn Handle>, AgentError> {
+        let Readied {
+            what,
+            provider,
+            mut opening,
+            is_first,
+        } = readied;
+        let in_turn = matches!(what, Opens::InTurn);
+        let forgets_error = {
+            let mut state = self.state.lock().await;
+            opening.waiting = state.unanswered();
+            let session = state.agent.session.clone();
+            opening.resume = Some(session).filter(|session| !session.id.is_empty());
+            matches!(what, Opens::Closed) && state.agent.status() == Status::Closed
+        };
+        let opened = self.attachments.launch(&*provider, opening).await;
         let mut state = self.state.lock().await;
         if state.saves.is_none() {
             return Err(AgentError::Storage("it is closed for good".into()));
@@ -725,6 +784,72 @@ impl Live {
         work.await
     }
 
+    /// Only called with the lane held. If it cannot even begin, the conversation stays open.
+    async fn reopen(self: &Arc<Self>, what: Opens, was_open: bool) -> Result<(), AgentError> {
+        let readied = self.ready(what).await?;
+        if self.shut_quietly().await {
+            self.state.lock().await.publish_agent();
+        }
+        let handle = match self.connect_with(readied).await {
+            Ok(handle) => handle,
+            Err(error) => {
+                self.detach().await;
+                if was_open {
+                    self.tell_of_close().await;
+                }
+                return Err(error);
+            }
+        };
+        self.judge_open_rewind(&*handle).await;
+        Ok(())
+    }
+
+    /// Opens the conversation again if others give the agent something else now. Not while anything goes on, because
+    /// that would end with the program. Only called with the lane held and without a turn.
+    async fn renew_if_stale(self: &Arc<Self>) -> Result<(), AgentError> {
+        let Some(handle) = self.handle().filter(|handle| !handle.is_over()) else {
+            return Ok(());
+        };
+        let id = self.state.lock().await.agent.id.clone();
+        if !self.brings_news(&id).await {
+            return Ok(());
+        }
+        let is_idle = {
+            let state = self.state.lock().await;
+            state.agent.turn().is_none()
+                && !state.agent.needs_its_program()
+                && !state.subagents.work()
+        };
+        if !is_idle {
+            tracing::info!(
+                agentId = %id,
+                "Deferring stale plugin session reopen while background work is active"
+            );
+            return Ok(());
+        }
+        let can_stop = tokio::time::timeout(PROBE_LIMIT, handle.can_stop()).await;
+        if !matches!(can_stop, Ok(Ok(true))) {
+            tracing::debug!(agentId = %id, "Could not confirm runtime safety for plugin reopen");
+            return Ok(());
+        }
+        self.reopen(Opens::Again, true).await
+    }
+
+    /// Asks those again who give something to the agent and changed. `true` if the conversation has to open again.
+    pub async fn brings_news(&self, agent: &str) -> bool {
+        let facts = async || {
+            let agent = self.state.lock().await.agent.clone();
+            Facts::from(&Agent::from(agent))
+        };
+        self.attachments.refresh(agent, facts).await
+    }
+
+    /// Nobody gives the agent anything any more.
+    async fn detach(&self) {
+        let id = self.state.lock().await.agent.id.clone();
+        self.attachments.close(&id);
+    }
+
     async fn refresh_alone(self: &Arc<Self>) -> Result<Refreshed, AgentError> {
         if let Some(turn) = self.hold_all().await {
             self.stop(&turn, "reload").await?;
@@ -751,13 +876,7 @@ impl Live {
             _ => Opens::Again,
         };
         let was_open = !matches!(what, Opens::Closed);
-        self.shut().await;
-        if let Err(error) = self.open_anew(what).await {
-            if was_open {
-                self.tell_of_close().await;
-            }
-            return Err(error);
-        }
+        self.reopen(what, was_open).await?;
         let diverged = !self.catch_up().await?;
         let mut state = self.state.lock().await;
         state.publish_agent();
@@ -815,6 +934,7 @@ impl Live {
         if self.shut_quietly().await {
             self.state.lock().await.publish_agent();
         }
+        self.detach().await;
     }
 
     /// [`Self::shut`] without telling those who watch the agent. `false` if nothing was open.
@@ -910,6 +1030,7 @@ impl Live {
     pub async fn rest(&self) {
         let is_told = self.is_open().await;
         let was_open = self.shut_quietly().await;
+        self.detach().await;
         {
             let mut state = self.state.lock().await;
             if !was_open {
@@ -942,6 +1063,7 @@ impl Live {
             was_open
         };
         self.changed.send_replace(());
+        self.detach().await;
         let handle = lock(&self.handle).take();
         if let Some(handle) = handle {
             handle.close().await;
@@ -1094,8 +1216,9 @@ impl Live {
             None => false,
         };
         if !joined {
-            if let Some(turn) = running {
-                self.make_room(&turn, "replace").await?;
+            match running {
+                Some(turn) => self.make_room(&turn, "replace").await?,
+                None => self.renew_if_stale().await?,
             }
             let goes_on = (!message.is_command()).then_some(stops);
             self.start(messages, goes_on).await?;
@@ -1119,6 +1242,7 @@ impl Live {
         if self.aside(&message).await? {
             return Ok(());
         }
+        self.renew_if_stale().await?;
         self.start(&[message], None).await
     }
 
@@ -1459,6 +1583,8 @@ impl Live {
             if let Err(error) = self.make_room(turn, "replace").await {
                 return Given::Failed(error);
             }
+        } else if let Err(error) = self.renew_if_stale().await {
+            return Given::Failed(error);
         }
         self.begin_waiting(messages).await
     }
@@ -1595,8 +1721,9 @@ impl Live {
             .agent
             .turn()
             .map(|turn| turn.id.clone());
-        if let Some(turn) = running {
-            self.make_room(&turn, "replace").await?;
+        match running {
+            Some(turn) => self.make_room(&turn, "replace").await?,
+            None => self.renew_if_stale().await?,
         }
         self.start_with((prompt, vec![]), &[], None).await
     }

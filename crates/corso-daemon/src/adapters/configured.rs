@@ -302,6 +302,10 @@ impl Provider for Configured {
         self.provider.takes_tool_servers()
     }
 
+    fn takes_wrap(&self) -> bool {
+        self.provider.takes_wrap()
+    }
+
     fn takes_instructions(&self) -> bool {
         self.provider.takes_instructions()
     }

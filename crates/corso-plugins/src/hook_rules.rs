@@ -14,7 +14,7 @@ struct Fixed {
     why: &'static str,
 }
 
-const FIXED: [Fixed; 4] = [
+const FIXED: [Fixed; 5] = [
     Fixed {
         hook: "worktree.create.before",
         fields: &["/repoRoot", "/sourceCheckout"],
@@ -24,6 +24,23 @@ const FIXED: [Fixed; 4] = [
         hook: "agent.create.before",
         fields: &["/config/cwd"],
         why: "agent.create.before hooks cannot change the workspace directory",
+    },
+    Fixed {
+        hook: "agent.open.before",
+        fields: &[
+            "/agentId",
+            "/workspaceId",
+            "/provider",
+            "/cwd",
+            "/reason",
+            "/purpose",
+            "/title",
+            "/background",
+            "/labels",
+            "/metadata",
+            "/capabilities",
+        ],
+        why: "agent.open.before hooks can only change env, tools, mcpServers, appendSystemPrompt, and wrap",
     },
     Fixed {
         hook: "terminal.create.before",
@@ -46,9 +63,14 @@ const FIXED: [Fixed; 4] = [
 ];
 
 /// Fields that a plugin may leave out if it does not change them.
-const KEPT: [(&str, &str); 5] = [
+const KEPT: [(&str, &str); 10] = [
     ("agent.create.before", "metadata"),
     ("agent.create.before", "workspaceId"),
+    ("agent.open.before", "background"),
+    ("agent.open.before", "metadata"),
+    ("agent.open.before", "capabilities"),
+    ("agent.open.before", "appendSystemPrompt"),
+    ("agent.open.before", "wrap"),
     ("workspace.create.before", "metadata"),
     ("terminal.create.before", "wrap"),
     ("command.run.before", "wrap"),
@@ -65,6 +87,14 @@ pub fn accept(hook: &str, before: &Value, mut after: Value) -> Result<Value, Str
             after[*field] = kept.clone();
         }
     }
+    // Single ones of these may be missing too.
+    if let ("agent.open.before", Some(kept)) = (hook, before["capabilities"].as_object())
+        && let Some(abilities) = after["capabilities"].as_object_mut()
+    {
+        for (name, ability) in kept {
+            abilities.entry(&**name).or_insert_with(|| ability.clone());
+        }
+    }
     let fixed = FIXED.iter().find(|fixed| fixed.hook == hook);
     if let Some(Fixed { fields, why, .. }) = fixed
         && fields
@@ -79,7 +109,9 @@ pub fn accept(hook: &str, before: &Value, mut after: Value) -> Result<Value, Str
             return Err(format!("{hook} hooks cannot change the workspace"));
         }
         // Two sandboxes must not replace each other.
-        "terminal.create.before" | "command.run.before" if is_other("wrap") => {
+        "agent.open.before" | "terminal.create.before" | "command.run.before"
+            if is_other("wrap") =>
+        {
             return Err(format!(
                 "{hook} hooks cannot change a wrap an earlier hook selected"
             ));
@@ -239,6 +271,26 @@ mod tests {
         for (before, change, why) in refusals {
             let refused = accept(hook, before, with(&change, before)).unwrap_err();
             assert_eq!(refused, format!("{hook} hooks {why}"));
+        }
+
+        let hook = "agent.open.before";
+        let opens = json!({
+            "agentId": "a", "title": null, "background": true, "metadata": { "a": 1 },
+            "capabilities": { "tools": true, "disabledTools": ["x"] },
+            "appendSystemPrompt": ["One"], "env": {}, "tools": [], "mcpServers": {},
+        });
+        let short = json!({
+            "agentId": "a", "title": null, "capabilities": { "tools": true },
+            "env": { "A": "1" }, "tools": [], "mcpServers": {},
+        });
+        let expected = with(&json!({ "env": { "A": "1" } }), &opens);
+        assert_eq!(accept(hook, &opens, short), Ok(expected));
+        for change in [
+            json!({ "title": "New" }),
+            json!({ "capabilities": { "tools": false } }),
+        ] {
+            let refused = accept(hook, &opens, with(&change, &opens)).unwrap_err();
+            assert!(refused.contains("can only change env, tools"), "{refused}");
         }
 
         let hook = "agent.create.before";

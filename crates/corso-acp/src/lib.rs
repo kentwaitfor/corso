@@ -184,6 +184,10 @@ impl Provider for Acp {
         Box::pin(async { Ok(Some(settings())) })
     }
 
+    fn takes_wrap(&self) -> bool {
+        true
+    }
+
     fn takes_tool_servers(&self) -> bool {
         true
     }
@@ -262,7 +266,7 @@ impl Acp {
             server,
             can,
             conversation: Conversation::new(names, accepts, wanted.clone()),
-            runner: Runner::new(cwd.clone(), launch.environment.clone()),
+            runner: Runner::new(cwd.clone(), launch.environment.clone(), launch.wrap.clone()),
             models: self.models.clone(),
             options,
         };

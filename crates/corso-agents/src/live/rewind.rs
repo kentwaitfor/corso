@@ -100,8 +100,18 @@ impl Live {
             return self.finish_rewind(&intent, by).await;
         }
         // Only the conversation itself can tell now, when it is opened again.
-        self.shut().await;
-        let handle = self.connect_again(Opens::Again).await?;
+        let readied = self.ready(Opens::Again).await?;
+        if self.shut_quietly().await {
+            self.state.lock().await.publish_agent();
+        }
+        let handle = self.connect_with(readied).await;
+        let handle = match handle {
+            Ok(handle) => handle,
+            Err(error) => {
+                self.detach().await;
+                return Err(error);
+            }
+        };
         match self.judge_rewind(&*handle, by).await? {
             Settled::Done => Ok(()),
             Settled::Dropped => Err(RewindError::NothingHappened.into()),

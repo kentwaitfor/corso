@@ -5,6 +5,7 @@
 
 pub mod agent_tools;
 mod asking;
+pub mod attachments;
 mod callers;
 pub mod catalogs;
 mod changing;
@@ -54,6 +55,8 @@ pub use self::callers::ambiguous;
 pub use self::live::failure as turn_failure;
 use self::live::{Live, RewindError};
 pub use self::live::{Refreshed, SwitchError};
+use crate::attachments::launching::Occasion;
+use crate::attachments::{AttachedTool, Attachments, Facts, OpenReason};
 use crate::catalogs::{Catalogs, Known, Providers};
 use crate::changing::Changer;
 pub use asking::Question;
@@ -72,6 +75,8 @@ pub enum AgentError {
     /// Somebody else does not want it.
     #[error("{0}")]
     Refused(String),
+    #[error("Provider '{0}' cannot run a session behind a launch wrap")]
+    NoWrap(String),
     #[error("Agent is archived: {0}")]
     Archived(String),
     #[error("{0}")]
@@ -212,6 +217,8 @@ pub struct Agents {
     /// When an agent was last archived.
     last_archive: SyncMutex<String>,
     changer: Changer,
+    /// What others give to open agents.
+    attachments: Arc<Attachments>,
 }
 
 /// When a message reaches an agent that is in the middle of a turn. Without a turn, each of them
@@ -506,6 +513,7 @@ impl Agents {
             strays: SyncMutex::default(),
             last_archive: SyncMutex::default(),
             changer: Changer::default(),
+            attachments: Arc::default(),
         };
         let mut waiting = agents.storage.waiting.all()?;
         let mut moving: HashMap<_, _> =
@@ -556,10 +564,16 @@ impl Agents {
     fn watch(&self, agent: impl Into<Snapshot>, history: Option<Conversation>) -> Arc<Live> {
         let catalogs = Arc::clone(&self.catalogs);
         let (storage, updates) = (Arc::clone(&self.storage), Arc::clone(&self.updates));
-        let changer = self.changer.clone();
+        let (changer, attachments) = (self.changer.clone(), Arc::clone(&self.attachments));
         let agent = agent.into();
         Arc::new(Live::new(
-            agent, history, catalogs, changer, storage, updates,
+            agent,
+            history,
+            catalogs,
+            changer,
+            attachments,
+            storage,
+            updates,
         ))
     }
 
@@ -579,6 +593,20 @@ impl Agents {
     /// Asks this about new agents from now on. Only the first call counts.
     pub fn change_with(&self, changing: Arc<dyn Changing>) {
         self.changer.set(changing);
+    }
+
+    /// The tools that others give to an agent, after a look at who of them changed.
+    pub async fn given_tools(&self, id: &str) -> Vec<AttachedTool> {
+        let live = self.live.read().await.get(id).cloned();
+        if let Some(live) = live {
+            live.brings_news(id).await;
+        }
+        self.attachments.tools(id)
+    }
+
+    /// What others give to agents each time they open.
+    pub fn attachments(&self) -> &Arc<Attachments> {
+        &self.attachments
     }
 
     /// Creates an agent. Clients hear that it is ready with [`Agents::announce`].
@@ -605,7 +633,7 @@ impl Agents {
         if past.is_none() {
             plan = self.changer.change(&self.catalogs, plan).await?;
         }
-        let provider = self.provider(&plan.provider)?;
+        self.provider(&plan.provider)?;
         check_folder(&plan.cwd).await?;
         if self.live.read().await.contains_key(&plan.id) {
             return Err(AgentError::TakenId);
@@ -617,8 +645,36 @@ impl Agents {
             let policy = parent.agent.config.tool_policy.as_ref();
             plan.config.tool_policy = ToolPolicy::under(plan.config.tool_policy.take(), policy);
         }
+        let id = plan.id.clone();
+        let opened = self.open_new(plan, past).await;
+        // An opened conversation that did not become an agent leaves nothing behind.
+        opened.inspect_err(|_| self.attachments.close(&id))
+    }
+
+    async fn open_new(
+        &self,
+        mut plan: Plan,
+        past: Option<(Session, Option<Past>)>,
+    ) -> Result<Arc<Live>, AgentError> {
+        let provider = self.provider(&plan.provider)?;
         let (id, cwd, config) = (&plan.provider, &plan.cwd, &mut plan.config);
         prepare(&self.catalogs, id, &*provider, cwd, config, past.is_none()).await?;
+        let (reason, facts) = match past {
+            // Nobody but the user knows its title yet.
+            Some(_) => {
+                let title = None;
+                let known = Facts::from(&plan);
+                (OpenReason::Import, Facts { title, ..known })
+            }
+            None => (OpenReason::Create, Facts::from(&plan)),
+        };
+        let occasion = Occasion {
+            provider: &*provider,
+            name: &plan.provider,
+            reason,
+            facts,
+            is_internal: plan.visibility == Visibility::Internal,
+        };
         let (resume, past) = past.unzip();
         let opening = Opening {
             agent: plan.id.clone(),
@@ -632,11 +688,12 @@ impl Agents {
             passing: false,
             ..Opening::default()
         };
+        let opening = self.attachments.prepare(occasion, opening).await?;
         let Opened {
             session,
             events,
             handle,
-        } = provider.open(opening).await?;
+        } = self.attachments.launch(&*provider, opening).await?;
         let past = match past {
             // Read now, because only an open conversation is sure to be there.
             Some(None) => {

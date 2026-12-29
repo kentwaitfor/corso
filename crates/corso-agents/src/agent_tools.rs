@@ -22,7 +22,8 @@ pub use speech::{Body, Reply, answer, refuse};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tool {
     pub name: String,
-    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub description: String,
     /// A JSON schema.
     #[serde(rename = "inputSchema")]
@@ -75,6 +76,14 @@ impl From<String> for Failure {
     }
 }
 
+/// What a tool that is not the daemon's own answers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OtherAnswer {
+    pub text: Option<String>,
+    pub facts: Option<Value>,
+    pub is_error: Option<bool>,
+}
+
 /// Does what one caller asks for.
 pub trait Toolbox: Sync {
     /// The name of this daemon.
@@ -100,4 +109,24 @@ pub trait Toolbox: Sync {
         tool: &'a str,
         arguments: Map<String, Value>,
     ) -> BoxFuture<'a, Result<Value, Failure>>;
+
+    /// Tools that others give to the caller. Their names are not those of the daemon's own.
+    fn others(&self) -> &[Tool] {
+        &[]
+    }
+
+    /// Uses one of [`Self::others`].
+    fn call_other<'a>(
+        &'a self,
+        tool: &'a str,
+        _arguments: Map<String, Value>,
+    ) -> BoxFuture<'a, OtherAnswer> {
+        let text = Some(format!("Tool {tool} not found"));
+        let is_error = Some(true);
+        Box::pin(std::future::ready(OtherAnswer {
+            text,
+            is_error,
+            facts: None,
+        }))
+    }
 }

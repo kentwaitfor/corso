@@ -151,7 +151,7 @@ fn describe_outcome(outcome: &Outcome) -> Value {
     }
 }
 
-fn describe_agent(agent: &Agent) -> Value {
+pub fn describe_agent(agent: &Agent) -> Value {
     json!({
         "id": agent.id,
         "workspaceId": agent.workspace_id,

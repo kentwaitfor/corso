@@ -571,6 +571,7 @@ impl State {
             let offered = found.and_then(|found| found.offered.clone());
             Entry {
                 provider: id.clone(),
+                takes_wrap: provider.takes_wrap(),
                 offered: match about.disabled {
                     true => Offered::Missing,
                     false => offered.unwrap_or(Offered::Loading),

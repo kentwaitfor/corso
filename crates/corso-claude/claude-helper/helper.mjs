@@ -163,10 +163,11 @@ class Conversation {
     ],
   };
 
-  /** Starts Claude Code with the arguments that the user's own command has. */
-  #start(own, { command, args, cwd, env, signal }) {
+  /** Starts Claude Code with the arguments that the user's own command has. Another program can be around it. */
+  #start(wrap, own, { command, args, cwd, env, signal }) {
+    const [first, ...rest] = [...(wrap ?? []), command, ...own, ...args];
     // It leads a group of its own, so that the daemon can end it with all that it started.
-    const program = spawn(command, [...own, ...args], { cwd, env, signal, stdio: "pipe", detached: true });
+    const program = spawn(first, rest, { cwd, env, signal, stdio: "pipe", detached: true });
     if (program.pid) this.#tell("started", { process: program.pid });
     program.stderr.setEncoding("utf8").on("data", (text) => {
       this.#tell("wrote", { text });
@@ -190,7 +191,7 @@ class Conversation {
     this.#finish(error);
   }
 
-  async open({ options, flags, arguments: own, environment }) {
+  async open({ options, flags, wrap, arguments: own, environment }) {
     this.#query = query({
       prompt: this.#messages,
       options: {
@@ -204,7 +205,7 @@ class Conversation {
           Stop: [this.#watchTimers],
         },
         env: { ...process.env, ...environment },
-        spawnClaudeCodeProcess: (launch) => this.#start(own, launch),
+        spawnClaudeCodeProcess: (launch) => this.#start(wrap, own, launch),
       },
     });
     try {

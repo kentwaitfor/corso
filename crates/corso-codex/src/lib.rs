@@ -188,6 +188,10 @@ impl Provider for Codex {
         true
     }
 
+    fn takes_wrap(&self) -> bool {
+        true
+    }
+
     fn takes_instructions(&self) -> bool {
         true
     }
@@ -428,6 +432,7 @@ impl Codex {
 
     async fn converse(&self, opening: Opening) -> Result<Opened, ProviderError> {
         let launch = for_agent(&self.launch, &opening);
+        let instructions = opening.instructions(&self.instructions).join("\n\n");
         let Opening {
             agent,
             cwd,
@@ -495,7 +500,7 @@ impl Codex {
         };
 
         let own = config.instructions.unwrap_or_default();
-        let instructions = Instructions::read([&own, &self.instructions], &server, &cwd).await;
+        let instructions = Instructions::read(instructions, &server, &cwd).await;
 
         let thread = match &resume {
             Some(session) => session.id.clone(),

@@ -87,6 +87,9 @@ pub struct Setup {
     pub tunnels: Arc<Tunnels>,
 }
 
+/// The hook for an agent whose conversation is about to open.
+const OPENS: &str = "agent.open.before";
+
 pub struct Plugins {
     setup: Setup,
     host: Option<NodeHost>,
@@ -109,6 +112,8 @@ pub struct Plugins {
     is_over: AtomicBool,
     /// Each hook that a plugin still works on holds a receiver.
     hooks: watch::Sender<()>,
+    /// Each plugin that ends only to start again holds a receiver.
+    restarts: watch::Sender<()>,
     count: AtomicU64,
 }
 
@@ -126,6 +131,25 @@ impl Loaded {
     fn tunnel_providers(&self) -> Vec<Arc<dyn TunnelProvider>> {
         let process = self.process.as_ref();
         process.map_or_else(Vec::new, |(plugin, _)| plugin.tunnel_providers())
+    }
+}
+
+/// What an agent gets from a tool of a plugin.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ToolAnswer {
+    pub text: Option<String>,
+    pub structured_content: Option<Value>,
+    pub is_error: Option<bool>,
+}
+
+impl ToolAnswer {
+    pub fn failed(why: String) -> Self {
+        Self {
+            text: Some(why),
+            is_error: Some(true),
+            ..Self::default()
+        }
     }
 }
 
@@ -195,6 +219,7 @@ impl Plugins {
             is_blocked: AtomicBool::new(true),
             is_over: AtomicBool::new(false),
             hooks: watch::Sender::default(),
+            restarts: watch::Sender::default(),
             count: AtomicU64::new(1),
             setup,
         })
@@ -426,8 +451,11 @@ impl Plugins {
             compiled.map_err(not_done)?;
         }
         lock(&self.errors).remove(&id);
+        let restarts = self.restarts.subscribe();
         self.stop_one(&id).await;
-        self.start_or_say(&id).await?;
+        let started = self.start_or_say(&id).await;
+        drop(restarts);
+        started?;
         self.tell(&id);
         self.item(&id).await
     }
@@ -519,6 +547,82 @@ impl Plugins {
                 .then(|| (id.clone(), Arc::clone(plugin)))
         });
         processes.collect()
+    }
+
+    /// Those who want to be asked when an agent opens, in the order of their ids. Each start of a plugin has a number.
+    pub fn openers(&self) -> Vec<(PluginId, u64)> {
+        let running = lock(&self.running);
+        let openers = running.iter().filter(|(_, loaded)| {
+            let process = loaded.process.as_ref();
+            process.is_some_and(|(plugin, _)| plugin.has_hook(OPENS))
+        });
+        openers
+            .map(|(id, loaded)| (id.clone(), loaded.key))
+            .collect()
+    }
+
+    /// The plugin, if it is still the one of this start.
+    fn of_start(&self, id: &str, key: u64) -> Option<Arc<Plugin>> {
+        let running = lock(&self.running);
+        let loaded = running.get(&PluginId::new(id));
+        let loaded = loaded.filter(|loaded| loaded.key == key)?;
+        loaded
+            .process
+            .as_ref()
+            .map(|(plugin, _)| Arc::clone(plugin))
+    }
+
+    /// Asks one plugin about an agent that opens.
+    pub async fn before_open(&self, id: &str, key: u64, request: &Value) -> Result<Value, String> {
+        let plugin = self.of_start(id, key);
+        let plugin = plugin.ok_or_else(|| format!("Plugin is not available: {id}"))?;
+        let answer = plugin.hook(OPENS, request.clone()).await;
+        match answer.map_err(|error| error.to_string())? {
+            Content::Json(answer) => accept(OPENS, request, answer.unwrap_or_default()),
+            Content::Bytes(_) => accept(OPENS, request, Value::Null),
+        }
+    }
+
+    /// Lets an agent use a tool of a plugin. What goes wrong is an answer for the agent too.
+    pub async fn call_tool(
+        &self,
+        id: &str,
+        key: u64,
+        agent: Value,
+        name: &str,
+        input: Value,
+    ) -> ToolAnswer {
+        let Some(plugin) = self.of_start(id, key) else {
+            return ToolAnswer::failed(format!("Plugin is not available: {id}"));
+        };
+        match plugin.call_tool(agent, name, input).await {
+            Ok(Content::Json(answer)) => serde_json::from_value(answer.unwrap_or_default())
+                .unwrap_or_else(|error| ToolAnswer::failed(error.to_string())),
+            Ok(Content::Bytes(_)) => ToolAnswer::failed("The tool returned bytes".into()),
+            Err(error) => ToolAnswer::failed(error.to_string()),
+        }
+    }
+
+    /// The agent does not have the tools of this plugin any more, or of any if there is no name.
+    pub fn detach_tools(&self, only: Option<(&str, u64)>, agent: &str) {
+        let plugins: Vec<_> = match only {
+            Some((id, key)) => self.of_start(id, key).into_iter().collect(),
+            None => {
+                let running = lock(&self.running);
+                let processes = running
+                    .values()
+                    .filter_map(|loaded| loaded.process.as_ref());
+                processes.map(|(plugin, _)| Arc::clone(plugin)).collect()
+            }
+        };
+        for plugin in plugins {
+            plugin.detach_tools(agent);
+        }
+    }
+
+    /// Returns once no plugin is in the middle of starting again.
+    pub async fn restarts_are_done(&self) {
+        self.restarts.closed().await;
     }
 
     /// Tells all plugins that want to hear of it, and does not wait for them. What goes wrong is in their logs.

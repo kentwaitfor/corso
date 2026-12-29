@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use corso_core::agents::mailbox::Haste;
-use corso_core::agents::{Block, Change, Config, Former, Prompt, Saved, Session, Target};
+use corso_core::agents::{
+    Block, Change, Config, Former, Prompt, Saved, Session, Target, Visibility,
+};
 use corso_core::timeline::{Handover, Item, hand_over};
 use corso_events::{ConversationEvent, Offered};
 use corso_providers::{Opened, Opening, Provider};
@@ -18,6 +20,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::{Given, Live, Place, State};
+use crate::attachments::launching::Occasion;
+use crate::attachments::{Facts, OpenReason};
 use crate::{AgentError, Message, Queued, When, check_enabled, prepare};
 
 #[derive(Debug, Clone, Error)]
@@ -197,6 +201,14 @@ impl Live {
         prepare(&self.catalogs, id, &*provider, cwd, &mut config, true).await?;
         // The user can still go back to an earlier message meanwhile.
         drop(lane);
+        let occasion = Occasion {
+            provider: &*provider,
+            name: &target.provider,
+            reason: OpenReason::Create,
+            facts: Facts::from(&agent),
+            is_internal: agent.visibility == Visibility::Internal,
+        };
+        let id = agent.id.clone();
         let opening = Opening {
             agent: agent.id,
             workspace: agent.workspace_id,
@@ -209,14 +221,18 @@ impl Live {
             passing: false,
             ..Opening::default()
         };
-        let opened = provider.open(opening).await?;
+        let opening = self.attachments.prepare(occasion, opening).await?;
+        let opened = provider.open(opening).await;
+        let opened = opened.inspect_err(|_| self.attachments.launch_failed(&id))?;
         let handle = Arc::clone(&opened.handle);
         let lane = self.lane.lock().await;
         let moved = self.move_over(message, target, &*provider, config, opened);
         if let Err(error) = moved.await {
+            self.attachments.launch_failed(&id);
             handle.close().await;
             return Err(error);
         }
+        self.attachments.launched(&id);
         Ok(lane)
     }
 
