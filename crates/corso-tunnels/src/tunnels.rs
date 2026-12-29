@@ -29,6 +29,10 @@ const GRACE: Duration = Duration::from_secs(5);
 pub enum TunnelError {
     #[error("Unknown tunnel provider: {0}")]
     NoProvider(String),
+    #[error("Tunnel provider ID is required")]
+    NoProviderName,
+    #[error("Tunnel provider \"{0}\" is already registered")]
+    Taken(String),
     #[error("Tunnel exposure \"{0}\" is already active")]
     Duplicate(String),
     #[error("Tunnel target host must be a valid hostname or IP address (got \"{0}\")")]
@@ -49,8 +53,9 @@ impl TunnelError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NoProvider(_) => "provider_not_found",
+            Self::Taken(_) => "provider_duplicate",
             Self::Duplicate(_) => "exposure_duplicate",
-            Self::Host(_) | Self::Port(_) | Self::NoName => "invalid_target",
+            Self::Host(_) | Self::Port(_) | Self::NoName | Self::NoProviderName => "invalid_target",
             Self::Failed(_) => "open_failed",
             Self::TooSlow(_) => "open_timeout",
             Self::Aborted => "aborted",
@@ -92,8 +97,11 @@ struct Which {
     key: Uuid,
 }
 
+/// By their names.
+type Providers = BTreeMap<String, Arc<dyn TunnelProvider>>;
+
 pub struct Tunnels {
-    providers: BTreeMap<String, Arc<dyn TunnelProvider>>,
+    providers: Mutex<Providers>,
     open: Mutex<HashMap<String, Open>>,
     updates: Arc<EventBus>,
 }
@@ -102,10 +110,75 @@ impl Tunnels {
     pub fn new(providers: Vec<Arc<dyn TunnelProvider>>, updates: Arc<EventBus>) -> Self {
         let named = providers.into_iter();
         Self {
-            providers: named.map(|it| (it.about().id.clone(), it)).collect(),
+            providers: Mutex::new(named.map(|it| (it.about().id.clone(), it)).collect()),
             open: Mutex::default(),
             updates,
         }
+    }
+
+    fn known(&self) -> MutexGuard<'_, Providers> {
+        self.providers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes in the providers of a plugin that starts: all of them, or none.
+    pub fn register(&self, new: Vec<Arc<dyn TunnelProvider>>) -> Result<(), TunnelError> {
+        let mut known = self.known();
+        let mut all = known.clone();
+        for provider in new {
+            let id = provider.about().id.trim().to_owned();
+            if id.is_empty() {
+                return Err(TunnelError::NoProviderName);
+            }
+            if all.contains_key(&id) {
+                return Err(TunnelError::Taken(id));
+            }
+            all.insert(id, provider);
+        }
+        *known = all;
+        Ok(())
+    }
+
+    /// The plugin has these providers from now on. The result closes the tunnels of those that it had before.
+    pub fn replace_of(
+        self: &Arc<Self>,
+        plugin: &str,
+        new: Vec<Arc<dyn TunnelProvider>>,
+    ) -> impl Future<Output = ()> + Send + use<> {
+        let mut known = self.known();
+        let mut gone = take_of(plugin, &mut known);
+        for provider in new {
+            let id = provider.about().id.clone();
+            gone.retain(|old| *old != id);
+            if let Some(other) = known.get(&id) {
+                let owner = &other.about().plugin;
+                tracing::warn!(
+                    pluginId = plugin,
+                    providerId = id,
+                    ownerPluginId = owner,
+                    "Ignoring duplicate tunnel provider ID from another plugin"
+                );
+                continue;
+            }
+            known.insert(id, provider);
+        }
+        drop(known);
+        let open = self.lock();
+        let of_gone = open
+            .values()
+            .filter(|open| gone.contains(&open.shown.provider_id));
+        let ids: Vec<_> = of_gone.map(|open| open.shown.id.clone()).collect();
+        drop(open);
+        let own = Arc::clone(self);
+        async move {
+            join_all(ids.iter().map(|id| own.close(id))).await;
+        }
+    }
+
+    /// For a plugin whose process is gone: its tunnels end by themselves, and say why.
+    pub fn forget_of(&self, plugin: &str) {
+        take_of(plugin, &mut self.known());
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Open>> {
@@ -114,7 +187,8 @@ impl Tunnels {
     }
 
     pub async fn providers(&self) -> Vec<TunnelProviderInfo> {
-        let looks = self.providers.values().map(async |provider| {
+        let known: Vec<_> = self.known().values().cloned().collect();
+        let looks = known.iter().map(async |provider| {
             let status = provider.status().await;
             let about = provider.about().clone();
             TunnelProviderInfo {
@@ -150,7 +224,7 @@ impl Tunnels {
         leaves: impl Future<Output = ()>,
     ) -> Result<TunnelExposure, TunnelError> {
         let name = wish.provider.trim();
-        let provider = self.providers.get(name);
+        let provider = self.known().get(name).cloned();
         let provider = provider.ok_or_else(|| TunnelError::NoProvider(name.into()))?;
         let host = Host::read(wish.host.trim()).ok_or(TunnelError::Host(wish.host))?;
         let port = u16::try_from(wish.port).ok().and_then(NonZeroU16::new);
@@ -162,6 +236,7 @@ impl Tunnels {
         if id.is_empty() {
             return Err(TunnelError::NoName);
         }
+        let (label, slug) = (wish.label.clone(), wish.slug.clone());
         let now = now();
         let shown = TunnelExposure {
             id: id.clone(),
@@ -199,8 +274,14 @@ impl Tunnels {
             };
             open.insert(which.id.clone(), new);
         }
-        let target = Target { host, port };
-        let running = Arc::clone(self).run(which.clone(), Arc::clone(provider), target, stop);
+        let target = Target {
+            id: which.id.clone(),
+            host,
+            port,
+            label,
+            slug,
+        };
+        let running = Arc::clone(self).run(which.clone(), provider, target, stop);
         tokio::spawn(running);
         let why = tokio::select! {
             biased;
@@ -357,6 +438,15 @@ impl Tunnels {
     }
 }
 
+/// Takes the providers of a plugin away, and gives their names.
+fn take_of(plugin: &str, known: &mut Providers) -> Vec<String> {
+    let (gone, stay): (Providers, Providers) = std::mem::take(known)
+        .into_iter()
+        .partition(|(_, it)| it.about().plugin == plugin);
+    *known = stay;
+    gone.into_keys().collect()
+}
+
 fn is_web(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| ["http", "https"].contains(&url.scheme()))
 }
@@ -395,9 +485,13 @@ mod tests {
     }
 
     fn stand_in(id: &str, way: Way) -> Arc<dyn TunnelProvider> {
+        of_plugin(&format!("plugin-{id}"), id, way)
+    }
+
+    fn of_plugin(plugin: &str, id: &str, way: Way) -> Arc<dyn TunnelProvider> {
         let about = About {
             id: id.into(),
-            plugin: format!("plugin-{id}"),
+            plugin: plugin.into(),
             label: id.to_uppercase(),
             description: None,
             docs: None,
@@ -551,6 +645,57 @@ mod tests {
         let reason = Some("requested".into());
         assert_eq!(setting.told().await, (State::Closed, reason, None));
         assert!(setting.told.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn plugins_bring_providers_and_take_them_away() {
+        let mut setting = Setting::new(Way::Usual);
+        let tunnels = Arc::clone(&setting.tunnels);
+        let own = |ids: &[&str]| {
+            let own = ids.iter().map(|id| of_plugin("mine", id, Way::Usual));
+            own.collect::<Vec<_>>()
+        };
+        let names = || tunnels.known().keys().cloned().collect::<Vec<_>>();
+        for (ids, code, text) in [
+            (
+                ["b", "a"],
+                "provider_duplicate",
+                "Tunnel provider \"a\" is already registered",
+            ),
+            (
+                ["b", " "],
+                "invalid_target",
+                "Tunnel provider ID is required",
+            ),
+        ] {
+            let refused = tunnels.register(own(&ids)).unwrap_err();
+            assert_eq!((refused.code(), &*refused.to_string()), (code, text));
+        }
+        // It is all of them or none.
+        assert_eq!(names(), ["a"]);
+        tunnels.register(own(&["b", "c"])).unwrap();
+        for provider in ["a", "b", "c"] {
+            let wish = Wish {
+                provider: provider.into(),
+                ..wish(provider)
+            };
+            tunnels.open(wish, std::future::pending()).await.unwrap();
+            setting.told().await;
+            setting.told().await;
+        }
+
+        // The one of somebody else stays as it is.
+        let closing = tunnels.replace_of("mine", own(&["a", "c", "d"]));
+        assert_eq!(names(), ["a", "c", "d"]);
+        assert_eq!(tunnels.known()["a"].about().plugin, "plugin-a");
+        closing.await;
+        let open = || tunnels.list().into_iter().map(|it| it.id);
+        assert_eq!(open().collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(setting.told().await.0, State::Closed);
+
+        tunnels.forget_of("mine");
+        assert_eq!(names(), ["a"]);
+        assert_eq!(open().count(), 2);
     }
 
     #[tokio::test]

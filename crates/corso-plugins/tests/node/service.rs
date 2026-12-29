@@ -9,8 +9,9 @@ use corso_events::{Event, EventBus};
 use corso_plugins::messages::Frame;
 use corso_plugins::service::{Plugins, Setup};
 use corso_plugins::sessions::{Connection, NotAttached, PluginId, Server};
-use corso_protocol::PluginStatus;
+use corso_protocol::{PluginStatus, TunnelExposureState as State, TunnelProviderAvailability};
 use corso_system::files::TestFolder;
+use corso_tunnels::{Tunnels, Wish};
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -42,6 +43,7 @@ struct Test {
     plugins: Arc<Plugins>,
     settings: Arc<Settings>,
     updates: Arc<EventBus>,
+    tunnels: Arc<Tunnels>,
     folder: TestFolder,
 }
 
@@ -53,6 +55,7 @@ impl Test {
         std::fs::write(&file, saved.to_string()).unwrap();
         let settings = Arc::new(Settings::new(file, &saved, String::new()));
         let updates = Arc::<EventBus>::default();
+        let tunnels = Arc::new(Tunnels::new(vec![], Arc::clone(&updates)));
         let plugins = Plugins::new(Setup {
             version: "0.22.4".into(),
             user_home: folder.0.clone(),
@@ -61,12 +64,14 @@ impl Test {
             settings: Arc::clone(&settings),
             server: Arc::new(Stub),
             updates: Arc::clone(&updates),
+            tunnels: Arc::clone(&tunnels),
         });
         plugins.start().await;
         Self {
             plugins,
             settings,
             updates,
+            tunnels,
             folder,
         }
     }
@@ -252,4 +257,94 @@ async fn the_switch_for_all_plugins_stops_and_starts_them() {
     assert_eq!(test.plugins.catalog().len(), 1);
     let refused = test.plugins.reload("small").await.unwrap_err();
     assert_eq!(refused.to_string(), "Plugin start cancelled: small");
+}
+
+/// Has the provider "first", and does what the slug of a tunnel says.
+const TUNNELS: &str = r#"
+    export default (server) => {
+        const add = (id) => server.registerTunnelProvider({
+            id, label: id,
+            status: async () => ({ status: "available", detail: id }),
+            open: async (target, { report, signal }) => {
+                report({ type: "ready", url: `https://${target.id}.test` });
+                if (target.slug === "swap") { remove(); add("second"); }
+                if (target.slug === "exit") setTimeout(() => process.exit(1), 200);
+                await new Promise((done) => signal.addEventListener("abort", done, { once: true }));
+            },
+        });
+        const remove = add("first");
+        return () => {};
+    };
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the Node program, which the check plugin-host installs"]
+async fn a_plugin_changes_its_tunnel_providers_and_ends_with_a_tunnel_open() {
+    let test = Test::new().await;
+    let tunnels = &test.tunnels;
+    let (tell, mut news) = mpsc::unbounded_channel();
+    test.updates.listen(move |update| match &**update {
+        Event::Tunnel(tunnel) => tell.send((**tunnel).clone()).is_ok(),
+        _ => true,
+    });
+    let open = async |id: &str, provider: &str, slug: &str| {
+        let wish = Wish {
+            id: Some(id.into()),
+            provider: provider.into(),
+            host: "127.0.0.1".into(),
+            port: 80,
+            label: None,
+            slug: Some(slug.into()),
+        };
+        tunnels.open(wish, std::future::pending()).await
+    };
+    let names = async || {
+        let all = tunnels.providers().await.into_iter();
+        all.map(|it| it.id).collect::<Vec<_>>()
+    };
+    let mut ends = async |id: &str| {
+        let next = async {
+            loop {
+                let tunnel = news.recv().await.unwrap();
+                if tunnel.id == id && [State::Closed, State::Error].contains(&tunnel.state) {
+                    break (tunnel.state, tunnel.error);
+                }
+            }
+        };
+        let limit = Duration::from_secs(10);
+        tokio::time::timeout(limit, next).await.unwrap()
+    };
+    test.install("small", TUNNELS).await.unwrap();
+    let mut first = tunnels.providers().await;
+    let first = first.remove(0);
+    assert_eq!((&*first.id, &*first.plugin_id), ("first", "small"));
+    assert!(matches!(
+        first.availability,
+        TunnelProviderAvailability::Available(_)
+    ));
+
+    // Its tunnel closes, because the provider that opened it is gone.
+    open("one", "first", "swap").await.unwrap();
+    assert_eq!(ends("one").await, (State::Closed, None));
+    assert_eq!(names().await, ["second"]);
+    let gone = open("two", "first", "").await.unwrap_err();
+    assert_eq!(gone.to_string(), "Unknown tunnel provider: first");
+
+    // Two plugins cannot have the same provider.
+    let twin = TUNNELS.replace("\"first\"", "\"second\"");
+    let taken = "Tunnel provider \"second\" is already registered";
+    assert_eq!(test.install("twin", &twin).await, Err(taken.into()));
+    test.plugins.disable("twin").await.unwrap();
+    assert_eq!(names().await, ["second"]);
+
+    open("three", "second", "exit").await.unwrap();
+    let exited = Some("Plugin process exited: small".into());
+    assert_eq!(ends("three").await, (State::Error, exited));
+    let settles = async {
+        while !names().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let limit = Duration::from_secs(10);
+    tokio::time::timeout(limit, settles).await.unwrap();
 }

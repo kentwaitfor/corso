@@ -11,6 +11,7 @@ corso-config = { path = "../corso-config" }
 corso-events = { path = "../corso-events" }
 corso-protocol = { path = "../corso-protocol" }
 corso-system = { path = "../corso-system" }
+corso-tunnels = { path = "../corso-tunnels" }
 jiff = "1.1.1"
 futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }

@@ -580,6 +580,7 @@ dependencies = [
  "corso-events",
  "corso-protocol",
  "corso-system",
+ "corso-tunnels",
  "futures-util",
  "jiff",
  "rustix",

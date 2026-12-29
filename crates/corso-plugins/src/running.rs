@@ -9,9 +9,11 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::messages::{Content, Frame, FromPlugin, Initialize, Ready, ToPlugin};
+use crate::messages::{Content, Frame, FromPlugin, Initialize, Ready, ToPlugin, TunnelOffer};
 use crate::process::{Launch, News, Process, Stream};
 use crate::sessions::{NotAttached, PluginId, Server};
+use crate::tunnels::{Door, OpenTunnels};
+use corso_tunnels::TunnelProvider;
 
 /// How long a plugin has to get ready, and to answer a call.
 const LIMIT: Duration = Duration::from_secs(30);
@@ -57,6 +59,8 @@ pub enum Note {
     Printed(Stream, Vec<u8>),
     /// A line for its log that is not from the plugin.
     Line(Stream, String),
+    /// It has other tunnel providers than before.
+    Tunnels,
     /// Always the last one.
     Ended,
 }
@@ -65,10 +69,12 @@ pub enum Note {
 #[derive(Debug)]
 pub struct Plugin {
     pub id: PluginId,
-    /// What it brings.
+    /// What it brings, except for its tunnel providers, which can change.
     pub ready: Ready,
     process: Arc<Process>,
     calls: Arc<Calls>,
+    offers: Arc<Mutex<Vec<TunnelOffer>>>,
+    open_tunnels: Arc<OpenTunnels>,
 }
 
 impl Plugin {
@@ -89,6 +95,8 @@ impl Plugin {
             line: None,
             notes,
             calls: Arc::default(),
+            offers: Arc::default(),
+            open_tunnels: Arc::default(),
         };
         let ready = async {
             keeper.attach()?;
@@ -100,12 +108,16 @@ impl Plugin {
             Ok(ready) => {
                 tracing::info!(pluginId = %id, methods = ?ready.methods, "Loaded plugin");
                 let calls = Arc::clone(&keeper.calls);
+                let offers = Arc::clone(&keeper.offers);
+                let open_tunnels = Arc::clone(&keeper.open_tunnels);
                 tokio::spawn(keeper.keep(news));
                 Ok(Self {
                     id,
                     ready,
                     process,
                     calls,
+                    offers,
+                    open_tunnels,
                 })
             }
             Err(error) => {
@@ -126,24 +138,28 @@ impl Plugin {
         if !self.ready.methods.iter().any(|known| known == method) {
             return Err(NoAnswer::Unknown(self.id.clone(), method.into()));
         }
-        let (request, answer) = self.calls.begin();
-        let call = ToPlugin::Invoke {
-            request: request.clone(),
+        let ask = |request| ToPlugin::Invoke {
+            request,
             method: method.into(),
             input,
         };
-        if let Err(error) = self.process.tell(call) {
-            self.calls.take(&request);
-            return Err(NoAnswer::Failed(error.to_string()));
-        }
-        match timeout(LIMIT, answer).await {
-            Ok(Ok(answer)) => answer.map_err(NoAnswer::Failed),
-            Ok(Err(_)) => Err(NoAnswer::Ended(self.id.clone())),
-            Err(_) => {
-                self.calls.take(&request);
-                Err(NoAnswer::TooSlow(self.id.clone(), method.into()))
-            }
-        }
+        let answer = self
+            .calls
+            .ask(&self.id, &self.process, method, ask, |_| None);
+        answer.await
+    }
+
+    /// Those that it has now.
+    pub fn tunnel_providers(&self) -> Vec<Arc<dyn TunnelProvider>> {
+        let door = Door {
+            plugin: self.id.clone(),
+            process: Arc::downgrade(&self.process),
+            calls: Arc::clone(&self.calls),
+            open: Arc::clone(&self.open_tunnels),
+        };
+        let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+        let offers = offers.iter().cloned();
+        offers.map(|offer| door.provider(offer)).collect()
     }
 
     /// Returns once it has ended, by itself or by force.
@@ -156,7 +172,7 @@ type Answer = Result<Content, String>;
 
 /// The calls that wait for an answer.
 #[derive(Debug, Default)]
-struct Calls {
+pub(crate) struct Calls {
     /// `None` once no answer can come any more.
     waiting: Mutex<Option<HashMap<String, oneshot::Sender<Answer>>>>,
     count: AtomicU64,
@@ -165,6 +181,33 @@ struct Calls {
 impl Calls {
     fn waiting(&self) -> MutexGuard<'_, Option<HashMap<String, oneshot::Sender<Answer>>>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `what` is its name for the user, and `forget` tells the plugin that nobody waits any more.
+    pub async fn ask(
+        &self,
+        plugin: &PluginId,
+        process: &Process,
+        what: &str,
+        ask: impl FnOnce(String) -> ToPlugin,
+        forget: impl FnOnce(String) -> Option<ToPlugin>,
+    ) -> Result<Content, NoAnswer> {
+        let (request, answer) = self.begin();
+        if let Err(error) = process.tell(ask(request.clone())) {
+            self.take(&request);
+            return Err(NoAnswer::Failed(error.to_string()));
+        }
+        match timeout(LIMIT, answer).await {
+            Ok(Ok(answer)) => answer.map_err(NoAnswer::Failed),
+            Ok(Err(_)) => Err(NoAnswer::Ended(plugin.clone())),
+            Err(_) => {
+                self.take(&request);
+                if let Some(forget) = forget(request) {
+                    let _ = process.tell(forget);
+                }
+                Err(NoAnswer::TooSlow(plugin.clone(), what.into()))
+            }
+        }
     }
 
     fn begin(&self) -> (String, oneshot::Receiver<Answer>) {
@@ -203,9 +246,15 @@ struct Keeper {
     line: Option<Line>,
     notes: mpsc::UnboundedSender<Note>,
     calls: Arc<Calls>,
+    offers: Arc<Mutex<Vec<TunnelOffer>>>,
+    open_tunnels: Arc<OpenTunnels>,
 }
 
 impl Keeper {
+    fn offer(&self, offers: Vec<TunnelOffer>) {
+        *self.offers.lock().unwrap_or_else(PoisonError::into_inner) = offers;
+    }
+
     fn attach(&mut self) -> Result<(), NotAttached> {
         let connection = self.server.attach(&self.id)?;
         let (mut from, closed) = (connection.from_daemon, connection.closed);
@@ -252,14 +301,18 @@ impl Keeper {
     ) -> Result<Ready, NotStarted> {
         while let Some(news) = news.recv().await {
             match news {
-                News::Said(FromPlugin::Ready(ready)) => {
+                News::Said(FromPlugin::Ready(mut ready)) => {
+                    self.offer(std::mem::take(&mut ready.tunnels));
+                    self.open_tunnels.begin();
                     *self.calls.waiting() = Some(HashMap::new());
                     return Ok(ready);
                 }
                 News::Said(FromPlugin::Fatal(error)) => return Err(NotStarted::Refused(error)),
                 News::Said(FromPlugin::Frame(frame)) => self.pass(frame),
                 News::Said(FromPlugin::CloseConnection) => self.plugin_closed(),
-                News::Said(FromPlugin::Answer { .. }) => {}
+                News::Said(
+                    FromPlugin::Answer { .. } | FromPlugin::Tunnels(_) | FromPlugin::OfTunnel(..),
+                ) => {}
                 News::Unreadable(error) => {
                     return Err(NotStarted::Unreadable(self.id.clone(), error));
                 }
@@ -286,6 +339,11 @@ impl Keeper {
                     self.pass(frame);
                 }
                 News::Said(FromPlugin::CloseConnection) => self.plugin_closed(),
+                News::Said(FromPlugin::Tunnels(offers)) => {
+                    self.offer(offers);
+                    self.note(Note::Tunnels);
+                }
+                News::Said(FromPlugin::OfTunnel(id, what)) => self.open_tunnels.hear(&id, what),
                 News::Said(FromPlugin::Ready(_) | FromPlugin::Fatal(_)) => {}
                 News::Unreadable(error) => {
                     let id = &self.id;
@@ -302,6 +360,7 @@ impl Keeper {
             }
         }
         *self.calls.waiting() = None;
+        self.open_tunnels.end();
         self.leave().await;
         self.note(Note::Ended);
     }

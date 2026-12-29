@@ -211,6 +211,9 @@ pub(crate) mod stand_ins {
         let (told, news) = mpsc::unbounded_channel();
         let provider = Arc::clone(provider);
         let target = Target {
+            id: "a".into(),
+            label: None,
+            slug: None,
             host: Host::read(host).unwrap(),
             port: port.try_into().unwrap(),
         };

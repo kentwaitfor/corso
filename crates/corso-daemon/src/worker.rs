@@ -194,6 +194,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let tunnels = corso_tunnels::built_in(&config.home);
     let built_in = tunnels.iter().map(|it| PluginId::new(&*it.about().plugin));
     let built_in = built_in.collect();
+    let tunnels = Arc::new(Tunnels::new(tunnels, Arc::clone(&updates)));
     let settings = Arc::new(config.settings);
     let daemon = Arc::new_cyclic(|daemon| Daemon {
         plugins: Plugins::new(Setup {
@@ -204,12 +205,13 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             settings: Arc::clone(&settings),
             server: Arc::new(PluginDoor(Weak::clone(daemon))),
             updates: Arc::clone(&updates),
+            tunnels: Arc::clone(&tunnels),
         }),
         terminals,
         agent_hooks,
         skills: Skills::new(SkillFolders::new(&config.user_home)),
         scripts: Scripts::new(Arc::clone(&updates)),
-        tunnels: Arc::new(Tunnels::new(tunnels, Arc::clone(&updates))),
+        tunnels,
         tunnel_tickets: Default::default(),
         agents,
         followers,
