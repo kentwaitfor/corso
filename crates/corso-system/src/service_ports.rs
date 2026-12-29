@@ -212,9 +212,6 @@ pub async fn listener(port: Port) -> Option<IpAddr> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-
     use tokio::net::TcpSocket;
 
     use super::*;
@@ -227,9 +224,7 @@ mod tests {
 
     async fn ask_program(text: &str, unavailable: &[i64]) -> Result<Port, String> {
         let folder = TestFolder::new();
-        let program = folder.0.join("port");
-        fs::write(&program, format!("#!/bin/sh\n{text}\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        folder.program("port", text);
         // The shell follows links before it says where it is.
         let real = real_path(folder.0.to_str().unwrap());
         let place = Place {
@@ -241,16 +236,8 @@ mod tests {
         // The folder has another name each time.
         let source = PortSource::Program("./port".into());
         let unavailable = unavailable.iter().map(|port| Port(*port)).collect();
-        loop {
-            let found = find(&source, place, &unavailable, &AsItIs).await;
-            let found = found.map_err(|error| error.to_string().replace(place.folder, "FOLDER"));
-            // A program that another test starts can hold the new file open for a moment, and Linux then refuses to run
-            // it. Nobody writes to it any more, so this ends.
-            match found {
-                Err(why) if why.contains("(os error 26)") => tokio::task::yield_now().await,
-                found => return found,
-            }
-        }
+        let found = find(&source, place, &unavailable, &AsItIs).await;
+        found.map_err(|error| error.to_string().replace(place.folder, "FOLDER"))
     }
 
     #[tokio::test]

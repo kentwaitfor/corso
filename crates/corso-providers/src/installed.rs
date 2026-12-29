@@ -330,16 +330,12 @@ fn without_colors(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
     use corso_system::files::TestFolder;
 
     use super::*;
 
     fn script(folder: &TestFolder, text: &str) -> Launch {
-        let path = folder.0.join("tool");
-        std::fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = folder.program("tool", text);
         let command = vec![path.display().to_string(), "own".into()];
         let environment = [("SECRET".to_owned(), "hidden".to_owned())].into();
         Launch::new("tool", Some(command), environment)
