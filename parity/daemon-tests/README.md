@@ -28,6 +28,11 @@ npm test -- --daemon <program>            # another daemon
 A run of all files against one daemon takes about 7 minutes with eight cores. Up to six files run side by side. The
 slowest one takes about 4 minutes, so splitting files would not make a run shorter.
 
+`plugin-examples` needs Paseo's source, because its example plugins are not copied here. It takes the copy that
+[`../browser-tests`](../browser-tests) makes, or the folder in `PARITY_PASEO_SOURCE`, and is skipped without both. It runs the
+examples on the original and on the other daemon at once and compares what clients see. If something differs,
+`PARITY_EXAMPLES_OUTPUT` names a folder for both results, so that they can be compared as files.
+
 If pull requests are stacked, run `node scripts/check.mjs` on each, but all files only on the last one, which contains the
 others. On the others, run the files about what they change.
 

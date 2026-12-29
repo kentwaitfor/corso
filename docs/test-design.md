@@ -36,7 +36,7 @@ Each part of the port has one named check. A part is done when its check passes 
 | `desktop-ui` | macOS and Linux app | Actions, screen structure, layout, appearance | New captures, plus 28 desktop end-to-end files |
 | `ios-ui` | iPhone and iPad app | Same, plus touch and keyboard | 21 existing iOS flows |
 | `web-ui` | Browser client and the server that hosts it | Same, plus page loading and reconnect | 173 existing browser specs |
-| `plugin-host` | TypeScript plugins (later phase) | Example plugins load and give the same results | Paseo’s plugin examples |
+| `plugin-host` | TypeScript plugins | Example plugins load and give the same results | Paseo’s plugin examples |
 | `speed-budget` | Responsiveness and memory | Start time, input delay, frame time and memory, on one machine | Measured from the original |
 
 ## Existing tests that can check either daemon
