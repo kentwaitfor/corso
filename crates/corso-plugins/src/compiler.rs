@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
@@ -25,6 +25,9 @@ pub struct Manifest {
     pub name: Option<String>,
     /// The versions of Paseo that it needs, as it wrote them.
     pub requirements: Option<Value>,
+    /// Programs with their arguments that have to run before the plugin can be compiled.
+    #[serde(default)]
+    pub build: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -87,6 +90,26 @@ impl Compiler {
         self.run("directory", folder, version).await
     }
 
+    /// Runs the programs that a plugin needs before it can be compiled, in its folder.
+    pub async fn build(&self, folder: &Path, commands: &[Vec<String>]) -> Result<(), NotCompiled> {
+        if commands.is_empty() {
+            return Ok(());
+        }
+        // Node takes only text.
+        let variables = std::env::vars_os().filter_map(|(name, value)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?.into()))
+        });
+        let variables: Map<String, Value> = variables.collect();
+        self.ask(json!({
+            "kind": "prepare",
+            "directory": folder,
+            "commands": commands,
+            "environment": variables,
+        }))
+        .await
+        .map(drop)
+    }
+
     async fn run<T: for<'a> Deserialize<'a>>(
         &self,
         kind: &str,
@@ -94,10 +117,14 @@ impl Compiler {
         version: &str,
     ) -> Result<T, NotCompiled> {
         let message = json!({"kind": kind, "directory": folder, "version": version});
+        let value = self.ask(message).await?;
+        serde_json::from_value(value).map_err(|error| NotCompiled::Unreadable(error.to_string()))
+    }
+
+    async fn ask(&self, message: Value) -> Result<Value, NotCompiled> {
         let (answer, is_done) = oneshot::channel();
         let _ = self.0.send(Task { message, answer });
-        let value = is_done.await.unwrap_or(Err(NotCompiled::Ended))?;
-        serde_json::from_value(value).map_err(|error| NotCompiled::Unreadable(error.to_string()))
+        is_done.await.unwrap_or(Err(NotCompiled::Ended))
     }
 }
 
@@ -105,9 +132,18 @@ impl Compiler {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Reply {
-    Log { data: Value, message: String },
-    Result { value: Value },
-    Error { error: Wrong },
+    Log {
+        data: Value,
+        message: String,
+    },
+    /// There is no value if a plugin was only built.
+    Result {
+        #[serde(default)]
+        value: Value,
+    },
+    Error {
+        error: Wrong,
+    },
 }
 
 #[derive(Deserialize)]

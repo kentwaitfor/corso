@@ -1,4 +1,4 @@
-//! The plugins that the user has: installing them from a folder, turning them on and off, and what they print.
+//! The plugins that the user has: installing and updating them, turning them on and off, and what they print.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
@@ -27,6 +27,8 @@ use crate::providers::PluginProviders;
 use crate::running::{NoAnswer, Note, Plugin};
 use crate::sessions::{PluginId, Server};
 use crate::source::Source;
+use crate::sources::registry::Registries;
+use crate::sources::{Candidate, Identity, Preview, Proposal, Selection, Sources, Wanted};
 use crate::subscriptions::Subscription;
 
 /// The plugins that Paseo brings with it. No other plugin can have their names, also where this daemon lacks one.
@@ -59,7 +61,7 @@ const PASEOS: [&str; 21] = [
 #[error("{0}")]
 pub struct NotDone(pub String);
 
-fn not_done(why: impl std::fmt::Display) -> NotDone {
+pub(crate) fn not_done(why: impl std::fmt::Display) -> NotDone {
     NotDone(why.to_string())
 }
 
@@ -79,6 +81,8 @@ pub struct Setup {
     pub user_home: PathBuf,
     /// Has a folder for the settings of each plugin.
     pub settings_folder: PathBuf,
+    /// The plugins that the daemon got from Git, npm or a list.
+    pub sources: Sources,
     /// Plugins of Paseo's that are a part of this daemon. They always run.
     pub built_in: Vec<PluginId>,
     pub settings: Arc<Settings>,
@@ -321,8 +325,15 @@ impl Plugins {
                 "enabled": is_on,
                 "required": source["required"] == true,
                 "status": status,
-                "installation": { "identity": { "kind": "directory", "path": folder } },
             });
+            if let Ok(installation) = self.setup.sources.describe(&plugin, path).await {
+                if let Identity::Git { remote, .. } = &installation.identity {
+                    item["source"] = "git".into();
+                    item["remote"] = remote.as_str().into();
+                    item["commit"] = json!(installation.current_revision);
+                }
+                item["installation"] = json!(installation);
+            }
             let error = lock(&self.errors).get(&plugin).cloned();
             if let (PluginStatus::Failed, Some(error)) = (status, error) {
                 item["error"] = error.into();
@@ -379,10 +390,8 @@ impl Plugins {
         let manifest = self.compiler.manifest(&folder, version).await;
         let id = PluginId::new(wanted.unwrap_or(manifest.map_err(not_done)?.id));
         self.can_be_taken(&id)?;
-        let taken =
-            format!("Plugin ID \"{id}\" is already configured; choose another ID with --id");
         self.change(&id, |before| match before {
-            Some(_) => Err(taken),
+            Some(_) => Err(taken(&id)),
             None => Ok(Some(
                 json!({ "source": "directory", "path": folder, "enabled": true }),
             )),
@@ -412,9 +421,17 @@ impl Plugins {
         if let Some(id) = &id {
             self.can_be_taken(&PluginId::new(&**id))?;
         }
-        let Source::Folder { folder, inside } = Source::read(place) else {
-            let why = "This daemon can install plugins only from a folder yet";
-            return Err(NotDone(why.into()));
+        let revision = revision.filter(|revision| !revision.is_empty());
+        let (folder, inside) = match Source::read(place) {
+            Source::Folder { folder, inside } => (folder, inside),
+            Source::Elsewhere { place, inside } => {
+                let wanted = Wanted {
+                    place: place.into(),
+                    revision,
+                    inside: inside.map(str::to_owned),
+                };
+                return self.install_copy(wanted, id).await;
+            }
         };
         let home = &self.setup.user_home;
         let folder = match folder.strip_prefix('~') {
@@ -430,12 +447,227 @@ impl Plugins {
                 "Plugin directory does not exist: {folder}"
             )));
         }
-        if revision.is_some_and(|it| !it.is_empty()) {
+        if revision.is_some() {
             return Err(NotDone("Plugin --ref is only valid for Git sources".into()));
         }
         // It has no `..`, so it stays inside.
         let folder = folder.join(inside.unwrap_or_default());
         self.install(&folder.to_string_lossy(), id).await
+    }
+
+    /// Installs what the daemon has to get first. It is not installed if it does not start.
+    async fn install_copy(
+        self: &Arc<Self>,
+        wanted: Wanted,
+        id: Option<String>,
+    ) -> Result<PluginListItem, NotDone> {
+        let _turn = self.turn.lock().await;
+        let sources = &self.setup.sources;
+        let mut candidate = sources.get(wanted).await?;
+        let prepared = async {
+            let version = &self.setup.version;
+            let manifest = self.compiler.manifest(&candidate.folder, version).await;
+            let manifest = manifest.map_err(not_done)?;
+            let id = PluginId::new(id.unwrap_or(manifest.id));
+            self.can_be_taken(&id)?;
+            match self.source(&id) {
+                Ok(_) => Err(NotDone(taken(&id))),
+                Err(_) => Ok((id, manifest.build)),
+            }
+        };
+        let prepared = prepared.await;
+        let (id, build) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                sources.discard(&candidate).await;
+                return Err(error);
+            }
+        };
+        candidate = self.prepare(&id, candidate, &build).await?;
+        let source = json!({ "source": "directory", "path": candidate.folder, "enabled": true });
+        let added = self.change(&id, |before| match before {
+            Some(_) => Err(taken(&id)),
+            None => Ok(Some(source)),
+        });
+        if let Err(error) = added.await {
+            sources.discard(&candidate).await;
+            return Err(error);
+        }
+        let started = match self.may_run(&id) {
+            true => self.start_one(&id).await,
+            false => Ok(()),
+        };
+        if let Err(error) = started.and_then(|()| sources.keep(&id, &candidate)) {
+            self.stop_one(&id).await;
+            self.change(&id, |_| Ok(None)).await?;
+            sources.discard(&candidate).await;
+            lock(&self.errors).remove(&id);
+            self.tell(&id);
+            return Err(error);
+        }
+        self.tell(&id);
+        self.item(&id).await
+    }
+
+    /// Builds a version, moves it to its place and compiles it, so that only one that works replaces another. The
+    /// version is gone if that fails.
+    async fn prepare(
+        &self,
+        id: &PluginId,
+        candidate: Candidate,
+        build: &[Vec<String>],
+    ) -> Result<Candidate, NotDone> {
+        let sources = &self.setup.sources;
+        if let Err(error) = self.compiler.build(&candidate.folder, build).await {
+            sources.discard(&candidate).await;
+            return Err(not_done(error));
+        }
+        let candidate = sources.place(id, candidate).await?;
+        let compiled = self
+            .compiler
+            .compile(&candidate.folder, &self.setup.version)
+            .await;
+        let checked = match compiled {
+            Ok(_) => sources.verify(id, &candidate).await,
+            Err(error) => Err(not_done(error)),
+        };
+        match checked {
+            Ok(()) => Ok(candidate),
+            Err(error) => {
+                sources.discard(&candidate).await;
+                Err(error)
+            }
+        }
+    }
+
+    /// The lists of plugins that the user can look through.
+    pub fn registries(&self) -> &Registries {
+        self.setup.sources.registries()
+    }
+
+    /// Whether there are newer versions of one plugin or of all, with where each is.
+    pub async fn check(&self, only: Option<&str>) -> Result<Vec<(String, Preview)>, NotDone> {
+        let _turn = self.turn.lock().await;
+        let mut ids = match only {
+            Some(id) => vec![PluginId::new(id)],
+            None => self.ids(),
+        };
+        ids.sort();
+        let mut all = vec![];
+        for id in ids {
+            let folder = self.folder(&id)?;
+            let preview = self.setup.sources.preview(&id, &folder, None).await?;
+            all.push((folder, preview));
+        }
+        Ok(all)
+    }
+
+    /// What updates of one plugin or of all would do. A failure is only about its own plugin.
+    pub async fn preview(
+        &self,
+        only: Option<String>,
+        selection: Option<Selection>,
+    ) -> Result<Vec<(PluginId, Result<Preview, NotDone>)>, NotDone> {
+        if selection.is_some() && only.is_none() {
+            let why = "An explicit update target requires one plugin ID";
+            return Err(NotDone(why.into()));
+        }
+        let mut ids = only.map_or_else(|| self.ids(), |id| vec![PluginId::new(id)]);
+        ids.sort();
+        let previews = ids.into_iter().map(async |id| {
+            let preview = async {
+                let folder = self.folder(&id)?;
+                let sources = &self.setup.sources;
+                sources.preview(&id, &folder, selection.as_ref()).await
+            };
+            let preview = preview.await;
+            (id, preview)
+        });
+        Ok(join_all(previews).await)
+    }
+
+    /// Updates a plugin to a version that the user has seen. Gives what could not be cleaned up afterwards.
+    pub async fn update(
+        self: &Arc<Self>,
+        proposal: &Proposal,
+    ) -> Result<(PluginListItem, Option<String>), NotDone> {
+        let id = PluginId::new(&*proposal.id);
+        let _turn = self.turn.lock().await;
+        let sources = &self.setup.sources;
+        let old = self.folder(&id)?;
+        let candidate = sources.get_update(proposal, &old).await?;
+        let version = &self.setup.version;
+        let manifest = self.compiler.manifest(&candidate.folder, version).await;
+        let build = match manifest {
+            Ok(manifest) => manifest.build,
+            Err(error) => {
+                sources.discard(&candidate).await;
+                return Err(not_done(error));
+            }
+        };
+        let candidate = self.prepare(&id, candidate, &build).await?;
+        let is_same = match self.folder(&id) {
+            Ok(folder) => sources.is_current(proposal, &folder).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = is_same {
+            sources.discard(&candidate).await;
+            return Err(error);
+        }
+        let restarts = self.restarts.subscribe();
+        let replaced = self.replace(&id, &old, &candidate).await;
+        drop(restarts);
+        replaced?;
+        lock(&self.errors).remove(&id);
+        self.tell(&id);
+        let removed = sources.remove_version(&id, &old).await;
+        let warning = removed.err().map(|error| {
+            format!("Plugin updated, but previous installation cleanup failed: {error}")
+        });
+        Ok((self.item(&id).await?, warning))
+    }
+
+    /// Starts the new version in place of the old one, which comes back if that fails.
+    async fn replace(
+        self: &Arc<Self>,
+        id: &PluginId,
+        old: &str,
+        candidate: &Candidate,
+    ) -> Result<(), NotDone> {
+        let was_running = self.is_running(id);
+        let is_wanted = self.is_on(id) && self.setup.settings.runs_plugins();
+        let new = candidate.folder.to_string_lossy().into_owned();
+        if is_wanted {
+            self.stop_one(id).await;
+        }
+        let replaced = async {
+            if is_wanted {
+                self.start_from(id, &new).await?;
+            }
+            self.change_own(id, |own| {
+                own.insert("path".into(), new.into());
+            })
+            .await
+        };
+        let Err(error) = replaced.await else {
+            return Ok(());
+        };
+        if is_wanted {
+            self.stop_one(id).await;
+        }
+        lock(&self.errors).remove(id);
+        let restored = match was_running && self.may_run(id) {
+            true => self.start_from(id, old).await,
+            false => Ok(()),
+        };
+        self.setup.sources.discard(candidate).await;
+        self.tell(id);
+        restored.map_err(|again| {
+            NotDone(format!(
+                "Update failed: {error}; restoring previous plugin also failed: {again}"
+            ))
+        })?;
+        Err(error)
     }
 
     pub async fn reload(self: &Arc<Self>, id: &str) -> Result<PluginListItem, NotDone> {
@@ -450,7 +682,7 @@ impl Plugins {
         }
         if source["required"] == true {
             // The one that runs stays if the new one is wrong.
-            let folder = resolved(source["path"].as_str().unwrap_or_default());
+            let folder = resolved(&self.folder(&id)?);
             let compiled = self.compiler.compile(&folder, &self.setup.version).await;
             compiled.map_err(not_done)?;
         }
@@ -498,7 +730,7 @@ impl Plugins {
         self.item(&id).await
     }
 
-    /// Forgets a plugin with its settings. Its folder stays, because it is the user's.
+    /// Forgets a plugin with its settings. A folder of the user stays.
     pub async fn remove(&self, id: &str) -> Result<(), NotDone> {
         let id = PluginId::new(id);
         self.source(&id)?;
@@ -509,6 +741,7 @@ impl Plugins {
         self.logs.forget(&id);
         lock(&self.errors).remove(&id);
         self.tell(&id);
+        self.setup.sources.forget(&id).await?;
         let settings = self.setup.settings_folder.join(id.as_str());
         match tokio::fs::remove_dir_all(settings).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(not_done(error)),
@@ -761,6 +994,11 @@ impl Plugins {
         source.ok_or_else(|| NotDone(format!("Plugin is not configured: {id}")))
     }
 
+    fn folder(&self, id: &PluginId) -> Result<String, NotDone> {
+        let source = self.source(id)?;
+        Ok(source["path"].as_str().unwrap_or_default().to_owned())
+    }
+
     fn is_on(&self, id: &PluginId) -> bool {
         self.source(id).is_ok_and(|it| it["enabled"] != false)
     }
@@ -864,11 +1102,15 @@ impl Plugins {
     }
 
     async fn start_one(self: &Arc<Self>, id: &PluginId) -> Result<(), NotDone> {
+        self.start_from(id, &self.folder(id)?).await
+    }
+
+    async fn start_from(self: &Arc<Self>, id: &PluginId, folder: &str) -> Result<(), NotDone> {
         if self.is_running(id) {
             return Err(NotDone(format!("Plugin is already running: {id}")));
         }
         self.log(id, Stream::Stdout, "Loading plugin");
-        let loaded = self.load(id).await.inspect_err(|error| {
+        let loaded = self.load(id, folder).await.inspect_err(|error| {
             let text = format!("Plugin failed to load: {error}");
             self.log(id, Stream::Stderr, &text);
         })?;
@@ -924,9 +1166,8 @@ impl Plugins {
         }
     }
 
-    async fn load(self: &Arc<Self>, id: &PluginId) -> Result<Loaded, NotDone> {
-        let source = self.source(id)?;
-        let folder = resolved(source["path"].as_str().unwrap_or_default());
+    async fn load(self: &Arc<Self>, id: &PluginId, folder: &str) -> Result<Loaded, NotDone> {
+        let folder = resolved(folder);
         let compiled = self.compiler.compile(&folder, &self.setup.version).await;
         let compiled = compiled.map_err(not_done)?;
         if !self.may_run(id) {
@@ -1097,6 +1338,10 @@ async fn shown_of_manifest(folder: &Path) -> Vec<(&'static str, Value)> {
     shown.filter_map(|(name, it)| Some((name, it?))).collect()
 }
 
+fn taken(id: &PluginId) -> String {
+    format!("Plugin ID \"{id}\" is already configured; choose another ID with --id")
+}
+
 fn cancelled(id: &PluginId) -> NotDone {
     NotDone(format!("Plugin start cancelled: {id}"))
 }
@@ -1107,7 +1352,7 @@ fn hash(bundle: &str) -> String {
 }
 
 /// The whole path, without `.` and `..`. Links stay as they are.
-fn resolved(folder: &str) -> PathBuf {
+pub(crate) fn resolved(folder: &str) -> PathBuf {
     let whole = std::path::absolute(folder).unwrap_or_else(|_| folder.into());
     let mut path = PathBuf::new();
     for part in whole.components() {

@@ -88,6 +88,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         version: "0.22.4".into(),
         user_home: folder.0.clone(),
         settings_folder: folder.0.join("plugin-settings"),
+        sources: corso_plugins::sources::Sources::open(&folder.0, Default::default()).unwrap(),
         built_in: vec![],
         settings: Arc::default(),
         server: Arc::new(crate::PluginDoor(Default::default())),

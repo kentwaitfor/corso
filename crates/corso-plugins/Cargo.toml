@@ -15,6 +15,7 @@ corso-protocol = { path = "../corso-protocol" }
 corso-providers = { path = "../corso-providers" }
 corso-system = { path = "../corso-system" }
 corso-tunnels = { path = "../corso-tunnels" }
+indexmap = { version = "2.15.0", features = ["serde"] }
 jiff = "1.1.1"
 futures-util = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -23,6 +24,7 @@ sha2 = "0.11.3"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
 tracing = "0.1.45"
+url = "2.5.9"
 uuid = { version = "1.30.0", features = ["v4"] }
 rustix = { version = "1.1.7", features = ["process"] }
 

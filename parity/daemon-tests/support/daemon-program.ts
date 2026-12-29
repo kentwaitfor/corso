@@ -70,6 +70,8 @@ export interface TestDaemonOptions {
   glab?: boolean;
   /** The same for `tea` of Gitea, Forgejo and Codeberg. */
   tea?: boolean;
+  /** Let it find `npm`, which needs settings in `env` that name a stand-in for the registry. */
+  npm?: boolean;
   /** Keep a list of the Git commands that the daemon runs. */
   logsGit?: boolean;
   /** Listen on all interfaces, not only for this machine. */
@@ -157,6 +159,8 @@ export class TestDaemon {
           // No message for a phone leaves this machine. The original does not know this variable, so a test that
           // registers a phone needs a PushRecorder.
           PASEO_PUSH_URL: "http://127.0.0.1:9/",
+          // The same for Paseo's list of plugins. A test that needs one starts its own.
+          PASEO_PLUGIN_REGISTRY: "http://127.0.0.1:9",
           ...(model && claudeEnv(model, path.join(userHome, ".claude"))),
           ...options.env,
         }),
@@ -307,6 +311,7 @@ async function installStandIns(
   const folder = path.join(root, "bin");
   await mkdir(folder);
   await symlink(process.execPath, path.join(folder, "node"));
+  if (options.npm) await symlink(path.join(path.dirname(process.execPath), "npm"), path.join(folder, "npm"));
   const script = async (name: string, line: string) => {
     const file = path.join(folder, name);
     await writeFile(file, `#!/bin/sh\n${line}\n`);

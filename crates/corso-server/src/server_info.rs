@@ -29,7 +29,7 @@ const FEATURES: &str = include_str!("features.json");
 
 /// Those that this daemon does not have yet, so that clients do not offer them. Whoever adds one
 /// takes its line out.
-const MISSING: [&str; 21] = [
+const MISSING: [&str; 17] = [
     "daemonSelfUpdate",
     "fxProvider",
     "gooseProvider",
@@ -39,11 +39,7 @@ const MISSING: [&str; 21] = [
     "hubRelationship",
     "mcpServer",
     "mcpServerOAuth",
-    "pluginGitManagement",
-    "pluginRegistry",
-    "pluginRegistryScorecards",
     "pluginRequired",
-    "pluginSourceUpdates",
     "pluginThemes",
     "providerUsageList",
     "speechSettings",
