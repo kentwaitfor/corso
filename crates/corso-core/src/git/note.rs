@@ -6,7 +6,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Offered, branch_name};
+use super::{ManagerId, Offered, branch_name};
 
 /// The file, seen from the worktree's own Git folder.
 pub const NOTE: &str = "paseo/worktree.json";
@@ -34,7 +34,7 @@ struct More {
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     change_request_lookup_target: Option<Target>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-    worktree_manager_plugin_id: Option<Text>,
+    worktree_manager_plugin_id: Option<ManagerId>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     untrusted_source: Option<Source>,
 }
@@ -220,6 +220,16 @@ impl Note {
     pub fn untrusted(mut self, source: Option<Source>) -> Self {
         self.more.untrusted_source = source;
         self
+    }
+
+    /// Remembers who else takes care of the worktree.
+    pub fn managed_by(mut self, manager: Option<ManagerId>) -> Self {
+        self.more.worktree_manager_plugin_id = manager;
+        self
+    }
+
+    pub fn manager(&self) -> Option<&ManagerId> {
+        self.more.worktree_manager_plugin_id.as_ref()
     }
 
     /// The same with a source that was saved with a workspace.

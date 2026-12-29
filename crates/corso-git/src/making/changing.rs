@@ -36,15 +36,16 @@ pub trait Changing: Send + Sync {
     fn after(&self, fresh: Fresh, moment: Moment) -> BoxFuture<'_, Result<(), String>>;
 }
 
-/// What will be made after others had their say, with the path that it gets then.
+/// What will be made after others had their say, in the form for plugins too. `changing` is left out if nobody wants
+/// to change anything.
 pub(super) async fn change(
-    changing: &dyn Changing,
+    changing: Option<&dyn Changing>,
     repository: &str,
     source: &str,
     all: &Path,
     name: &NewName,
     intent: Intent,
-) -> Result<(NewName, Intent, String), NotMade> {
+) -> Result<(NewName, Intent, WorktreeRequest), NotMade> {
     let checkout = Places::of(source).await.ok_or(NotMade::NoRepository)?;
     let (branch, kind) = describe(repository, &intent).await?;
     let path = folder_for(&first_folder(repository).await, name, all);
@@ -56,10 +57,13 @@ pub(super) async fn change(
         path: path.to_string_lossy().into_owned(),
         kind,
     };
+    let Some(changing) = changing else {
+        return Ok((name.clone(), intent, request));
+    };
     let changed = changing.before(request).await.map_err(NotMade::Refused)?;
     let name = NewName::new(&changed.slug)?;
-    let intent = intent.changed(changed.branch, changed.kind);
-    Ok((name, intent, changed.path))
+    let intent = intent.changed(changed.branch.clone(), changed.kind.clone());
+    Ok((name, intent, changed))
 }
 
 /// The branch, and the rest.
@@ -118,6 +122,7 @@ impl Intent {
                 branch,
                 base: Some(base_ref),
                 start: from,
+                is_fresh: false,
                 untrusted,
             },
             RequestKind::CheckoutBranch => Self::Known { branch, untrusted },

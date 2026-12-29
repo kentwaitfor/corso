@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
 
 use crate::compiler::Compiler;
-use crate::hook_rules::{accept, worktree_path};
+use crate::hook_rules::accept;
 use crate::log_tails::{Line, Lines, LogTails};
 use crate::messages::{Content, Initialize};
 use crate::node::NodeHost;
@@ -543,12 +543,17 @@ impl Plugins {
     }
 
     fn with_hook(&self, name: &str) -> Vec<(PluginId, Arc<Plugin>)> {
+        let mut processes = self.processes();
+        processes.retain(|(_, plugin)| plugin.has_hook(name));
+        processes
+    }
+
+    /// Those that have a process, in the order of their ids.
+    pub(crate) fn processes(&self) -> Vec<(PluginId, Arc<Plugin>)> {
         let running = lock(&self.running);
         let processes = running.iter().filter_map(|(id, loaded)| {
             let (plugin, _) = loaded.process.as_ref()?;
-            plugin
-                .has_hook(name)
-                .then(|| (id.clone(), Arc::clone(plugin)))
+            Some((id.clone(), Arc::clone(plugin)))
         });
         processes.collect()
     }
@@ -659,7 +664,8 @@ impl Plugins {
                 let text = |field: &str| request[field].as_str().unwrap_or_default().to_owned();
                 let (asked, repository) = (text("path"), text("repoRoot"));
                 let home = std::env::home_dir();
-                let path = worktree_path(&asked, &repository, home.as_deref()).map_err(failed)?;
+                let path =
+                    corso_git::destination(&asked, &repository, home.as_deref()).map_err(failed)?;
                 request["path"] = path.into();
             }
         }

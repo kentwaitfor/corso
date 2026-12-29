@@ -1,15 +1,18 @@
 //! Workspaces that get a new worktree of their own.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
-use corso_core::git::{Note, Wanted};
+use corso_core::git::managers::Reason;
+use corso_core::git::{ManagerId, Note, Wanted};
 use corso_core::workspaces::{Managed, NewWorktree, Wishes, Workspace, WorkspaceKind};
 use corso_events::Event;
 use corso_git as git;
-use corso_git::{Again, Changing, Made, NotMade, NotRemoved, Place, Tip};
+use corso_git::{
+    Again, Changing, Made, Managing, NotMade, NotRemoved, Others, Place, Removal, Tip,
+};
 use corso_system::files::certain_path;
 use serde_json::Value;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -37,6 +40,8 @@ pub struct Own {
     pub root: String,
     /// The first folder of its repository.
     pub repository: String,
+    /// The plugin that made it.
+    pub manager: Option<ManagerId>,
 }
 
 /// The worktree of a workspace, if it goes with it. As in Paseo, one that somebody made by hand goes too if it is
@@ -49,6 +54,7 @@ pub fn own(workspace: &Workspace) -> Option<Own> {
     workspace.is_paseo_owned_worktree.then(|| Own {
         root: root.clone(),
         repository: repository.clone(),
+        manager: workspace.manager(),
     })
 }
 
@@ -104,6 +110,23 @@ impl Directory {
         self.turn_at(root).await
     }
 
+    /// The same for somebody who opens this folder, which may be in a worktree that is leaving. `None` if no workspace
+    /// is there or around it.
+    pub async fn turn_in(&self, folder: &str) -> Option<OwnedMutexGuard<()>> {
+        let folder = real_path(&self.absolute(folder));
+        let folder = Path::new(&folder);
+        let roots: HashSet<String> = {
+            let known = self.known.lock().await;
+            let workspaces = known.workspaces.iter();
+            let roots = workspaces.map(|one| one.worktree_root.as_ref().unwrap_or(&one.cwd));
+            roots.cloned().collect()
+        };
+        let around = roots.iter().map(|root| real_path(root));
+        let around = around.filter(|root| folder.starts_with(root));
+        let nearest = around.max_by_key(String::len)?;
+        Some(self.turn_at(&nearest).await)
+    }
+
     pub async fn turn_at(&self, root: &str) -> OwnedMutexGuard<()> {
         // Workspaces can know the same folder by different paths, and it can be gone meanwhile.
         let root = Path::new(root);
@@ -147,7 +170,11 @@ impl Directory {
             Some(repository) => repository,
             None => self.recorded_repository(&root).await,
         };
-        Some(Own { root, repository })
+        Some(Own {
+            root,
+            repository,
+            manager: None,
+        })
     }
 
     /// The folder of the worktree in which `real` is, going only by where Paseo puts worktrees.
@@ -204,13 +231,29 @@ impl Directory {
 
     /// Deletes a worktree. Without `force`, it stays if anything in it is not committed.
     pub async fn delete_worktree(&self, own: &Own, force: bool) -> Result<(), NotRemoved> {
-        git::remove(&own.repository, &own.root, force).await?;
+        let is_untrusted = own.manager.is_some() && self.is_untrusted(&own.root).await;
+        git::remove(Removal {
+            repository: &own.repository,
+            root: &own.root,
+            manager: own.manager.as_ref(),
+            managing: self.others().managing,
+            reason: Reason::Archive,
+            force,
+            is_untrusted,
+        })
+        .await?;
         self.look(&own.repository, Looker::Daemon);
         Ok(())
     }
 
     /// Makes the worktree of an archived workspace again. `source` is the first folder of its repository.
-    pub async fn make_again(&self, workspace: &Workspace, source: &str) -> Result<(), NotMade> {
+    pub async fn make_again(
+        &self,
+        workspace: &Workspace,
+        source: &str,
+        at: &str,
+    ) -> Result<(), NotMade> {
+        let manager = workspace.manager();
         let named = |branch: &str| Tip::Branch(branch.to_owned());
         let tip = match workspace.head() {
             Some(head) => Some(match head.strip_prefix("refs/heads/") {
@@ -226,8 +269,48 @@ impl Directory {
             tip: tip.as_ref(),
             base: workspace.base_branch.as_deref(),
             untrusted: untrusted(workspace),
+            is_untrusted: match &workspace.worktree_root {
+                Some(root) => self.is_untrusted(root).await,
+                None => untrusted(workspace).is_some(),
+            },
+            manager: manager.as_ref(),
         };
-        git::make_again(gone, &self.worktrees).await
+        let managing = self.others().managing;
+        let manager = git::make_again(gone, &self.worktrees, managing).await?;
+        let root = workspace.worktree_root.as_ref().unwrap_or(&workspace.cwd);
+        self.note_manager(root, manager.as_ref(), at).await?;
+        Ok(())
+    }
+
+    /// Remembers who takes care of a worktree now, for all its workspaces.
+    async fn note_manager(
+        &self,
+        root: &str,
+        manager: Option<&ManagerId>,
+        at: &str,
+    ) -> io::Result<()> {
+        let real = real_path(root);
+        let mut known = self.known.lock().await;
+        let mut next = known.clone();
+        let mut is_new = false;
+        for workspace in &mut next.workspaces {
+            let folder = workspace.worktree_root.as_ref().unwrap_or(&workspace.cwd);
+            if real_path(folder) == real && workspace.manage_with(manager) {
+                workspace.updated_at = at.to_owned();
+                is_new = true;
+            }
+        }
+        match is_new {
+            true => self.save(&mut known, next),
+            false => Ok(()),
+        }
+    }
+
+    fn others(&self) -> Others<'_> {
+        Others {
+            changing: self.changing.get().map(|changing| &**changing),
+            managing: self.managing.get().map(|managing| &**managing),
+        }
     }
 
     /// Whether nothing of a worktree's own may run, because its files are from somebody that the user does not
@@ -256,6 +339,11 @@ impl Directory {
         let _ = self.changing.set(changing);
     }
 
+    /// Lets this make, delete and restore worktrees from now on. Only the first call counts.
+    pub fn manage_with(&self, managing: Arc<dyn Managing>) {
+        let _ = self.managing.set(managing);
+    }
+
     /// The folder that all new worktrees are in.
     pub fn all_worktrees(&self) -> &Path {
         &self.worktrees
@@ -270,17 +358,18 @@ impl Directory {
         let project = wishes.project.as_deref();
         let folder = self.source_folder(source.folder, project).await?;
         let name = source.name.as_deref();
-        let changing = self.changing.get().map(|changing| &**changing);
         let made = match self.is_apart(&folder) {
             true => return Err(NotMade::NoRepository.into()),
-            false => git::make(&folder, name, source.wanted, &self.worktrees, changing).await?,
+            false => {
+                git::make(&folder, name, source.wanted, &self.worktrees, self.others()).await?
+            }
         };
         let entry = self.move_in(&folder, &made, wishes).await;
         let Err(error) = entry else {
             return entry;
         };
         // Nobody could find it again.
-        Err(match git::undo(&made).await {
+        Err(match git::undo(&made, self.others().managing).await {
             Ok(()) => error,
             Err(also) => OpenError::NotUndone(format!("{error}; rollback also failed: {also}")),
         })
@@ -382,6 +471,7 @@ impl Directory {
                 branch: &made.branch,
                 base: &made.base,
                 untrusted: made.untrusted.clone(),
+                manager: made.manager.clone(),
             };
             self.announced(wishes, |wishes| {
                 known.create_in_worktree(&new, around, wishes)

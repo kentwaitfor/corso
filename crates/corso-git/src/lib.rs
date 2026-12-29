@@ -50,13 +50,15 @@ pub use fetching::fetch;
 pub use files::rename_file;
 pub use lines::changed_lines;
 pub use making::{
-    Again, Changing, Fresh, Made, Moment, NotMade, Tip, is_made, made_worktrees, main_checkout,
-    make, make_again, remotes, set_base, undo,
+    Again, Changing, Fresh, Made, Managing, Moment, NotMade, Others, Tip, destination, is_made,
+    made_worktrees, main_checkout, make, make_again, remotes, set_base, undo,
 };
 pub use merging::{Merge, merge_from, merge_into};
 pub use notes::{UnreadNote, change as change_note, noted};
 use places::Places;
-pub use removing::{Loss, NotRemoved, branch_or_folder, head, loss, note_of, remove, shown_branch};
+pub use removing::{
+    Loss, NotRemoved, Removal, branch_or_folder, head, loss, note_of, remove, shown_branch,
+};
 pub use report::{Report, Unreadable, report};
 pub use sending::{pull, send, send_for_request};
 pub use turns::{limit, with_urgency};
@@ -137,6 +139,7 @@ async fn ours(folder: &str, all: &Path, branch: Option<&str>) -> Result<Option<O
     let untrusted = note
         .as_ref()
         .and_then(|note| note.untrusted_source().cloned());
+    let manager = note.as_ref().and_then(|note| note.manager().cloned());
     let base = note.map(|note| note.base().to_owned());
     let has_base = match &base {
         Some(_) => true,
@@ -145,7 +148,11 @@ async fn ours(folder: &str, all: &Path, branch: Option<&str>) -> Result<Option<O
             refs.is_ok_and(|refs| refs.base(branch).is_some())
         }
     };
-    Ok(has_base.then_some(Ours { base, untrusted }))
+    Ok(has_base.then_some(Ours {
+        base,
+        untrusted,
+        manager,
+    }))
 }
 
 /// Files and folders that Git leaves out, from this folder.

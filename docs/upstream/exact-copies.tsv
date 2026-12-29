@@ -71,3 +71,6 @@ crates/corso-agents/src/agent_tools/tools-of-the-user.json	packages/server/src/s
 crates/corso-agents/src/agent_tools/tools.json	packages/server/src/server/agent/tools/paseo-tools.ts	ec547106d2e8f43991001016460fbc22a427d1f5	part
 crates/corso-terminals/src/zsh/paseo-integration.zsh	packages/server/src/terminal/shell-integration/zsh/paseo-integration.zsh	254c2db4f1f0eaf861f7b420b3a62f86992a6c45	whole
 crates/corso-terminals/src/zsh/zshenv	packages/server/src/terminal/shell-integration/zsh/.zshenv	2150c66e384a26fc58df2501be9edcd7d708f3c4	whole
+parity/daemon-tests/support/worktrunk/index.server.ts	plugin-examples/worktrunk/index.server.ts	e85b803e8086da9865de21d19c9abc2eb04973e6	whole
+parity/daemon-tests/support/worktrunk/paseo-plugin.json	plugin-examples/worktrunk/paseo-plugin.json	ca14710384a54c61020ee71c58809dbbe0ca5e6e	whole
+parity/daemon-tests/support/worktrunk/server/wt.ts	plugin-examples/worktrunk/server/wt.ts	bfabb165c7432552f883e47c9385d183cde80ba9	whole

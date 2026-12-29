@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::parcels::{Bytes, Parcel};
 use crate::providers::wire::{ProviderOffer, Said, ToProvider};
+use crate::worktrees::{ManagerOffer, Task};
 
 /// A value of a plugin's own. Bytes are always the whole of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +75,14 @@ pub enum ToPlugin {
     CancelTool(String),
     /// This agent does not have the plugin's tools any more.
     DetachTools(String),
+    /// Asks for something to be done with a worktree. It answers like a call.
+    Worktree {
+        request: String,
+        task: Task,
+        input: Value,
+    },
+    /// Nobody waits for the answer any more.
+    CancelWorktree(String),
     /// Asks whether this provider can open tunnels. It answers like a call.
     TunnelStatus {
         request: String,
@@ -104,6 +113,9 @@ pub struct Ready {
     pub hooks: Vec<String>,
     #[serde(rename = "tunnelProviders")]
     pub tunnels: Vec<TunnelOffer>,
+    /// It takes care of worktrees.
+    #[serde(rename = "worktreeManager")]
+    pub manager: Option<ManagerOffer>,
     pub providers: Vec<ProviderOffer>,
 }
 
@@ -168,6 +180,8 @@ pub enum FromPlugin {
     SettingsChanged(String),
     /// It wants to hear of these from now on, and of no others.
     Hooks(Vec<String>),
+    /// It takes care of worktrees from now on, or no longer.
+    Manager(Option<ManagerOffer>),
     /// It has these from now on, and no others.
     Tunnels(Vec<TunnelOffer>),
     OfTunnel(String, OfTunnel),
@@ -205,6 +219,10 @@ enum Raw {
     SettingsChanged { settings_id: String },
     #[serde(rename = "hooks.changed")]
     Hooks { hooks: Vec<String> },
+    #[serde(rename = "worktree_manager.changed", rename_all = "camelCase")]
+    Manager {
+        worktree_manager: Option<ManagerOffer>,
+    },
     #[serde(rename = "tunnel_providers.changed", rename_all = "camelCase")]
     Tunnels { tunnel_providers: Vec<TunnelOffer> },
     #[serde(rename = "tunnel.event", rename_all = "camelCase")]
@@ -436,6 +454,21 @@ impl From<ToPlugin> for Parcel {
                 parcel.message.insert("subscriptionId".into(), id.into());
                 parcel
             }
+            ToPlugin::Worktree {
+                request,
+                task,
+                input,
+            } => {
+                let mut parcel = named(task.name());
+                parcel.message.insert("requestId".into(), request.into());
+                parcel.message.insert("request".into(), input);
+                parcel
+            }
+            ToPlugin::CancelWorktree(request) => {
+                let mut parcel = named("worktree.cancel");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel
+            }
             ToPlugin::TunnelStatus { request, provider } => {
                 let mut parcel = named("tunnel.status");
                 parcel.message.insert("requestId".into(), request.into());
@@ -559,6 +592,7 @@ impl TryFrom<Parcel> for FromPlugin {
             } => Self::OfSubscription(subscription_id, OfSubscription::Over(error)),
             Raw::SettingsChanged { settings_id } => Self::SettingsChanged(settings_id),
             Raw::Hooks { hooks } => Self::Hooks(hooks),
+            Raw::Manager { worktree_manager } => Self::Manager(worktree_manager),
             Raw::Tunnels { tunnel_providers } => Self::Tunnels(tunnel_providers),
             Raw::TunnelEvent { exposure_id, event } => {
                 Self::OfTunnel(exposure_id, OfTunnel::News(event.into()))

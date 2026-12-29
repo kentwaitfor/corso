@@ -64,6 +64,7 @@ pub struct Directory {
     looks: missing::Looks,
     /// Is asked about new worktrees.
     changing: OnceLock<Arc<dyn git::Changing>>,
+    managing: OnceLock<Arc<dyn git::Managing>>,
 }
 
 /// A workspace with its project, as they are now.
@@ -173,6 +174,7 @@ impl Directory {
             turns: worktrees::Turns::default(),
             looks: missing::Looks::default(),
             changing: OnceLock::new(),
+            managing: OnceLock::new(),
         })
     }
 
