@@ -1,8 +1,10 @@
 //! Paseo's messages between the daemon and a plugin. This has those that every plugin needs. Each kind of thing that a
 //! plugin can bring adds its own.
 
+use corso_protocol::TunnelStability;
+use corso_tunnels::{News, Target};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::parcels::{Bytes, Parcel};
 
@@ -42,6 +44,20 @@ pub enum ToPlugin {
         method: String,
         input: Content,
     },
+    /// Asks whether this provider can open tunnels. It answers like a call.
+    TunnelStatus {
+        request: String,
+        provider: String,
+    },
+    /// Nobody waits for the answer any more.
+    ForgetTunnelStatus {
+        request: String,
+    },
+    OpenTunnel {
+        provider: String,
+        target: Target,
+    },
+    CloseTunnel(String),
     Frame(Frame),
     /// The plugin's connection as a client is over.
     CloseConnection,
@@ -55,6 +71,26 @@ pub struct Ready {
     pub methods: Vec<String>,
     pub subscriptions: Vec<String>,
     pub hooks: Vec<String>,
+    #[serde(rename = "tunnelProviders")]
+    pub tunnels: Vec<TunnelOffer>,
+}
+
+/// Somebody in the plugin who can open tunnels.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TunnelOffer {
+    pub id: String,
+    pub label: String,
+    pub description: Option<String>,
+    #[serde(rename = "docsUrl")]
+    pub docs: Option<String>,
+}
+
+/// What became of a tunnel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OfTunnel {
+    News(News),
+    /// It is gone, and nothing more comes about it. This has what went wrong.
+    Gone(Option<String>),
 }
 
 /// What a plugin tells the daemon.
@@ -67,6 +103,9 @@ pub enum FromPlugin {
         request: String,
         answer: Result<Content, String>,
     },
+    /// It has these from now on, and no others.
+    Tunnels(Vec<TunnelOffer>),
+    OfTunnel(String, OfTunnel),
     Frame(Frame),
     CloseConnection,
 }
@@ -87,10 +126,86 @@ enum Raw {
     Result { request_id: String },
     #[serde(rename = "error", rename_all = "camelCase")]
     Error { request_id: String, error: String },
+    #[serde(rename = "tunnel_providers.changed", rename_all = "camelCase")]
+    Tunnels { tunnel_providers: Vec<TunnelOffer> },
+    #[serde(rename = "tunnel.event", rename_all = "camelCase")]
+    TunnelEvent {
+        exposure_id: String,
+        event: RawEvent,
+    },
+    #[serde(rename = "tunnel.closed", rename_all = "camelCase")]
+    TunnelClosed {
+        exposure_id: String,
+        error: Option<String>,
+    },
     #[serde(rename = "paseo_frame", rename_all = "camelCase")]
     Frame { is_binary: bool },
     #[serde(rename = "paseo_close")]
     Close,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum RawEvent {
+    Connecting {
+        detail: Option<String>,
+    },
+    Ready {
+        url: String,
+        stability: Option<TunnelStability>,
+        detail: Option<String>,
+    },
+    Reconnecting {
+        reason: Option<String>,
+    },
+    Error {
+        message: String,
+        #[serde(default)]
+        recoverable: bool,
+    },
+    Closed {
+        reason: Option<String>,
+    },
+}
+
+impl From<RawEvent> for News {
+    fn from(event: RawEvent) -> Self {
+        match event {
+            RawEvent::Connecting { detail } => Self::Connecting { detail },
+            RawEvent::Ready {
+                url,
+                stability,
+                detail,
+            } => Self::Ready {
+                url,
+                stability,
+                detail,
+            },
+            RawEvent::Reconnecting { reason } => Self::Reconnecting { reason },
+            RawEvent::Error {
+                message,
+                recoverable,
+            } => Self::Failed {
+                message,
+                recoverable,
+            },
+            RawEvent::Closed { reason } => Self::Closed { reason },
+        }
+    }
+}
+
+fn shown(target: Target) -> Value {
+    let mut shown = json!({
+        "id": target.id,
+        "host": target.host.to_string(),
+        "port": target.port,
+    });
+    for (name, text) in [("label", target.label), ("slug", target.slug)] {
+        if let Some(text) = text {
+            shown[name] = text.into();
+        }
+    }
+    shown
 }
 
 impl From<ToPlugin> for Parcel {
@@ -116,6 +231,30 @@ impl From<ToPlugin> for Parcel {
                 parcel.message.insert("requestId".into(), request.into());
                 parcel.message.insert("method".into(), method.into());
                 parcel.put("input", input);
+                parcel
+            }
+            ToPlugin::TunnelStatus { request, provider } => {
+                let mut parcel = named("tunnel.status");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel.message.insert("providerId".into(), provider.into());
+                parcel
+            }
+            ToPlugin::ForgetTunnelStatus { request } => {
+                let mut parcel = named("tunnel.status.cancel");
+                parcel.message.insert("requestId".into(), request.into());
+                parcel
+            }
+            ToPlugin::OpenTunnel { provider, target } => {
+                let mut parcel = named("tunnel.open");
+                let id = target.id.clone();
+                parcel.message.insert("exposureId".into(), id.into());
+                parcel.message.insert("providerId".into(), provider.into());
+                parcel.message.insert("target".into(), shown(target));
+                parcel
+            }
+            ToPlugin::CloseTunnel(id) => {
+                let mut parcel = named("tunnel.close");
+                parcel.message.insert("exposureId".into(), id.into());
                 parcel
             }
             ToPlugin::Frame(frame) => {
@@ -184,6 +323,13 @@ impl TryFrom<Parcel> for FromPlugin {
                 request: request_id,
                 answer: Err(error),
             },
+            Raw::Tunnels { tunnel_providers } => Self::Tunnels(tunnel_providers),
+            Raw::TunnelEvent { exposure_id, event } => {
+                Self::OfTunnel(exposure_id, OfTunnel::News(event.into()))
+            }
+            Raw::TunnelClosed { exposure_id, error } => {
+                Self::OfTunnel(exposure_id, OfTunnel::Gone(error))
+            }
             Raw::Frame { is_binary } => Self::Frame(match (is_binary, data) {
                 (true, Content::Bytes(bytes)) => Frame::Binary(bytes),
                 (false, Content::Json(Some(Value::String(text)))) => Frame::Text(text),
@@ -223,6 +369,88 @@ mod tests {
         assert_eq!(read(&done, bytes), answer(Content::Bytes(vec![1, 2])));
         let null = json!({"type": "result", "requestId": "1", "output": null});
         assert_eq!(read(&null, None), answer(Content::Json(Some(Value::Null))));
+    }
+
+    #[test]
+    fn tunnels_have_paseos_messages() {
+        let target = |label: Option<&str>| Target {
+            id: "one".into(),
+            host: corso_tunnels::Host::read("127.0.0.1").unwrap(),
+            port: 80.try_into().unwrap(),
+            label: label.map(Into::into),
+            slug: None,
+        };
+        for (message, expected) in [
+            (
+                ToPlugin::TunnelStatus {
+                    request: "1".into(),
+                    provider: "p".into(),
+                },
+                json!({"type": "tunnel.status", "requestId": "1", "providerId": "p"}),
+            ),
+            (
+                ToPlugin::ForgetTunnelStatus {
+                    request: "1".into(),
+                },
+                json!({"type": "tunnel.status.cancel", "requestId": "1"}),
+            ),
+            (
+                ToPlugin::OpenTunnel {
+                    provider: "p".into(),
+                    target: target(Some("Web")),
+                },
+                json!({
+                    "type": "tunnel.open", "exposureId": "one", "providerId": "p",
+                    "target": {"id": "one", "host": "127.0.0.1", "port": 80, "label": "Web"},
+                }),
+            ),
+            (
+                ToPlugin::CloseTunnel("one".into()),
+                json!({"type": "tunnel.close", "exposureId": "one"}),
+            ),
+        ] {
+            assert_eq!(Value::from(Parcel::from(message).message), expected);
+        }
+        assert_eq!(shown(target(None)).get("label"), None);
+
+        let of_tunnel = |what| Ok(FromPlugin::OfTunnel("one".into(), what));
+        let event = |event| json!({"type": "tunnel.event", "exposureId": "one", "event": event});
+        for (message, expected) in [
+            (
+                json!({"type": "connecting"}),
+                News::Connecting { detail: None },
+            ),
+            (
+                json!({"type": "ready", "url": "https://a.test", "stability": "stable"}),
+                News::Ready {
+                    url: "https://a.test".into(),
+                    stability: Some(TunnelStability::Stable),
+                    detail: None,
+                },
+            ),
+            (
+                json!({"type": "reconnecting", "reason": "lost"}),
+                News::Reconnecting {
+                    reason: Some("lost".into()),
+                },
+            ),
+            (
+                json!({"type": "error", "message": "bad"}),
+                News::Failed {
+                    message: "bad".into(),
+                    recoverable: false,
+                },
+            ),
+            (json!({"type": "closed"}), News::Closed { reason: None }),
+        ] {
+            let read = read(&event(message), None);
+            assert_eq!(read, of_tunnel(OfTunnel::News(expected)));
+        }
+        let closed = json!({"type": "tunnel.closed", "exposureId": "one", "error": "bad"});
+        assert_eq!(
+            read(&closed, None),
+            of_tunnel(OfTunnel::Gone(Some("bad".into())))
+        );
     }
 
     #[test]

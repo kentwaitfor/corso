@@ -57,14 +57,19 @@ fn is_name(text: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
+    /// The name of the tunnel that leads there.
+    pub id: String,
     pub host: Host,
     pub port: NonZeroU16,
+    pub label: Option<String>,
+    /// What the address of the tunnel should have in it, if the provider can do that.
+    pub slug: Option<String>,
 }
 
 impl Target {
     /// Its address for a program that opens tunnels.
     pub fn url(&self) -> String {
-        let Self { host, port } = self;
+        let Self { host, port, .. } = self;
         match host.0.contains(':') && !host.0.starts_with('[') {
             true => format!("http://[{host}]:{port}"),
             false => format!("http://{host}:{port}"),
@@ -126,7 +131,17 @@ mod tests {
         ] {
             let host = Host::read(host).unwrap();
             let port = NonZeroU16::new(80).unwrap();
-            assert_eq!(Target { host, port }.url(), url);
+            assert_eq!(
+                Target {
+                    id: "a".into(),
+                    host,
+                    port,
+                    label: None,
+                    slug: None,
+                }
+                .url(),
+                url
+            );
         }
     }
 }

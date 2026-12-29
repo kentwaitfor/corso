@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use corso_config::Settings;
 use corso_events::{Event, EventBus};
 use corso_protocol::{PluginListItem, PluginStatus};
+use corso_tunnels::{TunnelProvider, Tunnels};
 use futures_util::future::join_all;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -77,6 +78,8 @@ pub struct Setup {
     pub settings: Arc<Settings>,
     pub server: Arc<dyn Server>,
     pub updates: Arc<EventBus>,
+    /// Where the tunnel providers of plugins go.
+    pub tunnels: Arc<Tunnels>,
 }
 
 pub struct Plugins {
@@ -108,6 +111,13 @@ struct Loaded {
     client: ClientPart,
     /// `None` for one that is only for the app.
     process: Option<(Plugin, watch::Receiver<()>)>,
+}
+
+impl Loaded {
+    fn tunnel_providers(&self) -> Vec<Arc<dyn TunnelProvider>> {
+        let process = self.process.as_ref();
+        process.map_or_else(Vec::new, |(plugin, _)| plugin.tunnel_providers())
+    }
 }
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -577,19 +587,23 @@ impl Plugins {
         let unwanted = {
             // Whoever turns it off changes the settings first and looks here then, so one of the two sees the other.
             let mut running = lock(&self.running);
-            match self.may_run(id) {
-                true => {
-                    running.insert(id.clone(), loaded);
-                    None
+            if !self.may_run(id) {
+                Some((loaded, cancelled(id)))
+            } else {
+                self.log(id, Stream::Stdout, "Plugin ready");
+                match self.setup.tunnels.register(loaded.tunnel_providers()) {
+                    Ok(()) => {
+                        running.insert(id.clone(), loaded);
+                        None
+                    }
+                    Err(error) => Some((loaded, not_done(error))),
                 }
-                false => Some(loaded),
             }
         };
-        if let Some(loaded) = unwanted {
+        if let Some((loaded, why)) = unwanted {
             self.end(id, loaded).await;
-            return Err(cancelled(id));
+            return Err(why);
         }
-        self.log(id, Stream::Stdout, "Plugin ready");
         Ok(())
     }
 
@@ -649,6 +663,11 @@ impl Plugins {
                         lines.take(stream, &text, |line| logs.add(&name, stream, line));
                     }
                     Note::Line(stream, text) => logs.add(&name, stream, text.as_bytes()),
+                    Note::Tunnels => {
+                        if let Some(own) = own.upgrade() {
+                            own.follow_tunnels(&name, key);
+                        }
+                    }
                     Note::Ended => break,
                 }
             }
@@ -664,12 +683,28 @@ impl Plugins {
         Ok((plugin.await.map_err(not_done)?, is_over))
     }
 
+    /// A plugin has other tunnel providers now.
+    fn follow_tunnels(&self, id: &PluginId, key: u64) {
+        // One that is not here yet is asked for them later.
+        let running = lock(&self.running);
+        let Some(loaded) = running.get(id).filter(|loaded| loaded.key == key) else {
+            return;
+        };
+        let (tunnels, name) = (Arc::clone(&self.setup.tunnels), id.to_string());
+        let close = tunnels.replace_of(&name, loaded.tunnel_providers());
+        drop(running);
+        tokio::spawn(close);
+    }
+
     /// A plugin's process is gone. That is a failure if nobody wanted it.
     fn ended(&self, id: &PluginId, key: u64) {
         let gone = {
             let mut running = lock(&self.running);
             let is_it = running.get(id).is_some_and(|loaded| loaded.key == key);
-            is_it.then(|| running.remove(id))
+            is_it.then(|| {
+                self.setup.tunnels.forget_of(id.as_str());
+                running.remove(id)
+            })
         };
         if gone.is_some() {
             let why = format!("Plugin process exited: {id}");
@@ -698,6 +733,7 @@ impl Plugins {
     }
 
     async fn end(&self, id: &PluginId, loaded: Loaded) {
+        self.setup.tunnels.replace_of(id.as_str(), vec![]).await;
         self.log(id, Stream::Stdout, "Stopping plugin");
         if let Some((plugin, is_over)) = loaded.process {
             plugin.stop().await;

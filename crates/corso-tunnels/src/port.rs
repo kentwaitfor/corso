@@ -1,4 +1,4 @@
-//! The port for whoever opens tunnels: the ones that are built in, and later those of plugins.
+//! The port for whoever opens tunnels: the ones that are built in, and those of plugins.
 
 use std::fmt;
 
