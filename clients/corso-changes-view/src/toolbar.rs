@@ -2,15 +2,14 @@
 
 use corso_changes::Comparison;
 use corso_content::diff::Arrangement;
-use corso_ui::color::Color;
+use corso_ui::button::Place;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
-use corso_ui::loader::spinner_of;
 use corso_ui::menu::{Entry, Item, Menu, Opens};
 use corso_ui::names::Name;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::theme::icon::SM;
-use corso_ui::toolbar::{End, controls, label_button, lead, toolbar, toolbar_button};
+use corso_ui::toolbar::{End, busy, controls, label_button, lead, toolbar, toolbar_button};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, Window, px};
 
@@ -242,7 +241,7 @@ impl Bar {
         }
         if let Some(is_refreshing) = self.refreshes {
             end = if is_refreshing {
-                end.child(refreshing(sizing, theme.colors.foreground_extra_muted))
+                end.child(busy(names::REFRESH, Place::Block, sizing, theme))
             } else {
                 let refresh = parts.refresh;
                 let named = (names::REFRESH, "Refresh");
@@ -278,21 +277,4 @@ impl Bar {
         }
         bar.child(start).child(end)
     }
-}
-
-/// In place of the button, which does nothing meanwhile.
-fn refreshing(sizing: Sizing, color: Color) -> Div {
-    use corso_ui::button::Place;
-    gpui::div()
-        .size(Place::Block.size(sizing))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .opacity(0.5)
-        .child(spinner_of(
-            names::REFRESH,
-            Place::Block.glyph(sizing),
-            color,
-        ))
 }

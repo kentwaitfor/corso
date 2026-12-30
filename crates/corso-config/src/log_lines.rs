@@ -398,6 +398,7 @@ mod tests {
     fn every_part_of_the_daemon_is_known() {
         // These are no parts of it. Their lines keep the whole name, as those of any library.
         let others = [
+            "collation",
             "core",
             "highlight",
             "protocol",

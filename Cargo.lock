@@ -429,6 +429,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-collation"
+version = "0.22.4-alpha.1"
+
+[[package]]
 name = "corso-config"
 version = "0.22.4-alpha.1"
 dependencies = [

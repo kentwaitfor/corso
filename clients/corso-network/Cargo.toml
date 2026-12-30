@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 getrandom = "0.4"
+corso-changes = { path = "../corso-changes" }
 corso-client = { path = "../corso-client" }
 corso-protocol = { path = "../../crates/corso-protocol" }
 corso-relay = { path = "../../crates/corso-relay" }
@@ -51,6 +52,9 @@ web-sys = { version = "0.3", features = [
   "IdbTransaction",
   "IdbTransactionMode",
   "MessageEvent",
+  "RequestCredentials",
+  "RequestInit",
+  "RequestRedirect",
   "Response",
   "WebSocket",
   "Window",

@@ -811,7 +811,7 @@ ours  clients/corso-ui/src/sidebar.rs
 ours  clients/corso-workspaces-view/
 ours  clients/corso-workspaces/
 coming clients/corso-ui/src/sidebar_callout.rs
-coming crates/corso-collation/
+ours  crates/corso-collation/
 
 ### Tabs and panes of a workspace
 paseo packages/app/src/background-work/
@@ -877,7 +877,7 @@ coming clients/corso-workspaces-view/tests/making_panes.rs
 coming clients/corso-workspaces-view/tests/panes.rs
 coming clients/corso-workspaces/src/dragging.rs
 coming clients/corso-workspaces/src/drops.rs
-coming clients/corso-workspaces/src/explorer.rs
+ours  clients/corso-workspaces/src/explorer.rs
 coming clients/corso-workspaces/src/launching.rs
 coming clients/corso-workspaces/src/near_chat.rs
 coming clients/corso-workspaces/src/pane*
@@ -1046,7 +1046,7 @@ ours  clients/corso-changes*
 ours  clients/corso-content/src/diff/
 ours  clients/corso-git-actions/
 ours  clients/corso-ui/tests/diffs*
-coming clients/corso-review/
+ours  clients/corso-review/
 
 ### Panel of a pull request
 paseo packages/app/src/git/check-presentation*
@@ -1093,10 +1093,10 @@ ours  clients/corso-ui/src/rail.rs
 ours  clients/corso-ui/src/shell/explorer.rs
 ours  clients/corso-ui/src/tree.rs
 ours  clients/corso-ui/tests/listing.rs
-coming clients/corso-content/src/source/
-coming clients/corso-files*
-coming clients/corso-ui/src/content/source/
-coming clients/corso-vim/
+ours  clients/corso-content/src/source/
+ours  clients/corso-files*
+ours  clients/corso-ui/src/content/source/
+ours  clients/corso-vim/
 
 ### Screens of terminals
 paseo packages/app/src/components/terminal-*

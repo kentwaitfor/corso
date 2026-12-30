@@ -21,6 +21,7 @@ corso-highlight = { path = "../../crates/corso-highlight" }
 jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 corso-shortcuts = { path = "../corso-shortcuts" }
 corso-text-match = { path = "../corso-text-match" }
+corso-vim = { path = "../corso-vim" }
 icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
 # The version that GPUI reads pictures with.
 image = { version = "0.25", default-features = false }

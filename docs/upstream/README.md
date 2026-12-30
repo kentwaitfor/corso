@@ -7,7 +7,7 @@ It names folders and files, never lines.
 | --- | --- |
 | [map.txt](map.txt) | The parts, such as "Claude" or "Chat", with Paseo's files and ours for each |
 | [exact-copies.tsv](exact-copies.tsv) | What was taken from one file of Paseo without changing it |
-| [paseo-files.txt](paseo-files.txt) | The names of Paseo's files, so that the check needs no copy of Paseo |
+| [corso-files.txt](corso-files.txt) | The names of Paseo's files, so that the check needs no copy of Paseo |
 
 ## Look something up
 
@@ -89,6 +89,6 @@ A folder that is left out as a whole is one line with the number of its files. A
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/getpaseo/paseo <folder>
-git -C <folder> ls-tree -r --name-only v0.22.4 | node scripts/upstream-map.mjs list > paseo-files.new
-mv paseo-files.new docs/upstream/paseo-files.txt
+git -C <folder> ls-tree -r --name-only v0.22.4 | node scripts/upstream-map.mjs list > corso-files.new
+mv corso-files.new docs/upstream/paseo-files.txt
 ```

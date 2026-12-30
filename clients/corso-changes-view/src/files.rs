@@ -7,16 +7,16 @@ use corso_changes::{Row, Tree};
 use corso_content::diff::{Change, File};
 use corso_ui::control::{Control, Ring};
 use corso_ui::file_icon::FileIcon;
-use corso_ui::file_menu::{FileAction, Kind, Offers};
-use corso_ui::menu::{Menu, MenuEvent, Opens};
+use corso_ui::file_menu::{FileAction, Kind, Offers, file_menu};
+use corso_ui::menu::{AsksForMenu, Menu, MenuEvent};
 use corso_ui::names::{Name, Named};
 use corso_ui::pointer::sizing;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::tree;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point,
-    ScrollHandle, Subscription, UniformListScrollHandle, Window, uniform_list,
+    AnyElement, Context, Entity, EventEmitter, Pixels, Point, ScrollHandle, Subscription,
+    UniformListScrollHandle, Window, uniform_list,
 };
 
 use crate::counts::{change_icon, counts};
@@ -67,6 +67,10 @@ impl Files {
             self.files = files;
             self.arrange(cx);
         }
+    }
+
+    pub fn set_offers(&mut self, offers: Offers) {
+        self.offers = offers;
     }
 
     pub fn set_closed(&mut self, closed: HashSet<String>, cx: &mut Context<Self>) {
@@ -141,7 +145,7 @@ impl Files {
         if kind == Kind::Folder && !self.closed.contains(path) {
             offers.actions.push(FileAction::Collapse);
         }
-        open_file_menu(&self.menu, &offers, (row, kind), at, window, cx);
+        offers.open(&self.menu, (row, kind), at, window, cx);
     }
 
     fn row(&self, at: usize, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
@@ -199,11 +203,11 @@ impl Files {
         };
         let menu = {
             let (row, path) = (row.clone(), path.clone());
-            cx.listener(move |files, event: &MouseDownEvent, window, cx| {
-                files.open_menu((&row, &path, kind), event.position, window, cx);
+            cx.processor(move |files, at, window, cx| {
+                files.open_menu((&row, &path, kind), at, window, cx);
             })
         };
-        let element = element.on_mouse_down(MouseButton::Right, menu);
+        let element = element.on_menu(menu);
         // Paseo has a tooltip with the path there, but it never comes.
         let control = Control::new(tree::pressed(&row), element, Ring::Missing);
         let path = path.clone();
@@ -217,32 +221,6 @@ impl Files {
         });
         Some(control.on_click(Box::new(press)).into_any_element())
     }
-}
-
-/// A menu for whatever row is clicked with the right button.
-pub fn file_menu(name: Name, cx: &mut Context<Menu<FileAction>>) -> Menu<FileAction> {
-    Menu::new(name, Opens::Below, cx)
-        .width(gpui::px(220.))
-        .sheet_on_phones(None)
-}
-
-pub fn open_file_menu(
-    menu: &Entity<Menu<FileAction>>,
-    offers: &Offers,
-    (row, kind): (&Name, Kind),
-    at: Point<Pixels>,
-    window: &mut Window,
-    cx: &mut gpui::App,
-) {
-    let entries = offers.entries(row, kind);
-    if entries.is_empty() {
-        return;
-    }
-    menu.update(cx, |menu, cx| {
-        menu.rename(Name::of(row.as_str(), "context-menu"));
-        menu.show(entries, cx);
-        menu.open_at(at, window, cx);
-    });
 }
 
 pub fn kind(file: &File) -> Kind {
