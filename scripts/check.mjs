@@ -47,7 +47,8 @@ export const CHECKS_IN_ORDER = [
   {
     name: "check-script",
     needs: "scripts/check.test.mjs",
-    when: CHECKS,
+    // One of its tests reads the map.
+    when: (file) => CHECKS.test(file) || file === "docs/upstream/map.txt",
     commands: () => [["node", "--test", "scripts/check.test.mjs", "scripts/private-details.test.mjs", "scripts/queue-approval.test.mjs", "scripts/decisions.test.mjs", "scripts/drop-own-builds.test.mjs", "scripts/upstream-map.test.mjs", "scripts/package.test.mjs"]],
   },
   {
