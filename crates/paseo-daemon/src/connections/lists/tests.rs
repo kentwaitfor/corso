@@ -3,12 +3,14 @@ use std::sync::{Arc, Weak};
 use paseo_core::agents::{Plan, Reason, Visibility};
 use paseo_core::workspaces::{Wishes, Workspace};
 use paseo_protocol::SessionInboundMessage as Request;
+use paseo_relay::MachineKeys;
 use serde_json::{Map, Value, json};
 
 use super::*;
 use crate::adapters::agent_hooks::AgentHooks;
 use crate::adapters::files::TestFolder;
 use crate::adapters::identity::PublicKey;
+use crate::adapters::machine_file::MachineFile;
 use crate::adapters::mock::Mock;
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
@@ -23,11 +25,13 @@ use crate::connections::provider_requests::{self, Form, Old};
 use crate::connections::sessions::Session;
 use crate::connections::workspace_requests::remove_project;
 use crate::connections::{
-    Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests, requests,
+    ConnectedHosts, Creations, Pairing, Screens, ServerIdentity, Sessions, WebApp, agent_requests,
+    requests,
 };
 use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::Stopping;
+use crate::machines::KnownMachines;
 use crate::passwords::Passwords;
 use crate::providers::Provider;
 use crate::pushes::Pushes;
@@ -70,6 +74,7 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
     let schedules = Schedules::load(&folder.0, Arc::<Weak<Agents>>::clone(&audience));
     let schedules = schedules.await.unwrap();
     let watches = Watches::start(&folder.0, sources, audience).await;
+    let machine_keys = MachineKeys::make(rand::fill);
     Daemon {
         home: folder.0.clone(),
         followers: agents.tell_followers("s".into()).await.unwrap(),
@@ -109,6 +114,19 @@ pub async fn daemon(folder: &TestFolder) -> Daemon {
         downloads: crate::connections::Downloads::default(),
         lanes: crate::connections::Lanes::default(),
         sessions: Sessions::new(Arc::default()),
+        hosts: ConnectedHosts::load(
+            &folder.0,
+            folder.0.clone(),
+            "s",
+            "h",
+            machine_keys.clone(),
+            Arc::default(),
+        ),
+        machines: KnownMachines::new(
+            machine_keys,
+            MachineFile::new(&folder.0),
+            Some(Default::default()),
+        ),
         listen: String::new(),
         stopping: Stopping::new(),
         pairing: Pairing {
@@ -153,6 +171,7 @@ impl Client {
                     return answered["payload"].clone();
                 }
                 Outgoing::Text(_)
+                | Outgoing::Passed(..)
                 | Outgoing::Page(_)
                 | Outgoing::Frame(_)
                 | Outgoing::Bytes(..) => {

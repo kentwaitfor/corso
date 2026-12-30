@@ -36,7 +36,7 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `browser` | [The program that runs Chromium](browser/README.md) for the browser pane on Mac and Linux. So far only the Linux app uses it |
 | `tools/protocol-gen` | Generates those types from Paseo's published package, and compares the two |
 | `parity` | Recorded sessions of the original Paseo 0.22.4 daemon, and the tool that compares another daemon with them |
-| `docs` | The [plan](docs/port-plan.md), [test design](docs/test-design.md), [scope](docs/scope/README.md), [process contract](docs/process-contract.md), [trial findings](docs/findings.md) and [checks](docs/checks.md) |
+| `docs` | The [plan](docs/port-plan.md), [test design](docs/test-design.md), [scope](docs/scope/README.md), [process contract](docs/process-contract.md), [trial findings](docs/findings.md), [map of Paseo's code](docs/upstream/README.md) and [checks](docs/checks.md) |
 
 The port matches Paseo 0.22.4 and speaks its protocol, so that either half can be tested against the original.
 The targets are macOS on Apple silicon, Linux on arm64 and x86-64, iOS, and the web.
@@ -59,6 +59,14 @@ To run Claude agents from the source, install the daemon's helper first, which r
 
 ```sh
 npm ci --prefix crates/paseo-daemon/claude-helper
+```
+
+Then build the daemon and start it in the background. It keeps its data in `~/.paseo-rs` and listens on
+`127.0.0.1:6869`:
+
+```sh
+cargo build --release -p paseo-daemon
+target/release/paseo-daemon start     # also: status, restart, stop
 ```
 
 No check calls a paid model or touches your own `~/.paseo`.

@@ -2,8 +2,8 @@
 
 use paseo_protocol::{
     ActivityLogMessage, ActivityLogPayload, ActivityLogPayloadType, DaemonClientsChanged,
-    DaemonClientsChangedPayload, DaemonFrame, DaemonSessionSummary,
-    SessionEventSubscription as Event, SessionOutboundMessage,
+    DaemonClientsChangedPayload, DaemonFrame, DaemonSessionSummary, HostsChanged,
+    HostsChangedPayload, SessionEventSubscription as Event, SessionOutboundMessage,
 };
 use uuid::Uuid;
 
@@ -58,6 +58,29 @@ impl Outbox {
             session(SessionOutboundMessage::DaemonClientsChanged(Box::new(
                 changed,
             )))
+        };
+        wanted.into_iter().map(message).collect()
+    }
+
+    pub fn follow_hosts(&self, subscription: String) {
+        self.wanted().hosts.push(subscription);
+    }
+
+    pub(super) fn host_list(&self, daemon: &Daemon) -> Vec<DaemonFrame> {
+        let wanted = self.wanted().hosts.clone();
+        // A file that cannot be read stays so, and then nobody could follow it.
+        let Some(directory) = daemon.hosts.directory().ok().filter(|_| !wanted.is_empty()) else {
+            return vec![];
+        };
+        let message = |subscription_id| {
+            let changed = HostsChanged {
+                r#type: Default::default(),
+                payload: HostsChangedPayload {
+                    subscription_id,
+                    directory: directory.clone(),
+                },
+            };
+            session(SessionOutboundMessage::HostsChanged(Box::new(changed)))
         };
         wanted.into_iter().map(message).collect()
     }

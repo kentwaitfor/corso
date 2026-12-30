@@ -12,6 +12,7 @@ use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use paseo_protocol::WSHelloMessageCapabilities;
 
+use super::hosts;
 use super::pieces::Pieces;
 
 /// The largest message, in either direction.
@@ -28,7 +29,7 @@ const LONG_WORK: usize = 256 * 1024;
 /// Nearly as small as level 6, in less than half the time.
 const LEVEL: Compression = Compression::new(4);
 
-const CODEC: &str = "deflate-raw";
+pub const CODEC: &str = "deflate-raw";
 
 const MARK: u8 = 0x31;
 const VERSION: u8 = 1;
@@ -62,6 +63,22 @@ impl Wire {
         }
     }
 
+    /// The same for a daemon on the other side, which says it in its own words.
+    pub fn of_daemon(chunks: bool, compressed: bool) -> Self {
+        Self {
+            chunks,
+            compressed,
+            over_relay: false,
+        }
+    }
+
+    pub fn uncompressed(self) -> Self {
+        Self {
+            compressed: false,
+            ..self
+        }
+    }
+
     pub fn over_relay(self) -> Self {
         Self {
             over_relay: true,
@@ -77,7 +94,7 @@ impl Wire {
             _ => return Ok(Parcel::whole(message)),
         };
         let frame = if self.over_relay { RELAY_FRAME } else { FRAME };
-        if self.compressed && bytes.len() >= WORTHWHILE {
+        if self.compressed && bytes.len() >= WORTHWHILE && !hosts::is_compressed(&bytes) {
             let small = apart(bytes.clone(), |bytes| compress(&bytes)).await;
             let small = small.map_err(axum::Error::new)?;
             if small.len() + HEADER < bytes.len() {
@@ -241,6 +258,16 @@ fn frames(mut bytes: impl Read, kind: u8, flags: u8) -> impl Iterator<Item = io:
         frame[HEADER - 1] |= std::mem::take(&mut place);
         Some(Ok(frame))
     })
+}
+
+/// Whether a frame from here is compressed.
+pub fn is_compressed(frame: &[u8]) -> bool {
+    matches!(frame, [MARK, VERSION, _, flags, ..] if flags & COMPRESSED != 0)
+}
+
+/// Whether more frames of the same message follow this one.
+pub fn is_unfinished(frame: &[u8]) -> bool {
+    matches!(frame, [MARK, VERSION, _, flags, ..] if flags & END == 0)
 }
 
 /// Puts the client's messages together again.

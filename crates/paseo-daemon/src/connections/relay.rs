@@ -141,6 +141,7 @@ impl Service for Door {
                 address: None,
                 over_relay: true,
                 user_agent: None,
+                via: None,
             };
             let cut = CutOff::new(&daemon, Peer::Network);
             let served = serve(&daemon, socket, origin, None, cut, stopping).await;

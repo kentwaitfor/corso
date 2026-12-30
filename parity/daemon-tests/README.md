@@ -47,6 +47,8 @@ relay for each daemon, and all other daemons have it off.
 - A home folder, a data folder and a port of its own, all temporary. Your own Paseo is not touched.
 - A `PATH` with stand-ins for the provider programs in front of the system's folders. Your own `codex` and `claude` are
   hidden, so no test can use a sign-in or a paid model. A provider without a stand-in is not installed for the daemon.
+- Proxy settings that lead to a closed port, in `support/closed-network.ts`. A real `codex`, `opencode` or `claude` of a test
+  uses them, so it reaches only this machine.
 
 | Provider | Program | Replies |
 | --- | --- | --- |
@@ -91,6 +93,22 @@ network and files stay as they are, and the daemon does not run as root.
 
 With `timelinePlugin`, the daemon gets the plugin in `stand-ins/timeline-plugin`. It is a provider that puts any entry in
 a timeline.
+
+## Made-up actions
+
+`crates/paseo-daemon/tests/random.rs` makes up series of actions, such as creating an agent, switching a branch or restarting
+the daemon. `random/play.ts` plays each one on Paseo and on the Rust daemon, with the stand-ins above, and compares what a
+client can read after every action. When the two differ, the test looks for the shortest series that still shows it.
+Some actions don't wait for the one before them to end. Two clients are connected, and what they hear is compared too.
+
+```sh
+cargo test -p paseo-daemon --test random -- --ignored --nocapture                              # as in the checks
+DAEMON_RANDOM_SEED=2 DAEMON_RANDOM_CASES=200 cargo test -p paseo-daemon --test random -- --ignored --nocapture
+```
+
+A failure prints its series as a line of JSON. Give that line to `PARITY_DAEMON=<program> node random/play.ts` to play it
+again. With `PARITY_ITSELF=1`, Paseo is compared with itself, which shows whether a difference is only chance.
+`random/masks.ts` says what does not count, such as ids and times.
 
 ## Rules for moving a test
 
