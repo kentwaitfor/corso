@@ -1,4 +1,4 @@
-// Plays series of actions on Paseo and on the daemon in PARITY_DAEMON. crates/paseo-daemon/tests/random.rs makes them up
+// Plays series of actions on Paseo and on the daemon in PARITY_DAEMON. crates/corso-daemon/tests/random.rs makes them up
 // and writes each one as a line of JSON. The answer is a line too: what was different after which action, or null.
 import "../support/own-environment.ts";
 import { createInterface } from "node:readline";

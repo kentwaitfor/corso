@@ -1,5 +1,5 @@
 // Searches in the archives of random hosts with the original's own search, and writes down what it lists and what it asks
-// the hosts. The Rust client has to do the same: see paseo-archive/tests/search.rs.
+// the hosts. The Rust client has to do the same: see corso-archive/tests/search.rs.
 //
 //   node record-archive.mjs <Paseo's source, at the version of the port> <file> [--stories 120] [--seed 1]
 

@@ -1,6 +1,6 @@
 // Watches random folders in the original app, runs Git actions there, and lets the connection come and
 // go. Writes down what the app asked for and what it then knew. The Rust client has to do the same: see
-// paseo-client/tests/connection/checkouts.rs.
+// corso-client/tests/connection/checkouts.rs.
 //
 //   node record-checkouts.mjs <Paseo's source, at the version of the port> <file> --cache <folder>
 //     [--stories 100] [--seed 1]

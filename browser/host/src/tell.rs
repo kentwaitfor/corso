@@ -3,7 +3,7 @@
 use std::io;
 
 use cef::CefString;
-use paseo_browser_link::{Ask, PageId, PageTell, Tell, send};
+use corso_browser_link::{Ask, PageId, PageTell, Tell, send};
 
 use crate::post;
 

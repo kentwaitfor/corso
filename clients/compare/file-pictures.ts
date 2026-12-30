@@ -1,5 +1,5 @@
 // Takes pictures of files that are open in Paseo's web app, and keeps the files that are in them.
-// `paseo-files-view/examples/file-pictures.rs` draws the same in the port.
+// `corso-files-view/examples/file-pictures.rs` draws the same in the port.
 //
 //   node file-pictures.ts <folder> [pattern of names]
 

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { owner, type Tools } from "../../support/agent-tools.ts";
+import { DaemonClient } from "../../support/daemon-client.ts";
 import { createDaemonTestContext, type DaemonTestContext } from "../../support/daemon-test-context.ts";
 
 const URL = "https://github.com/team/app/pull/7";
@@ -24,10 +25,10 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-async function start(more: object = {}): Promise<void> {
+async function start(): Promise<void> {
   ctx = await createDaemonTestContext({ gh: true, paseoHomeRoot: home, workDir: path.join(home, "work") });
   ctx.daemon.gh.answer({ to: "api --hostname github.com --silent user" });
-  say(more);
+  say({});
 }
 
 const page = (...nodes: object[]) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
@@ -148,8 +149,10 @@ test("a watch outlives the daemon until the user stops it or archives the agent"
   say({ ...checks("SUCCESS", "SUCCESS"), headRefOid: "def" });
   await vi.waitFor(() => expect(looks()).toHaveLength(2), NEWS);
   expect(news()).toEqual([]);
-  await ctx.cleanup();
-  await start({ ...checks("SUCCESS", "SUCCESS"), headRefOid: "def" });
+  await ctx.daemon.restart();
+  await ctx.client.close();
+  ctx.client = new DaemonClient({ url: ctx.daemon.url });
+  await ctx.client.connect();
   await expect.poll(news, NEWS).toHaveLength(2);
   for (const text of news()) expect(text).toContain("Checks passed on def.");
 

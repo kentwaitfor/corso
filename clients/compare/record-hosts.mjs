@@ -1,8 +1,8 @@
 // Writes down what the original app's form for a direct connection makes of random typing and
-// pasting, for the tests of paseo-hosts. The form is in no package, so this needs a clone of
+// pasting, for the tests of corso-hosts. The form is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-hosts.mjs <clone> [--stories 400] [--seed 1] > ../paseo-hosts/tests/original-forms.jsonl
+//   node record-hosts.mjs <clone> [--stories 400] [--seed 1] > ../corso-hosts/tests/original-forms.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";

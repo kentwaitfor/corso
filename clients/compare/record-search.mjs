@@ -4,7 +4,7 @@
 //   node record-search.mjs <file> [--stories 60] [--seed 1]
 //
 // The Rust side reads it with
-//   PASEO_SEARCH=<file> cargo test -p paseo-terminal --test search -- --ignored
+//   PASEO_SEARCH=<file> cargo test -p corso-terminal --test search -- --ignored
 //
 // A few in a thousand differ: before it searches again, marks can be some rows off after a program
 // used the full screen, and the view after a program erased a small history and filled it at once.

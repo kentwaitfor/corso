@@ -1,11 +1,11 @@
 // Writes down which paths the terminals of the original app find in random output, for the tests of
-// paseo-terminal. That code is in no package, so this needs a clone of https://github.com/getpaseo/paseo at the tag
+// corso-terminal. That code is in no package, so this needs a clone of https://github.com/getpaseo/paseo at the tag
 // v0.22.4, and `npm ci` in parity. No window opens.
 //
 //   node record-paths.mjs <clone> <file> [--stories 60] [--seed 1]
 //
 // The Rust side reads it with
-//   PASEO_PATHS=<file> cargo test -p paseo-terminal --test paths -- --ignored
+//   PASEO_PATHS=<file> cargo test -p corso-terminal --test paths -- --ignored
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";

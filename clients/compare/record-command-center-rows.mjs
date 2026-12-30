@@ -1,5 +1,5 @@
 // Gives random hosts, with their workspaces, agents and archives, to the original's own command center, and writes down
-// which rows it makes of them. The Rust client has to make the same: see paseo-command-center-contents/tests/rows.rs.
+// which rows it makes of them. The Rust client has to make the same: see corso-command-center-contents/tests/rows.rs.
 //
 //   node record-command-center-rows.mjs <Paseo's source, at the version of the port> <file> [--worlds 60] [--seed 1]
 

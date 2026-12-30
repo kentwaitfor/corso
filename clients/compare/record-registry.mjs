@@ -1,8 +1,8 @@
 // Writes down how the original app reads, extends and writes back random lists of kept hosts, for the
-// tests of paseo-hosts. That code is in no package, so this needs a clone of
+// tests of corso-hosts. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-registry.mjs <clone> [--stories 300] [--seed 1] > ../paseo-hosts/tests/original-registry.jsonl
+//   node record-registry.mjs <clone> [--stories 300] [--seed 1] > ../corso-hosts/tests/original-registry.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";

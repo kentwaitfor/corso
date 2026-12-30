@@ -5,7 +5,7 @@
 //   node scripts/upstream-map.mjs                      check the map
 //   node scripts/upstream-map.mjs look-up <paths>      name the part of these files of Paseo, and our folders for it
 //   ... | node scripts/upstream-map.mjs look-up        the same for one path on each line
-//   ... | node scripts/upstream-map.mjs list           make paseo-files.txt from the names of all of Paseo's files
+//   ... | node scripts/upstream-map.mjs list           make corso-files.txt from the names of all of Paseo's files
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

@@ -1,6 +1,6 @@
 // Plays random stories to the part of the original app that keeps projects, workspaces and agents,
 // and writes down what it asked for and what it then knew. The Rust client has to do the same: see
-// paseo-client/tests/connection/directory.rs.
+// corso-client/tests/connection/directory.rs.
 //
 //   node record-directory.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 //

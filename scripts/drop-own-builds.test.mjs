@@ -16,17 +16,17 @@ test("only the libraries of others stay, for each system", (t) => {
     "wasm32-unknown-unknown/debug/build/serde/2a/out/libserde.rmeta",
   ];
   const dropped = [
-    "debug/build/paseo-ui/3b/out/libpaseo_ui.rlib",
+    "debug/build/corso-ui/3b/out/libpaseo_ui.rlib",
     "debug/incremental/paseo_ui-1/s-1/query-cache.bin",
-    "debug/paseo-app",
+    "debug/corso-app",
     "debug/examples/look",
-    "wasm32-unknown-unknown/debug/build/paseo-ui/4c/out/libpaseo_ui.rmeta",
+    "wasm32-unknown-unknown/debug/build/corso-ui/4c/out/libpaseo_ui.rmeta",
     "tmp/a-test/file",
   ];
   for (const file of [...kept, ...dropped]) {
     mkdirSync(path.join(target, path.dirname(file)), { recursive: true });
     writeFileSync(path.join(target, file), "");
   }
-  dropOwn(target, new Set(["paseo-ui", "paseo-app"]));
+  dropOwn(target, new Set(["corso-ui", "corso-app"]));
   assert.deepEqual([...kept, ...dropped].filter((file) => existsSync(path.join(target, file))), kept);
 });

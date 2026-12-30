@@ -1,0 +1,16 @@
+[package]
+name = "corso-changes"
+description = "What changed in a workspace, as the daemon tells it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corso-client = { path = "../corso-client" }
+corso-content = { path = "../corso-content" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"

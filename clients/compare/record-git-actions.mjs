@@ -1,5 +1,5 @@
 // Asks the original app which Git actions it offers in random repositories, and writes down what it says. The Rust
-// client has to say the same: see paseo-git-actions/tests/offered.rs.
+// client has to say the same: see corso-git-actions/tests/offered.rs.
 //
 //   node record-git-actions.mjs <Paseo's source, at the version of the port> <file> [--stories 400] [--seed 1]
 

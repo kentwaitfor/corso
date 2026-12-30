@@ -24,12 +24,16 @@ opt-level = 3
 [profile.dev.package."*"]
 opt-level = 1
 
-# These take part in it. The daemon also uses the general code of the libraries as `paseo-relay` compiled it.
-[profile.dev.package.paseo-relay]
+# These take part in it. The daemon also uses the general code of the libraries as `corso-relay` compiled it.
+[profile.dev.package.corso-relay]
 opt-level = 1
 
-[profile.dev.package.paseo-screen]
+[profile.dev.package.corso-screen]
 opt-level = 1
 
-[profile.dev.package.paseo-terminals]
+[profile.dev.package.corso-terminals]
+opt-level = 1
+
+# Passes on what plugins stream. Paseo has a test of how fast that has to be.
+[profile.dev.package.corso-plugins]
 opt-level = 1
