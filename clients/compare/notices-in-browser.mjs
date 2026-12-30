@@ -97,7 +97,7 @@ const server = createServer((request, response) => {
   response.end(file ? readFileSync(path.join(folder, request.url)) : "<!doctype html>");
 });
 try {
-  run("cargo", "build", "--locked", "-p", "paseo-system-notifications", "--example", "notices-in-browser", "--target", WEB);
+  run("cargo", "build", "--locked", "-p", "corso-system-notifications", "--example", "notices-in-browser", "--target", WEB);
   const targets = path.resolve(process.env.CARGO_TARGET_DIR ?? path.join(clients, "target"));
   const program = path.join(targets, WEB, "debug/examples/notices-in-browser.wasm");
   run("wasm-bindgen", "--target", "web", "--no-typescript", "--out-name", "notices", "--out-dir", folder, program);

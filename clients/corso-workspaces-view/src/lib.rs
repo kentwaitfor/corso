@@ -1,0 +1,52 @@
+//! Draws the list of workspaces in the sidebar, and what is above the chats of an open one.
+//!
+//! `corso-workspaces` decides what there is to see. This draws it, and says with events such as
+//! [`ListEvent`] what the user wants. It does not know the connection to the daemons.
+
+mod adding;
+mod ago;
+mod callout;
+mod card;
+mod display;
+mod empty;
+mod explorer;
+mod group;
+mod header;
+mod importing;
+mod labels;
+mod lifted;
+mod mark;
+mod menu;
+mod meta;
+mod moving;
+pub mod names;
+pub mod new_workspace;
+mod picture;
+mod recent;
+mod renaming;
+mod row;
+mod scripts;
+mod section;
+mod setup_panel;
+mod sizes;
+mod switcher;
+mod tabs;
+mod track;
+mod view;
+
+pub use adding::{AddProject, AddProjectEvent, Asks};
+pub use ago::{ago, until};
+pub use callout::{Callout, callout, subtitle};
+pub use display::Display;
+pub use explorer::{Chosen, ExplorerRow, RequestTitle};
+pub use header::{HeaderEvent, HeaderView};
+pub use importing::{ImportSession, ImportSessionEvent};
+pub use labels::{ManageLabels, ManageLabelsEvent};
+pub use picture::Picture;
+pub use recent::{Held, RecentEvent, RecentView};
+pub use scripts::{Scripts, ScriptsEvent, ScriptsView};
+pub use setup_panel::{Observed, SetupEvent, SetupPanel};
+pub use switcher::SwitcherView;
+pub use tabs::{NewTab, NewTabs, REOPEN_CLOSED, TabsEvent, TabsView, TerminalProfile};
+pub use track::{Background, Starter, Track, TrackEvent, TrackRow, TrackView};
+pub use view::{ListEvent, ListView};

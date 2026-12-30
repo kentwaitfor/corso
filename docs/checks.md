@@ -24,6 +24,20 @@ On a machine with eight or more cores, the checks of the daemon, the clients and
 
 It needs Node 22.18 or later and Rust. `git fetch origin main` first, so that it compares with the current `main`.
 
+## Side by side on GitHub
+
+A run for a pull request, the queue or `main` has three steps. `plan` searches the text for private details, looks for an
+earlier run on the same files and shares the checks out. Then each group of checks gets a machine of its own, all at the
+same time. Last, `pr-ok` passes only if `plan` and every machine passed. `main` requires `pr-ok` and no other name, so
+groups can change without a change to the repository's rules.
+
+`job` in `CHECKS_IN_ORDER` names the group. A check without one runs on the machine named `others`, so none can be
+forgotten. Give a check that builds or takes over a minute a group. Checks that use the same build belong together.
+The tests of the clients are the exception: linking their many programs takes so long that three checks share them by the
+name of the test file.
+`node scripts/check.mjs --jobs` shows the groups for your changes. The nightly run keeps the checks on one machine,
+because it fills the build caches.
+
 ## How it decides
 
 - `CHECKS_IN_ORDER` in `scripts/check.mjs` says which files call for which check. **Add new checks there**, not
@@ -34,13 +48,18 @@ It needs Node 22.18 or later and Rust. `git fetch origin main` first, so that it
   common kinds of keys. It searches the files, the new commits and, on GitHub, the pull request's title and
   description. There it also refuses "Requested by" lines and credits to an AI assistant. If it finds a
   made-up test value, change the value so that it is plainly fake.
-- The clients in `clients` have a lock file and checks of their own. A change to `crates/paseo-protocol` or
-  `crates/paseo-screen` runs both theirs and the daemon's. `client-lint` also builds them for the browser if Rust's `wasm32-unknown-unknown` target is
+- The clients in `clients` have a lock file and checks of their own. A change to `crates/corso-protocol` or
+  `crates/corso-screen` runs both theirs and the daemon's. `client-lint` also builds them for the browser if Rust's `wasm32-unknown-unknown` target is
   installed. On GitHub's Linux machines it installs the libraries that GPUI needs, `libfontconfig-dev`,
   `libxkbcommon-dev` and `libxkbcommon-x11-dev`. `client-original` compares the clients with the original client and daemon.
+- `plugin-host` installs the Node program for plugins and runs plugins in it, on Paseo's own code.
+- `daemon-random` plays the same made-up actions on the original daemon and on ours, and compares what a client can read.
+  It always makes up the same 24 series. For a longer run by hand, see [the daemon tests](../parity/daemon-tests/README.md).
 - The program that runs Chromium, in `browser`, has a lock file and checks too. `browser-lint` needs none of Chromium's
   files. `browser-test` downloads up to 320 MB and starts Chromium, so it runs only at night and when `--only` names it.
   [browser/README.md](../browser/README.md) says what your machine needs for it.
+- `upstream-map` always runs. It fails if a file here has no place in [the map of Paseo's code and ours](upstream/README.md),
+  and says which line to add.
 - `decisions` checks the form of [the decision records](adr/README.md): the name, the status, the headings and the links.
 - The comparison tool's own tests run on Linux only, because they read both systems' recordings anyway.
 
@@ -71,12 +90,18 @@ artifact named `passed-<tree ID>` for 30 days, and later runs look for it. Only
 artifacts from this repository's own branches count, because a pull request from a fork can change the workflow
 and save anything under that name.
 
-## The build cache
+## The build caches
 
-GitHub keeps what was built of the daemon and the clients, so that a run compiles only what changed. Only runs on `main`
-save it, mostly the nightly one, under a name made from the lock files. Until then a run uses the newest one there is. After
-a change to the cached folders no older cache fits, so start the nightly run by hand. Restoring and saving have to name
-the same folders: `.github/actions/setup`, `checks.yml` and `nightly.yml`.
+GitHub keeps the compiled libraries of others for the daemon and for the clients, and the packages of npm, in a cache each. A
+run loads only those that its checks can use, as `caches` in `CHECKS_IN_ORDER` says. Our own crates are left out, because
+Cargo compiles them again after every checkout. Together the caches have to stay well below the 10 GB that GitHub
+gives for free. Above that it deletes some.
+
+Only the nightly run saves them, also after a failed check, under names made from the lock files, and only if there is
+none yet with that name. It starts without them, so that nothing old collects in them. Other runs use the newest there
+is, and compile what is missing.
+After a change to the cached folders no older cache fits, so start the nightly run by hand. Restoring and saving have to
+name the same folders: `.github/actions/setup` and `nightly.yml`.
 
 ## Pull requests from forks
 

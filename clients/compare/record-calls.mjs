@@ -1,5 +1,5 @@
 // Gives random tool calls to the parts of the original app that show them, and writes down what they say. The Rust
-// client has to say the same: see paseo-chat/tests/calls.rs.
+// client has to say the same: see corso-chat/tests/calls.rs.
 //
 //   node record-calls.mjs <Paseo's source, at the version of the port> <file> [--calls 300] [--seed 1]
 

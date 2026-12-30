@@ -17,6 +17,8 @@ export interface Look {
   size: { width: number; height: number };
   /** Gets every request of the app, and can answer it in place of the daemon with the type and the payload. */
   answer?: (request: any) => [type: string, payload: object] | undefined;
+  /** The settings of the app that are not as usual. */
+  settings?: Record<string, unknown>;
 }
 
 /** What a tool call read, wrote or changed, as Paseo tells its clients. */
@@ -68,7 +70,7 @@ export async function withChats(
   const browser = await openBrowser();
   try {
     // What the texts show.
-    cpSync(path.join(import.meta.dirname, "../paseo-ui/tests/pictures"), world.repo, { recursive: true });
+    cpSync(path.join(import.meta.dirname, "../corso-ui/tests/pictures"), world.repo, { recursive: true });
     fill(world.repo);
     const command = [process.execPath, path.join(import.meta.dirname, "calling-agent.cjs")];
     const calling = { extends: "acp", label: "Calling", command };
@@ -114,9 +116,13 @@ export async function withChats(
       await context.addInitScript(prepare, { endpoint: `127.0.0.1:${world.daemon.port}`, theme, fonts: FONTS });
       return context;
     };
-    await use(async (name, { theme, size, answer }) => {
+    await use(async (name, { theme, size, answer, settings = {} }) => {
       const context = await contextFor(theme);
       const page = await context.newPage();
+      await page.addInitScript((own: object) => {
+        const key = "@paseo:app-settings";
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), ...own }));
+      }, settings);
       const text = texts[name]!;
       if (typeof text !== "string" && text.type === "write") {
         await page.routeWebSocket(/./, (socket: any) => {
@@ -160,7 +166,7 @@ function answerSome(socket: any, answer: NonNullable<Look["answer"]>) {
   });
 }
 
-/** Fonts that every computer of this kind has. The examples of paseo-ui use the same. */
+/** Fonts that every computer of this kind has. The examples of corso-ui use the same. */
 export const FONTS = process.platform === "darwin" ? { ui: "system-ui", mono: "Menlo" } : { ui: "Liberation Sans", mono: "Liberation Mono" };
 
 /** Runs in the page before the app. */

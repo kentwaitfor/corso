@@ -1,12 +1,12 @@
-// From Paseo 0.22.4, packages/cli/src/commands/daemon/lifecycle.e2e.test.ts. Only the setup was changed: the command line
-// program is the published one, and starts the daemon under test. A worker of the Rust daemon becomes slow in another
-// way than one in Node, and the Rust daemon stands in for an old supervisor by taking its owner endpoint out of the lock
-// file. The published program keeps `connectToDaemon` to itself, so the test calls what refuses in it. The case for Windows
-// only is left out.
+// From Paseo 0.22.4, packages/cli/src/commands/daemon/lifecycle.e2e.test.ts. Only the setup was changed: no other test
+// gets the ports of these. The command line program is the published one, and starts the daemon under test. A worker of
+// the Rust daemon becomes slow in another way than one in Node, and the Rust daemon stands in for an old supervisor by
+// taking its owner endpoint out of the lock file. The published program keeps `connectToDaemon` to itself, so the test
+// calls what refuses in it. The case for Windows only is left out. With the Rust daemon, everything runs twice: with
+// Paseo's commands, and with its own `start`, `stop`, `restart` and `status` in their place.
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,8 +14,10 @@ import { hashDaemonPassword } from "@getpaseo/server/auth";
 import { startDaemonInstance, readDaemonInstance } from "@getpaseo/server/daemon-control";
 import { type DaemonInstance, waitForDaemonReady } from "@getpaseo/server/daemon-files";
 import { describe, expect, test } from "vitest";
+import { freePort } from "../../../src/daemon.ts";
 import { PASEO } from "../../support/cli.ts";
 import { daemonUnderTest } from "../../support/daemon-program.ts";
+import { localCommand } from "../../support/own-commands.ts";
 import { becomeSlow } from "../../support/slow-worker.ts";
 
 const packages = path.join(import.meta.dirname, "../../../node_modules/@getpaseo");
@@ -23,31 +25,6 @@ const packages = path.join(import.meta.dirname, "../../../node_modules/@getpaseo
 /** The part of the command line program's function that checks the supervisor. The published one keeps it to itself. */
 const connectToDaemon = ({ target, instance, timeout }: { target: { kind: "instance"; home: string }; instance: DaemonInstance; timeout: number }) =>
   waitForDaemonReady(target.home, { timeoutMs: timeout, instance });
-
-// Reserved ports come from below every OS's ephemeral range (Linux starts at
-// 32768, macOS and Windows at 49152). A port from port 0 is ephemeral, and the
-// OS may give it to another process between the reservation and the daemon's
-// listen. A port from this range is never handed out that way.
-const reservedPorts = { first: 20_000, count: 12_000 };
-const claimedPorts = new Set<number>();
-
-async function port() {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const value = reservedPorts.first + Math.floor(Math.random() * reservedPorts.count);
-    if (claimedPorts.has(value)) continue;
-    claimedPorts.add(value);
-    if (await isFree(value)) return value;
-  }
-  throw new Error("No free test port");
-}
-
-function isFree(value: number) {
-  return new Promise<boolean>((resolve) => {
-    const server = net.createServer();
-    server.once("error", () => resolve(false));
-    server.listen(value, "127.0.0.1", () => server.close(() => resolve(true)));
-  });
-}
 
 // Vitest's global `expect.poll` loses track of the active test inside `describe.concurrent`.
 async function pollUntil<T>(
@@ -79,19 +56,21 @@ async function pollUntil<T>(
 // process to take a reserved one. Use it when the test needs no fixed port.
 const ownPort = "127.0.0.1:0";
 
-async function fixture() {
+async function newFixture(own: boolean) {
   const root = await mkdtemp(path.join(tmpdir(), "paseo lifecycle "));
   const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PASEO_"))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PASEO|CORSO)_/.test(key))),
     HOME: root,
     USERPROFILE: root,
   };
   const homes = [path.join(root, "a"), path.join(root, "b")];
   const owned = new Map<string, { pid: number; startedAt: string }>();
   async function run(args: string[], overrides: NodeJS.ProcessEnv = {}) {
-    const child = spawn(process.execPath, [...PASEO, ...args], {
+    const all = { ...env, ...overrides };
+    const program = localCommand(args, all, own);
+    const child = spawn(program.command, program.args, {
       cwd: root,
-      env: { ...env, ...overrides },
+      env: all,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "",
@@ -182,13 +161,17 @@ async function dropOwnerEndpoint(home: string) {
   await writeFile(file, JSON.stringify(lock));
 }
 
-describe.concurrent("daemon lifecycle", () => {
+const commands = process.env.PARITY_DAEMON ? [["Paseo's commands", false] as const, ["its own commands", true] as const] : [["Paseo's commands", false] as const];
+
+describe.concurrent.each(commands)("daemon lifecycle with %s", (_, own) => {
+  const fixture = () => newFixture(own);
+
   test("managed two-home restart retains its supervisor and never routes ordinary commands or stop to the other home", async () => {
     const f = await fixture();
     const [a, b] = f.homes as [string, string];
-    const portA = await port(),
-      portB = await port(),
-      movedPort = await port();
+    const portA = await freePort(),
+      portB = await freePort(),
+      movedPort = await freePort();
     try {
       await f.configure(a, `127.0.0.1:${portA}`);
       await f.configure(b, `127.0.0.1:${portB}`);
@@ -304,8 +287,8 @@ describe.concurrent("daemon lifecycle", () => {
   test("an occupied initial or replacement address fails without false readiness or killing its owner", async () => {
     const f = await fixture();
     const [a, b] = f.homes as [string, string];
-    const portA = await port(),
-      portB = await port();
+    const portA = await freePort(),
+      portB = await freePort();
     try {
       await f.configure(a, `127.0.0.1:${portA}`);
       await f.configure(b, `127.0.0.1:${portA}`);
@@ -331,7 +314,7 @@ describe.concurrent("daemon lifecycle", () => {
     const f = await fixture();
     const home = f.homes[0]!;
     try {
-      await f.configure(home, `127.0.0.1:${await port()}`);
+      await f.configure(home, `127.0.0.1:${await freePort()}`);
       const slow = await becomeSlow(home, 5000);
       const launch = await f.run(["--json", "start", "--home", home, "--timeout", "1"], slow);
       expect(launch.code).toBe(1);
@@ -361,8 +344,8 @@ describe.concurrent("daemon lifecycle", () => {
     const f = await fixture();
     const home = f.homes[0]!;
     const program = supervisor();
-    const filePort = await port(),
-      launchPort = await port();
+    const filePort = await freePort(),
+      launchPort = await freePort();
     try {
       await f.configure(home, `127.0.0.1:${filePort}`);
       const launch = await startDaemonInstance({
@@ -472,8 +455,8 @@ runSupervisor({
       const f = await fixture();
       const [a, b] = f.homes as [string, string];
       try {
-        await f.configure(a, `127.0.0.1:${await port()}`);
-        await f.configure(b, `127.0.0.1:${await port()}`);
+        await f.configure(a, `127.0.0.1:${await freePort()}`);
+        await f.configure(b, `127.0.0.1:${await freePort()}`);
         await writeFile(path.join(b, "server-id"), "saved-b");
         await f.ok(["start", "--home", a, "--timeout", "30"]);
         await f.ok(["start", "--home", b, "--timeout", "30"], { PASEO_SERVER_ID: "live-b" });
@@ -502,11 +485,13 @@ runSupervisor({
       const home = f.homes[0]!;
       let child: ReturnType<typeof spawn> | undefined;
       try {
-        await f.configure(home, `127.0.0.1:${await port()}`);
+        await f.configure(home, `127.0.0.1:${await freePort()}`);
         const slow = await becomeSlow(home, 30000);
-        child = spawn(process.execPath, [...PASEO, ...launchArgs, "--home", home], {
+        const env = { ...f.env, ...slow };
+        const program = localCommand([...launchArgs, "--home", home], env, own);
+        child = spawn(program.command, program.args, {
           cwd: f.root,
-          env: { ...f.env, ...slow },
+          env,
           stdio: "ignore",
         });
         const exited = new Promise((resolve) => child!.once("exit", resolve));
@@ -561,7 +546,7 @@ runSupervisor({
       const f = await fixture();
       const home = f.homes[0]!;
       try {
-        await f.configure(home, `127.0.0.1:${await port()}`);
+        await f.configure(home, `127.0.0.1:${await freePort()}`);
         const provider = path.join(f.root, "slow-provider");
         await writeFile(
           provider,
@@ -589,7 +574,7 @@ runSupervisor({
   test("IPv6 publication supports home-selected query and worker restart", async () => {
     const f = await fixture();
     const home = f.homes[0]!;
-    const endpoint = `[::1]:${await port()}`;
+    const endpoint = `[::1]:${await freePort()}`;
     try {
       await f.configure(home, endpoint);
       const launch = await f.ok(["start", "--home", home, "--timeout", "30"]);
@@ -668,7 +653,7 @@ runSupervisor({
     const f = await fixture();
     const home = f.homes[0]!;
     try {
-      await f.configure(home, `127.0.0.1:${await port()}`);
+      await f.configure(home, `127.0.0.1:${await freePort()}`);
       await f.ok(["start", "--home", home]);
       const captured = (await readDaemonInstance(home))!;
       await f.ok(["daemon", "stop", "--home", home]);
@@ -686,9 +671,9 @@ runSupervisor({
   test("foreground deployment retains environment until its owner ends the launch; endpoint stop reports acknowledgment", async () => {
     const f = await fixture();
     const home = f.homes[0]!;
-    const fileEndpoint = `127.0.0.1:${await port()}`,
-      deploymentEndpoint = `127.0.0.1:${await port()}`,
-      changedEndpoint = `127.0.0.1:${await port()}`;
+    const fileEndpoint = `127.0.0.1:${await freePort()}`,
+      deploymentEndpoint = `127.0.0.1:${await freePort()}`,
+      changedEndpoint = `127.0.0.1:${await freePort()}`;
     let deployment: ReturnType<typeof spawn> | undefined;
     try {
       await f.configure(home, fileEndpoint);
@@ -741,19 +726,17 @@ runSupervisor({
     const home = f.homes[0]!;
     let starter: ReturnType<typeof spawn> | undefined;
     try {
-      await f.configure(home, `127.0.0.1:${await port()}`);
+      await f.configure(home, `127.0.0.1:${await freePort()}`);
       const configPath = path.join(home, "config.json");
       const saved = await readFile(configPath, "utf8");
       const slow = await becomeSlow(home, 30000);
-      starter = spawn(
-        process.execPath,
-        [...PASEO, "--json", "start", "--home", home, "--timeout", "2"],
-        {
-          cwd: f.root,
-          env: { ...f.env, ...slow },
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
+      const env = { ...f.env, ...slow };
+      const program = localCommand(["--json", "start", "--home", home, "--timeout", "2"], env, own);
+      starter = spawn(program.command, program.args, {
+        cwd: f.root,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       let errors = "";
       starter.stderr!.on("data", (data) => {
         errors += data;
@@ -803,7 +786,7 @@ runSupervisor({
     const f = await fixture();
     const home = f.homes[0]!;
     try {
-      await f.configure(home, `127.0.0.1:${await port()}`);
+      await f.configure(home, `127.0.0.1:${await freePort()}`);
       await f.ok(["daemon", "config", "set", "daemon.mcp.enabled", "false", "--home", home]);
       for (const flags of [[], ["--no-mcp"]]) {
         const onboard = await f.run(["onboard", "--home", home, "--voice", "disable", ...flags]);

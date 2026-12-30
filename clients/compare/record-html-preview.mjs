@@ -1,5 +1,5 @@
 // Asks the original app what it makes of HTML files before it shows them, and which addresses their pages may go to. The
-// Rust client has to do the same: see paseo-html-preview/tests/original.rs.
+// Rust client has to do the same: see corso-html-preview/tests/original.rs.
 //
 //   node record-html-preview.mjs <Paseo's source, at the version of the port> <file>
 

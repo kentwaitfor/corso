@@ -1,4 +1,4 @@
-// Compares what `markdown-pictures.ts` saved of the original with what the example `markdown` of paseo-ui drew into
+// Compares what `markdown-pictures.ts` saved of the original with what the example `markdown` of corso-ui drew into
 // the same folder: where each piece of text is, and the pictures. A picture of both and of what differs is saved next
 // to them.
 //

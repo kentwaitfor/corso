@@ -1,8 +1,8 @@
 // Writes down how the original app reads random `paseo.json` files into its form, and what it writes
-// after somebody changed the form, for the tests of paseo-settings. That code is in no package, so
+// after somebody changed the form, for the tests of corso-settings. That code is in no package, so
 // this needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-project-config.mjs <clone> [--stories 300] [--seed 1] > ../paseo-settings/tests/original-project-config.jsonl
+//   node record-project-config.mjs <clone> [--stories 300] [--seed 1] > ../corso-settings/tests/original-project-config.jsonl
 
 import path from "node:path";
 import { pathToFileURL } from "node:url";

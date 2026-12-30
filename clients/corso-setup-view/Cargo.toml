@@ -1,0 +1,19 @@
+[package]
+name = "corso-setup-view"
+description = "Draws the first setup of the clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+corso-settings-view = { path = "../corso-settings-view" }
+corso-setup = { path = "../corso-setup" }
+corso-ui = { path = "../corso-ui" }
+
+[dev-dependencies]
+# On Linux there is only a font system together with a kind of window.
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["wayland", "x11"] }
+corso-settings = { path = "../corso-settings" }
+corso-ui = { path = "../corso-ui", features = ["driver"] }

@@ -1,5 +1,5 @@
 // Picks out workspaces in random ways with the original app, and writes down which are picked after each step. The
-// Rust client has to have the same: see paseo-workspaces/tests/selecting.rs.
+// Rust client has to have the same: see corso-workspaces/tests/selecting.rs.
 //
 //   node record-selecting.mjs <Paseo's source, at the version of the port> <file> [--stories 60] [--seed 1]
 

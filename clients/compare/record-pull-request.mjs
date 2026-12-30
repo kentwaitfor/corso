@@ -1,5 +1,5 @@
 // Asks the original app what its panel shows of random pull requests, and writes down what it says. The Rust client has
-// to say the same: see paseo-pull-request/tests/shown.rs.
+// to say the same: see corso-pull-request/tests/shown.rs.
 //
 //   node record-pull-request.mjs <Paseo's source, at the version of the port> <file> [--stories 300] [--seed 1]
 

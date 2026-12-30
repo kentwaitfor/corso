@@ -88,7 +88,7 @@ async function startSupervisor(options: { pathPrefix?: string } = {}): Promise<H
   const workDir = path.join(home, "work");
   mkdirSync(workDir, { recursive: true });
   const env: NodeJS.ProcessEnv = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PASEO_"))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PASEO|CORSO)_/.test(key))),
     HOME: home,
     USERPROFILE: home,
     PASEO_HOME: home,
