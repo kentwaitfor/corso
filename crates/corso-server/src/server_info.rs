@@ -29,7 +29,7 @@ const FEATURES: &str = include_str!("features.json");
 
 /// Those that this daemon does not have yet, so that clients do not offer them. Whoever adds one
 /// takes its line out.
-const MISSING: [&str; 16] = [
+const MISSING: [&str; 15] = [
     "daemonSelfUpdate",
     "fxProvider",
     "gooseProvider",
@@ -39,7 +39,6 @@ const MISSING: [&str; 16] = [
     "hubRelationship",
     "mcpServer",
     "mcpServerOAuth",
-    "pluginThemes",
     "providerUsageList",
     "speechSettings",
     "tailscale",
@@ -231,6 +230,12 @@ mod tests {
             assert_eq!(off, MISSING.len());
             assert_eq!(own["daemonSelfUpdate"], false);
             assert_eq!(own["agentMessageQueue"], true);
+            let of_plugins = own.iter().filter(|(name, _)| name.starts_with("plugin"));
+            assert!(
+                of_plugins
+                    .map(|(_, value)| value)
+                    .all(|value| *value == true)
+            );
         }
     }
 }
