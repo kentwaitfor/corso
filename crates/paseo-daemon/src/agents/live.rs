@@ -137,6 +137,8 @@ pub struct State {
     moving: bool,
     /// The last turn began with news about an agent that this one follows.
     has_news: bool,
+    /// The conversation shows the message of this turn only under the provider's name for it.
+    shows_named: bool,
     /// The turn whose end the user hears of when the count of awaited agents is right again. The
     /// count only follows after the provider has the news, and a quick turn is over by then.
     unheard: Option<String>,
@@ -243,6 +245,7 @@ impl Live {
                 stopped: None,
                 moving: false,
                 has_news: false,
+                shows_named: false,
                 unheard: None,
                 subagents: Subagents::default(),
                 storage: Arc::clone(&storage),
@@ -404,15 +407,15 @@ impl Live {
         if in_turn {
             state.agent.reconnect(session);
         } else {
-            state.agent.reopen(session, &now());
+            state.agent.reopen(session);
             if forgets_error {
                 state.agent.last_error = None;
             }
             state.publish_agent();
+            state.agent.reopened();
             for request in handle.waiting() {
                 state.agent.ask(request, &now());
             }
-            state.agent.ready(&now());
             state.publish_agent();
         }
         state.tell_of_opening(&*provider);
@@ -933,6 +936,7 @@ impl Live {
                 mode: message.mode,
                 target: message.target,
                 answer: None,
+                is_named_by_provider: false,
             };
             known.answer = Some(state.queued(&known, message.haste, self.can_steer()));
             waiting.push((known, message.haste, message.held));
@@ -1555,6 +1559,7 @@ impl Live {
             }
             let is_news = |message: &Message| matches!(message.sender, Some(Sender::Notice(..)));
             state.has_news = messages.iter().any(is_news);
+            state.shows_named = messages.iter().any(|message| message.is_named_by_provider);
             state.unheard = None;
             state.starting = Some(Starting {
                 turn: turn.clone(),
@@ -1856,7 +1861,11 @@ impl Live {
                     text,
                 } => {
                     let mut state = self.state.lock().await;
-                    state.name_messages(&messages, &turn, &name, &text);
+                    if messages.is_empty() && std::mem::take(&mut state.shows_named) {
+                        state.show_message(name, text, turn);
+                    } else {
+                        state.name_messages(&messages, &turn, &name, &text);
+                    }
                 }
                 What::Began => {
                     let mut state = self.state.lock().await;
@@ -2394,6 +2403,19 @@ impl State {
         self.publish_news(turn, at, news);
     }
 
+    /// Shows a message that only the provider has a name for.
+    fn show_message(&mut self, name: String, text: String, turn: String) {
+        let got = Item::UserMessage {
+            text,
+            message_id: Some(name),
+            client_message_id: None,
+            images: vec![],
+        };
+        for item in shown(got, text_digest) {
+            self.group(item, turn.clone());
+        }
+    }
+
     /// Notes what the provider calls messages that it got as one, and what each of them says there.
     fn name_messages(&mut self, messages: &[String], turn: &str, name: &str, text: &str) {
         let turn = Some(turn).filter(|turn| !turn.is_empty());
@@ -2674,6 +2696,10 @@ impl State {
     /// Tells clients about the agent and saves it. Changes that come fast are saved together. While
     /// a turn starts, they wait for what becomes of it.
     pub fn publish_agent(&self) {
+        self.publish_in(Update::Agent);
+    }
+
+    fn publish_in(&self, form: fn(Snapshot) -> Update) {
         // Nothing that an agent does after its end counts.
         let Some(saves) = &self.saves else { return };
         if self.starting.is_some() {
@@ -2683,7 +2709,7 @@ impl State {
             save.number += 1;
             save.agent.clone_from(&self.agent);
         });
-        self.updates.publish(Update::Agent(self.agent.clone()));
+        self.updates.publish(form(self.agent.clone()));
     }
 
     fn publish_background(&self) {
@@ -2691,7 +2717,10 @@ impl State {
         let items = items.into_iter().cloned().collect();
         let agent = self.agent.id.clone();
         self.updates.publish(Update::Background { agent, items });
-        self.publish_agent();
+        self.publish_in(match self.agent.status() {
+            Status::Closed => Update::AsSaved,
+            _ => Update::Agent,
+        });
     }
 
     fn forget_background(&mut self) {

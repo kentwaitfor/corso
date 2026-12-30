@@ -21,7 +21,7 @@ pub fn clients<'a>(
         .map(|session| client(session, session.id == reader))
         .filter(|client| {
             let program = matches!(client.client_type, Kind::Cli | Kind::Mcp);
-            programs || client.is_current_session || !program
+            programs || client.is_current_session || !program || client.serves_host_link.is_some()
         })
         .collect();
     clients.sort_by(|a, b| {
@@ -34,6 +34,7 @@ pub fn clients<'a>(
 fn client(session: &Session, current: bool) -> DaemonSessionSummary {
     let (visit, connections) = session.seen();
     let transport = match visit.address {
+        _ if visit.via.is_some() => Transport::Via,
         _ if visit.over_relay => Transport::Relay,
         _ if session.is_local() => Transport::LocalIpc,
         Some(address) if address.to_canonical().is_loopback() => Transport::Local,
@@ -45,6 +46,7 @@ fn client(session: &Session, current: bool) -> DaemonSessionSummary {
         Proof::OwnerSocket => "local_credential",
         Proof::Header => "header_bearer",
         Proof::Hello => "password",
+        Proof::Key => "machine_key",
         Proof::None => "unprotected",
     };
     let device = Device::of(&visit);
@@ -66,8 +68,8 @@ fn client(session: &Session, current: bool) -> DaemonSessionSummary {
         ip_source: Some(address.map(|_| DaemonSessionIpSource::Direct)),
         remote_ip: Some(address.map(|address| address.to_string())),
         auth_method: Some(Some(proof.into())),
-        via_session_id: None,
-        serves_host_link: None,
+        serves_host_link: visit.host_link.then_some(true),
+        via_session_id: visit.via,
         permissions: visit.rights.list().to_vec(),
         connected_at: session.since.clone(),
         socket_count: i64::try_from(connections).unwrap_or(i64::MAX),
@@ -125,6 +127,7 @@ impl Device {
         }
         let app = match visit.kind {
             Kind::Hub => Some("hub"),
+            _ if visit.host_link => Some("daemon"),
             Kind::Cli => Some("cli"),
             Kind::Mcp => Some("mcp"),
             Kind::Browser | Kind::Mobile => None,

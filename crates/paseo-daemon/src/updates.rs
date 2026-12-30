@@ -25,6 +25,8 @@ pub use terminals::TerminalNotice;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     Agent(Snapshot),
+    /// The same in the form of a saved agent, whose conversation is not open.
+    AsSaved(Snapshot),
     /// The agent with this id was deleted.
     Removed {
         agent: String,
@@ -89,6 +91,8 @@ pub enum Update {
     Password,
     /// A client came or went.
     Clients,
+    /// The daemons on other machines, or how one of them is, are not as before.
+    Hosts,
     /// The creation of a workspace or an agent came further.
     Creation(Box<CreationSnapshot>),
     /// The setup of a new worktree came further.

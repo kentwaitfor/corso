@@ -9,8 +9,8 @@ use base64::prelude::BASE64_STANDARD;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::time::timeout;
-use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::{WebSocketStream, client_async_with_config};
 use url::Url;
 
 use super::https::Https;
@@ -36,8 +36,22 @@ pub async fn dial(address: &Url, largest: usize) -> anyhow::Result<RelaySocket> 
 }
 
 async fn open(address: &Url, largest: usize) -> anyhow::Result<RelaySocket> {
+    let stream = stream_to(address).await?;
+    let opened = client_async_with_config(address.as_str(), stream, Some(limits(largest)));
+    let (socket, _) = opened.await?;
+    Ok(socket)
+}
+
+pub(super) fn limits(largest: usize) -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_message_size(Some(largest))
+        .max_frame_size(Some(largest))
+}
+
+/// The connection below a WebSocket at this `ws` or `wss` address.
+pub(super) async fn stream_to(address: &Url) -> anyhow::Result<Box<dyn Transport>> {
     let is_secure = address.scheme() == "wss";
-    let host = address.host_str().context("the relay has no host")?;
+    let host = address.host_str().context("the address has no host")?;
     let port = address.port_or_known_default().unwrap_or(443);
     let proxy = Proxy::of(address, |name| std::env::var(name).ok());
     let mut stream: Box<dyn Transport> = match proxy {
@@ -45,16 +59,9 @@ async fn open(address: &Url, largest: usize) -> anyhow::Result<RelaySocket> {
         None => Box::new(reach(host, port).await?),
     };
     if is_secure {
-        let https = Https::usual()?;
-        stream = Box::new(https.secure(bare(host), stream).await?);
+        stream = Box::new(Https::usual()?.secure(bare(host), stream).await?);
     }
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(largest))
-        .max_frame_size(Some(largest));
-    let opened =
-        tokio_tungstenite::client_async_with_config(address.as_str(), stream, Some(config));
-    let (socket, _) = opened.await?;
-    Ok(socket)
+    Ok(stream)
 }
 
 /// Without the brackets around an IPv6 address.

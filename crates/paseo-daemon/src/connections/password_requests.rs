@@ -24,6 +24,9 @@ pub async fn change(
         .passwords
         .change(password, current, from, &daemon.settings);
     let changed = changed.await?;
+    if changed {
+        daemon.machines.follow(&daemon.passwords);
+    }
     let gone = match changed && is_set {
         true => daemon.sessions.cut_off(Some(&asker.id)),
         false => 0,

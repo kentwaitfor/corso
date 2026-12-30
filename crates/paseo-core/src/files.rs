@@ -102,12 +102,14 @@ impl Scan {
 /// Files in the daemon's own folder that no client may read, not even the owner: keys, passwords
 /// and links to other machines. `path` starts below that folder.
 pub fn is_secret(path: &str) -> bool {
-    const NAMES: [&str; 5] = [
+    const NAMES: [&str; 7] = [
         "local-credential",
         "daemon-keypair.json",
         "hub-relationship",
         "hub-credentials.json",
         "hosts.json",
+        "machine-key.json",
+        "machines.json",
     ];
     let first = path.split('/').next().unwrap_or_default().to_lowercase();
     // Half-written ones start with a dot.
@@ -187,6 +189,8 @@ mod tests {
             "Local-Credential",
             "hub-relationship.invalid-1.json",
             ".hosts-1.tmp",
+            "machine-key.json",
+            ".machines.json.12.ab",
             "terminal-worker/a",
         ] {
             assert!(is_secret(path), "{path}");

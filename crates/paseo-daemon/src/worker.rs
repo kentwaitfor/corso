@@ -15,6 +15,7 @@ use crate::adapters::equipped::{self, Door};
 use crate::adapters::leftovers::Leftovers;
 use crate::adapters::listening::{Address, Listener, without_delay};
 use crate::adapters::lock_file::Endpoints;
+use crate::adapters::machine_file::{self, MachineFile};
 use crate::adapters::owner_socket::{self, OwnerSocket};
 use crate::adapters::phones::PushService;
 use crate::adapters::skills::SkillFolders;
@@ -25,12 +26,13 @@ use crate::catalogs::{self, Catalogs, Known};
 use crate::code_hosts::CodeHosts;
 use crate::config::{Config, Settings, catalog_limit};
 use crate::connections::{
-    self, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay, Screens,
-    ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
+    self, ConnectedHosts, Creations, Daemon, Downloads, Lists, MoreAddresses, Pairing, Peer, Relay,
+    Screens, ServerIdentity, Sessions, WebApp, agent_door, settings, terminal_reports,
 };
 use crate::icons::Icons;
 use crate::installations::Installations;
 use crate::lifecycle::{Notice, Stopping, TerminalFate, begun};
+use crate::machines::KnownMachines;
 use crate::older_agents;
 use crate::passwords::Passwords;
 use crate::pushes::Pushes;
@@ -59,7 +61,17 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         started_at: format!("{:.3}", jiff::Timestamp::now()),
     };
     let server_id = identity.server_id.clone();
-    let passwords = Passwords::new(config.password)?;
+    let machine_file = MachineFile::new(&config.home);
+    let known_machines = machine_file.load();
+    if let Err(error) = &known_machines {
+        tracing::error!("Cannot read the known machines: {error:#}");
+    }
+    let known_machines = known_machines.ok();
+    let mark = known_machines
+        .as_ref()
+        .and_then(|known| known.mark().clone());
+    let passwords = Passwords::after(config.password, &mark)?;
+    let machine_keys = machine_file::own_keys(&config.home)?;
     let push_service = PushService::new(config.push_service.as_deref())
         .context("PASEO_PUSH_URL is not an address")?;
     git::limit(config.git);
@@ -180,6 +192,15 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         creations: Creations::new(config.home.join("creations"), Arc::clone(&updates)),
         lists: Lists::default(),
         sessions: Sessions::new(Arc::clone(&updates)),
+        hosts: ConnectedHosts::load(
+            &config.home,
+            config.user_home.clone(),
+            &identity.server_id,
+            &identity.host_name,
+            machine_keys.clone(),
+            Arc::clone(&updates),
+        ),
+        machines: KnownMachines::new(machine_keys, machine_file, known_machines),
         updates,
         screens: Screens::default(),
         pushes: Pushes::load(&config.home, push_service),
@@ -204,6 +225,9 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             folder: config.web_app,
         },
     });
+    // It can be another one since the last time.
+    daemon.machines.follow(&daemon.passwords);
+    daemon.hosts.start();
     connections::schedule_runs::begin(&daemon);
     tokio::spawn(connections::watching::keep(Arc::clone(&daemon)));
     let own = Arc::clone(&daemon);
@@ -265,6 +289,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     begun(stopping.follow()).await;
     tracing::info!("stopping");
     daemon.schedules.stop();
+    daemon.hosts.stop();
     daemon.watches.close().await;
     daemon.followers.stop();
     daemon.agents.refuse_new();

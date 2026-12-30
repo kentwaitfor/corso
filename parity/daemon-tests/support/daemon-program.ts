@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Daemon, type DaemonProgram, originalDaemon } from "../../src/daemon.ts";
 import { withoutProviders } from "../../src/programs.ts";
 import { claudeEnv, startModel } from "../stand-ins.mjs";
+import { CLOSED_NETWORK } from "./closed-network.ts";
 import { CodexStandIn, isRunning } from "./codex-stand-in.ts";
 import { HostProgramStandIn } from "./host-program-stand-in.ts";
 
@@ -27,8 +28,7 @@ const HOST_PROGRAMS = ["gh", "glab", "tea"] as const;
 const HELD_FETCH = "hold-git-fetch";
 
 /** The daemon under test: the program in PARITY_DAEMON, or the original. */
-export function daemonUnderTest(): DaemonProgram {
-  const program = process.env.PARITY_DAEMON;
+export function daemonUnderTest(program = process.env.PARITY_DAEMON): DaemonProgram {
   if (!program) return originalDaemon();
   return { name: path.basename(program), command: program, args: [], cwd: path.dirname(program) };
 }
@@ -41,6 +41,8 @@ function withOpenFiles(program: DaemonProgram, limit: number): DaemonProgram {
 export interface TestDaemonOptions {
   /** Start the original, whatever the daemon under test is. */
   original?: boolean;
+  /** Start this file instead of the one in PARITY_DAEMON. It has to be the same program. */
+  program?: string;
   /** Whether agents get the daemon's own tools. They do by default. */
   mcpEnabled?: boolean;
   /** A home folder and a folder for the agents that the test keeps and removes itself. */
@@ -139,7 +141,7 @@ export class TestDaemon {
         };
         await writeFile(path.join(userHome, ".paseo", "config.json"), JSON.stringify(config));
       }
-      const program = options.original ? originalDaemon() : daemonUnderTest();
+      const program = options.original ? originalDaemon() : daemonUnderTest(options.program);
       program.args = [...program.args, ...(options.args ?? [])];
       const daemon = await Daemon.start(options.openFiles ? withOpenFiles(program, options.openFiles) : program, {
         userHome,
@@ -148,7 +150,8 @@ export class TestDaemon {
         env: defined({
           PATH: [programs, withoutProviders("/usr/bin:/bin:/usr/sbin:/sbin")].join(path.delimiter),
           // Daemons that connect to each other need different names, and one that restarts needs the same.
-          PASEO_SERVER_ID: `srv_${createHash("sha256").update(userHome).digest("hex").slice(0, 12)}`,
+          PASEO_SERVER_ID: serverIdOf(userHome),
+          ...CLOSED_NETWORK,
           // Git reaches no other machine, whatever the address of a remote is.
           GIT_ALLOW_PROTOCOL: "file",
           // No message for a phone leaves this machine. The original does not know this variable, so a test that
@@ -168,6 +171,11 @@ export class TestDaemon {
 
   get port(): number {
     return this.#daemon.port;
+  }
+
+  /** What it calls itself for other daemons. */
+  get serverId(): string {
+    return serverIdOf(this.userHome);
   }
 
   get url(): string {
@@ -269,6 +277,10 @@ export class TestDaemon {
       else await rm(this.#root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }
+}
+
+function serverIdOf(userHome: string): string {
+  return `srv_${createHash("sha256").update(userHome).digest("hex").slice(0, 12)}`;
 }
 
 type Model = Awaited<ReturnType<typeof startModel>>;

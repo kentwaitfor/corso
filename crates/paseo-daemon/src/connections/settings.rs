@@ -107,6 +107,7 @@ pub async fn reload(
         reloaded.applied.push(LISTEN.into());
     }
     if let Some(is_set) = password.follow(daemon.settings.saved_password()) {
+        daemon.machines.follow(&daemon.passwords);
         if is_set {
             daemon.sessions.cut_off(None);
         }

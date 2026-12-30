@@ -84,6 +84,18 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
     a == b || matches!((entry(a), entry(b)), (Ok(a), Ok(b)) if a == b)
 }
 
+/// The folder with this program, where the files that came with it are. If a link in another folder
+/// started it, macOS names the link, so this follows it.
+pub fn own_folder() -> io::Result<PathBuf> {
+    real_folder(&std::env::current_exe()?)
+}
+
+fn real_folder(program: &Path) -> io::Result<PathBuf> {
+    let mut path = fs::canonicalize(program)?;
+    path.pop();
+    Ok(path)
+}
+
 /// A folder that is deleted at the end of a test.
 #[cfg(test)]
 pub struct TestFolder(pub PathBuf);
@@ -111,5 +123,31 @@ impl TestFolder {
 impl Drop for TestFolder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    #[test]
+    fn a_link_to_a_program_leads_to_the_folder_with_its_files() {
+        let folder = TestFolder::new();
+        let root = fs::canonicalize(&folder.0).unwrap();
+        let (installed, links) = (root.join("installed"), root.join("links"));
+        for folder in [&installed, &links] {
+            fs::create_dir(folder).unwrap();
+        }
+        let program = installed.join("paseo-daemon");
+        fs::write(&program, "").unwrap();
+        let (link, second) = (links.join("paseo-daemon"), links.join("paseo"));
+        symlink("../installed/paseo-daemon", &link).unwrap();
+        symlink(&link, &second).unwrap();
+        for started in [&program, &link, &second] {
+            assert_eq!(real_folder(started).unwrap(), installed);
+        }
+        assert!(real_folder(&links.join("nothing")).is_err());
     }
 }
