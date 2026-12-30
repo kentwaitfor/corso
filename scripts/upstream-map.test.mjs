@@ -64,7 +64,7 @@ test("the map in this repository can be read, and its list holds the ported part
     ["packages/app/src/types/stream.ts", "Chat"],
     ["packages/app/src/i18n/resources/en.ts", "Languages"],
     ["packages/app/src/subagents/provider-store.ts", "Client connection and sync"],
-    ["packages/app/src/desktop/browser/automation/handler.ts", "Browser tools for agents"],
+    ["packages/app/src/desktop/browser/automation/handler.ts", "Automation of the browser pane"],
     ["packages/server/src/server/agent/providers/opencode/v2/agent.ts", "OpenCode"],
     ["packages/server/src/server/agent/providers/opencode-agent.ts", "OpenCode 1"],
   ]) assert.equal(part(file), title, file);
