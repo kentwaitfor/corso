@@ -1,7 +1,7 @@
-// Writes down the reports that the original app makes of random hosts, for the tests of paseo-diagnostics. The report is
+// Writes down the reports that the original app makes of random hosts, for the tests of corso-diagnostics. The report is
 // in no package, so this needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-diagnostics.mjs <clone> [--stories 150] [--seed 1] > ../paseo-diagnostics/tests/original-reports.jsonl
+//   node record-diagnostics.mjs <clone> [--stories 150] [--seed 1] > ../corso-diagnostics/tests/original-reports.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";

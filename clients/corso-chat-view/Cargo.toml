@@ -1,0 +1,22 @@
+[package]
+name = "corso-chat-view"
+description = "Draws the chats of the clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-attachments = { path = "../corso-attachments" }
+corso-attachments-view = { path = "../corso-attachments-view" }
+corso-chat = { path = "../corso-chat" }
+corso-client = { path = "../corso-client" }
+corso-content = { path = "../corso-content" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-ui = { path = "../corso-ui" }
+
+[dev-dependencies]
+corso-ui = { path = "../corso-ui", features = ["driver"] }
+serde_json = "1"

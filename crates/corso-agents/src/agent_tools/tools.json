@@ -1,0 +1,1987 @@
+[
+  {
+    "name": "browser_list_hosts",
+    "title": "List browser hosts",
+    "description": "List connected Paseo browser hosts, including hosts with no tabs. Use a browserHostId from this list to choose where browser_new_tab opens.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "browser_list_tabs",
+    "title": "List browser tabs",
+    "description": "List open Paseo browser tabs for this agent's workspace across connected browser automation hosts. Use returned browserId values with tab-scoped tools.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "browser_new_tab",
+    "title": "Create browser tab",
+    "description": "Open a background browser tab in this agent's workspace. Choose a browserHostId when multiple browser hosts can open tabs. Use the returned browserId for tab commands.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "description": "An HTTP or HTTPS URL. A URL without a scheme uses HTTP.",
+          "type": "string"
+        },
+        "browserHostId": {
+          "description": "Destination ID from browser_list_hosts.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  },
+  {
+    "name": "browser_snapshot",
+    "title": "Snapshot browser page",
+    "description": "Return a model-readable snapshot of a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_click",
+    "title": "Click browser element",
+    "description": "Click an element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "doubleClick": {
+          "type": "boolean"
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "Alt",
+              "Control",
+              "Meta",
+              "Shift"
+            ]
+          }
+        }
+      },
+      "required": [
+        "ref",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_fill",
+    "title": "Fill browser element",
+    "description": "Fill an input-like element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "value": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "value",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_wait",
+    "title": "Wait for browser condition",
+    "description": "Wait until a Paseo browser tab contains text or reaches a URL fragment. Use browserId from browser_new_tab or browser_list_tabs; waits up to 5s by default on the browser host.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 30000
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_type",
+    "title": "Type into browser",
+    "description": "Type text into an element, or into the focused element when ref is omitted. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "text",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_keypress",
+    "title": "Press browser key",
+    "description": "Dispatch a keypress to an element, or to the focused element when ref is omitted. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "key",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_navigate",
+    "title": "Navigate browser",
+    "description": "Navigate a Paseo browser tab to a URL. Use browserId from browser_new_tab or browser_list_tabs; pass an http(s) URL or a scheme-less host URL, which is treated as http.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "url",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_back",
+    "title": "Browser back",
+    "description": "Go back in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_forward",
+    "title": "Browser forward",
+    "description": "Go forward in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_reload",
+    "title": "Browser reload",
+    "description": "Reload a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_screenshot",
+    "title": "Capture browser screenshot",
+    "description": "Capture a PNG screenshot of a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs. Set fullPage to true to capture the full page.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "fullPage": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_upload",
+    "title": "Upload files in browser",
+    "description": "Set workspace files on a file input in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "filePaths": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "filePaths",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_hover",
+    "title": "Hover browser element",
+    "description": "Hover an element in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_select",
+    "title": "Select browser option",
+    "description": "Set a select element in a Paseo browser tab to a value. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "value": {
+          "type": "string"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "ref",
+        "value",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_drag",
+    "title": "Drag browser element",
+    "description": "Drag one element onto another in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; refs come from the latest browser_snapshot of the same tab and expire when the page changes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sourceRef": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "targetRef": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "sourceRef",
+        "targetRef",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_logs",
+    "title": "Read browser logs",
+    "description": "Read recent console messages and browser performance network entries for a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; maxEntries defaults to 50.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "maxEntries": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 200
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_evaluate",
+    "title": "Evaluate browser JavaScript",
+    "description": "Evaluate a JavaScript function in a Paseo browser tab. Use browserId from browser_new_tab or browser_list_tabs; when ref is provided, refs come from the latest browser_snapshot and the resolved element is passed as the first argument.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "function": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "function",
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "browser_scroll",
+    "title": "Scroll browser",
+    "description": "Scroll a Paseo browser tab by deltaX/deltaY CSS pixels. Use browserId from browser_new_tab or browser_list_tabs; optional ref comes from the latest browser_snapshot and centers the wheel input over that element.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^@e\\d+$"
+        },
+        "deltaX": {
+          "type": "number"
+        },
+        "deltaY": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "browserId",
+        "deltaX",
+        "deltaY"
+      ]
+    }
+  },
+  {
+    "name": "browser_resize",
+    "title": "Resize browser viewport",
+    "description": "Resize a Paseo browser tab's resident webview viewport. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        },
+        "width": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "browserId",
+        "width",
+        "height"
+      ]
+    }
+  },
+  {
+    "name": "browser_close_tab",
+    "title": "Close browser tab",
+    "description": "Close a Paseo browser tab, remove its resident webview, and unregister it from the browser automation host. Use browserId from browser_new_tab or browser_list_tabs.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "browserId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13,}-[0-9a-f]+)$"
+        }
+      },
+      "required": [
+        "browserId"
+      ]
+    }
+  },
+  {
+    "name": "list_hosts",
+    "title": "List hosts",
+    "description": "Discover this host and registered destination hosts for fleet tools.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "create_workspace",
+    "title": "Create workspace",
+    "description": "Create a workspace using an existing local checkout, a new Paseo-managed worktree, or a standalone Paseo-managed directory without a project.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "isolation": {
+          "type": "string",
+          "enum": [
+            "local",
+            "worktree",
+            "managed"
+          ]
+        },
+        "path": {
+          "description": "Local directory or source checkout. Defaults to your current workspace. Local isolation adopts an existing directory and never creates one. Forbidden for managed isolation.",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "Existing project id to own the workspace. Forbidden for managed isolation.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "background": {
+          "description": "Hide the workspace from the UI. Inherits your visibility when omitted. Omit unless the user asks for a specific value.",
+          "type": "boolean"
+        },
+        "mode": {
+          "description": "Worktree creation mode. Defaults to branch-off.",
+          "type": "string",
+          "enum": [
+            "branch-off",
+            "checkout-branch",
+            "checkout-pr"
+          ]
+        },
+        "worktreeSlug": {
+          "type": "string",
+          "minLength": 1
+        },
+        "branchName": {
+          "description": "New branch name for branch-off mode.",
+          "type": "string",
+          "minLength": 1
+        },
+        "baseBranch": {
+          "description": "Base ref for branch-off mode. Defaults to the repository default branch. A bare branch name resolves remote-first (origin/<name>); pass refs/heads/<name> to branch from local commits.",
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "description": "Existing branch for checkout-branch mode.",
+          "type": "string",
+          "minLength": 1
+        },
+        "prNumber": {
+          "description": "Pull request or change request number for checkout-pr mode.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "forge": {
+          "description": "Forge for checkout-pr mode. Defaults to the source checkout.",
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "description": "Optional structured metadata to attach to the workspace (top-level JSON keys; null values are omitted). Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "isolation"
+      ]
+    }
+  },
+  {
+    "name": "list_workspaces",
+    "title": "List workspaces",
+    "description": "List active workspaces as compact summaries. Supports search query, projectId, and cwd filtering, bounded by limit (default 20, max 100).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Search query ranked across workspace name, title, branch, project, directory path, workspaceId, labels, and metadata.",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "Filter to an exact project ID.",
+          "type": "string",
+          "minLength": 1
+        },
+        "cwd": {
+          "description": "Filter to exact or descendant directory path (expands leading ~).",
+          "type": "string",
+          "minLength": 1
+        },
+        "includeBackground": {
+          "default": false,
+          "description": "Include background workspaces (defaults to false).",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Maximum number of workspaces to return (default 20, max 100).",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "inspect_workspace",
+    "title": "Inspect workspace",
+    "description": "Inspect a single active workspace in full detail, including metadata, branches, labels, status, and timestamps. Omit workspaceId on the local host to inspect your current workspace.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "description": "Workspace ID to inspect. Omit on the local host to inspect your current workspace.",
+          "type": "string",
+          "minLength": 1
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "archive_workspace",
+    "title": "Archive workspace",
+    "description": "Archive a workspace. If archiving would delete or interrupt something, the call fails and lists the warnings without changing anything. Report them to the user. Pass force: true only when the user agreed or the work is known to be disposable.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "force": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workspaceId"
+      ]
+    }
+  },
+  {
+    "name": "create_agent",
+    "title": "Create agent",
+    "description": "Create an agent. Agent-scoped creation defaults to your workspace, attaches it as your subagent, and creates a durable subscription so you hear when it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Pass detached=true to create an independent agent with no parent link or archive cascade (defaults subscribe to false). Top-level creation without workspaceId creates a new local workspace. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. For a different provider, set settings.modeId from inspect_provider; omission is accepted for targets with no modes and for unattended execution supported by the target. Do not guess; call list_providers and list_models first if uncertain.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Short descriptive title (<= 60 chars) summarizing the agent's focus."
+        },
+        "provider": {
+          "type": "string",
+          "description": "Required provider/model pair, for example codex/gpt-5.4."
+        },
+        "labels": {
+          "description": "Labels to set on the agent",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "description": "Initial runtime settings for the new agent.",
+          "type": "object",
+          "properties": {
+            "modeId": {
+              "description": "Session mode to configure before the first run.",
+              "type": "string"
+            },
+            "thinkingOptionId": {
+              "description": "Thinking option ID.",
+              "type": "string"
+            },
+            "features": {
+              "description": "Provider-specific feature values, for example { fast_mode: true } for Codex.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "systemPrompt": {
+              "description": "Optional system prompt applied to the new agent.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "initialPrompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required first task to run immediately after creation."
+        },
+        "background": {
+          "description": "Hide the agent from the UI. Inherits your visibility when omitted. Omit unless the user asks for a specific value.",
+          "type": "boolean"
+        },
+        "workspaceId": {
+          "description": "Existing workspace id. Agent-scoped calls default to the caller workspace; top-level calls create a new local workspace when omitted.",
+          "type": "string",
+          "minLength": 1
+        },
+        "detached": {
+          "default": false,
+          "description": "Create an independent agent with no parent link, UI nesting, or archive cascade. Defaults to false (attached subagent). Setting true flips the default for subscribe to false.",
+          "type": "boolean"
+        },
+        "subscribe": {
+          "description": "Create a durable subscription to receive updates when this agent settles (idle with no active work or PR watches), errors, needs input, or closes while active. Defaults to true for attached subagents and false when detached.",
+          "type": "boolean"
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "title",
+        "provider",
+        "initialPrompt"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "name": "send_agent_prompt",
+    "title": "Send agent prompt",
+    "description": "Send a message to another agent. The response returns at once without changing your subscriptions and reports `subscribed: true | false`. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and whether you will be notified automatically (call subscribe_agent if you are not subscribed and want lifecycle updates). By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. Paseo supplies caller identity.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "sessionMode": {
+          "description": "Optional mode to set before running the prompt.",
+          "type": "string"
+        },
+        "activeTurnBehavior": {
+          "description": "Default \"steer\": the message joins the running turn, or waits until the turn ends if the provider cannot steer. \"queue\": the message waits until the running turn ends. \"interrupt\": the running turn stops and a new turn starts with the message. A steer or interrupt carries earlier agent-queued messages ahead of it (never human-queued items), in order.",
+          "type": "string",
+          "enum": [
+            "interrupt",
+            "steer",
+            "queue"
+          ]
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agentId",
+        "prompt"
+      ]
+    }
+  },
+  {
+    "name": "subscribe_agent",
+    "title": "Subscribe to agent",
+    "description": "Create or keep a durable subscription to another agent so you are notified whenever it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Idempotent. Supports local and remote hosts via serverId.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "unsubscribe_agent",
+    "title": "Unsubscribe from agent",
+    "description": "Remove your durable subscription to another agent. Idempotent; succeeds even if already unsubscribed or if the target host is offline.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "list_agent_subscriptions",
+    "title": "List agent subscriptions",
+    "description": "List all active durable agent subscriptions owned by this agent across all hosts.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_agent_status",
+    "title": "Get agent status",
+    "description": "Return the latest snapshot for an agent, including lifecycle state, capabilities, and pending permissions.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "list_agents",
+    "title": "List agents",
+    "description": "List recent agents as compact summaries across the host. Supports search query, workspaceId, cwd, statuses, and labels filtering, bounded by limit (default 20, max 100).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "description": "Search query ranked across title, ID, directory path, workspace name, branch, project name, and provider/model.",
+          "type": "string"
+        },
+        "workspaceId": {
+          "description": "Filter to an exact workspace ID.",
+          "type": "string",
+          "minLength": 1
+        },
+        "cwd": {
+          "description": "Filter to exact or descendant directory path (expands leading ~).",
+          "type": "string",
+          "minLength": 1
+        },
+        "statuses": {
+          "description": "Filter by agent lifecycle status.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "initializing",
+              "idle",
+              "running",
+              "error",
+              "closed"
+            ]
+          }
+        },
+        "labels": {
+          "description": "Filter by exact label key=value pairs.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "includeArchived": {
+          "default": false,
+          "description": "Include archived agents (defaults to false).",
+          "type": "boolean"
+        },
+        "includeBackground": {
+          "default": false,
+          "description": "Include background agents and agents in background workspaces (defaults to false).",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Maximum number of agents to return (default 20, max 100).",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "cancel_agent",
+    "title": "Cancel agent run",
+    "description": "Abort the agent's current run but keep the agent alive for future tasks.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "archive_agent",
+    "title": "Archive agent",
+    "description": "Archive an agent (soft-delete). The agent is interrupted if running and removed from the active list.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "kill_agent",
+    "title": "Kill agent",
+    "description": "Terminate an agent session permanently.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "update_agent",
+    "title": "Update agent",
+    "description": "Update an agent name, labels, and/or runtime settings.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "name": {
+          "type": "string"
+        },
+        "labels": {
+          "description": "Labels to set on the agent",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "description": "Runtime settings to apply to the agent.",
+          "type": "object",
+          "properties": {
+            "modeId": {
+              "description": "Session mode ID.",
+              "type": "string"
+            },
+            "model": {
+              "description": "Model ID. Pass null to clear.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "thinkingOptionId": {
+              "description": "Thinking option ID. Pass null to clear.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "features": {
+              "description": "Provider-specific feature values, for example { fast_mode: true } for Codex.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "rename_workspace",
+    "title": "Rename workspace",
+    "description": "Rename a workspace by setting its user-visible title. Omit workspaceId to rename your current workspace.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "description": "Workspace id to rename. Omit to rename your current workspace.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "New user-visible workspace title."
+        }
+      },
+      "required": [
+        "title"
+      ]
+    }
+  },
+  {
+    "name": "update_workspace",
+    "title": "Update workspace",
+    "description": "Update a workspace's title and/or structured metadata. Omit workspaceId to update your current workspace. Metadata is a top-level patch where keys replace their values and null removes a key. Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "description": "Workspace id to update. Omit to update your current workspace.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "description": "New user-visible workspace title. Pass null to clear and revert to the derived name.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metadata": {
+          "description": "Structured metadata patch (top-level keys replace; null removes a key). Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "list_workspace_scripts",
+    "title": "List workspace scripts",
+    "description": "List configured workspace scripts and their lifecycle, service port, active tunnel, health, and terminal ID.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Workspace ID whose configured scripts to list."
+        }
+      },
+      "required": [
+        "workspaceId"
+      ]
+    }
+  },
+  {
+    "name": "start_workspace_script",
+    "title": "Start workspace script",
+    "description": "Start one configured workspace script through Paseo's managed workspace-script launcher.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Workspace ID containing the configured script."
+        },
+        "scriptName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Configured paseo.json script name to start."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "scriptName"
+      ]
+    }
+  },
+  {
+    "name": "stop_workspace_script",
+    "title": "Stop workspace script",
+    "description": "Stop a running workspace script through its supervised terminal lifecycle.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Workspace ID containing the running script."
+        },
+        "scriptName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Configured paseo.json script name to stop."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "scriptName"
+      ]
+    }
+  },
+  {
+    "name": "list_terminals",
+    "title": "List terminals",
+    "description": "List terminals for a working directory or across all working directories.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "cwd": {
+          "description": "Optional working directory. Defaults to your current working directory.",
+          "type": "string"
+        },
+        "all": {
+          "description": "List terminals across all working directories.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "create_terminal",
+    "title": "Create terminal",
+    "description": "Create a terminal session for a working directory.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "cwd": {
+          "description": "Optional working directory. Defaults to your current working directory.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Optional terminal name.",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "kill_terminal",
+    "title": "Kill terminal",
+    "description": "Kill an existing terminal session.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "terminalId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "terminalId"
+      ]
+    }
+  },
+  {
+    "name": "capture_terminal",
+    "title": "Capture terminal",
+    "description": "Capture plain-text terminal output lines from a terminal session.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "terminalId": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        },
+        "scrollback": {
+          "type": "boolean"
+        },
+        "stripAnsi": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "terminalId"
+      ]
+    }
+  },
+  {
+    "name": "send_terminal_keys",
+    "title": "Send terminal keys",
+    "description": "Send text or a key token: Enter, Tab, Escape, Space, BSpace, Up, Down, Left, Right, Home, End, Insert, Delete, PageUp, PageDown, or F1-F12. Combine C- (Ctrl), M- (Alt), and S- (Shift) prefixes, e.g. C-r, S-Tab, or C-M-Left. Set literal=true to send the text unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "terminalId": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "string"
+        },
+        "literal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "terminalId",
+        "keys"
+      ]
+    }
+  },
+  {
+    "name": "create_schedule",
+    "title": "Create schedule",
+    "description": "Create a recurring schedule that starts a new agent on a cron cadence.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cron": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timezone": {
+          "description": "IANA time zone for the cron cadence. For example: America/New_York.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider, or provider/model (for example: codex or codex/gpt-5.4). Defaults to the caller's provider in an agent-scoped session.",
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "isolation": {
+          "type": "string",
+          "enum": [
+            "local",
+            "worktree"
+          ]
+        },
+        "archiveOnFinish": {
+          "description": "Archive each run's workspace and agent when the run ends. Defaults to true; pass false to keep them active.",
+          "type": "boolean"
+        },
+        "maxRuns": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expiresIn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "cron"
+      ]
+    }
+  },
+  {
+    "name": "subscribe_change_request",
+    "title": "Watch change request",
+    "description": "Watch a pull request or merge request for check failures, passing checks, new comments, reviews, approvals, merge queue removals, and closure. Returns the current state and sends future updates after your current turn. While active, this watch keeps your status as waiting so subscribers are not notified until your watch ends; if you need to contact your parent or another agent before the watch finishes, call send_agent_prompt explicitly or call unsubscribe_change_request.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "URL of a pull request or merge request on a supported forge."
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "unsubscribe_change_request",
+    "title": "Stop watching change request",
+    "description": "Stop your watch and discard its unsent updates.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "URL of a pull request or merge request on a supported forge."
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "create_heartbeat",
+    "title": "Create heartbeat",
+    "description": "Create a recurring heartbeat that sends you a prompt on a cron cadence.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cron": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timezone": {
+          "description": "IANA time zone for the cron cadence. For example: America/New_York.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "maxRuns": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expiresIn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "cron"
+      ]
+    }
+  },
+  {
+    "name": "delete_heartbeat",
+    "title": "Delete heartbeat",
+    "description": "Delete one of your heartbeats.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "list_schedules",
+    "title": "List schedules",
+    "description": "List all schedules managed by the daemon.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "inspect_schedule",
+    "title": "Inspect schedule",
+    "description": "Inspect a schedule and its run history.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "pause_schedule",
+    "title": "Pause schedule",
+    "description": "Pause an active schedule.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "resume_schedule",
+    "title": "Resume schedule",
+    "description": "Resume a paused schedule.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "delete_schedule",
+    "title": "Delete schedule",
+    "description": "Delete a schedule permanently.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "update_schedule",
+    "title": "Update schedule",
+    "description": "Update an existing schedule. Only provided fields are changed; omitted fields remain unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cron": {
+          "description": "New cron expression.",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "IANA time zone for cron cadence; requires cron. For example: America/New_York.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "description": "New name (null to clear).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt": {
+          "description": "New prompt text.",
+          "type": "string",
+          "minLength": 1
+        },
+        "maxRuns": {
+          "description": "New max runs limit (null to clear).",
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider": {
+          "description": "New provider for new-agent target.",
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "description": "New model for new-agent target (null to clear).",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "description": "New mode for new-agent target (null to clear).",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cwd": {
+          "description": "New cwd for new-agent target.",
+          "type": "string",
+          "minLength": 1
+        },
+        "archiveOnFinish": {
+          "description": "Archive the workspace and agent of later runs when each run ends.",
+          "type": "boolean"
+        },
+        "expiresIn": {
+          "description": "New relative expiry duration (for example: 1h, 2d).",
+          "type": "string"
+        },
+        "clearExpires": {
+          "description": "Clear any schedule expiry.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "name": "schedule_logs",
+    "title": "Schedule logs",
+    "description": "Get the run history (logs) for a schedule.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "run_schedule_once",
+    "title": "Run schedule once",
+    "description": "Run a schedule immediately without changing its cron cadence.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "list_providers",
+    "title": "List providers",
+    "description": "List configured agent providers, availability, and their modes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list_models",
+    "title": "List models",
+    "description": "List models for an agent provider.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    }
+  },
+  {
+    "name": "list_profiles",
+    "title": "List agent profiles",
+    "description": "List agent profiles: named provider/model/mode bundles a human configured for specific kinds of work. Read each profile's `notes` to pick the one that fits the task you're delegating, then map it into create_agent (there is no `profile` parameter): `provider` and `model` combined as `provider/model` go to `provider`, `modeId` to `settings.modeId`, `thinkingOptionId` to `settings.thinkingOptionId`, `systemPrompt` to `settings.systemPrompt`, and `options` to `settings.features`. Returns an empty list if none are configured. When host usage reporting is enabled, usage is keyed by report ID and matching profiles reference it in usageReportIds. Factor usage, exhaustion, reset times and staleness into profile choice alongside notes.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "inspect_provider",
+    "title": "Inspect provider",
+    "description": "Inspect compact provider capabilities for orchestration, including modes and draft feature settings. Use list_models for the full model list.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provider ID, optionally with a model ID (for example codex or codex/gpt-5.4)."
+        },
+        "cwd": {
+          "description": "Working directory used to resolve provider feature availability.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "Draft provider settings used to compute available features.",
+          "type": "object",
+          "properties": {
+            "modeId": {
+              "description": "Draft session mode ID.",
+              "type": "string"
+            },
+            "model": {
+              "description": "Draft model ID.",
+              "type": "string"
+            },
+            "thinkingOptionId": {
+              "description": "Draft thinking option ID.",
+              "type": "string"
+            },
+            "features": {
+              "description": "Draft provider feature values.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    }
+  },
+  {
+    "name": "get_agent_activity",
+    "title": "Get agent activity",
+    "description": "Return recent agent timeline entries as a curated summary.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "limit": {
+          "description": "Optional limit for number of activities to include (most recent first).",
+          "type": "number"
+        },
+        "serverId": {
+          "description": "Destination server ID from list_hosts; omit for this host.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "set_agent_mode",
+    "title": "Set agent session mode",
+    "description": "Switch the agent's session mode (plan, bypassPermissions, read-only, auto, etc.).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "modeId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentId",
+        "modeId"
+      ]
+    }
+  },
+  {
+    "name": "list_pending_permissions",
+    "title": "List pending permissions",
+    "description": "Return all pending permission requests across all agents with the normalized payloads.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    }
+  },
+  {
+    "name": "respond_to_permission",
+    "title": "Respond to permission",
+    "description": "Approve or deny a pending permission request with an AgentManager-compatible response payload.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Full agent UUID or a unique ID prefix (for example, from list_agents or paseo ls)."
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "response": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "behavior": {
+                  "type": "string",
+                  "const": "allow"
+                },
+                "selectedActionId": {
+                  "type": "string"
+                },
+                "updatedInput": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "updatedPermissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "behavior"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "behavior": {
+                  "type": "string",
+                  "const": "deny"
+                },
+                "selectedActionId": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "interrupt": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "behavior"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "agentId",
+        "requestId",
+        "response"
+      ]
+    }
+  }
+]

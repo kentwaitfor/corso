@@ -1,8 +1,8 @@
 // Writes down which shortcuts the original app runs for random keys, after random changes of a person, and what it
-// shows of them, for the tests of paseo-shortcuts. That code is in no package, so this needs a clone of
+// shows of them, for the tests of corso-shortcuts. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-shortcuts.mjs <clone> [--stories 100] [--seed 1] > ../paseo-shortcuts/tests/original-shortcuts.jsonl
+//   node record-shortcuts.mjs <clone> [--stories 100] [--seed 1] > ../corso-shortcuts/tests/original-shortcuts.jsonl
 
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";

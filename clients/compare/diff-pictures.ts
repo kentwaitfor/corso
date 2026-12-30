@@ -1,10 +1,10 @@
 // Shows changed files in the Git screen of the original 0.22.4, and saves pictures of them: one below the other and side
-// by side, wrapped, scrolled and selected, as `paseo-ui/tests/diffs/samples.json` lists. The example `diffs` of paseo-ui
+// by side, wrapped, scrolled and selected, as `corso-ui/tests/diffs/samples.json` lists. The example `diffs` of corso-ui
 // draws the same, and `markdown-compare.mjs` compares them. Needs `npm ci` in parity. No window opens.
 //
 //   node diff-pictures.ts <folder for the pictures> [--themes light,dark] [--only unified,split] [--record]
 //
-// `--record` also writes `paseo-ui/tests/diffs/files.json`: the changes as the original's daemon tells them.
+// `--record` also writes `corso-ui/tests/diffs/files.json`: the changes as the original's daemon tells them.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,7 +32,7 @@ const { values, positionals } = parseArgs({
 });
 const folder = path.resolve(positionals[0]);
 mkdirSync(folder, { recursive: true });
-const samples = path.join(import.meta.dirname, "../paseo-ui/tests/diffs");
+const samples = path.join(import.meta.dirname, "../corso-ui/tests/diffs");
 const { files, shown }: { files: Record<string, [Content, Content]>; shown: Record<string, Shown> } = JSON.parse(
   readFileSync(path.join(samples, "samples.json"), "utf8"),
 );

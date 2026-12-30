@@ -1,0 +1,39 @@
+[package]
+name = "corso-system"
+version.workspace = true
+description = "What the daemon needs from the machine it runs on: files, processes, sockets, HTTP and time."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# What tests of this and other crates share.
+test-helpers = []
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+crypto_box = "0.9.1"
+futures-util = "0.3.34"
+hyper = { version = "1.13.1", default-features = false, features = ["client", "http1"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
+jiff = "1.1.1"
+corso-core = { path = "../corso-core" }
+corso-relay = { path = "../corso-relay" }
+rand = "0.10.5"
+rustix = { version = "1.1.7", features = ["process", "time", "fs", "stdio", "system"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "fs", "process", "io-util"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tracing = "0.1.45"
+url = "2.5.9"
+uuid = { version = "1.30.0", features = ["v4"] }
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+tokio = { version = "1.55.0", features = ["test-util"] }

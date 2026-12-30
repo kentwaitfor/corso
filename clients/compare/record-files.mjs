@@ -1,6 +1,6 @@
 // Opens random files in the original app, writes to them, and changes them behind its back. Writes down
 // what the app asked for and what it told a view. The Rust client has to do the same: see
-// paseo-client/tests/connection/files.rs.
+// corso-client/tests/connection/files.rs.
 //
 //   node record-files.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 

@@ -1,5 +1,5 @@
 // Gives random chats to the part of the original app that decides what a chat shows, and writes down
-// what it says. The Rust client has to say the same: see paseo-chat/tests/shown.rs.
+// what it says. The Rust client has to say the same: see corso-chat/tests/shown.rs.
 //
 //   node record-shown.mjs <Paseo's source, at the version of the port> <file> [--chats 100] [--seed 1]
 
