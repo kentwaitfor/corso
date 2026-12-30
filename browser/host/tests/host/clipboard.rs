@@ -1,6 +1,6 @@
 //! What pages copy and paste.
 
-use paseo_browser_link::{Ask, Button, Copied, Held, PageAsk, PageId, Tell};
+use corso_browser_link::{Ask, Button, Copied, Held, PageAsk, PageId, Tell};
 
 use crate::input::{click, press};
 use crate::program::{Program, serve};

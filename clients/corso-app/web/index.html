@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Corso</title>
+    <link rel="icon" href="./favicon.ico" sizes="32x32" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #181b1a;
+        }
+      }
+    </style>
+    <script type="module">
+      import start from "./corso.js";
+      // Only the first Mermaid diagram loads this.
+      let mermaid;
+      window.corsoDrawDiagram = async (...given) => {
+        mermaid ??= import("./mermaid.js").then(async (program) => (await program.default(), program));
+        let program;
+        try {
+          program = await mermaid;
+        } catch (error) {
+          // The next diagram tries again.
+          mermaid = undefined;
+          throw error;
+        }
+        return program.draw(...given);
+      };
+      await start();
+    </script>
+  </head>
+  <body></body>
+</html>

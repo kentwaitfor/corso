@@ -4,7 +4,7 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::*;
-use paseo_browser_link::{Menu, PageTell, Point, Writing, WrongWord};
+use corso_browser_link::{Menu, PageTell, Point, Writing, WrongWord};
 
 use crate::page::Page;
 

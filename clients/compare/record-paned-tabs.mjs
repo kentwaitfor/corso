@@ -1,8 +1,8 @@
 // Writes down where the original app has the tabs of a workspace in random stories with several panes, and
-// how it keeps them, for the tests of paseo-workspaces. That code is in no package, so this needs a clone of
+// how it keeps them, for the tests of corso-workspaces. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-paned-tabs.mjs <clone> [--stories 80] [--seed 1] > ../paseo-workspaces/tests/original-paned-tabs.jsonl
+//   node record-paned-tabs.mjs <clone> [--stories 80] [--seed 1] > ../corso-workspaces/tests/original-paned-tabs.jsonl
 
 import { parseArgs } from "node:util";
 

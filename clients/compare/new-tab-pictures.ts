@@ -1,5 +1,5 @@
 // Opens a new tab in the original app, saves pictures and writes down where everything is. The Rust client has to look
-// the same: see `new-tab-pictures.rs` and the tests of `paseo-new-tab-view`. No window opens, and no provider starts.
+// the same: see `new-tab-pictures.rs` and the tests of `corso-new-tab-view`. No window opens, and no provider starts.
 //
 //   node new-tab-pictures.ts <folder>
 

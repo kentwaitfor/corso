@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use paseo_browser_link::{Button, PageAsk, PageId, PageTell};
+use corso_browser_link::{Button, PageAsk, PageId, PageTell};
 use serde_json::{Value, json};
 
 use crate::input::click;

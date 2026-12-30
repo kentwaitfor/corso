@@ -28,7 +28,7 @@ use std::process::exit;
 use std::sync::{Arc, Mutex};
 
 use cef::{args::Args, *};
-use paseo_browser_link::{Ask, Tell, receive};
+use corso_browser_link::{Ask, Tell, receive};
 
 use options::{Options, USAGE};
 use tell::tell;

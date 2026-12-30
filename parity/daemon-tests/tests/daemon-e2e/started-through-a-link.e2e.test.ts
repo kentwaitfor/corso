@@ -6,7 +6,7 @@ import path from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { createDaemonTestContext } from "../../support/daemon-test-context.ts";
 
-const HELPER = path.join(import.meta.dirname, "../../../../crates/paseo-daemon/claude-helper");
+const HELPER = path.join(import.meta.dirname, "../../../../crates/corso-claude/claude-helper");
 
 test.skipIf(!process.env.PARITY_DAEMON)("finds its files when a link starts it", { timeout: 60_000 }, async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "started-through-a-link-")));
@@ -14,15 +14,15 @@ test.skipIf(!process.env.PARITY_DAEMON)("finds its files when a link starts it",
   const [installed, links] = [path.join(root, "installed"), path.join(root, "links")];
   await mkdir(path.join(installed, "web-ui"), { recursive: true });
   await mkdir(links);
-  await copyFile(process.env.PARITY_DAEMON!, path.join(installed, "paseo-daemon"));
+  await copyFile(process.env.PARITY_DAEMON!, path.join(installed, "corso-daemon"));
   await writeFile(path.join(installed, "web-ui", "index.html"), "<title>The web app beside the daemon</title>");
   await symlink(HELPER, path.join(installed, "claude-helper"));
   const starts = path.join(root, "node-starts.log");
   const node = path.join(installed, "node");
   await writeFile(node, `#!/bin/sh\necho "$*" >> "${starts}"\nexec "${process.execPath}" "$@"\n`);
   await chmod(node, 0o755);
-  const program = path.join(links, "paseo-daemon");
-  await symlink(path.join("..", "installed", "paseo-daemon"), program);
+  const program = path.join(links, "corso-daemon");
+  await symlink(path.join("..", "installed", "corso-daemon"), program);
 
   const { client, daemon, cleanup } = await createDaemonTestContext({
     program,

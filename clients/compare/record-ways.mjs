@@ -1,8 +1,8 @@
 // Writes down which way to a host the original app takes while random ways come, go, fail and change
-// their speed, for the tests of paseo-hosts. That code is in no package, so this needs a clone of
+// their speed, for the tests of corso-hosts. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-ways.mjs <clone> [--stories 300] [--seed 1] > ../paseo-hosts/tests/original-ways.jsonl
+//   node record-ways.mjs <clone> [--stories 300] [--seed 1] > ../corso-hosts/tests/original-ways.jsonl
 //
 // The file with the controller needs the whole app, so only the controller itself is taken from it.
 

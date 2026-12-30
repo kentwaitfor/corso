@@ -1,5 +1,5 @@
 // Asks the original app which actions and choices its command center has in random situations, and writes them down in
-// order. The Rust client has to have the same: see paseo-command-center-entries/tests/entries.rs.
+// order. The Rust client has to have the same: see corso-command-center-entries/tests/entries.rs.
 //
 //   node record-command-center-entries.mjs <Paseo's source, at the version of the port> <file> [--stories 150] [--seed 1]
 

@@ -125,7 +125,7 @@ ours("a password is used once and nobody on the way can read it", async () => {
   expect(list[0].daemonKey).toHaveLength(43);
   expect(await machines(b)).toHaveLength(1);
   // The first lines of the connection are in the open, and then nothing is.
-  expect(wire.text()).toContain("paseo-keys: 1");
+  expect(wire.text()).toContain("corso-keys: 1");
   for (const secret of [PASSWORD, "server_info", b.serverId]) expect(wire.text()).not.toContain(secret);
 }, 60_000);
 

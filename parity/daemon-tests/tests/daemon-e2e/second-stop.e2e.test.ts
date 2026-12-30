@@ -25,6 +25,17 @@ async function withRunningAgent(use: (context: DaemonTestContext, agent: string)
 /** The program of the only agent. */
 const program = ({ daemon }: DaemonTestContext) => daemon.codex.requests("thread/start", "thread/resume").at(-1)?.pid ?? 0;
 
+/**
+ * On macOS, Paseo takes a killed program as gone before the system has cleaned it up, and here it still seems to run for
+ * some milliseconds. Ours has to be gone at once.
+ */
+async function expectGone(pid: number): Promise<void> {
+  const patience = process.env.PARITY_DAEMON ? 0 : 1_000;
+  const begin = performance.now();
+  while (isRunning(pid) && performance.now() - begin < patience) await delay(5);
+  expect(isRunning(pid)).toBe(false);
+}
+
 async function hang(context: DaemonTestContext, agent: string): Promise<void> {
   const { codex } = context.daemon;
   codex.hold("turn/interrupt");
@@ -52,7 +63,7 @@ test.each([false, true])("a second Stop ends a Codex program that hangs (it igno
     await delay(UNTIL_FORCE_MS);
     expect(isRunning(hung)).toBe(true);
     await Promise.all([first, client.cancelAgent(agent)]);
-    expect(isRunning(hung)).toBe(false);
+    await expectGone(hung);
     const after = (await client.fetchAgent({ agentId: agent }))?.agent;
     expect(after).toMatchObject({ status: "idle", attentionReason: "finished" });
     expect(after?.lastError).toBeUndefined();
@@ -90,7 +101,7 @@ test("after a Stop that Codex refused, the next one ends the program at once", a
     expect((await client.fetchAgent({ agentId: agent }))?.agent.status).toBe("running");
     expect(isRunning(hung)).toBe(true);
     await client.cancelAgent(agent);
-    expect(isRunning(hung)).toBe(false);
+    await expectGone(hung);
     expect((await client.fetchAgent({ agentId: agent }))?.agent.status).toBe("idle");
     expect(daemon.codex.requests("turn/interrupt")).toHaveLength(1);
     await answersAgain(context, agent);
@@ -108,7 +119,7 @@ test("a second Stop ends a Codex program that does not begin the turn", async ()
     await delay(UNTIL_FORCE_MS);
     expect(isRunning(hung)).toBe(true);
     await Promise.all([first, client.cancelAgent(agent)]);
-    expect(isRunning(hung)).toBe(false);
+    await expectGone(hung);
     const after = (await client.fetchAgent({ agentId: agent }))?.agent;
     expect(after).toMatchObject({ status: "idle", attentionReason: "finished" });
     expect(after?.lastError).toBeUndefined();

@@ -1,5 +1,5 @@
 // Takes pictures of the panel of changes in Paseo's web app, and writes down the changes that are in
-// them. `paseo-changes-view/examples/changes-pictures.rs` draws the same in the port.
+// them. `corso-changes-view/examples/changes-pictures.rs` draws the same in the port.
 //
 //   node changes-pictures.ts <folder> [pattern of names]
 

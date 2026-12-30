@@ -70,7 +70,7 @@ export async function withChats(
   const browser = await openBrowser();
   try {
     // What the texts show.
-    cpSync(path.join(import.meta.dirname, "../paseo-ui/tests/pictures"), world.repo, { recursive: true });
+    cpSync(path.join(import.meta.dirname, "../corso-ui/tests/pictures"), world.repo, { recursive: true });
     fill(world.repo);
     const command = [process.execPath, path.join(import.meta.dirname, "calling-agent.cjs")];
     const calling = { extends: "acp", label: "Calling", command };
@@ -166,7 +166,7 @@ function answerSome(socket: any, answer: NonNullable<Look["answer"]>) {
   });
 }
 
-/** Fonts that every computer of this kind has. The examples of paseo-ui use the same. */
+/** Fonts that every computer of this kind has. The examples of corso-ui use the same. */
 export const FONTS = process.platform === "darwin" ? { ui: "system-ui", mono: "Menlo" } : { ui: "Liberation Sans", mono: "Liberation Mono" };
 
 /** Runs in the page before the app. */

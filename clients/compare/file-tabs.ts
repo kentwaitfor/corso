@@ -1,5 +1,5 @@
 // Draws files in the tabs of a workspace in Paseo's web app and in ours, both with the original daemon, and saves the
-// pictures side by side. Needs Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p paseo-app` in clients.
+// pictures side by side. Needs Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p corso-app` in clients.
 //
 //   node file-tabs.ts <folder for the pictures>
 //
@@ -22,8 +22,8 @@ await mkdir(folder, { recursive: true });
 
 const [WIDTH, HEIGHT, SCALE] = [1200, 800, 2];
 let display = "";
-const APP = path.join(import.meta.dirname, "../target/debug/paseo-app");
-const PICTURES = path.join(import.meta.dirname, "../paseo-ui/tests/pictures");
+const APP = path.join(import.meta.dirname, "../target/debug/corso-app");
+const PICTURES = path.join(import.meta.dirname, "../corso-ui/tests/pictures");
 const NOTES = `---
 name: release-beta
 description: Cut a beta release

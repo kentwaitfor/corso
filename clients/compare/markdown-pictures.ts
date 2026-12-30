@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 import { withChats } from "./original-chat.ts";
 
-const SAMPLES = path.join(import.meta.dirname, "../paseo-ui/tests/markdown");
+const SAMPLES = path.join(import.meta.dirname, "../corso-ui/tests/markdown");
 const SIZES = { wide: { width: 1440, height: 4800 }, phone: { width: 390, height: 4800 } };
 
 const { values, positionals } = parseArgs({

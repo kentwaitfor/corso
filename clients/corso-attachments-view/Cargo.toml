@@ -1,0 +1,16 @@
+[package]
+name = "corso-attachments-view"
+description = "Draws the attachments of a message"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+corso-attachments = { path = "../corso-attachments" }
+corso-client = { path = "../corso-client" }
+corso-ui = { path = "../corso-ui" }
+
+[dev-dependencies]
+corso-ui = { path = "../corso-ui", features = ["driver"] }

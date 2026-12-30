@@ -1,5 +1,5 @@
 // Opens the menu with the archived agents of a workspace in the original app, saves pictures and writes down where
-// everything is. The example `archived-menu-pictures` of paseo-workspaces-view draws ours with the same names.
+// everything is. The example `archived-menu-pictures` of corso-workspaces-view draws ours with the same names.
 //
 //   node archived-menu-pictures.ts <folder>
 

@@ -24,6 +24,20 @@ On a machine with eight or more cores, the checks of the daemon, the clients and
 
 It needs Node 22.18 or later and Rust. `git fetch origin main` first, so that it compares with the current `main`.
 
+## Side by side on GitHub
+
+A run for a pull request, the queue or `main` has three steps. `plan` searches the text for private details, looks for an
+earlier run on the same files and shares the checks out. Then each group of checks gets a machine of its own, all at the
+same time. Last, `pr-ok` passes only if `plan` and every machine passed. `main` requires `pr-ok` and no other name, so
+groups can change without a change to the repository's rules.
+
+`job` in `CHECKS_IN_ORDER` names the group. A check without one runs on the machine named `others`, so none can be
+forgotten. Give a check that builds or takes over a minute a group. Checks that use the same build belong together.
+The tests of the clients are the exception: linking their many programs takes so long that three checks share them by the
+name of the test file.
+`node scripts/check.mjs --jobs` shows the groups for your changes. The nightly run keeps the checks on one machine,
+because it fills the build caches.
+
 ## How it decides
 
 - `CHECKS_IN_ORDER` in `scripts/check.mjs` says which files call for which check. **Add new checks there**, not
@@ -34,10 +48,11 @@ It needs Node 22.18 or later and Rust. `git fetch origin main` first, so that it
   common kinds of keys. It searches the files, the new commits and, on GitHub, the pull request's title and
   description. There it also refuses "Requested by" lines and credits to an AI assistant. If it finds a
   made-up test value, change the value so that it is plainly fake.
-- The clients in `clients` have a lock file and checks of their own. A change to `crates/paseo-protocol` or
-  `crates/paseo-screen` runs both theirs and the daemon's. `client-lint` also builds them for the browser if Rust's `wasm32-unknown-unknown` target is
+- The clients in `clients` have a lock file and checks of their own. A change to `crates/corso-protocol` or
+  `crates/corso-screen` runs both theirs and the daemon's. `client-lint` also builds them for the browser if Rust's `wasm32-unknown-unknown` target is
   installed. On GitHub's Linux machines it installs the libraries that GPUI needs, `libfontconfig-dev`,
   `libxkbcommon-dev` and `libxkbcommon-x11-dev`. `client-original` compares the clients with the original client and daemon.
+- `plugin-host` installs the Node program for plugins and runs plugins in it, on Paseo's own code.
 - `daemon-random` plays the same made-up actions on the original daemon and on ours, and compares what a client can read.
   It always makes up the same 24 series. For a longer run by hand, see [the daemon tests](../parity/daemon-tests/README.md).
 - The program that runs Chromium, in `browser`, has a lock file and checks too. `browser-lint` needs none of Chromium's

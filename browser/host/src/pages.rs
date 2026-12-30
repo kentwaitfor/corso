@@ -6,7 +6,7 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::quit_message_loop;
-use paseo_browser_link::{Ask, PageAsk, PageId, PageTell, Place, View};
+use corso_browser_link::{Ask, PageAsk, PageId, PageTell, Place, View};
 
 use crate::clipboard;
 use crate::page::{Kind, Page};

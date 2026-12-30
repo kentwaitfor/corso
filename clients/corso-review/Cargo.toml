@@ -1,0 +1,14 @@
+[package]
+name = "corso-review"
+description = "What a person writes about changes for an agent to work on"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-content = { path = "../corso-content" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,5 +1,5 @@
 // Gives random projects, workspaces and agents to the parts of the original app that make the list in the sidebar, and
-// writes down what is in it. The Rust client has to say the same: see paseo-workspaces/tests/listed.rs.
+// writes down what is in it. The Rust client has to say the same: see corso-workspaces/tests/listed.rs.
 //
 //   node record-workspaces.mjs <Paseo's source, at the version of the port> <file> [--lists 200] [--seed 1]
 

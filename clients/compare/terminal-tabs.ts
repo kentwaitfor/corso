@@ -1,5 +1,5 @@
 // Draws the terminals of a workspace in Paseo's web app and in ours, both with the original daemon, and saves the
-// pictures side by side. Needs Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p paseo-app` in clients.
+// pictures side by side. Needs Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p corso-app` in clients.
 //
 //   node terminal-tabs.ts <folder for the pictures> [--only <name>]
 //
@@ -26,7 +26,7 @@ await mkdir(folder, { recursive: true });
 const [WIDTH, HEIGHT, SCALE] = [1200, 800, 2];
 /** Of a screen of its own. Another one may be in use by somebody else. */
 let display = "";
-const APP = path.join(import.meta.dirname, "../target/debug/paseo-app");
+const APP = path.join(import.meta.dirname, "../target/debug/corso-app");
 /** The keys that X calls something else. */
 const KEYS: Record<string, string> = { Backspace: "BackSpace", Enter: "Return" };
 /** The space behind the last button in the header. */

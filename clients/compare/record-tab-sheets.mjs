@@ -1,8 +1,8 @@
 // Writes down where the original app has the tabs of a workspace, and which of them are in sheets over a narrow
-// window, in random stories for the tests of paseo-workspaces. That code is in no package, so this needs a clone
+// window, in random stories for the tests of corso-workspaces. That code is in no package, so this needs a clone
 // of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-tab-sheets.mjs <clone> [--stories 80] [--seed 1] > ../paseo-workspaces/tests/original-tab-sheets.jsonl
+//   node record-tab-sheets.mjs <clone> [--stories 80] [--seed 1] > ../corso-workspaces/tests/original-tab-sheets.jsonl
 
 import { registerHooks } from "node:module";
 import { parseArgs } from "node:util";

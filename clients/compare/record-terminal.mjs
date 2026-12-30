@@ -1,6 +1,6 @@
 // Asks the original what keys and the mouse send, for every key with every modifier, and which modes
 // it finds in random output. The Rust client has to say the same: see
-// paseo-terminal/tests/original.rs.
+// corso-terminal/tests/original.rs.
 //
 //   node record-terminal.mjs <file> [--seed 1]
 //

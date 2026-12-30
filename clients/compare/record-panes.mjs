@@ -1,8 +1,8 @@
 // Writes down what the original app makes of the panes of a workspace in random stories, for the tests of
-// paseo-workspaces. That code is in no package, so this needs a clone of https://github.com/getpaseo/paseo
+// corso-workspaces. That code is in no package, so this needs a clone of https://github.com/getpaseo/paseo
 // at the tag v0.22.4.
 //
-//   node record-panes.mjs <clone> [--stories 60] [--seed 1] > ../paseo-workspaces/tests/original-panes.jsonl
+//   node record-panes.mjs <clone> [--stories 60] [--seed 1] > ../corso-workspaces/tests/original-panes.jsonl
 
 import { parseArgs } from "node:util";
 

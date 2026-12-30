@@ -1,5 +1,5 @@
 // Lets daemons come and go in random ways while the page for a new workspace is open, and writes down which of them the
-// original app takes for it. The Rust client has to take the same: see paseo-workspaces/tests/new_workspace_hosts.rs.
+// original app takes for it. The Rust client has to take the same: see corso-workspaces/tests/new_workspace_hosts.rs.
 //
 //   node record-new-workspace-hosts.mjs <Paseo's source, at the version of the port> <file> [--stories 80] [--seed 1]
 

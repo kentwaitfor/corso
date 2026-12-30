@@ -4,7 +4,7 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::*;
-use paseo_browser_link::{Area, Cursor, PageId, PageTell, PixelArea, Place, ScriptId};
+use corso_browser_link::{Area, Cursor, PageId, PageTell, PixelArea, Place, ScriptId};
 
 use crate::menus::Menus;
 use crate::page::{Kind, Page, Pressed, settings_of_pages, window_of_pages};
@@ -209,7 +209,7 @@ wrap_render_handler! {
             let lent = info.and_then(|info| std::ptr::NonNull::new(info.shared_texture_io_surface));
             let (Some(lent), Some(host)) = (lent, browser.and_then(|browser| browser.host())) else { return };
             // SAFETY: CEF lends a surface until this returns.
-            let picture = unsafe { paseo_browser_surfaces::Surface::of_system(lent) };
+            let picture = unsafe { corso_browser_surfaces::Surface::of_system(lent) };
             let drawn = if type_ == PaintElementType::POPUP {
                 crate::surfaces::Layer::copied(&picture).map(|copy| {
                     self.page.list_surface.replace(Some(copy));

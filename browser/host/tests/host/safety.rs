@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use paseo_browser_link::{Ask, PageAsk, PageId, Tell};
+use corso_browser_link::{Ask, PageAsk, PageId, Tell};
 use serde_json::Value;
 
 use crate::program::{Program, folder, path, serve};
@@ -161,7 +161,7 @@ fn it_says_so_where_there_is_no_sandbox() {
         .spawn()
         .unwrap();
     let told = std::io::BufReader::new(ended.stdout.take().unwrap());
-    let told: Vec<Tell> = paseo_browser_link::receive(told)
+    let told: Vec<Tell> = corso_browser_link::receive(told)
         .map(Result::unwrap)
         .collect();
     assert_eq!(told, [Tell::NoSandbox]);
@@ -178,7 +178,7 @@ fn it_says_so_where_there_is_no_sandbox() {
         for file in fs::read_dir(path().parent().unwrap()).unwrap().flatten() {
             let _ = std::os::unix::fs::symlink(file.path(), elsewhere.join(file.file_name()));
         }
-        let copy = elsewhere.join("paseo-browser-host");
+        let copy = elsewhere.join("corso-browser-host");
         fs::remove_file(&copy).unwrap();
         fs::copy(path(), &copy).unwrap();
         let mut program = Program::start_from(&copy, &[]);

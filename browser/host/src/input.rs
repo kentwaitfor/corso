@@ -3,7 +3,7 @@
 use std::os::raw::c_int;
 
 use cef::*;
-use paseo_browser_link::{Held, Key, Point};
+use corso_browser_link::{Held, Key, Point};
 #[cfg(target_os = "macos")]
 use serde_json::json;
 

@@ -1,8 +1,8 @@
 // Writes down what the original app chooses for new agents in random stories, for the tests of
-// paseo-composer. That code is in no package, so this needs a clone of
+// corso-composer. That code is in no package, so this needs a clone of
 // https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-new-agents.mjs <clone> [--stories 80] [--seed 1] > ../paseo-composer/tests/original-new-agents.jsonl
+//   node record-new-agents.mjs <clone> [--stories 80] [--seed 1] > ../corso-composer/tests/original-new-agents.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import { existsSync } from "node:fs";

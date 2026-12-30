@@ -2,11 +2,12 @@
 // `paseo daemon`, on the same daemon.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { refuseRealOnes } from "../../../src/programs.ts";
 import { withoutPaseo } from "../../support/cli.ts";
 import { localCommand } from "../../support/own-commands.ts";
 
@@ -46,6 +47,12 @@ const configure = (listen: string, more = {}) =>
   writeFile(path.join(home, "config.json"), JSON.stringify({ version: 1, daemon: { listen, relay: { enabled: false }, ...more } }));
 
 const lock = async () => JSON.parse(await readFile(path.join(home, "paseo.pid"), "utf8"));
+
+/** The environment of a running program, as one text. */
+const variablesOf = (pid: number) =>
+  existsSync("/proc")
+    ? readFileSync(`/proc/${pid}/environ`, "utf8")
+    : execFileSync("ps", ["-E", "-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
 
 describe.runIf(process.env.PARITY_DAEMON)("the commands of the daemon itself", () => {
   beforeEach(async () => {
@@ -107,6 +114,19 @@ describe.runIf(process.env.PARITY_DAEMON)("the commands of the daemon itself", (
     const stopped = await paseo("stop", "--json");
     expect(JSON.parse(stopped.out)).toEqual({ action: "stopped", pid, forced: false, usedLifecycleRpc: false, home });
     expect(existsSync(path.join(home, "paseo.pid"))).toBe(false);
+  });
+
+  test("take the folder in CORSO_HOME, and tell Paseo's command where it is", async () => {
+    const env = { ...withoutPaseo(process.env), HOME: root, CORSO_HOME: home, PASEO_HOME: path.join(root, "another") };
+    refuseRealOnes(env);
+    const started = JSON.parse(execFileSync(process.env.PARITY_DAEMON!, ["start", "--json"], { cwd: root, env, encoding: "utf8" }));
+    expect(started).toMatchObject({ action: "started", home });
+    expect(existsSync(env.PASEO_HOME)).toBe(false);
+    const { workerPid } = JSON.parse((await ours("status", "--json")).out);
+    // Agents and terminals inherit what the worker has.
+    const passed = variablesOf(workerPid);
+    expect(passed).toContain(`PASEO_HOME=${home}`);
+    expect(passed).not.toContain("CORSO_HOME=");
   });
 
   test("stop in the ways of Paseo", async () => {

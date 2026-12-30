@@ -6,7 +6,7 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::*;
-use paseo_browser_link::{
+use corso_browser_link::{
     Ask, Button, Copied, Edit, Held, Key, Memory, PageAsk, PageId, PageTell, PixelArea, Point,
     Tell, View,
 };
@@ -436,7 +436,7 @@ impl Page {
     #[cfg(target_os = "macos")]
     pub fn paint_surface(
         &self,
-        picture: &paseo_browser_surfaces::Surface,
+        picture: &corso_browser_surfaces::Surface,
         changed: PixelArea,
     ) -> std::io::Result<bool> {
         let (width, height) = (picture.width(), picture.height());

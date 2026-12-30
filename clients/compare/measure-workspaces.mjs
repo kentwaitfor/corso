@@ -1,5 +1,5 @@
 // Shows made-up workspaces in the original app and writes down where everything in its list is. The Rust client has to
-// put it in the same places: see paseo-workspaces-view/tests/places.rs. Needs `npm ci` in parity. No window opens.
+// put it in the same places: see corso-workspaces-view/tests/places.rs. Needs `npm ci` in parity. No window opens.
 //
 //   node measure-workspaces.mjs <file> [--pictures <folder>] [--browser <program>]
 

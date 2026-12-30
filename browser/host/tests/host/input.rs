@@ -1,6 +1,6 @@
 //! The pointer, the keys and text from input methods.
 
-use paseo_browser_link::{Button, Cursor, Held, Key, PageAsk, PageId, PageTell, Point};
+use corso_browser_link::{Button, Cursor, Held, Key, PageAsk, PageId, PageTell, Point};
 
 use crate::program::{Picture, Program, serve};
 

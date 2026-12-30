@@ -14,7 +14,7 @@ is compared with the original, and [docs/findings.md](docs/findings.md) for what
 ## The user's own Paseo
 
 It may be running on the same machine. Never write to `~/.paseo`, stop its daemon, or use port 6767. The port's own
-home is `~/.paseo-rs`, at `127.0.0.1:6869`. Tests use temporary folders and ports of their own.
+home is `~/.corso` or the folder in `CORSO_HOME`, at `127.0.0.1:6869`, and it belongs to the user too. Tests use temporary folders and ports of their own.
 
 ## Code
 
@@ -22,8 +22,9 @@ home is `~/.paseo-rs`, at `127.0.0.1:6869`. Tests use temporary folders and port
   [the map of Paseo's code and ours](docs/upstream/README.md). `node scripts/upstream-map.mjs` says which.
 - Split the work by domain. A domain does not depend on another one, on GPUI, or on any vendor or storage.
 - Add a port only where there are two or more real implementations, or where a test needs a stand-in.
+- Give new things the name that [docs/names.md](docs/names.md) says: ours for what is only ours, Paseo's for what both share.
 - Match Paseo 0.22.4 first, faults included. Improve in a separate, later change.
-- Never edit `crates/paseo-protocol/src/generated` by hand. Use `tools/protocol-gen`.
+- Never edit `crates/corso-protocol/src/generated` by hand. Use `tools/protocol-gen`.
 - Do not copy code from Zed's GPL crates. Record adapted code in `THIRD_PARTY_NOTICES.md`.
 
 ## Providers

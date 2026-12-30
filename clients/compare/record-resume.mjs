@@ -1,5 +1,5 @@
 // Asks the original app for the commands that go on with an agent's chat in a terminal. The Rust client has to write the
-// same: see paseo-client/src/resume.rs.
+// same: see corso-client/src/resume.rs.
 //
 //   node record-resume.mjs <Paseo's source, at the version of the port> <file>
 

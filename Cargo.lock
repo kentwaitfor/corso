@@ -313,6 +313,544 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "corso-acp"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-agents"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "corso-code-hosts",
+ "corso-core",
+ "corso-events",
+ "corso-protocol",
+ "corso-providers",
+ "corso-screen",
+ "corso-storage",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-browser-tools"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-protocol",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "corso-claude"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "corso-code-hosts"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-git",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-codex"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "corso-collation"
+version = "0.22.4-alpha.1"
+
+[[package]]
+name = "corso-config"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bcrypt",
+ "corso-core",
+ "corso-protocol",
+ "corso-providers",
+ "corso-relay",
+ "corso-system",
+ "indexmap",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-core"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "percent-encoding",
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "url",
+]
+
+[[package]]
+name = "corso-daemon"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "corso-acp",
+ "corso-agents",
+ "corso-claude",
+ "corso-code-hosts",
+ "corso-codex",
+ "corso-config",
+ "corso-core",
+ "corso-events",
+ "corso-git",
+ "corso-mock-provider",
+ "corso-opencode",
+ "corso-plugins",
+ "corso-providers",
+ "corso-server",
+ "corso-storage",
+ "corso-system",
+ "corso-terminal-host",
+ "corso-terminals",
+ "corso-tunnels",
+ "corso-workspaces",
+ "futures-util",
+ "hyper",
+ "indexmap",
+ "jiff",
+ "proptest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-events"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-protocol",
+ "corso-terminals",
+ "indexmap",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "corso-git"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-core",
+ "corso-highlight",
+ "corso-system",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "notify",
+ "percent-encoding",
+ "rand 0.10.5",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-highlight"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "corso-mock-provider"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "corso-core",
+ "corso-providers",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "corso-opencode"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-providers",
+ "corso-system",
+ "futures-util",
+ "hyper",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-plugins"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-config",
+ "corso-core",
+ "corso-events",
+ "corso-git",
+ "corso-protocol",
+ "corso-providers",
+ "corso-system",
+ "corso-tunnels",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-protocol"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "corso-providers"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-system",
+ "futures-util",
+ "hyper",
+ "rand 0.10.5",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-relay"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+ "snow",
+ "thiserror",
+ "url",
+]
+
+[[package]]
+name = "corso-screen"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "rio-vt",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "corso-server"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "bcrypt",
+ "corso-agents",
+ "corso-browser-tools",
+ "corso-code-hosts",
+ "corso-config",
+ "corso-core",
+ "corso-events",
+ "corso-git",
+ "corso-highlight",
+ "corso-mock-provider",
+ "corso-plugins",
+ "corso-protocol",
+ "corso-providers",
+ "corso-relay",
+ "corso-screen",
+ "corso-storage",
+ "corso-system",
+ "corso-terminal-host",
+ "corso-terminals",
+ "corso-tunnels",
+ "corso-workspaces",
+ "flate2",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "notify",
+ "qrcode",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-storage"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-system",
+ "image",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "corso-system"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-relay",
+ "crypto_box",
+ "futures-util",
+ "hyper",
+ "image",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "uuid",
+ "webpki-roots",
+]
+
+[[package]]
+name = "corso-terminal-host"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "corso-config",
+ "corso-core",
+ "corso-events",
+ "corso-screen",
+ "corso-system",
+ "corso-terminals",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "corso-terminals"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-screen",
+ "rustix",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "corso-tunnels"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "base64 0.23.1",
+ "corso-events",
+ "corso-protocol",
+ "corso-system",
+ "futures-util",
+ "icu_normalizer",
+ "rand 0.10.5",
+ "rustix",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "corso-workspaces"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "corso-core",
+ "corso-events",
+ "corso-git",
+ "corso-storage",
+ "corso-system",
+ "corso-terminal-host",
+ "corso-terminals",
+ "futures-util",
+ "indexmap",
+ "jiff",
+ "rand 0.10.5",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1262,114 +1800,6 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "paseo-collation"
-version = "0.22.4-alpha.1"
-
-[[package]]
-name = "paseo-core"
-version = "0.22.4-alpha.1"
-dependencies = [
- "percent-encoding",
- "pulldown-cmark",
- "serde",
- "serde_json",
- "thiserror",
- "url",
-]
-
-[[package]]
-name = "paseo-daemon"
-version = "0.22.4-alpha.1"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.23.1",
- "bcrypt",
- "crypto_box",
- "flate2",
- "futures-util",
- "hyper",
- "image",
- "indexmap",
- "jiff",
- "notify",
- "paseo-core",
- "paseo-highlight",
- "paseo-protocol",
- "paseo-relay",
- "paseo-screen",
- "paseo-terminals",
- "proptest",
- "qrcode",
- "rand 0.10.5",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "webpki-roots",
-]
-
-[[package]]
-name = "paseo-highlight"
-version = "0.22.4-alpha.1"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "paseo-protocol"
-version = "0.22.4-alpha.1"
-dependencies = [
- "indexmap",
- "regex",
- "serde",
- "serde_json",
- "url",
-]
-
-[[package]]
-name = "paseo-relay"
-version = "0.22.4-alpha.1"
-dependencies = [
- "base64 0.23.1",
- "serde",
- "serde_json",
- "snow",
- "thiserror",
- "url",
-]
-
-[[package]]
-name = "paseo-screen"
-version = "0.22.4-alpha.1"
-dependencies = [
- "rio-vt",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "paseo-terminals"
-version = "0.22.4-alpha.1"
-dependencies = [
- "paseo-screen",
- "rustix",
- "serde",
- "thiserror",
- "tokio",
- "tracing",
 ]
 
 [[package]]

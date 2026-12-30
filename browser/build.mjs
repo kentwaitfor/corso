@@ -2,7 +2,7 @@
 // Builds the program that runs Chromium, and puts Chromium's files beside it. On a Mac both become an app bundle.
 //
 //   node browser/build.mjs
-//   --into <folder>    put it there and not in browser/target/paseo-browser-host
+//   --into <folder>    put it there and not in browser/target/corso-browser-host
 //   --test             also run its tests, which start the real Chromium
 //   --clipboard        with --test on a Mac: also run those that replace what the person has copied
 //   --apparmor         only print the file that Ubuntu needs in /etc/apparmor.d to allow its sandbox
@@ -17,7 +17,7 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 
 const TARGET = path.join(import.meta.dirname, "target");
-const PROGRAM = "paseo-browser-host";
+const PROGRAM = "corso-browser-host";
 const FRAMEWORK = "Chromium Embedded Framework.framework";
 
 /** CEF, which is Chromium as a library, built by its own project. New ones come out about every week. */
@@ -133,7 +133,7 @@ const HELPERS = ["", " (GPU)", " (Plugin)", " (Renderer)"];
 /** The same as `assemble` for a Mac, which finds libraries and helpers only in the folders of an app bundle. */
 async function bundle(cef, folder) {
   const app = path.join(folder, `${PROGRAM}.app`);
-  const identifier = "io.github.kentwaitfor.paseo-rust-gpui.browser-host";
+  const identifier = "io.github.kentwaitfor.corso.browser-host";
   // One that still runs keeps its old files this way.
   await rm(app, { recursive: true, force: true });
   const add = async (place, name, from, id) => {
@@ -146,7 +146,7 @@ async function bundle(cef, folder) {
   await cp(path.join(cef, "Release", FRAMEWORK), path.join(inside, FRAMEWORK), { recursive: true, verbatimSymlinks: true });
   for (const kind of HELPERS) {
     const name = `${PROGRAM} Helper${kind}`;
-    await add(path.join(inside, `${name}.app`), name, "paseo-browser-helper", `${identifier}.helper`);
+    await add(path.join(inside, `${name}.app`), name, "corso-browser-helper", `${identifier}.helper`);
   }
   const resources = path.join(app, "Contents/Resources");
   await mkdir(resources);
@@ -195,7 +195,7 @@ async function main() {
     // These share one clipboard, so they can't run side by side.
     if (options.clipboard) cargo(["test", "--locked", "--release", "--", "--ignored", "--test-threads=1"]);
     const clients = path.join(import.meta.dirname, "..", "clients");
-    cargo(["test", "--locked", "-p", "paseo-browser-program", "--test", "real", "--", "--ignored"], clients);
+    cargo(["test", "--locked", "-p", "corso-browser-program", "--test", "real", "--", "--ignored"], clients);
   }
 }
 

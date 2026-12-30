@@ -37,6 +37,7 @@ packages/app/e2e/browser/provider-settings-refresh.spec.ts	keeps a wrapped disco
 packages/app/e2e/browser/provider-settings-refresh.spec.ts	keeps a wrapped discovery error away from both picker edges at 390px	7	The Pi provider
 packages/app/e2e/browser/sidebar-nav-settings.spec.ts	owner reorders and hides plugin header rows	3.5	Third-party plugins
 packages/app/e2e/browser/sidebar-nav-settings.spec.ts	owner reorders and hides footer rows; the icon row stays fixed	3.5	Third-party plugins
+packages/app/e2e/browser/sidebar-nav-settings.spec.ts	Usage is offered once: as the Usage item, or while it is off as the footer icon or a More row on a phone	7	Usage reports
 packages/app/e2e/browser/sidebar-settings-places.spec.ts	one header plugin adds a Plugins card	3.5	Third-party plugins
 packages/app/e2e/browser/sidebar-settings-places.spec.ts	arrows reorder pills within Plugins, and footer plugins get a More menu card	3.5	Third-party plugins
 packages/app/e2e/browser/streaming-markdown.spec.ts	ACP plugin chunks preserve Markdown and separate turns at 1100px	3.5	The Node host for plugins

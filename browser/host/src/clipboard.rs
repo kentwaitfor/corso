@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::os::raw::c_int;
 
 use cef::*;
-use paseo_browser_link::{Ask, Copied, PageAsk, PageId, Tell};
+use corso_browser_link::{Ask, Copied, PageAsk, PageId, Tell};
 use serde_json::{Value, json};
 
 use crate::tell::tell;

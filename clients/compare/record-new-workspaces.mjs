@@ -1,12 +1,12 @@
 // Writes down what the original app lets the user choose for a new workspace in random stories, and
-// what it asks the daemon for, for the tests of paseo-workspaces. That code is in no package, so this
+// what it asks the daemon for, for the tests of corso-workspaces. That code is in no package, so this
 // needs a clone of https://github.com/getpaseo/paseo at the tag v0.22.4.
 //
-//   node record-new-workspaces.mjs <clone> [--stories 80] [--seed 1] > ../paseo-workspaces/tests/original-new-workspaces.jsonl
+//   node record-new-workspaces.mjs <clone> [--stories 80] [--seed 1] > ../corso-workspaces/tests/original-new-workspaces.jsonl
 //
 // With --several-hosts it writes down only which project is chosen while the user goes from one daemon to another:
 //
-//   node record-new-workspaces.mjs <clone> --several-hosts > ../paseo-workspaces/tests/original-new-workspace-projects.jsonl
+//   node record-new-workspaces.mjs <clone> --several-hosts > ../corso-workspaces/tests/original-new-workspace-projects.jsonl
 
 import { createRequire, registerHooks } from "node:module";
 import { existsSync } from "node:fs";

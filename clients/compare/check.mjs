@@ -42,11 +42,11 @@ try {
   const test = build();
   for (const about of [[], ["--lists"], ["--files"]]) {
     run("node", clients, "compare/record.mjs", stories, "--stories", "2000", "--seed", values.seed, ...about);
-    test("paseo-client", "connection", "new_stories");
+    test("corso-client", "connection", "new_stories");
   }
   run("node", clients, "compare/record-terminal.mjs", terminal, "--seed", values.seed);
-  test("paseo-terminal", "original");
-  test("paseo-network", "original");
+  test("corso-terminal", "original");
+  test("corso-network", "original");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

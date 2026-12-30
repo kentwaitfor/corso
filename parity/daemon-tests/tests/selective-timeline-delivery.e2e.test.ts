@@ -2,6 +2,7 @@
 // - Paseo puts entries in a timeline inside the daemon. Here the agents say them: Codex sends messages, in parts, and a
 //   warning. The entries of plugins come from the provider in stand-ins/timeline-plugin.
 // - Whether an agent is loaded shows in its status.
+// - The daemon serves its clients side by side, so before the rewind each client first waits for all that came earlier.
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -360,7 +361,7 @@ test("notification timeline items are sent only to clients that advertise suppor
   expect(legacyTimeline.endCursor).toEqual(capableTimeline.endCursor);
 });
 
-test("plugin timeline items are sent only to clients that advertise support (phase 7)", async () => {
+test("plugin timeline items are sent only to clients that advertise support", async () => {
   await daemon.close();
   daemon = await TestDaemon.start({ timelinePlugin: true });
   const capable = await connect({
@@ -492,7 +493,9 @@ test("a rewind reaches each client in the shape it can apply", async () => {
   const epoch = loaded.epoch;
   const legacyEpoch = `${epoch}.r1`;
 
-  for (const connected of [initiating, capable, passive, unrelated, legacy]) connected.clear();
+  const all = [initiating, capable, passive, unrelated, legacy];
+  await Promise.all(all.map((connected, index) => connected.barrier(`before-rewind-${index}`)));
+  for (const connected of all) connected.clear();
   await initiating.client.rewindAgent(agent.id, target.item.messageId, "conversation");
   await Promise.all(
     [initiating, capable, passive, unrelated, legacy].map((connected, index) =>
@@ -786,7 +789,7 @@ test("blocked setup remains readable on mixed-capability sockets sharing a sessi
   expect(oldStatus.snapshot?.detail).toEqual(newStatus.snapshot?.detail);
 });
 
-test("plugin items are gated in provider child streams, child fetches, and rewind replay (phase 7)", async () => {
+test("plugin items are gated in provider child streams, child fetches, and rewind replay", async () => {
   await daemon.close();
   daemon = await TestDaemon.start({ timelinePlugin: true });
   const legacy = await connect({ clientId: "provider-shared", selective: false });

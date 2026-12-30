@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use cef::*;
-use paseo_browser_link::{FileWish, Message, PageTell, QuestionId};
+use corso_browser_link::{FileWish, Message, PageTell, QuestionId};
 
 use crate::page::Page;
 use crate::tell::text;

@@ -2,8 +2,8 @@
  * Measures the port's desktop app as `app-speed.ts` measures the original: start time, memory, frames while an answer
  * streams in, and typing. Then it compares both, if the original was measured on the same kind of processor.
  *
- *   cd clients && cargo build --release -p paseo-app --features paseo-ui/measure
- *   npm run port-speed -- --app <path to clients/target/release/paseo-app> [--repeats 7]
+ *   cd clients && cargo build --release -p corso-app --features corso-ui/measure
+ *   npm run port-speed -- --app <path to clients/target/release/corso-app> [--repeats 7]
  *
  * The app gets a folder of its own and a test daemon, which is the original for both apps. Leave its window in front
  * and the machine idle.
@@ -40,7 +40,7 @@ if (!values.app) {
 }
 const executable = path.resolve(values.app);
 
-/** The app answers each wish with one line. `clients/paseo-ui/src/measure.rs` lists them. */
+/** The app answers each wish with one line. `clients/corso-ui/src/measure.rs` lists them. */
 class App {
   readonly process: ChildProcess;
   readonly startedAt = Date.now();

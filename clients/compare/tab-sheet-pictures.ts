@@ -1,6 +1,6 @@
 // Opens a file and a subagent in the sheet of the original app, in a window as narrow as a phone, saves pictures and
 // writes down where everything is. The Rust client has to look the same: see `tab-sheet-pictures.rs` and the tests of
-// `paseo-tab-sheets-view`. No window opens, and no provider starts.
+// `corso-tab-sheets-view`. No window opens, and no provider starts.
 //
 //   node tab-sheet-pictures.ts <folder>
 

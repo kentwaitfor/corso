@@ -4,7 +4,7 @@ Builds the Rust message types from the published `@getpaseo/protocol` package. N
 
 ```sh
 npm ci
-npm run generate    # rewrites crates/paseo-protocol/src/generated
+npm run generate    # rewrites crates/corso-protocol/src/generated
 npm run compare     # checks the Rust crate against the original validator, message by message
 npm run typecheck
 ```

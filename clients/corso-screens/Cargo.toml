@@ -1,0 +1,58 @@
+[package]
+name = "corso-screens"
+description = "The screens of the app, and what they show of a daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-archive = { path = "../corso-archive" }
+corso-attachments = { path = "../corso-attachments" }
+corso-attachments-view = { path = "../corso-attachments-view" }
+corso-chat = { path = "../corso-chat" }
+corso-chat-view = { path = "../corso-chat-view" }
+corso-browser = { path = "../corso-browser" }
+corso-browser-view = { path = "../corso-browser-view" }
+corso-changes = { path = "../corso-changes" }
+corso-changes-view = { path = "../corso-changes-view" }
+corso-client = { path = "../corso-client" }
+corso-command-center = { path = "../corso-command-center" }
+corso-command-center-contents = { path = "../corso-command-center-contents" }
+corso-command-center-entries = { path = "../corso-command-center-entries" }
+corso-command-center-view = { path = "../corso-command-center-view" }
+corso-completion = { path = "../corso-completion" }
+corso-composer = { path = "../corso-composer" }
+corso-composer-view = { path = "../corso-composer-view" }
+corso-content = { path = "../corso-content" }
+corso-editors = { path = "../corso-editors" }
+corso-editors-view = { path = "../corso-editors-view" }
+corso-files = { path = "../corso-files" }
+corso-files-view = { path = "../corso-files-view" }
+corso-git-actions = { path = "../corso-git-actions" }
+corso-hosts = { path = "../corso-hosts" }
+corso-new-tab-view = { path = "../corso-new-tab-view" }
+corso-profiles-view = { path = "../corso-profiles-view" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-pull-request = { path = "../corso-pull-request" }
+corso-pull-request-view = { path = "../corso-pull-request-view" }
+corso-settings = { path = "../corso-settings" }
+corso-references = { path = "../corso-references" }
+corso-shortcuts = { path = "../corso-shortcuts" }
+corso-tab-sheets-view = { path = "../corso-tab-sheets-view" }
+corso-terminal = { path = "../corso-terminal" }
+corso-terminal-view = { path = "../corso-terminal-view" }
+corso-ui = { path = "../corso-ui" }
+corso-workspaces = { path = "../corso-workspaces" }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+web-time = "1.1"
+
+[dev-dependencies]
+serde = "1"
+corso-browser-link = { path = "../corso-browser-link" }
+async-channel = "2"
+corso-ui = { path = "../corso-ui", features = ["driver"] }

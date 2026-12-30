@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use paseo_browser_link::{
+use corso_browser_link::{
     Button, Edit, FileWish, Held, Menu, Message, PageAsk, PageId, PageTell, Place, Point,
     QuestionId, Tell, Writing,
 };
@@ -175,7 +175,7 @@ fn a_page_can_close_while_it_waits() {
     program.wait_of(ONE, "the end", |tell| {
         (*tell == PageTell::Closed).then_some(())
     });
-    program.ask(&paseo_browser_link::Ask::Quit);
+    program.ask(&corso_browser_link::Ask::Quit);
     let programs = program.programs();
     assert!(program.is_gone(&programs).success());
 }
