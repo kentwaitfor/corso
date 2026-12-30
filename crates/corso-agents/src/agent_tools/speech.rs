@@ -8,7 +8,7 @@ mod newer;
 use axum::http::{HeaderMap, StatusCode, header};
 use serde_json::{Map, Value, json};
 
-use super::{Failure, OtherAnswer, Tool, Toolbox, arguments, tools};
+use super::{Failure, Found, OtherAnswer, Said, Tool, Toolbox, arguments, tools};
 use newer::Form;
 
 /// The newest comes first.
@@ -360,7 +360,10 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
     }
     if !ACROSS.contains(&&*name) {
         return Ok(match toolbox.call(&name, given).await {
-            Ok(found) => told(found, false),
+            Ok(Found { facts, said }) => match said {
+                Some(said) => said_with(said, facts),
+                None => told(facts, false),
+            },
             Err(Failure { text, facts, .. }) => {
                 let mut result = json!({
                     "content": [{ "type": "text", "text": text }],
@@ -377,7 +380,7 @@ async fn use_tool(params: Option<Value>, toolbox: &dyn Toolbox) -> Result<Value,
     let server = given.remove("serverId");
     let server = server.as_ref().and_then(Value::as_str).unwrap_or(own);
     let done = match server == own {
-        true => toolbox.call(&name, given).await,
+        true => toolbox.call(&name, given).await.map(|found| found.facts),
         false => toolbox.call_on(server, &name, given).await,
     };
     Ok(match done {
@@ -409,6 +412,14 @@ fn shown(answer: OtherAnswer) -> Value {
         result["isError"] = is_error.into();
     }
     result
+}
+
+fn said_with(said: Said, facts: Value) -> Value {
+    let mut content = vec![json!({ "type": "text", "text": said.text })];
+    if let Some(picture) = said.picture {
+        content.push(json!({ "type": "image", "data": picture, "mimeType": "image/png" }));
+    }
+    json!({ "content": content, "structuredContent": facts })
 }
 
 fn told(found: Value, failed: bool) -> Value {
@@ -473,9 +484,9 @@ mod tests {
             &'a self,
             tool: &'a str,
             _: Map<String, Value>,
-        ) -> BoxFuture<'a, Result<Value, Failure>> {
+        ) -> BoxFuture<'a, Result<Found, Failure>> {
             let outcome = match tool {
-                "list_agents" => Ok(json!({ "agents": [1, 2], "more": false })),
+                "list_agents" => Ok(json!({ "agents": [1, 2], "more": false }).into()),
                 _ => Err("nobody is here".to_owned().into()),
             };
             std::future::ready(outcome).boxed()
@@ -516,7 +527,7 @@ mod tests {
             &'a self,
             tool: &'a str,
             arguments: Map<String, Value>,
-        ) -> BoxFuture<'a, Result<Value, Failure>> {
+        ) -> BoxFuture<'a, Result<Found, Failure>> {
             Empty.call(tool, arguments)
         }
 

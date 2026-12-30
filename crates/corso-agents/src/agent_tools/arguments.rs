@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{creation, scheduling};
+use super::{browsing, creation, scheduling};
 
 /// `Number.MAX_SAFE_INTEGER`
 const MOST: f64 = 9_007_199_254_740_991.0;
@@ -15,7 +15,8 @@ pub fn check(tool: &str, schema: &Value, arguments: &mut Map<String, Value>) -> 
     let mut mistakes = vec![];
     let own = |field: &str, text: &mut String| {
         let mistake = creation::mistake(tool, field, text).map(str::to_owned);
-        mistake.or_else(|| scheduling::mistake(tool, field, text))
+        let mistake = mistake.or_else(|| scheduling::mistake(tool, field, text));
+        mistake.or_else(|| browsing::mistake(tool, field, text))
     };
     object(schema, arguments, "", Some(&own), &mut mistakes);
     // Fields are only looked at together if each has the right kind.
@@ -25,6 +26,10 @@ pub fn check(tool: &str, schema: &Value, arguments: &mut Map<String, Value>) -> 
     };
     if !mistakes.iter().any(wrong_kind) {
         mistakes.extend(scheduling::wrong_time(tool, arguments));
+        mistakes.extend(browsing::no_condition(tool, arguments));
+    }
+    if browsing::is_one(tool) {
+        browsing::reworded(&mut mistakes);
     }
     if mistakes.is_empty() {
         Ok(())
@@ -149,6 +154,7 @@ fn check_value(schema: &Value, value: &mut Value, path: &str, mistakes: &mut Vec
             ("maximum", "Too big", "<="),
             ("minLength", "Too small", ">="),
             ("maxLength", "Too big", "<="),
+            ("minItems", "Too small", ">="),
         ];
         for (name, problem, sign) in limits {
             let Some(limit) = schema[name].as_f64() else {
@@ -171,6 +177,13 @@ fn check_value(schema: &Value, value: &mut Value, path: &str, mistakes: &mut Vec
         // JavaScript counts text in these units.
         Value::String(text) => {
             size("string", " characters", text.encode_utf16().count() as f64);
+            if let Some(pattern) = schema["pattern"].as_str()
+                && browsing::breaks(pattern, text)
+            {
+                mistakes.push(format!(
+                    "{path}: Invalid string: must match pattern /{pattern}/"
+                ));
+            }
         }
         Value::Number(number) => {
             let number = number.as_f64().unwrap_or(f64::NAN);
@@ -184,6 +197,7 @@ fn check_value(schema: &Value, value: &mut Value, path: &str, mistakes: &mut Vec
         }
         Value::Object(fields) => object(schema, fields, path, None, mistakes),
         Value::Array(items) => {
+            size("array", " items", items.len() as f64);
             for (index, item) in items.iter_mut().enumerate() {
                 check_value(&schema["items"], item, &format!("{path}.{index}"), mistakes);
             }

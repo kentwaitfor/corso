@@ -29,6 +29,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-core/src/agents/caller.rs` | Written in Rust after Paseo's rules for agents that use its tools, with its texts |
 | `crates/corso-core/src/agents/creating.rs`, `crates/corso-agents/src/agent_tools/creation.rs`, `crates/corso-server/src/agent_making.rs`, `crates/corso-server/src/provider_tools.rs` | Written in Rust after Paseo's tools that create agents and show providers, with their texts |
 | `crates/corso-agents/src/agent_tools/keys.rs`, `crates/corso-server/src/terminal_tools.rs` | Written in Rust after Paseo's tools for terminals and scripts, with their texts |
+| `crates/corso-browser-tools`, `crates/corso-agents/src/agent_tools/browsing.rs`, `crates/corso-server/src/browsers.rs` | Written in Rust after Paseo's tools for web pages, with their texts |
 | `crates/corso-agents/src/agent_tools/tools.json` and `tools-of-the-user.json` | The descriptions of Paseo's tools for agents, copied without changes from what its server sends |
 | `crates/corso-agents/src/agent_tools/recorded.json` | Requests to a server built with Paseo's tools, and its answers |
 | `crates/corso-opencode/src`, except its `plugin` folder | Written in Rust after Paseo's adapter for OpenCode 2, with its texts and settings |

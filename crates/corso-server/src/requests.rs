@@ -18,7 +18,7 @@ use super::lists::{self, List};
 use super::load::Working;
 use super::outbox::Outbox;
 use super::server_info::{PASEO_VERSION, session, status};
-use super::{Daemon, host_requests, subscription_id};
+use super::{Daemon, browsers, host_requests, subscription_id};
 
 mod agents;
 mod daemon;
@@ -180,6 +180,7 @@ fn has_request_id(text: &str) -> bool {
 ///
 /// Returns the request if it still has to be answered. `working` counts it until that is done.
 pub async fn subscribe(
+    daemon: &Daemon,
     request: Request,
     text: &str,
     outbox: &Outbox,
@@ -209,6 +210,20 @@ pub async fn subscribe(
                     SessionOutboundMessage::SessionEventsSetSubscriptionResponse(Box::new(answer)),
                 )
                 .await;
+            return None;
+        }
+        Request::BrowserHostRegisterRequest(request) => {
+            let answer = match outbox.form.old.is_none() && request.request_id.is_empty() {
+                true => not_done(text, terminals::NEEDS_REQUEST_ID),
+                false => session(browsers::register(daemon, *request, outbox)),
+            };
+            outbox.frame(answer).await;
+            return None;
+        }
+        Request::BrowserAutomationExecuteResponse(response) => {
+            daemon
+                .browsers
+                .receive(response.payload, &outbox.offered_browsers());
             return None;
         }
         Request::CreationSubscribeRequest(request) => List::Creation(request),

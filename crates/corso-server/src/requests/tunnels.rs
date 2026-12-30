@@ -142,7 +142,7 @@ pub mod tests {
         let text = json!({ "type": "session", "message": message }).to_string();
         let request = serde_json::from_value(message).unwrap();
         let working = outbox.session.load.begin(&outbox.session, &request);
-        let left = requests::subscribe(request, &text, outbox, working).await;
+        let left = requests::subscribe(daemon, request, &text, outbox, working).await;
         if let Some((request, _)) = left {
             requests::answer(daemon, request, &text, outbox).await;
         }

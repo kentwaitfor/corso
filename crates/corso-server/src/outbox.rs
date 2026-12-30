@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::ws::Message;
+use corso_browser_tools::Registration;
 use corso_core::agents::notices::Presence;
 use corso_events::{Event, EventBus, Snapshot};
 use corso_protocol::{
@@ -156,6 +157,8 @@ struct Wanted {
     hosts: Vec<String>,
     /// Lists of tunnels.
     tunnels: Vec<String>,
+    /// The web pages that the client offers to agents. It has them until this is dropped.
+    browsers: Vec<(String, Registration)>,
     /// Copies of the labels, and the last change that each one has.
     labels: Vec<(String, u64)>,
     /// Dropped when the client wants no more news of a file.
@@ -348,6 +351,18 @@ impl Outbox {
         self.looks_elsewhere();
     }
 
+    pub fn offer_browser(&self, subscription: String, registration: Registration) {
+        let mut wanted = self.wanted();
+        self.make_room(&mut wanted.browsers);
+        wanted.browsers.push((subscription, registration));
+    }
+
+    /// The names under which the client offers web pages.
+    pub fn offered_browsers(&self) -> Vec<String> {
+        let wanted = self.wanted();
+        wanted.browsers.iter().map(|(id, _)| id.clone()).collect()
+    }
+
     /// How many subscriptions the client has, and to how many kinds of things.
     pub fn followed(&self) -> (usize, usize) {
         let wanted = self.wanted();
@@ -364,6 +379,7 @@ impl Outbox {
             wanted.clients.len(),
             wanted.hosts.len(),
             wanted.tunnels.len(),
+            wanted.browsers.len(),
             wanted.files.len(),
             wanted.plugins.len(),
             wanted.terminals.len(),
@@ -419,6 +435,7 @@ impl Outbox {
         wanted.clients.retain(|(id, _)| id != subscription);
         wanted.hosts.retain(|id| id != subscription);
         wanted.tunnels.retain(|id| id != subscription);
+        wanted.browsers.retain(|(id, _)| id != subscription);
         wanted.timelines.retain(|(id, _)| id != subscription);
         wanted.files.retain(|(id, _)| id != subscription);
         wanted.plugins.retain(|(id, _)| id != subscription);

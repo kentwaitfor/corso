@@ -16,6 +16,7 @@ indexmap = "2.15.0"
 jiff = "1.1.1"
 notify = "9.0.1"
 corso-agents = { path = "../corso-agents" }
+corso-browser-tools = { path = "../corso-browser-tools" }
 corso-code-hosts = { path = "../corso-code-hosts" }
 corso-config = { path = "../corso-config" }
 corso-core = { path = "../corso-core" }
