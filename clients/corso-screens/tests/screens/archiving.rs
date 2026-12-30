@@ -11,7 +11,7 @@ pub(crate) const REOPEN: &str = if cfg!(target_os = "macos") {
 const CLOSE: &str = if cfg!(target_os = "macos") {
     "cmd-w"
 } else {
-    "alt-shift-w"
+    "ctrl-w"
 };
 
 /// Agents without their terminals, with the first one to see.
