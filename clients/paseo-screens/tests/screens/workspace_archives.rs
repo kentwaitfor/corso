@@ -1,16 +1,19 @@
 //! Archiving workspaces, and taking it back.
 
+use gpui::{Bounds, Pixels, px};
 use paseo_client::Failure;
 use paseo_client::directory::{Shown, Workspaces};
 use paseo_client::workspaces::Archived;
 use paseo_protocol::{CreationSnapshotWorkspace, WorkspaceArchiveWarning};
 use paseo_screens::{Answer, ArchivesWorkspaces, Told, names};
+use paseo_ui::names as shell;
 use paseo_ui::shortcut::Keyboard;
 use paseo_ui::{question, toast};
 use paseo_workspaces::Abilities as WorkspaceAbilities;
 use paseo_workspaces_view::names as list;
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::task::Waker;
 use std::time::Duration;
 
 use super::{App, Asked, WIDE, agents, directory, from, row};
@@ -18,6 +21,11 @@ use super::{App, Asked, WIDE, agents, directory, from, row};
 const COMMAND_Z: &str = match Keyboard::NATIVE {
     Keyboard::Mac => "cmd-z",
     Keyboard::Other => "ctrl-z",
+};
+
+const SIDEBAR: &str = match Keyboard::NATIVE {
+    Keyboard::Mac => "cmd-b",
+    Keyboard::Other => "ctrl-b",
 };
 
 pub(super) const ARCHIVE: &str = match Keyboard::NATIVE {
@@ -34,8 +42,16 @@ impl ArchivesWorkspaces for Asked {
         let Some(losses) = self.losses.borrow().clone() else {
             return Box::pin(std::future::pending());
         };
+        let waits = match workspaces.as_slice() {
+            [one] if one == "one" => self.inspects_later.clone(),
+            _ => Default::default(),
+        };
         let all = workspaces.into_iter().map(|id| (id, losses.clone()));
-        self.answer(all.collect())
+        let answer = self.answer(all.collect());
+        Box::pin(async move {
+            super::until_taken(waits).await;
+            answer.await
+        })
     }
 
     fn archive_workspace(&self, workspace: &str, force: bool) -> Answer<Archived> {
@@ -185,6 +201,45 @@ fn a_daemon_that_looks_for_long_is_waited_for() {
     assert_eq!(app.archived(), ["inspect one"], "once is enough");
 }
 
+impl App {
+    /// "one" is open, and the daemon has not yet said what its archive would lose.
+    fn open_while_inspected() -> Self {
+        let mut app = Self::open_to_archive(&[]);
+        let waits = Some(Waker::noop().clone());
+        app.asked.inspects_later.replace(waits);
+        app.driver.press(ARCHIVE);
+        assert_eq!(app.archived(), ["inspect one"]);
+        app
+    }
+
+    fn inspected(&mut self) {
+        let waker = self.asked.inspects_later.take().expect("it waits");
+        waker.wake();
+        self.settle();
+    }
+}
+
+#[test]
+fn a_workspace_that_was_opened_meanwhile_stays_open() {
+    let mut app = App::open_while_inspected();
+    app.driver.click(&row("two"));
+    app.inspected();
+    assert_eq!(app.archived(), ["archive one"]);
+    app.tell_all_of(without("one"));
+    app.settle();
+    assert!(app.is_there(&super::agent_tab("c")));
+}
+
+#[test]
+fn another_workspace_can_be_archived_meanwhile() {
+    let mut app = App::open_while_inspected();
+    app.driver.click(&row("two"));
+    app.driver.press(ARCHIVE);
+    assert_eq!(app.archived(), ["inspect two", "archive two"]);
+    app.inspected();
+    assert_eq!(app.archived(), ["archive one"]);
+}
+
 #[test]
 fn an_archive_that_fails_or_leaves_a_folder_says_so() {
     let mut app = App::open_to_archive(&[]);
@@ -220,4 +275,58 @@ fn nothing_is_archived_while_the_daemon_is_away() {
     app.settle();
     assert!(app.archived().is_empty());
     assert_eq!(app.message().as_deref(), Some("Host is not connected"));
+}
+
+/// The message and its button, after "two" was archived with the keys.
+fn places(app: &mut App) -> [Bounds<Pixels>; 2] {
+    app.driver.click(&row("two"));
+    app.driver.press(ARCHIVE);
+    app.settle();
+    let names = [names::WORKSPACE_ARCHIVED, names::UNDO_WORKSPACE_ARCHIVE];
+    names.map(|name| app.driver.find(&name).expect("the message"))
+}
+
+#[test]
+fn the_message_is_above_the_end_of_the_sidebar_and_holds_its_button() {
+    for narrower in [0, -400] {
+        let mut app = App::open_to_archive(&[]);
+        app.driver.drag(&shell::SIDEBAR_RESIZE_HANDLE, narrower);
+        let [message, undo] = places(&mut app);
+        let footer = app.driver.find(&shell::SIDEBAR_FOOTER).expect("the end");
+        assert!(message.left() >= footer.left() && message.right() <= footer.right());
+        let gap = footer.top() - message.bottom();
+        assert!(gap >= px(0.) && gap <= px(16.), "{gap:?}");
+        assert!(undo.right() <= message.right() && undo.bottom() <= message.bottom());
+        assert!(undo.left() >= message.left() && undo.top() >= message.top());
+    }
+}
+
+#[test]
+fn without_a_sidebar_the_message_is_at_the_top_of_the_window() {
+    let mut app = App::open_to_archive(&[]);
+    app.driver.click(&row("two"));
+    app.driver.press(SIDEBAR);
+    app.settle();
+    assert!(!app.is_there(&row("two")));
+    app.driver.press(ARCHIVE);
+    app.settle();
+    let message = app.driver.find(&names::WORKSPACE_ARCHIVED);
+    assert!(message.expect("the message").top() < WIDE.height / 2.);
+}
+
+#[test]
+fn the_mouse_on_the_message_leaves_more_time_to_take_it_back() {
+    let mut app = App::open_to_archive(&[]);
+    places(&mut app);
+    app.archived();
+    app.driver.hover(&names::UNDO_WORKSPACE_ARCHIVE);
+    app.driver.wait(Duration::from_secs(20));
+    app.settle();
+    assert!(app.is_there(&names::UNDO_WORKSPACE_ARCHIVE));
+    app.look_away();
+    app.driver.wait(Duration::from_secs(7));
+    app.settle();
+    assert!(!app.is_there(&names::UNDO_WORKSPACE_ARCHIVE));
+    app.driver.press(COMMAND_Z);
+    assert!(app.archived().is_empty());
 }
