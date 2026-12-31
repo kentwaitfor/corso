@@ -8,6 +8,7 @@ use std::sync::Arc;
 use corso_attachments::written_out;
 use corso_client::files::open::{News, Shown, Trouble};
 use corso_client::files::{AboutFile, FileKind, FileRead, Read, ReadFile};
+use corso_content::links::Place;
 use corso_content::links::{
     Address, FileTarget, Lead, PicturePlace, Search, picture_place, shown_path,
 };
@@ -15,6 +16,7 @@ use corso_files::draft::{self, Contents, NotRead, NotWritten, Over, Write};
 use corso_files::{Content, Link, Reader};
 use corso_files_view::{Bytes, Disk, FileEvent, FileState, FileView, Location};
 use corso_ui::content::{Bitmap, Choices, Enlarged, Followed, Picture, Press};
+use corso_ui::leaving;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, MouseButton, Subscription, Task, Window};
 
@@ -95,6 +97,8 @@ pub(crate) enum FromFile {
     /// The same, but only to tell where the link leads.
     LookUp(Search),
     Enlarge(Arc<Bitmap>),
+    /// A link led to something in the app itself.
+    Show(Place),
     /// It has changes that are not saved yet, or none any more.
     Modified,
 }
@@ -333,8 +337,8 @@ impl FilePane {
             Lead::File(file) => cx.emit(FromFile::Open(file)),
             Lead::LookFor(search) => cx.emit(FromFile::Find(search)),
             Lead::Outside => {
-                if let Address::Web(url) | Address::Program { url, .. } = Address::of(&link.url) {
-                    cx.open_url(&url);
+                if let Some(place) = leaving::open(&link.url, cx) {
+                    cx.emit(FromFile::Show(place));
                 }
             }
             Lead::Nowhere => {}

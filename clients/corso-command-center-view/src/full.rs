@@ -6,6 +6,7 @@ use corso_ui::control::{Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::Named;
+use corso_ui::system_view::covers;
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use gpui::prelude::*;
 use gpui::{
@@ -61,6 +62,7 @@ impl<T: Looks> CenterView<T> {
             .left_0()
             .size_full()
             .pt(full.top)
+            .child(covers(px(0.)))
             .child(
                 div()
                     .named(names::SCOPE_BAR)

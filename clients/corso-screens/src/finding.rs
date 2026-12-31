@@ -55,21 +55,23 @@ impl Screens {
     }
 
     fn shown_chat(&self) -> Option<Entity<ChatView>> {
-        let chat = match self.shown_subagent() {
+        let front = self.front_key()?;
+        let chat = match front.subagent() {
             Some(key) => self.subagents.chats.get(&key),
-            None => self.chats.get(&self.shown_agent()?),
+            None => self.chats.get(&front.agent()?),
         };
         chat.cloned()
     }
 
     fn shown_view(&self, cx: &App) -> Option<Entity<FileView>> {
-        Some(self.files.get(&self.shown_file()?)?.read(cx).view())
+        let front = self.front_key()?;
+        let Subject::File(path) = front.subject else {
+            return None;
+        };
+        Some(self.files.get(&(front.workspace, path))?.read(cx).view())
     }
 
-    fn shown_terminal(&self) -> Option<Entity<TerminalPane>> {
-        match self.shown_tab()? {
-            Subject::Terminal(id) => self.terminals.get(id).cloned(),
-            _ => None,
-        }
+    pub(crate) fn shown_terminal(&self) -> Option<Entity<TerminalPane>> {
+        self.terminals.get(&self.shown_key()?.terminal()?).cloned()
     }
 }

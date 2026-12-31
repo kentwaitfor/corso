@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use corso_protocol::WorkspaceProjectDescriptorPayload;
 use corso_ui::shell::{Asked, Shell};
 use corso_workspaces::HostId;
-use corso_workspaces::adding::{Adding, Answer as Found, Attempt, Repository, Target, Wish};
-use corso_workspaces_view::{AddProject, AddProjectEvent, ListView, names};
+use corso_workspaces::adding::{Answer as Found, Attempt, Repository, Target, Wish};
+use corso_workspaces_view::{AddProject, AddProjectEvent, Home, ListView, names};
 use gpui::prelude::*;
 use gpui::{Context, Entity, PathPromptOptions, WeakEntity, Window};
 
-use crate::daemon::Answer;
+use crate::daemon::{Answer, Told};
+use crate::page_host::machine_of;
 use crate::screens::Screens;
 
 /// What a search found, and what went wrong with it. There can be both.
@@ -65,19 +66,29 @@ impl Screens {
             | Asked::AgentProfiles
             | Asked::ToggleSettings
             | Asked::Diagnostics
-            | Asked::TerminalProfiles => {}
+            | Asked::DaemonSettings
+            | Asked::TerminalProfiles
+            | Asked::Usage => {}
         }
     }
 
-    fn target(&self) -> Option<Target> {
-        let id = self.host()?;
-        let name = self.told.name.clone().unwrap_or_else(|| id.0.clone());
-        Some(Target {
-            id,
-            name,
-            is_online: self.told.is_connected,
-            can: self.told.projects,
-        })
+    fn homes(&self) -> Vec<Home> {
+        let all = self.hosts.nearest_first().into_iter();
+        let homes = all.map(|(id, own)| {
+            let told = &own.told;
+            Home {
+                target: Target {
+                    id: id.clone(),
+                    name: told.name.clone().unwrap_or_else(|| id.0.clone()),
+                    is_online: told.is_connected,
+                    can: told.projects,
+                },
+                machine: machine_of(id, told),
+                projects: project_folders(told),
+                last_location: self.projects.locations.get(id).cloned(),
+            }
+        });
+        homes.collect()
     }
 
     /// The button for it can be in the shell, and the menu is in the list.
@@ -87,24 +98,23 @@ impl Screens {
         let _ = (self.shell).update(cx, |shell, cx| shell.show_display_open(is_open, cx));
     }
 
-    fn project_folders(&self) -> Vec<String> {
-        let workspaces = self.told.directory.workspaces.iter();
-        let folders = workspaces.filter_map(|workspace| workspace.project_root_path.clone());
-        folders.filter(|folder| !folder.is_empty()).collect()
+    /// For the first daemon that is there, unless the user comes from the page for a new workspace,
+    /// which has one.
+    pub(crate) fn ask_for_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_for_project_on(None, window, cx);
     }
 
-    pub(crate) fn ask_for_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_for_project_on(
+        &mut self,
+        host: Option<&HostId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.sheet().is_some() {
             return;
         }
-        let targets = self.target().into_iter().collect();
-        let last = self.host();
-        let last = last.and_then(|host| self.projects.locations.get(&host).cloned());
-        let folders = self.project_folders();
-        let sheet = cx.new(|cx| {
-            let adding = Adding::new(targets, None);
-            AddProject::new(adding, folders, last, window, cx)
-        });
+        let homes = self.homes();
+        let sheet = cx.new(|cx| AddProject::new(homes, host, window, cx));
         cx.subscribe_in(&sheet, window, Self::hear_sheet).detach();
         self.projects.sheet = Some(sheet.downgrade());
         // Without the shell nobody can add anything.
@@ -120,9 +130,8 @@ impl Screens {
     /// Tells an open sheet what is new.
     pub(crate) fn follow_sheet(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(sheet) = self.sheet() {
-            let targets = self.target().into_iter().collect();
-            let folders = self.project_folders();
-            sheet.update(cx, |sheet, cx| sheet.follow(targets, folders, window, cx));
+            let homes = self.homes();
+            sheet.update(cx, |sheet, cx| sheet.follow(homes, window, cx));
         }
     }
 
@@ -136,7 +145,10 @@ impl Screens {
         let sheet = sheet.downgrade();
         match event.clone() {
             AddProjectEvent::FindFolders(asks, question) => {
-                let answer = self.daemon.find_folders(&question.text);
+                let Some(daemon) = self.hosts.daemon(&question.host) else {
+                    return;
+                };
+                let answer = daemon.find_folders(&question.text);
                 cx.spawn_in(window, async move |_, cx| {
                     let answer = found(answer.await);
                     // The sheet may be closed by then.
@@ -147,7 +159,10 @@ impl Screens {
                 .detach();
             }
             AddProjectEvent::FindRepositories(question) => {
-                let answer = self.daemon.find_repositories(&question.text);
+                let Some(daemon) = self.hosts.daemon(&question.host) else {
+                    return;
+                };
+                let answer = daemon.find_repositories(&question.text);
                 cx.spawn_in(window, async move |_, cx| {
                     let answer = found(answer.await);
                     let _ = sheet.update_in(cx, |sheet, window, cx| {
@@ -156,7 +171,9 @@ impl Screens {
                 })
                 .detach();
             }
-            AddProjectEvent::Submit(attempt, wish) => self.add(sheet, attempt, wish, window, cx),
+            AddProjectEvent::Submit(host, attempt, wish) => {
+                self.add(host, sheet, (attempt, wish), window, cx);
+            }
             AddProjectEvent::Browse => Self::browse(sheet, window, cx),
             AddProjectEvent::AddHost => {
                 let _ = self
@@ -168,13 +185,16 @@ impl Screens {
 
     fn add(
         &self,
+        host: HostId,
         sheet: WeakEntity<AddProject>,
-        attempt: Attempt,
-        wish: Wish,
+        (attempt, wish): (Attempt, Wish),
         window: &Window,
         cx: &Context<Self>,
     ) {
-        let (host, added) = (self.host(), self.daemon.add_project(&wish));
+        let Some(daemon) = self.hosts.daemon(&host) else {
+            return;
+        };
+        let added = daemon.add_project(&wish);
         cx.spawn_in(window, async move |screens, cx| {
             let project = match added.await {
                 Ok(project) => project,
@@ -192,10 +212,10 @@ impl Screens {
             if is_awaited.unwrap_or(false) {
                 let _ = screens.update_in(cx, |screens, window, cx| {
                     let location = wish.location().map(str::to_owned);
-                    if let Some((host, location)) = host.zip(location) {
-                        screens.projects.locations.insert(host, location);
+                    if let Some(location) = location {
+                        screens.projects.locations.insert(host.clone(), location);
                     }
-                    screens.new_workspace_in_added(&project, window, cx);
+                    screens.new_workspace_in_added(&host, &project, window, cx);
                 });
             }
         })
@@ -222,6 +242,12 @@ impl Screens {
         })
         .detach();
     }
+}
+
+fn project_folders(told: &Told) -> Vec<String> {
+    let workspaces = told.directory.workspaces.iter();
+    let folders = workspaces.filter_map(|workspace| workspace.project_root_path.clone());
+    folders.filter(|folder| !folder.is_empty()).collect()
 }
 
 fn found<T>(answer: Result<Matches<T>, corso_client::Failure>) -> Found<T> {

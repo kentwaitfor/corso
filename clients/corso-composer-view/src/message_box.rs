@@ -27,6 +27,7 @@ use corso_ui::color::Color;
 use corso_ui::content::Bitmap;
 use corso_ui::control::{Control, Press};
 use corso_ui::font::{self, line_height};
+use corso_ui::leaving;
 use corso_ui::menu::{Menu, MenuEvent};
 use corso_ui::metrics::Metric;
 use corso_ui::names::Named;
@@ -573,8 +574,9 @@ impl MessageBox {
                 cx.emit(BoxEvent::OpenChanges);
             }
             LineEvent::Open(key) => {
-                if let Some(address) = self.basket.address(key) {
-                    cx.open_url(address);
+                if let Some(address) = self.basket.address(key).map(str::to_owned) {
+                    // What can be attached is on the web, so it is no place in Paseo.
+                    let _ = leaving::open(&address, cx);
                 }
             }
         }

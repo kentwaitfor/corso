@@ -59,6 +59,21 @@ pub const UNARCHIVE_ERROR: Name = Name::new("agent-unarchive-error");
 /// reason, the problem of a failed look and the two buttons.
 pub const AWAY: Name = Name::new("workspace-away");
 pub const AWAY_REASON: Name = Name::new("workspace-away-reason");
+pub const UNREACHABLE: Name = Name::new("workspace-unreachable");
+pub const REFUSED: Name = Name::new("workspace-unreachable-refusal");
+pub const REFUSED_WHY: Name = Name::new("workspace-refusal-description");
+pub const REFUSED_BY: Name = Name::new("workspace-refusal-host-message");
+/// In the tab of an agent whose daemon refuses the app.
+pub const AGENT_REFUSED: Name = Name::new("agent-panel-refusal-alert");
+pub const AGENT_REFUSED_WHY: Name = Name::new("agent-panel-refusal-alert-description");
+pub const AGENT_REFUSED_BY: Name = Name::new("agent-panel-refusal-alert-host-message");
+pub const AGENT_REACH_AGAIN: Name = Name::new("agent-panel-refusal-alert-primary-action");
+pub const REACH_AGAIN: Name = Name::new("workspace-refusal-primary-action");
+pub const MANAGE_HOST: Name = Name::new("workspace-manage-host");
+/// The page for an agent that a link leads to, until its daemon has told where it works.
+pub const AGENT_LOOKED_UP: Name = Name::new("agent-route-fetching");
+pub const AGENT_FAILED: Name = Name::new("agent-route-lookup-error");
+pub const AGENT_WAITS: Name = Name::new("agent-route-waiting-for-host");
 pub const AWAY_BACK: Name = Name::new("workspace-away-back");
 pub const AWAY_RETRY: Name = Name::new("workspace-away-retry");
 pub const AWAY_NAME: Name = Name::new("workspace-archived-name");
@@ -84,3 +99,8 @@ pub fn rename_terminal(id: &str) -> Name {
 pub const PROFILE_SAVED: Name = Name::new("model-profile-created-toast");
 pub const PROFILE_EDIT: Name = Name::new("model-profile-created-edit");
 pub const PROFILE_UNDO: Name = Name::new("model-profile-created-undo");
+
+/// Over the footer of the sidebar, while this project has no setup for worktrees.
+pub fn setup_notice(project: &str) -> Name {
+    Name::of("worktree-setup-callout", project)
+}

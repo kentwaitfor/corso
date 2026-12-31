@@ -47,7 +47,7 @@ mod workspaces;
 pub use choices::Choices;
 pub use general::SetupAgain;
 pub use host::{Host, Reach, Updates};
-pub use host_look::icon_of;
+pub use host_look::{badge_of, icon_of};
 pub use hosts::{Known, Problem, Speed, Way};
 pub use local_daemon::{Found, LocalDaemon, LocalHost, Log, NoStart, Process, Stage};
 pub use page::{AppPage, HostPage, Page};

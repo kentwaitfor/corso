@@ -810,7 +810,7 @@ ours  clients/corso-ui/src/side_card.rs
 ours  clients/corso-ui/src/sidebar.rs
 ours  clients/corso-workspaces-view/
 ours  clients/corso-workspaces/
-coming clients/corso-ui/src/sidebar_callout.rs
+ours  clients/corso-ui/src/sidebar_callout.rs
 ours  crates/corso-collation/
 
 ### Tabs and panes of a workspace
@@ -864,38 +864,38 @@ ours  clients/corso-workspaces/tests/layouts.rs
 ours  clients/corso-workspaces/tests/original-layouts.jsonl
 ours  clients/corso-workspaces/tests/original-worktree-setups.jsonl
 ours  clients/corso-workspaces/tests/worktree_setup.rs
-coming clients/corso-new-tab-view/
-coming clients/corso-tab-sheets-view/
-coming clients/corso-workspaces-view/examples/panes*
-coming clients/corso-workspaces-view/src/drop_preview.rs
+ours  clients/corso-new-tab-view/
+ours  clients/corso-tab-sheets-view/
+ours  clients/corso-workspaces-view/examples/panes*
+ours  clients/corso-workspaces-view/src/drop_preview.rs
 coming clients/corso-workspaces-view/src/new_tab_menu.rs
 coming clients/corso-workspaces-view/src/page_icon.rs
-coming clients/corso-workspaces-view/src/pane*
-coming clients/corso-workspaces-view/src/tab_*
+ours  clients/corso-workspaces-view/src/pane*
+ours  clients/corso-workspaces-view/src/tab_*
 coming clients/corso-workspaces-view/tests/explorer_row.rs
-coming clients/corso-workspaces-view/tests/making_panes.rs
-coming clients/corso-workspaces-view/tests/panes.rs
-coming clients/corso-workspaces/src/dragging.rs
-coming clients/corso-workspaces/src/drops.rs
+ours  clients/corso-workspaces-view/tests/making_panes.rs
+ours  clients/corso-workspaces-view/tests/panes.rs
+ours  clients/corso-workspaces/src/dragging.rs
+ours  clients/corso-workspaces/src/drops.rs
 ours  clients/corso-workspaces/src/explorer.rs
-coming clients/corso-workspaces/src/launching.rs
+ours  clients/corso-workspaces/src/launching.rs
 coming clients/corso-workspaces/src/near_chat.rs
-coming clients/corso-workspaces/src/pane*
-coming clients/corso-workspaces/src/side_pane.rs
-coming clients/corso-workspaces/src/tab_sheets.rs
-coming clients/corso-workspaces/src/tree.rs
-coming clients/corso-workspaces/tests/drops.rs
+ours  clients/corso-workspaces/src/pane*
+ours  clients/corso-workspaces/src/side_pane.rs
+ours  clients/corso-workspaces/src/tab_sheets.rs
+ours  clients/corso-workspaces/src/tree.rs
+ours  clients/corso-workspaces/tests/drops.rs
 coming clients/corso-workspaces/tests/explorer_tabs.rs
-coming clients/corso-workspaces/tests/keyed_tabs.rs
+ours  clients/corso-workspaces/tests/keyed_tabs.rs
 coming clients/corso-workspaces/tests/near_chat.rs
 coming clients/corso-workspaces/tests/original-explorer-tabs.jsonl
-coming clients/corso-workspaces/tests/original-keyed-tabs.json
-coming clients/corso-workspaces/tests/original-pane*
-coming clients/corso-workspaces/tests/original-side-pane.jsonl
-coming clients/corso-workspaces/tests/original-tab-sheets.jsonl
-coming clients/corso-workspaces/tests/pane*
-coming clients/corso-workspaces/tests/side_pane.rs
-coming clients/corso-workspaces/tests/tab_sheets.rs
+ours  clients/corso-workspaces/tests/original-keyed-tabs.json
+ours  clients/corso-workspaces/tests/original-pane*
+ours  clients/corso-workspaces/tests/original-side-pane.jsonl
+ours  clients/corso-workspaces/tests/original-tab-sheets.jsonl
+ours  clients/corso-workspaces/tests/pane*
+ours  clients/corso-workspaces/tests/side_pane.rs
+ours  clients/corso-workspaces/tests/tab_sheets.rs
 
 ### Chat
 paseo packages/app/src/agent-presentation/
@@ -1186,7 +1186,7 @@ ours  clients/corso-own-daemon/
 ours  clients/corso-setup*
 ours  clients/corso-shell-environment/
 ours  clients/corso-ui/src/welcome.rs
-coming clients/corso-ui/src/host_*
+ours  clients/corso-ui/src/host_*
 
 ### Command center and shortcuts
 paseo packages/app/src/actions/
@@ -1248,9 +1248,9 @@ ours  clients/corso-archive/
 ours  clients/corso-screens/src/archiv*
 ours  clients/corso-screens/src/workspace_archives.rs
 ours  clients/corso-workspaces/src/archiving.rs
-coming clients/corso-workspaces-view/examples/archived*
-coming clients/corso-workspaces-view/src/archived.rs
-coming clients/corso-workspaces-view/tests/archived.rs
+ours  clients/corso-workspaces-view/examples/archived*
+ours  clients/corso-workspaces-view/src/archived.rs
+ours  clients/corso-workspaces-view/tests/archived.rs
 
 ### Basic controls and colors
 paseo packages/app/assets/icons/
@@ -1498,9 +1498,9 @@ paseo plugins/omp-usage-source/
 paseo plugins/opencode-go-usage-source/
 paseo plugins/openrouter-host-usage-source/
 paseo plugins/zai-usage-source/
-coming clients/corso-app/src/usage.rs
-coming clients/corso-network/src/usage.rs
-coming clients/corso-usage*
+ours  clients/corso-app/src/usage.rs
+ours  clients/corso-network/src/usage.rs
+ours  clients/corso-usage*
 
 ### Screens for schedules
 paseo packages/app/src/app/schedules*

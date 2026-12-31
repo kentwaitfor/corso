@@ -1,5 +1,6 @@
 //! What floats above the message box of an agent: what it runs in the background, the way back to
-//! the agent that started it, and the tasks and the subagents that it has itself.
+//! the agent that started it, the tasks and the subagents that it has itself, and how many lines
+//! changed in its workspace.
 //!
 //! The original has more there, such as heartbeats.
 
@@ -12,6 +13,7 @@ use std::rc::Rc;
 use corso_client::background_work::Wish;
 use corso_client::chat::Task;
 use corso_ui::control::{Control, Ring};
+use corso_ui::host_badge::HostBadge;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::menu::{Menu, MenuEvent, Opens};
@@ -20,14 +22,16 @@ use corso_ui::pill::{self, pill};
 use corso_ui::theme::{ActiveTheme, icon};
 use corso_ui::tight::tight;
 use corso_workspaces::subagents::{Child, Part, Row, summary};
-use corso_workspaces::{Elsewhere, State};
+use corso_workspaces::{Elsewhere, HostId, State};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, Pixels, ScrollHandle, SharedString,
-    Stateful, Subscription, Window, div, linear_color_stop, linear_gradient, px, size,
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, Pixels, ScrollHandle,
+    SharedString, Stateful, Subscription, Window, div, linear_color_stop, linear_gradient, px,
+    size,
 };
 use jiff::Zoned;
 
+use crate::card::changed_lines;
 use crate::sizes::Sizes;
 use crate::{mark, names};
 
@@ -40,7 +44,7 @@ const SHADE: Pixels = px(24.);
 type Clock = Rc<dyn Fn(&App) -> Zoned>;
 
 /// What there is to see.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Track {
     /// `None` if nothing runs there.
     pub background: Option<Background>,
@@ -63,13 +67,23 @@ pub struct Starter {
     pub state: Option<State>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Another daemon than that of the agent which started a subagent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OtherHost {
+    pub id: HostId,
+    pub label: SharedString,
+    pub badge: HostBadge,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrackRow {
     pub row: Row,
     /// Below its name.
     pub facts: Option<String>,
     /// Only if it works in another workspace.
     pub elsewhere: Option<Elsewhere>,
+    /// Only if it is on another daemon.
+    pub other_host: Option<OtherHost>,
 }
 
 /// What the user wants.
@@ -85,17 +99,36 @@ pub enum TrackEvent {
     OpenPage(String),
 }
 
+/// The user wants to see what changed in the workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenChanges;
+
+/// What was in the place of the list of subagents is not there any more, because the list closed or
+/// the subagent is gone. Nothing tells it after [`TrackView::show_page`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageClosed(pub Child);
+
 pub struct TrackView {
     track: Track,
+    /// How many lines are new and gone, if any are.
+    changed: Option<(u64, u64)>,
     clock: Clock,
     background: Entity<Menu<TrackEvent>>,
     tasks: Entity<Menu<TrackEvent>>,
     subagents: Entity<Menu<TrackEvent>>,
+    /// Those that open in the place of their list on a phone.
+    in_place: Vec<Child>,
+    /// The one that is there now.
+    page: Option<Child>,
     scroll: ScrollHandle,
     _menus: [[Subscription; 2]; 3],
 }
 
 impl EventEmitter<TrackEvent> for TrackView {}
+
+impl EventEmitter<OpenChanges> for TrackView {}
+
+impl EventEmitter<PageClosed> for TrackView {}
 
 impl TrackView {
     pub fn new(clock: impl Fn(&App) -> Zoned + 'static, cx: &mut Context<Self>) -> Self {
@@ -105,19 +138,25 @@ impl TrackView {
         Self {
             _menus: [&background, &tasks, &subagents].map(|menu| {
                 [
-                    cx.subscribe(menu, |_, _, event: &MenuEvent<TrackEvent>, cx| {
-                        if let MenuEvent::Chosen(what) = event {
-                            cx.emit(what.clone());
-                        }
-                    }),
+                    cx.subscribe(
+                        menu,
+                        |view, _, event: &MenuEvent<TrackEvent>, cx| match event {
+                            MenuEvent::Chosen(what) => cx.emit(what.clone()),
+                            MenuEvent::Closed => view.page_closed(cx),
+                            MenuEvent::Opened => {}
+                        },
+                    ),
                     cx.observe(menu, |_, _, cx| cx.notify()),
                 ]
             }),
             track: Track::default(),
+            changed: None,
             clock: Rc::new(clock),
             background,
             tasks,
             subagents,
+            in_place: vec![],
+            page: None,
             scroll: ScrollHandle::new(),
         }
     }
@@ -134,10 +173,16 @@ impl TrackView {
             return;
         }
         self.track = track;
+        let is_gone = |page: &Child| !self.track.rows.iter().any(|row| row.row.child == *page);
+        if self.page.as_ref().is_some_and(is_gone) {
+            self.subagents
+                .update(cx, |menu, cx| menu.show_page(None, cx));
+            self.page_closed(cx);
+        }
         let background = self.track.background.as_ref();
         let background = background.map_or(vec![], |own| background::entries(own, &self.clock, cx));
         let tasks = tasks::entries(&self.track.tasks);
-        let subagents = rows::entries(&self.track, cx);
+        let subagents = rows::entries(&self.track, &self.in_place, cx);
         for (menu, entries) in [
             (&self.background, background),
             (&self.tasks, tasks),
@@ -152,6 +197,48 @@ impl TrackView {
             });
         }
         cx.notify();
+    }
+
+    /// These do not close the list when they are chosen, because their [`TrackEvent::Open`] is
+    /// answered with [`TrackView::show_page`]. Only a phone has them.
+    pub fn open_in_place(&mut self, children: Vec<Child>, cx: &mut Context<Self>) {
+        if self.in_place != children {
+            self.in_place = children;
+            let entries = rows::entries(&self.track, &self.in_place, cx);
+            self.subagents.update(cx, |menu, cx| menu.show(entries, cx));
+        }
+    }
+
+    /// Shows a subagent in the sheet of the list, or the list again. It closes with
+    /// [`TrackView::close`].
+    pub fn show_page(&mut self, page: Option<(Child, AnyView)>, cx: &mut Context<Self>) {
+        let (child, view) = page.unzip();
+        self.page = child;
+        self.subagents
+            .update(cx, |menu, cx| menu.show_page(view, cx));
+    }
+
+    fn page_closed(&mut self, cx: &mut Context<Self>) {
+        if let Some(child) = self.page.take() {
+            cx.emit(PageClosed(child));
+        }
+    }
+
+    /// How many lines are new and gone in the workspace. A press on them comes as [`OpenChanges`].
+    pub fn show_changes(&mut self, lines: Option<(u64, u64)>, cx: &mut Context<Self>) {
+        let changed = lines.filter(|lines| *lines != (0, 0));
+        if self.changed != changed {
+            self.changed = changed;
+            cx.notify();
+        }
+    }
+
+    fn draw_changes(&self, window: &Window, cx: &Context<Self>) -> Option<Control> {
+        let named = (names::CHANGED_LINES, "Open Changes tab");
+        let button = pill(named, false, window, cx).child(changed_lines(self.changed?, cx.theme()));
+        let button = Control::new(names::CHANGED_LINES, button, Ring::Around(pill::RADIUS));
+        let press = cx.listener(|_, _, _, cx| cx.emit(OpenChanges));
+        Some(button.on_click(Box::new(press)))
     }
 
     fn draw_starter(&self, starter: &Starter, window: &Window, cx: &Context<Self>) -> Control {
@@ -287,8 +374,9 @@ impl Render for TrackView {
         let starter = starter.map(|starter| self.draw_starter(starter, window, cx));
         let subagents = self.draw_subagents(window, cx);
         let tasks = self.draw_tasks(window, cx);
+        let changes = self.draw_changes(window, cx);
         let is_empty = self.track.background.is_none() && starter.is_none();
-        if is_empty && tasks.is_none() && subagents.is_none() {
+        if is_empty && tasks.is_none() && subagents.is_none() && changes.is_none() {
             return div().into_any_element();
         }
         // It is only as wide as what is in it, so that the chat can be reached beside it.
@@ -303,7 +391,8 @@ impl Render for TrackView {
             .children(background)
             .children(starter)
             .children(tasks)
-            .children(subagents);
+            .children(subagents)
+            .children(changes);
         div()
             .absolute()
             .left_0()

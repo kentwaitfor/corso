@@ -5,7 +5,8 @@ use corso_ui::names::Name;
 use corso_workspaces::importing::SessionKey;
 use corso_workspaces::worktree_setup::Number;
 use corso_workspaces::{
-    ExplorerView, GroupKey, LabelColor, LabelName, ProjectKey, State, Subject, WorkspaceKey,
+    ExplorerView, GroupId, GroupKey, HostId, LabelColor, LabelName, PaneId, ProjectKey, State,
+    Subject, WorkspaceKey,
 };
 
 /// Not Paseo's. There, the grouping decides what it is called.
@@ -44,7 +45,17 @@ pub const HEADER_PROJECT: Name = Name::new("workspace-header-subtitle");
 pub const HEADER_MENU_BUTTON: Name = Name::new("workspace-header-menu-trigger");
 pub const HEADER_MENU: Name = Name::new("workspace-header-menu");
 pub const COPY_FOLDER: Name = Name::new("workspace-header-copy-path");
+pub const HEADER_IMPORT: Name = Name::new("workspace-header-import-agent");
+pub const SHOW_SETUP: Name = Name::new("workspace-header-show-setup");
 pub const COPY_BRANCH: Name = Name::new("workspace-header-copy-branch-name");
+/// In the menu of the header.
+pub const ARCHIVED_AGENTS: Name = Name::new("workspace-header-archived-agents");
+pub const ALL_ARCHIVED: Name = Name::new("archived-agents-menu-show-all");
+
+pub fn archived_agent(id: &str) -> Name {
+    Name::of("archived-agents-menu-agent", id)
+}
+
 /// Not in Paseo, where it has no name.
 pub const HEADER_LOADING: Name = Name::new("workspace-header-skeleton");
 
@@ -97,10 +108,13 @@ pub const SUBAGENT_FACTS: &str = "subagents-track-row-facts";
 pub const SUBAGENT_PLACE: &str = "subagents-track-row-meta";
 pub const DETACH_SUBAGENT: &str = "subagents-track-detach";
 pub const ARCHIVE_SUBAGENT: &str = "subagents-track-archive";
+/// How many lines changed in the workspace. It leads to the changes.
+pub const CHANGED_LINES: Name = Name::new("composer-diff-stat-pill");
 /// In place of the message box, below what a subagent of a provider said.
 pub const PARENT: Name = Name::new("parent-agent-callout");
 pub const OPEN_PARENT: Name = Name::new("parent-agent-callout-open");
 pub const PANE_SUBTITLE: Name = Name::new("provider-subagent-pane-subtitle");
+pub const AGENT_SUBTITLE: Name = Name::new("agent-pane-subtitle");
 pub const PLACE: Name = Name::new("sidebar-workspace-project");
 pub const LINES: Name = Name::new("workspace-meta-diff");
 
@@ -122,8 +136,10 @@ pub fn tab(subject: &Subject) -> Name {
         Subject::Subagent(key) => Name::of("workspace-tab", of_subagent(key)),
         Subject::Draft(id) => Name::of("workspace-tab", id),
         Subject::File(path) => Name::of("workspace-tab", format_args!("file_{path}")),
-        Subject::Changes => Name::new("workspace-tab-working_diff"),
+        Subject::Changes(own) => Name::of("workspace-tab", own.name()),
+        Subject::Setup(id) => Name::of("workspace-tab", format_args!("setup_{id}")),
         Subject::Commit(sha) => Name::of("workspace-tab", format_args!("commit_diff_{sha}")),
+        Subject::New(number) => Name::of("workspace-tab", format_args!("tab_{number}")),
     }
 }
 
@@ -133,17 +149,56 @@ fn of_subagent(SubagentKey { agent, id }: &SubagentKey) -> String {
     format!("provider_subagent_{long}_{agent}_{longer}_{id}")
 }
 
+pub const EXIT_FOCUS_MODE: Name = Name::new("workspace-exit-focus-mode");
 pub const NEW_TAB: Name = Name::new("workspace-new-tab-button");
 pub const NEW_TAB_MENU: Name = Name::new("workspace-new-tab-menu");
 pub const NEW_AGENT: Name = Name::new("workspace-new-tab-menu-agent");
 pub const NEW_TERMINAL: Name = Name::new("workspace-new-tab-menu-terminal");
+pub const NEW_DIFF: Name = Name::new("workspace-new-tab-menu-diff");
+pub const EDIT_PROFILES: Name = Name::new("workspace-new-tab-menu-edit-terminal-profiles");
 pub const REOPEN_CLOSED: Name = Name::new("workspace-new-tab-menu-reopen-closed");
 
 pub fn terminal_profile(id: &str) -> Name {
     Name::of("workspace-new-tab-menu-terminal-profile", id)
 }
 
-/// The cross on it.
+pub fn pane(pane: &PaneId) -> Name {
+    Name::of("workspace-pane", &pane.0)
+}
+
+/// Moves the line behind a part of a group. In Paseo they all have the same name.
+pub fn pane_divider(group: &GroupId, at: usize) -> Name {
+    Name::of(
+        "workspace-split-resize-handle",
+        format_args!("{}-{at}", group.0),
+    )
+}
+
+/// Shows that the line can be moved.
+pub fn pane_divider_highlight(group: &GroupId, at: usize) -> Name {
+    Name::of(
+        "workspace-split-resize-handle-highlight",
+        format_args!("{}-{at}", group.0),
+    )
+}
+
+/// Where a dragged tab would go if the user let it go now.
+pub const DROP_PREVIEW: Name = Name::new("split-drop-preview");
+/// The same between two tabs. It has no name in Paseo.
+pub const DROP_MARK: Name = Name::new("workspace-tab-drop-indicator");
+/// What the user drags around in place of the tab.
+pub const DRAGGED_TAB: Name = Name::new("workspace-tab-drag-ghost");
+
+/// Hides the other panes.
+pub const MAXIMIZE_PANE: Name = Name::new("workspace-maximize-pane");
+/// Brings them back.
+pub const RESTORE_PANE: Name = Name::new("workspace-restore-pane");
+pub const SPLIT_MENU_BUTTON: Name = Name::new("workspace-split-pane-menu");
+pub const SPLIT_MENU: Name = Name::new("workspace-split-pane-menu-content");
+pub const SPLIT_RIGHT: Name = Name::new("workspace-split-pane-right");
+pub const SPLIT_DOWN: Name = Name::new("workspace-split-pane-down");
+
+/// The cross on a tab.
 pub fn close_tab(subject: &Subject) -> Name {
     match subject {
         Subject::Agent(id) => Name::of("workspace-agent-close", id),
@@ -152,8 +207,11 @@ pub fn close_tab(subject: &Subject) -> Name {
         Subject::Draft(id) => Name::of("workspace-draft-close", id),
         // Paseo writes what follows in Base64.
         Subject::File(path) => Name::of("workspace-file-close", path),
-        Subject::Changes => Name::new("workspace-working-diff-close-working_diff"),
+        Subject::Changes(own) => Name::of("workspace-working-diff-close", own.name()),
+        // Paseo writes what follows in Base64 here too.
+        Subject::Setup(id) => Name::of("workspace-setup-close", id),
         Subject::Commit(sha) => Name::of("workspace-commit-diff-close", sha),
+        Subject::New(number) => Name::of("workspace-new-tab-close", format_args!("tab_{number}")),
     }
 }
 
@@ -172,10 +230,12 @@ pub fn tab_menu(subject: &Subject) -> Name {
         Subject::Subagent(key) => Name::of("workspace-tab-context", of_subagent(key)),
         Subject::Draft(id) => Name::of("workspace-tab-context", id),
         Subject::File(path) => Name::of("workspace-tab-context", format_args!("file_{path}")),
-        Subject::Changes => Name::new("workspace-tab-context-working_diff"),
+        Subject::Changes(own) => Name::of("workspace-tab-context", own.name()),
+        Subject::Setup(id) => Name::of("workspace-tab-context", format_args!("setup_{id}")),
         Subject::Commit(sha) => {
             Name::of("workspace-tab-context", format_args!("commit_diff_{sha}"))
         }
+        Subject::New(number) => Name::of("workspace-tab-context", format_args!("tab_{number}")),
     }
 }
 
@@ -196,6 +256,14 @@ pub fn kebab(key: &WorkspaceKey) -> Name {
 /// After a right click on the header of a project.
 pub fn project_menu(project: &ProjectKey) -> Name {
     Name::of("sidebar-project-context-menu", project)
+}
+
+pub fn open_project_settings(project: &ProjectKey) -> Name {
+    Name::of("sidebar-project-menu-open-settings", project)
+}
+
+pub fn open_project_window(project: &ProjectKey) -> Name {
+    Name::of("sidebar-project-menu-open-new-window", project)
 }
 
 pub fn open_project_folder(project: &ProjectKey) -> Name {
@@ -429,6 +497,9 @@ pub const ADDING_LOCATIONS: Name = Name::new("add-project-flow-locations");
 pub const ADDING_PROBLEM: Name = Name::new("add-project-flow-error");
 pub const ADDING_SUBMIT: Name = Name::new("add-project-flow-submit");
 pub const ADDING_ADD_HOST: Name = Name::new("add-project-flow-add-host");
+pub const ADDING_HOST: Name = Name::new("add-project-flow-host-trigger");
+/// The original has no name for it.
+pub const ADDING_HOSTS: Name = Name::new("add-project-flow-hosts");
 
 pub const IMPORTING: Name = Name::new("import-session-sheet");
 pub const IMPORTING_SCOPE: Name = Name::new("import-session-scope");
@@ -479,6 +550,10 @@ pub fn adding_folder(path: &str) -> Name {
     Name::of("add-project-flow-folder", encoded(path))
 }
 
+pub fn adding_host(id: &str) -> Name {
+    Name::of("add-project-flow-host", id)
+}
+
 pub fn adding_repository(id: &str) -> Name {
     Name::of("add-project-flow-repository", id)
 }
@@ -504,6 +579,8 @@ pub const DISPLAY_OLD_DAEMON: Name = Name::new("sidebar-sort-update-host");
 pub const DISPLAY_TITLE: Name = Name::new("sidebar-display-title-source");
 pub const DISPLAY_SHOW: Name = Name::new("sidebar-display-show");
 pub const DISPLAY_CHECKS: Name = Name::new("sidebar-display-checks");
+pub const DISPLAY_HOSTS: Name = Name::new("sidebar-display-host-filter");
+pub const ALL_HOSTS: Name = Name::new("sidebar-host-filter-all");
 pub const DISPLAY_PROJECTS: Name = Name::new("sidebar-display-project-filter");
 pub const ALL_PROJECTS: Name = Name::new("sidebar-project-filter-all");
 pub const DISPLAY_LABELS: Name = Name::new("sidebar-display-label-filter");
@@ -557,6 +634,15 @@ pub fn checks_display(word: &str) -> Name {
 
 pub fn trailing(word: &str) -> Name {
     Name::of("sidebar-workspace-trailing", word)
+}
+
+pub fn host_choice(host: &HostId) -> Name {
+    Name::of("sidebar-host-filter", &host.0)
+}
+
+/// Tells where something is.
+pub fn host_badge(host: &HostId) -> Name {
+    Name::of("host-badge", &host.0)
 }
 
 pub fn project_choice(key: &ProjectKey) -> Name {

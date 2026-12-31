@@ -1108,6 +1108,8 @@ dependencies = [
  "corso-composer",
  "corso-content",
  "corso-diagnostics",
+ "corso-editor-launcher",
+ "corso-editors",
  "corso-help-view",
  "corso-hosts",
  "corso-hosts-view",
@@ -1126,6 +1128,8 @@ dependencies = [
  "corso-shortcuts",
  "corso-terminal",
  "corso-ui",
+ "corso-usage",
+ "corso-usage-view",
  "corso-workspaces",
  "futures-util",
  "getrandom 0.4.4",
@@ -1137,6 +1141,7 @@ dependencies = [
  "js-sys",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
  "serde_json",
@@ -1259,6 +1264,7 @@ dependencies = [
  "corso-relay",
  "flate2",
  "indexmap",
+ "jiff",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -1440,6 +1446,7 @@ dependencies = [
  "corso-content",
  "corso-files",
  "corso-highlight",
+ "corso-html-preview",
  "corso-ui",
  "gpui",
  "gpui_platform",
@@ -1522,6 +1529,7 @@ dependencies = [
  "corso-relay",
  "corso-shell-environment",
  "corso-terminal",
+ "corso-usage",
  "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
@@ -1542,6 +1550,19 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+]
+
+[[package]]
+name = "corso-new-tab-view"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-shortcuts",
+ "corso-ui",
+ "corso-workspaces",
+ "corso-workspaces-view",
+ "gpui",
+ "gpui_platform",
+ "jiff",
 ]
 
 [[package]]
@@ -1672,15 +1693,21 @@ dependencies = [
  "corso-composer",
  "corso-composer-view",
  "corso-content",
+ "corso-editors",
+ "corso-editors-view",
  "corso-files",
  "corso-files-view",
  "corso-git-actions",
+ "corso-hosts",
+ "corso-new-tab-view",
  "corso-profiles-view",
  "corso-protocol",
  "corso-pull-request",
  "corso-pull-request-view",
+ "corso-references",
  "corso-settings",
  "corso-shortcuts",
+ "corso-tab-sheets-view",
  "corso-terminal",
  "corso-terminal-view",
  "corso-ui",
@@ -1781,6 +1808,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-tab-sheets-view"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-client",
+ "corso-ui",
+ "corso-workspaces",
+ "corso-workspaces-view",
+ "gpui",
+ "gpui_platform",
+ "jiff",
+ "serde_json",
+]
+
+[[package]]
 name = "corso-terminal"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -1838,6 +1879,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-usage"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-collation",
+ "corso-protocol",
+ "jiff",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "corso-usage-view"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-protocol",
+ "corso-ui",
+ "corso-usage",
+ "gpui",
+ "jiff",
+ "serde_json",
+ "web-time",
+]
+
+[[package]]
 name = "corso-vim"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -1874,6 +1939,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]

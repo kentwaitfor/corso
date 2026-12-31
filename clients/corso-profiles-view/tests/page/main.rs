@@ -5,6 +5,7 @@ mod sample;
 use corso_composer_view::names as models;
 use corso_profiles_view::names;
 use corso_ui::question::{NO, QUESTION, YES};
+use corso_ui::reorder::row_name;
 use corso_ui::toast;
 use gpui::point;
 use gpui::px;
@@ -189,6 +190,30 @@ fn a_mouse_brings_rows_into_another_order() {
     on.settle();
     assert_eq!(on.kept.names(), ["Two", "Three", "One"]);
     on.click(&names::press("Two"));
+    assert!(on.sees(&names::DRAWER));
+}
+
+#[test]
+fn the_keyboard_brings_rows_into_another_order_too() {
+    let mut on = Try::open(DESK, three());
+    let row = row_name("One");
+    for _ in 0..20 {
+        if on.driver.has_focus(&row) {
+            break;
+        }
+        on.driver.press("tab");
+    }
+    assert!(on.driver.has_focus(&row));
+    on.driver.press("space");
+    on.driver.press("down");
+    assert_eq!(on.kept.names(), ["One", "Two", "Three"], "it still has it");
+    on.driver.press("space");
+    on.settle();
+    assert_eq!(on.kept.names(), ["Two", "One", "Three"]);
+    // What is in the row does what it does otherwise.
+    on.driver.press("tab");
+    assert!(on.driver.has_focus(&names::press("One")));
+    on.driver.press("enter");
     assert!(on.sees(&names::DRAWER));
 }
 

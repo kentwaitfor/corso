@@ -1,9 +1,10 @@
 //! The shell, used without a window. Places are the original's, measured in its web app.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use corso_ui::activity::Active;
 use corso_ui::device::Device;
 use corso_ui::driver::Driver;
 use corso_ui::names::{self, Name, Named, STARTUP_SPLASH};
@@ -959,6 +960,28 @@ fn an_explorer_over_the_main_area_is_gone_after_the_window_was_wide() {
 }
 
 #[test]
+fn the_row_and_the_button_ask_for_the_usage() {
+    let own = [names::SIDEBAR_USAGE, names::SIDEBAR_USAGE_ICON];
+    for (has_row, name) in [true, false].into_iter().zip(own) {
+        let asked = Rc::new(RefCell::new(vec![]));
+        let hears = asked.clone();
+        let mut driver = Driver::open(DESKTOP, Preference::Auto, move |window, cx| {
+            let mut shell = Shell::new(window, cx);
+            shell.show_usage(has_row, cx);
+            shell.start(cx);
+            let own = cx.entity();
+            cx.subscribe(&own, move |_, _, asked: &Asked, _| {
+                hears.borrow_mut().push(*asked);
+            })
+            .detach();
+            shell
+        });
+        driver.click(&name);
+        assert_eq!(asked.take(), [Asked::Usage]);
+    }
+}
+
+#[test]
 fn the_buttons_for_a_new_workspace_ask_for_one() {
     for (size, opens) in [(DESKTOP, false), (PHONE, true)] {
         let asked = Rc::new(RefCell::new(0));
@@ -981,4 +1004,24 @@ fn the_buttons_for_a_new_workspace_ask_for_one() {
         driver.click(&names::SIDEBAR_NEW_WORKSPACE);
         assert_eq!(asked.take(), 1);
     }
+}
+
+#[test]
+fn it_tells_that_the_user_does_something() {
+    let mut driver = started(DESKTOP);
+    let times = Rc::new(Cell::new(0));
+    let heard = times.clone();
+    driver.update(|window, cx| {
+        let shell = window.root::<Shell>().flatten().expect("a shell");
+        cx.subscribe(&shell, move |_, _: &Active, _| heard.set(heard.get() + 1))
+            .detach();
+    });
+    driver.move_mouse(point(px(600.), px(400.)));
+    assert_eq!(times.take(), 0, "a mouse that only moves says nothing");
+    driver.click_at(point(px(600.), px(400.)));
+    assert_eq!(times.take(), 1);
+    driver.press("a");
+    assert_eq!(times.take(), 1);
+    driver.scroll(&names::SIDEBAR, 10.);
+    assert_eq!(times.take(), 1);
 }

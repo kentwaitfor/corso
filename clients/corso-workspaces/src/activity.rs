@@ -96,12 +96,21 @@ pub(crate) fn workspace_of(agent: &Agent) -> Option<&str> {
 }
 
 /// The agent of the same daemon that started this one.
-pub(crate) fn parent_of<'a>(agent: &'a Agent, host: &HostId) -> Option<&'a str> {
+pub(crate) fn parent_of<'a>(agent: &'a Agent, host: &'a HostId) -> Option<&'a str> {
+    let (own, parent) = parent_anywhere(agent, host)?;
+    (own == host.0).then_some(parent)
+}
+
+/// The agent that started this one, after the daemon that has it.
+pub(crate) fn parent_anywhere<'a>(
+    agent: &'a Agent,
+    host: &'a HostId,
+) -> Option<(&'a str, &'a str)> {
     let label = |name: &str| {
         let label = agent.said.labels.as_ref()?.get(name)?.trim();
         (!label.is_empty()).then_some(label)
     };
-    label(PARENT).filter(|_| label(PARENT_HOST).is_none_or(|own| own == host.0))
+    Some((label(PARENT_HOST).unwrap_or(&host.0), label(PARENT)?))
 }
 
 /// The workspace that an agent counts for. One that another agent started there does not count.
@@ -111,9 +120,18 @@ pub(crate) fn counts_for<'a>(
     host: &HostId,
 ) -> Option<&'a str> {
     let workspace = workspace_of(agent).filter(|_| agent.said.background != Some(true))?;
-    let is_first =
-        parent_of(agent, host).is_none_or(|parent| work_apart(agent, agents.get(parent).copied()));
+    let is_first = !is_started_here(agent, host, |parent| agents.get(parent).copied());
     is_first.then_some(workspace)
+}
+
+/// Whether another agent of the same workspace started it, as far as is known. Such an agent gets no
+/// tab by itself, and a narrow window shows it in a sheet.
+pub fn is_started_here<'a>(
+    agent: &Agent,
+    host: &HostId,
+    get: impl Fn(&str) -> Option<&'a Agent>,
+) -> bool {
+    parent_of(agent, host).is_some_and(|parent| !work_apart(agent, get(parent)))
 }
 
 /// Whether they are known to be in different workspaces.

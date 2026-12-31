@@ -5,6 +5,7 @@ use corso_ui::shortcuts::{Answers, Numbers, Own, ShortcutStore, find_own, holds,
 use corso_ui::storage::{Storage, storage};
 use corso_workspaces::switcher::{Direction, can_switch_to, candidates};
 use corso_workspaces::{ExplorerView, RECENT, Recent, Subject, Tabs, WorkspaceKey};
+use corso_workspaces_view::PaneKey;
 use corso_workspaces_view::{Held, RecentEvent, RecentView};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Modifiers, Subscription, Window};
@@ -83,7 +84,9 @@ impl Answers for Screens {
             | Action::CloseTab
             | Action::JumpToTab
             | Action::PreviousTab
-            | Action::NextTab => self.open_one(cx).is_some(),
+            | Action::NextTab
+            | Action::NewTab => self.open_one(cx).is_some(),
+            _ if PaneKey::of(action).is_some() => self.open_one(cx).is_some(),
             Action::ReopenTab => self
                 .open_one(cx)
                 .is_some_and(|key| self.closed.has_any(key)),
@@ -109,6 +112,13 @@ impl Answers for Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.answer_in_new_tab(action, cx) {
+            return true;
+        }
+        if let Some(key) = PaneKey::of(action) {
+            self.press_pane_key(key, window, cx);
+            return true;
+        }
         match action {
             Action::ToggleCommandCenter => self.toggle_center(window, cx),
             Action::ShowArchived => self.show_archive(window, cx),
@@ -133,6 +143,7 @@ impl Answers for Screens {
                 self.press_new_workspace(window, cx);
             }
             Action::SearchFiles => self.look_for_files(window, cx),
+            Action::NewTab => self.new_tab(window, cx),
             Action::NewAgent => self.new_agent(window, cx),
             Action::NewTerminal => self.new_terminal(None, window, cx),
             Action::ShowFiles => self.open_view(ExplorerView::Files, window, cx),
@@ -213,9 +224,10 @@ impl Screens {
         self.selected.as_ref().filter(|_| is_there)
     }
 
+    /// Of the pane that the user is with.
     fn tabs_of_open(&self) -> &[Subject] {
         let tabs = self.selected.as_ref().and_then(|key| self.tabs.get(key));
-        tabs.map_or(&[], Tabs::open)
+        tabs.map_or(&[], Tabs::row)
     }
 
     pub(crate) fn go_to_tab(&mut self, tab: &Subject, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,12 +302,10 @@ impl Screens {
             cycle: key.map(|key| shown_key(&key).into()),
         });
         let current = self.open_one(cx).cloned();
-        let id = self.host();
-        let going = id.as_ref().map(|id| self.going(id));
-        let host = id.as_ref().zip(going.as_ref());
-        let host = host.map(|(id, going)| self.told_host(id, going));
+        let going = self.all_going();
+        let hosts = self.told_hosts(&going);
         let visited = &self.switching.visited;
-        let offered = || candidates(host.as_slice(), visited, current.as_ref());
+        let offered = || candidates(&hosts, visited, current.as_ref());
         let view = self.switching.view.clone();
         let was_open = view.read(cx).is_open();
         let is_open = view.update(cx, |view, cx| {
@@ -311,11 +321,9 @@ impl Screens {
     /// Without a key that is held.
     pub(crate) fn switch_until_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.open_one(cx).cloned();
-        let id = self.host();
-        let going = id.as_ref().map(|id| self.going(id));
-        let host = id.as_ref().zip(going.as_ref());
-        let host = host.map(|(id, going)| self.told_host(id, going));
-        let offered = candidates(host.as_slice(), &self.switching.visited, current.as_ref());
+        let going = self.all_going();
+        let hosts = self.told_hosts(&going);
+        let offered = candidates(&hosts, &self.switching.visited, current.as_ref());
         self.switching.held = None;
         self.switching.view.update(cx, |view, cx| {
             view.show_until_chosen(current.as_ref(), offered, window, cx);
@@ -330,11 +338,9 @@ impl Screens {
         cx: &mut Context<Self>,
     ) {
         let RecentEvent::Open(key) = event;
-        let id = self.host();
-        let going = id.as_ref().map(|id| self.going(id));
-        let host = id.as_ref().zip(going.as_ref());
-        let host = host.map(|(id, going)| self.told_host(id, going));
-        if can_switch_to(host.as_slice(), key) {
+        let going = self.all_going();
+        let hosts = self.told_hosts(&going);
+        if can_switch_to(&hosts, key) {
             self.switch_to(Some(key.clone()), window, cx);
         }
     }

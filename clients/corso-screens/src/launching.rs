@@ -14,15 +14,18 @@ use corso_ui::storage::storage;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::new_workspace::Target;
-use corso_workspaces::{HostId, Subject, WorkspaceKey};
-use corso_workspaces_view::new_workspace::{Launches, Program};
+use corso_workspaces::{HostId, WorkspaceKey};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Task, Window};
 
+use corso_workspaces_view::new_workspace::{Launches, Program};
+
+use crate::boxes::Writes;
+use crate::daemon::Daemon;
 use crate::new_workspace::Page;
 use crate::screens::Screens;
 use crate::terminal::default_colors;
-use crate::terminals::icon_of;
+use crate::terminals::{Goal, icon_of};
 
 /// The profile that Paseo keeps for a terminal without one.
 const BLANK: &str = "blank";
@@ -85,7 +88,7 @@ impl Screens {
     }
 
     fn terminal_profile(&self, id: &str) -> Option<&Profile> {
-        self.told.profiles.iter().find(|profile| profile.id == id)
+        self.told().profiles.iter().find(|profile| profile.id == id)
     }
 
     fn profile_of(&self, target: &Target) -> Option<&Profile> {
@@ -104,7 +107,7 @@ impl Screens {
         };
         Launches {
             chosen: self.launch_target(page),
-            profiles: self.told.profiles.iter().map(program).collect(),
+            profiles: self.told().profiles.iter().map(program).collect(),
         }
     }
 
@@ -130,15 +133,15 @@ impl Screens {
             }
         });
         let Some(page) = &mut self.page else { return };
-        let tab = Subject::Draft(draft);
+        let writes = Writes::First(draft);
         if page.launcher.shown != target {
             page.launcher.shown = target;
             // The caret goes to where people write next.
-            self.greet_again(&tab);
+            self.greet_again(&writes);
         }
         if let (Some(own), Some(page)) = (own, &mut self.page) {
             page.launcher.own = Some(own.clone());
-            self.greet(tab, &own, window, cx);
+            self.greet(writes, &own, window, cx);
         }
     }
 
@@ -154,7 +157,7 @@ impl Screens {
         };
         Feed {
             purpose: Purpose::Launch(launching),
-            is_connected: self.told.is_connected,
+            is_connected: self.told().is_connected,
             is_locked: page.is_pending,
             ..Feed::default()
         }
@@ -167,7 +170,10 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<MessageBox> {
-        let (name, album) = (format!("{draft}-terminal"), self.album.clone());
+        let (name, album) = (
+            format!("{draft}-terminal"),
+            self.album(self.host().as_ref()),
+        );
         let own = cx.new(|cx| MessageBox::new(&name, feed, ("", vec![]), album, window, cx));
         cx.subscribe_in(
             &own,
@@ -211,8 +217,10 @@ impl Screens {
             line: line.map(|line| format!("{line}\r")),
         };
         let has_text = profile.is_none_or(Profile::takes_prompt);
-        let host = self.host().filter(|_| self.told.is_connected);
-        let host = host.ok_or("Host is not connected")?;
+        let host = self.host().ok_or("Host is not connected")?;
+        let daemon = self.hosts.daemon(&host).cloned();
+        let daemon = daemon.filter(|_| self.hosts.told(&host).is_connected);
+        let daemon = daemon.ok_or("Host is not connected")?;
         let making = match made {
             Some(made) => Task::ready(Ok(made)),
             None => {
@@ -222,7 +230,7 @@ impl Screens {
                     agent: None,
                     about: if has_text { text } else { String::new() },
                 };
-                self.make_empty(new, cx)
+                make_empty(&*daemon, new, cx)
             }
         };
         if let Some(page) = &mut self.page {
@@ -232,7 +240,7 @@ impl Screens {
             let result = match making.await {
                 Ok(workspace) => {
                     let starting = screens.update(cx, |screens, cx| {
-                        screens.start_in(&draft, &workspace, start, cx)
+                        screens.start_in(&draft, daemon, &workspace, start, cx)
                     });
                     match starting {
                         Ok(starting) => starting.await.map(|terminal| (workspace, terminal)),
@@ -253,23 +261,11 @@ impl Screens {
         Ok(())
     }
 
-    fn make_empty(&self, new: NewWorkspace, cx: &mut App) -> Task<Result<Workspace, String>> {
-        let made = Rc::new(RefCell::new(None));
-        let own = made.clone();
-        let ready = move |workspace, _: &mut App| {
-            own.replace(Some(workspace));
-        };
-        let answer = self.daemon.make_workspace(new, Box::new(ready), cx);
-        cx.spawn(async move |_| {
-            answer.await.map_err(|why| why.to_string())?;
-            made.take().ok_or_else(failed)
-        })
-    }
-
     /// Starts the terminal in the new workspace, also if the user has left the page.
     fn start_in(
         &mut self,
         draft: &str,
+        daemon: Rc<dyn Daemon>,
         workspace: &Workspace,
         start: Start,
         cx: &mut Context<Self>,
@@ -286,8 +282,7 @@ impl Screens {
             folder,
         };
         let colors = default_colors(&cx.theme().colors.terminal);
-        let making = (self.daemon).create_terminal(place, start.launch, colors, cx);
-        let daemon = self.daemon.clone();
+        let making = daemon.create_terminal(place, start.launch, colors, cx);
         cx.spawn(async move |_, _| {
             let terminal = making.await?.ok_or_else(failed)?;
             if let Some(line) = start.line {
@@ -316,7 +311,7 @@ impl Screens {
                 };
                 self.awaited = Some(key.clone());
                 self.go_to(key.clone(), cx);
-                self.go_to_new_terminal(&key, terminal);
+                self.go_to_new_terminal(&key, &Goal::Here, terminal);
             }
             (Ok(_), None) => {}
             (Err(why), Some(page)) => {
@@ -330,6 +325,23 @@ impl Screens {
             }
         }
     }
+}
+
+fn make_empty(
+    daemon: &dyn Daemon,
+    new: NewWorkspace,
+    cx: &mut App,
+) -> Task<Result<Workspace, String>> {
+    let made = Rc::new(RefCell::new(None));
+    let own = made.clone();
+    let ready = move |workspace, _: &mut App| {
+        own.replace(Some(workspace));
+    };
+    let answer = daemon.make_workspace(new, Box::new(ready), cx);
+    cx.spawn(async move |_| {
+        answer.await.map_err(|why| why.to_string())?;
+        made.take().ok_or_else(failed)
+    })
 }
 
 fn failed() -> String {

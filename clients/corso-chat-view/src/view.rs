@@ -23,6 +23,7 @@ use corso_ui::content::{Bitmap, Followed, Press, selectable};
 use corso_ui::control::{self, Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::layout::{Sizing, Viewport};
+use corso_ui::leaving;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::names::Named;
 use corso_ui::pill;
@@ -109,7 +110,7 @@ pub enum ChatEvent {
     OpenFound(FileSearch),
     /// The user may open this soon. Tell where it is with [`ChatView::found_file`].
     LookUp(FileSearch),
-    /// A page on the web.
+    /// A page on the web, or something in Paseo.
     OpenPage(String),
     /// A command such as `/review` goes into the message box.
     WriteCommand(String),
@@ -428,12 +429,16 @@ impl ChatView {
         match self.texts.read(cx).lead(followed) {
             Lead::File(file) => cx.emit(ChatEvent::OpenFile(file)),
             Lead::LookFor(search) => cx.emit(ChatEvent::OpenFound(search)),
-            // Before another program opens something, the user has to be asked.
-            Lead::Outside => {
-                if let Address::Web(url) = Address::of(&followed.url) {
-                    cx.emit(ChatEvent::OpenPage(url));
+            Lead::Outside => match Address::of(&followed.url) {
+                Address::Web(url) | Address::Internal { url, .. } => {
+                    cx.emit(ChatEvent::OpenPage(url))
                 }
-            }
+                Address::Program { url, .. } => {
+                    // It never leads to a place in Paseo.
+                    let _ = leaving::open(&url, cx);
+                }
+                Address::Blocked | Address::None => {}
+            },
             Lead::Nowhere => {}
         }
     }

@@ -1,9 +1,13 @@
 //! Closing the tabs of a workspace, whatever they are about.
 
+use std::collections::BTreeSet;
+
 use corso_client::terminals::{List, Terminal};
 use corso_protocol::AgentStatus;
 use corso_ui::question::{self, Question};
-use corso_workspaces::{Closing, Loss, Subject, WorkspaceKey, archives_with_tab};
+use corso_workspaces::{
+    Closing, Loss, Subject, TabKey, Tabs, TerminalId, WorkspaceKey, archives_with_tab,
+};
 use gpui::{Context, Entity, Window};
 
 use crate::file::FilePane;
@@ -11,8 +15,20 @@ use crate::screens::Screens;
 
 impl Screens {
     pub(crate) fn close_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(shown) = self.shown_tab().cloned() {
+        let sheets = self.shown_tabs().map(Tabs::sheets).unwrap_or_default();
+        if let Some(sheet) = sheets.last().map(|sheet| sheet.subject().clone()) {
+            self.close_tabs(Closing::Itself, &sheet, window, cx);
+        } else if let Some(shown) = self.shown_tab().cloned() {
             self.close_tabs(Closing::Itself, &shown, window, cx);
+        }
+    }
+
+    /// With all its tabs. The only one stays.
+    pub(crate) fn close_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = self.shown_tabs().map(Tabs::paned);
+        let shown = tabs.filter(|tabs| tabs.panes().is_split());
+        if let Some(shown) = shown.and_then(|tabs| tabs.selected()).cloned() {
+            self.close_tabs(Closing::Pane, &shown, window, cx);
         }
     }
 
@@ -27,21 +43,35 @@ impl Screens {
         let Some(key) = self.selected.clone() else {
             return;
         };
-        let row = self.tabs.get(&key).map(|tabs| tabs.open());
-        let tabs = closing.of(row.unwrap_or_default(), subject);
+        let paned = self.tabs.get(&key).map(|tabs| tabs.paned());
+        let pane = paned.and_then(|paned| paned.pane_of(subject)).cloned();
+        let row = paned
+            .zip(pane.as_ref())
+            .map(|(paned, pane)| paned.row(pane));
+        let row = match self.tabs.get(&key) {
+            // A sheet has no others beside it.
+            Some(tabs) if tabs.is_in_sheet(subject) => std::slice::from_ref(subject),
+            _ => row.unwrap_or_default(),
+        };
+        let tabs = closing.of(row, subject);
         if tabs.is_empty() {
             return;
         }
-        let losses: Vec<_> = tabs.iter().map(|tab| self.loss(tab, cx)).collect();
+        let losses: Vec<_> = tabs.iter().map(|tab| self.loss(&key, tab, cx)).collect();
         let tabs: Vec<_> = tabs.into_iter().cloned().zip(losses.clone()).collect();
         let is_one = closing == Closing::Itself;
+        let pane = pane.filter(|_| closing == Closing::Pane);
         let Some(asked) = closing.question(&losses) else {
             self.close_now(&key, &tabs, is_one, window, cx);
             self.show(window, cx);
             return;
         };
+        let own = TabKey {
+            workspace: key.clone(),
+            subject: subject.clone(),
+        };
         // One question at a time for each of them.
-        if is_one && !self.closing.insert(subject.clone()) {
+        if is_one && !self.closing.insert(own.clone()) {
             return;
         }
         self.show_closing(cx);
@@ -49,12 +79,11 @@ impl Screens {
         let held = self.hold_files(&key, &tabs, cx);
         let asked = Question::new(asked.title, asked.text, asked.yes);
         let answer = question::ask(asked, window, cx);
-        let subject = subject.clone();
         cx.spawn_in(window, async move |screens, cx| {
             let is_yes = answer.await;
             let _ = screens.update_in(cx, |screens, window, cx| {
                 if is_one {
-                    screens.closing.remove(&subject);
+                    screens.closing.remove(&own);
                     screens.show_closing(cx);
                 }
                 for file in &held {
@@ -63,8 +92,14 @@ impl Screens {
                         false => file.let_go(cx),
                     });
                 }
+                if !is_yes {
+                    screens.sheets.stay(&own, window, cx);
+                }
                 if is_yes {
                     screens.close_now(&key, &tabs, is_one, window, cx);
+                    if let Some((pane, tabs)) = pane.zip(screens.tabs.get_mut(&key)) {
+                        tabs.close_pane(&pane);
+                    }
                     screens.show(window, cx);
                 }
             });
@@ -72,17 +107,19 @@ impl Screens {
         .detach();
     }
 
-    fn loss(&self, subject: &Subject, cx: &Context<Self>) -> Loss {
+    fn loss(&self, key: &WorkspaceKey, subject: &Subject, cx: &Context<Self>) -> Loss {
         match subject {
             Subject::Draft(id) if self.has_written(id, cx) => Loss::Changes,
             Subject::File(path) if self.has_changed(path, cx) => Loss::Changes,
-            Subject::Draft(_) | Subject::Subagent(_) => Loss::Nothing,
+            Subject::Draft(_) | Subject::Subagent(_) | Subject::New(_) => Loss::Nothing,
             Subject::Terminal(_) => Loss::Terminal,
-            Subject::File(_) | Subject::Changes | Subject::Commit(_) => Loss::Nothing,
+            Subject::File(_) | Subject::Changes(_) | Subject::Commit(_) | Subject::Setup(_) => {
+                Loss::Nothing
+            }
             Subject::Agent(id) => {
-                let (agent, host) = (self.agent(id), self.selected.as_ref().map(|key| &key.host));
-                let goes = |(agent, host)| archives_with_tab(agent, host, |id| self.agent(id));
-                if !agent.zip(host).is_none_or(goes) {
+                let agent = self.agent(&key.agent(&**id));
+                let of = |id: &str| self.agent(&key.agent(id));
+                if !agent.is_none_or(|agent| archives_with_tab(agent, &key.host, of)) {
                     return Loss::Nothing;
                 }
                 Loss::Agent {
@@ -112,9 +149,13 @@ impl Screens {
         held
     }
 
-    fn show_closing(&self, cx: &mut Context<Self>) {
-        let closing = self.closing.clone();
-        self.row.update(cx, |row, cx| row.close_soon(closing, cx));
+    pub(crate) fn show_closing(&self, cx: &mut Context<Self>) {
+        let own = |tab: &&TabKey| self.selected.as_ref() == Some(&tab.workspace);
+        let closing = self.closing.iter().filter(own);
+        let closing: BTreeSet<_> = closing.map(|tab| tab.subject.clone()).collect();
+        for (_, row) in self.paned.rows() {
+            row.update(cx, |row, cx| row.close_soon(closing.clone(), cx));
+        }
     }
 
     /// The tabs go at once, whatever the daemon says later.
@@ -135,6 +176,7 @@ impl Screens {
         if let Some(tabs) = self.tabs.get_mut(key) {
             let subjects: Vec<_> = closed.iter().map(|(tab, _)| tab.clone()).collect();
             tabs.close(&subjects);
+            subjects.iter().for_each(|own| tabs.close_sheet(own));
         }
         self.archive_closed(key, agents, is_one, window, cx);
         let terminal = |(tab, _): &(Subject, Loss)| match tab {
@@ -150,10 +192,16 @@ impl Screens {
             let stays = |terminal: &&Terminal| !terminals.contains(&terminal.id);
             *all = all.iter().filter(stays).cloned().collect();
         }
+        let Some(daemon) = self.hosts.daemon(&key.host) else {
+            return;
+        };
         match &*terminals {
             [] => {}
-            [terminal] if is_one => self.daemon.close_terminal(terminal),
-            _ => self.daemon.close_terminals(terminals),
+            [terminal] if is_one => daemon.close_terminal(&TerminalId::new(&**terminal)),
+            _ => {
+                let all = terminals.into_iter().map(TerminalId::new);
+                daemon.close_terminals(all.collect());
+            }
         }
     }
 }

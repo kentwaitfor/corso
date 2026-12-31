@@ -4,11 +4,14 @@ use std::collections::HashMap;
 
 use corso_chat_view::{ChatEvent, ChatView};
 use corso_client::files::ReadFile;
+use corso_content::links::Place;
 use corso_content::links::{
     FileTarget, Mentioned, Search, full_path, is_absolute, is_same_folder, mentioned, relative_path,
 };
+use corso_ui::leaving;
+use corso_ui::shell::{Asked, SettingsWanted};
 use corso_ui::toast::{self, Toast};
-use corso_workspaces::{FileSpot, HostId, Subject, WorkspaceKey};
+use corso_workspaces::{AgentId, AgentKey, FileSpot, HostId, OpensIn, Subject, Wish, WorkspaceKey};
 use gpui::{App, Context, Entity, Task, Window};
 
 use crate::file::{FilePane, FromFile};
@@ -22,7 +25,9 @@ pub(crate) enum Text {
     Chat,
     File,
     /// Each press opens something here, also if the one before is still on its way.
-    Terminal,
+    Terminal {
+        is_beside: bool,
+    },
 }
 
 /// A text with links.
@@ -66,7 +71,8 @@ enum Goal {
 
 impl Screens {
     fn spot(&self) -> Spot {
-        (self.selected.clone(), self.shown_tab().cloned())
+        let front = self.front_key().map(|tab| tab.subject);
+        (self.selected.clone(), front)
     }
 
     /// Finds a file by the end of its path, and tells its path from the folder on. The daemon is asked until it has
@@ -84,7 +90,10 @@ impl Screens {
         if let Some(found) = self.links.found.get(&key) {
             return Task::ready(Some(found.clone()));
         }
-        let answer = self.daemon.find_file(folder, &search.ending);
+        let Some(daemon) = self.daemon_here() else {
+            return Task::ready(None);
+        };
+        let answer = daemon.find_file(folder, &search.ending);
         cx.spawn(async move |screens, cx| {
             let path = answer.await.ok().flatten()?;
             let _ = screens.update(cx, |screens, _| {
@@ -138,7 +147,7 @@ impl Screens {
             });
         });
         match text {
-            Text::Terminal => opening.detach(),
+            Text::Terminal { .. } => opening.detach(),
             Text::Chat | Text::File => self.links.opening = Some(opening),
         }
     }
@@ -162,11 +171,14 @@ impl Screens {
         };
         let moved = match around.text {
             Text::Chat => Search::moved(&file, folder),
-            Text::File | Text::Terminal => None,
+            Text::File | Text::Terminal { .. } => None,
         };
         let moved = moved.zip(folder.map(String::from));
-        let daemon = self.daemon.clone();
+        let daemon = self.daemon_here().cloned();
         cx.spawn(async move |_, _| {
+            let Some(daemon) = daemon else {
+                return Some(Goal::File(file));
+            };
             if let Some(asked) = asked
                 && daemon
                     .list_folder(&asked.workspace, &asked.path)
@@ -191,13 +203,21 @@ impl Screens {
         };
         let path = match (around.text, mentioned(&file.path, around.folder())) {
             // As in the original, a file can have two tabs because of this.
-            (Text::Terminal, _) => file.path,
+            (Text::Terminal { .. }, _) => file.path,
             (_, Some(Mentioned::File(path))) => path,
             (_, Some(Mentioned::Folder(_)) | None) => return,
         };
         let spot = FileSpot::new(&path, file.lines.start, file.lines.end);
         if let Some((spot, key)) = spot.zip(self.selected.clone()) {
-            self.open_file(key, spot, cx);
+            let from = self.front_key().map(|tab| tab.subject);
+            let place = match around.text {
+                Text::Terminal { is_beside: true } if self.has_panes() => {
+                    return self.open_at_side(&Wish::File(spot), from.as_ref(), cx);
+                }
+                Text::Terminal { .. } => OpensIn::Main,
+                Text::Chat | Text::File => self.opens_in(|beside| beside.chat_files),
+            };
+            self.open_file(key, spot, (place, from.as_ref()), cx);
         }
     }
 
@@ -267,8 +287,49 @@ impl Screens {
                 })
                 .detach();
             }
+            FromFile::Show(place) => self.show_place(place, window, cx),
             FromFile::Modified => self.show_soon(cx),
             FromFile::Enlarge(picture) => self.enlarge(picture.clone(), window, cx),
+        }
+    }
+
+    /// Asks before another app opens. A link can also lead to something here.
+    pub(crate) fn follow_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = leaving::open(url, cx) {
+            self.show_place(&place, window, cx);
+        }
+    }
+
+    /// Those that are not here yet lead nowhere.
+    fn show_place(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) {
+        match place {
+            Place::Agent { server, agent } => {
+                let agent = AgentKey::new(HostId(server.clone()), AgentId::new(&**agent));
+                self.follow_agent(agent, window, cx);
+            }
+            Place::Workspace { server, workspace } => {
+                let key = WorkspaceKey {
+                    host: HostId(server.clone()),
+                    id: workspace.clone(),
+                };
+                if !self.hosts.knows(&key.host) {
+                    return self.go_to_first_host(window, cx);
+                }
+                self.visit(key, window, cx);
+                self.show(window, cx);
+            }
+            // The original has no page for projects any more.
+            Place::New | Place::OpenProject => self.new_workspace(window, cx),
+            Place::Settings(page) => {
+                // Without the shell there is nothing left to show them in.
+                let _ = self.shell.update(cx, |_, cx| match page {
+                    Some(page) => cx.emit(SettingsWanted(*page)),
+                    None => cx.emit(Asked::OpenSettings),
+                });
+            }
+            // Nor one for agents.
+            Place::Sessions => self.go_to_last(None, window, cx),
+            Place::Schedules => {}
         }
     }
 
@@ -276,11 +337,13 @@ impl Screens {
     pub(crate) fn hear_terminal(
         &mut self,
         _: Entity<TerminalPane>,
-        OpenPath(file): &OpenPath,
+        OpenPath { file, is_beside }: &OpenPath,
         cx: &mut Context<Self>,
     ) {
         let around = Around {
-            text: Text::Terminal,
+            text: Text::Terminal {
+                is_beside: *is_beside,
+            },
             folder: self.folder().map(String::from),
         };
         self.open_mentioned(file.clone(), around, cx);

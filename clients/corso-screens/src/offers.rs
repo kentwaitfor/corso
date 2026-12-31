@@ -15,10 +15,12 @@ use corso_protocol::{
     ListCommandsResponsePayloadCommandsItemKind as CommandKind, ProviderSnapshotEntry,
     ProviderSnapshotEntryStatus,
 };
+use corso_workspaces::{AgentId, AgentKey, Folder, FolderKey, HostId, OnHost};
 use gpui::{Context, Entity, Window};
 use web_time::Instant;
 
 use crate::daemon::Answer;
+use crate::new_agent::path_of;
 use crate::screens::Screens;
 
 /// Older ones are asked for again when the user comes to the chat.
@@ -33,14 +35,22 @@ const KEPT: Duration = Duration::from_mins(30);
 /// Whose commands they are.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Whose {
-    Agent(String),
+    Agent(AgentKey),
     /// A new agent with this setup, in JSON. All that are set up alike have the same.
-    New(String),
+    New(OnHost<String>),
 }
 
 impl Whose {
-    fn new(setup: &Setup) -> Self {
-        Self::New(serde_json::to_string(setup).unwrap_or_default())
+    fn host(&self) -> &HostId {
+        match self {
+            Self::Agent(agent) => agent.host(),
+            Self::New(setup) => setup.host(),
+        }
+    }
+
+    fn new(host: &HostId, setup: &Setup) -> Self {
+        let setup = serde_json::to_string(setup).unwrap_or_default();
+        Self::New(OnHost::new(host.clone(), setup))
     }
 }
 
@@ -147,35 +157,41 @@ pub(crate) fn files(found: Vec<Found>) -> Vec<File> {
 
 impl Screens {
     /// What the box of an agent can offer now.
-    pub(crate) fn offers(&self, id: &str) -> Offers {
+    pub(crate) fn offers(&self, id: &AgentKey) -> Offers {
         let agent = self.agent(id).map(|agent| &agent.said);
         Offers {
-            commands: self.commands_of(&Whose::Agent(id.into())),
+            commands: self.commands_of(&Whose::Agent(id.clone())),
             provider: agent
                 .map(|agent| provider_label(self.providers_of(id), &agent.provider).to_owned()),
             has_own: agent.is_some(),
             has_files: agent.is_some_and(|agent| !agent.cwd.trim().is_empty()),
-            is_connected: self.told.is_connected,
+            is_connected: self.hosts.told(id.host()).is_connected,
         }
     }
 
     /// What the box of a new agent can offer now. Without a provider, it has no setup.
-    pub(crate) fn offers_of_new(&self, folder: &str, setup: Option<&Setup>) -> Offers {
-        let missing = if folder.trim().is_empty() {
+    pub(crate) fn offers_of_new(
+        &self,
+        folder: Option<&FolderKey>,
+        setup: Option<&Setup>,
+    ) -> Offers {
+        let missing = if path_of(folder).trim().is_empty() {
             Missing::Project
         } else {
             Missing::Model
         };
-        let providers = self.providers.get(folder).map(|all| &**all);
+        let providers = folder.and_then(|folder| self.providers.get(folder));
+        let providers = providers.map(|all| &**all);
+        let setup = folder.map(OnHost::host).zip(setup);
         Offers {
-            commands: setup.map_or(Commands::Missing(missing), |setup| {
-                self.commands_of(&Whose::new(setup))
+            commands: setup.map_or(Commands::Missing(missing), |(host, setup)| {
+                self.commands_of(&Whose::new(host, setup))
             }),
-            provider: setup.map(|setup| provider_label(providers, &setup.provider).to_owned()),
+            provider: setup.map(|(_, setup)| provider_label(providers, &setup.provider).to_owned()),
             // They are about an agent that exists.
             has_own: false,
             has_files: setup.is_some(),
-            is_connected: self.told.is_connected,
+            is_connected: self.told().is_connected,
         }
     }
 
@@ -185,8 +201,8 @@ impl Screens {
     }
 
     /// The commands of its provider, without the slash.
-    pub(crate) fn names_of_commands(&self, agent: &str) -> Vec<String> {
-        match self.commands_of(&Whose::Agent(agent.into())) {
+    pub(crate) fn names_of_commands(&self, agent: &AgentKey) -> Vec<String> {
+        match self.commands_of(&Whose::Agent(agent.clone())) {
             Commands::Ready(commands) => commands.iter().map(|own| own.name.clone()).collect(),
             _ => Vec::new(),
         }
@@ -195,7 +211,7 @@ impl Screens {
     /// Asks for the commands of an agent, if they are not known or may be others by now.
     pub(crate) fn follow_commands(
         &mut self,
-        id: &str,
+        id: &AgentKey,
         has_come: bool,
         window: &Window,
         cx: &mut Context<Self>,
@@ -207,10 +223,11 @@ impl Screens {
         let entry = providers.iter().find(|entry| entry.provider == *provider);
         let entry = entry.cloned();
         let now = cx.background_executor().now();
-        let whose = Whose::Agent(id.into());
+        let whose = Whose::Agent(id.clone());
+        let is_connected = self.hosts.told(id.host()).is_connected;
         let known = self.boxes.commands.entry(whose.clone()).or_default();
-        if known.follow(entry.as_ref(), self.told.is_connected, has_come, now) {
-            self.ask_for_commands(whose, id, None, window, cx);
+        if known.follow(entry.as_ref(), is_connected, has_come, now) {
+            self.ask_for_commands(whose, id.id(), None, window, cx);
         }
     }
 
@@ -223,24 +240,33 @@ impl Screens {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let providers = self.providers.get(&setup.cwd);
+        let Some(folder) = self.folder_of_new(draft) else {
+            return;
+        };
+        let providers = self.providers.get(&folder.beside(Folder::new(&*setup.cwd)));
         let mut providers = providers.into_iter().flat_map(|all| all.iter());
         let entry = providers.find(|entry| entry.provider == setup.provider);
         let entry = entry.cloned();
         let now = cx.background_executor().now();
-        let whose = Whose::new(setup);
+        let whose = Whose::new(folder.host(), setup);
         self.boxes.commands.retain(|own, known| {
             matches!(own, Whose::Agent(_)) || *own == whose || known.is_kept(now)
         });
+        let is_connected = self.hosts.told(folder.host()).is_connected;
         let known = self.boxes.commands.entry(whose.clone()).or_default();
-        if known.follow(entry.as_ref(), self.told.is_connected, has_come, now) {
-            self.ask_for_commands(whose, draft, Some(setup.clone()), window, cx);
+        if known.follow(entry.as_ref(), is_connected, has_come, now) {
+            self.ask_for_commands(whose, &AgentId::new(draft), Some(setup.clone()), window, cx);
         }
     }
 
     /// Asks for them as if it was the first time.
-    pub(crate) fn retry_commands(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.retry(Whose::Agent(id.into()), id, None, window, cx);
+    pub(crate) fn retry_commands(
+        &mut self,
+        id: &AgentKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.retry(Whose::Agent(id.clone()), id.id(), None, window, cx);
     }
 
     pub(crate) fn retry_commands_of_new(
@@ -250,13 +276,17 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.retry(Whose::new(&setup), draft, Some(setup), window, cx);
+        let Some(folder) = self.folder_of_new(draft) else {
+            return;
+        };
+        let whose = Whose::new(folder.host(), &setup);
+        self.retry(whose, &AgentId::new(draft), Some(setup), window, cx);
     }
 
     fn retry(
         &mut self,
         whose: Whose,
-        id: &str,
+        id: &AgentId,
         setup: Option<Setup>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -265,20 +295,20 @@ impl Screens {
         known.shown = Commands::Loading;
         known.since = None;
         self.ask_for_commands(whose, id, setup, window, cx);
-        self.refresh_shown_box(window, cx);
+        self.refresh_boxes(window, cx);
     }
 
     fn ask_for_commands(
         &mut self,
         whose: Whose,
-        id: &str,
+        id: &AgentId,
         setup: Option<Setup>,
         window: &Window,
         cx: &Context<Self>,
     ) {
         let known = self.boxes.commands.entry(whose.clone()).or_default();
         let round = known.ask();
-        let id = id.to_owned();
+        let id = id.clone();
         cx.spawn_in(window, async move |screens, cx| {
             let mut pause = FIRST_PAUSE;
             let mut tries = 0;
@@ -286,7 +316,8 @@ impl Screens {
                 // The app may be closing, or it was asked again.
                 let answer = screens.update(cx, |screens, _| {
                     let is_last = screens.boxes.commands.get(&whose)?.round == round;
-                    is_last.then(|| screens.daemon.list_commands(&id, setup.as_ref()))
+                    let daemon = screens.hosts.daemon(whose.host())?;
+                    is_last.then(|| daemon.list_commands(&id, setup.as_ref()))
                 });
                 let Ok(Some(answer)) = answer else { return };
                 let result = answer.await;
@@ -303,7 +334,7 @@ impl Screens {
                 let known = screens.boxes.commands.get_mut(&whose);
                 if let Some(known) = known.filter(|own| own.round == round) {
                     known.told(result, now);
-                    screens.refresh_shown_box(window, cx);
+                    screens.refresh_boxes(window, cx);
                     // They are links in its chat.
                     screens.show_chats(window, cx);
                 }
@@ -316,11 +347,14 @@ impl Screens {
     pub(crate) fn search_files(
         &self,
         own: &Entity<MessageBox>,
-        folder: &str,
+        folder: &FolderKey,
         query: &str,
         cx: &Context<Self>,
     ) {
-        let answer = self.daemon.search_files(folder.trim(), query);
+        let Some((daemon, folder)) = self.hosts.daemon_of(folder) else {
+            return;
+        };
+        let answer = daemon.search_files(folder.as_str().trim(), query);
         let query = query.to_owned();
         tell(own, answer, cx, move |own, result, cx| {
             let result = result.map(files).map_err(|why| why.to_string());
@@ -332,11 +366,14 @@ impl Screens {
     pub(crate) fn search_references(
         &self,
         own: &Entity<MessageBox>,
-        folder: &str,
+        folder: &FolderKey,
         text: &str,
         cx: &Context<Self>,
     ) {
-        let answer = self.daemon.search_references(folder.trim(), text);
+        let Some((daemon, folder)) = self.hosts.daemon_of(folder) else {
+            return;
+        };
+        let answer = daemon.search_references(folder.as_str().trim(), text);
         let text = text.to_owned();
         tell(own, answer, cx, move |own, result, cx| {
             own.found_references(&text, result.ok(), cx);

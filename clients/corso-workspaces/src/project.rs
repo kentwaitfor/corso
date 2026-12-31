@@ -71,6 +71,8 @@ pub struct Placed {
     pub own_name: Option<String>,
     /// The folder with its `paseo.json`.
     pub root: String,
+    /// Whether somebody chose its icon.
+    pub has_own_icon: bool,
 }
 
 /// All projects of a daemon, in the order of their names.
@@ -89,6 +91,7 @@ pub fn placed(host: &HostId, told: &Told<'_>) -> Vec<Placed> {
             name: project.project_display_name.clone(),
             own_name: project.project_custom_name.clone().flatten(),
             root: root.unwrap_or_else(|| project.project_root_path.clone()),
+            has_own_icon: matches!(project.project_custom_icon_revision, Some(Some(_))),
         }
     });
     let mut placed: Vec<_> = placed.collect();
@@ -96,7 +99,34 @@ pub fn placed(host: &HostId, told: &Told<'_>) -> Vec<Placed> {
     placed
 }
 
+/// Where the icon comes from that shows for each project: the first of its daemons that knows its
+/// folder.
+pub fn pictured(hosts: &[(HostId, Told<'_>)]) -> BTreeMap<ProjectKey, ProjectHome> {
+    let all = hosts.iter().flat_map(|(_, told)| &told.projects);
+    let mut keys = Keys::new(all.copied());
+    let mut homes = BTreeMap::new();
+    for (host, told) in hosts {
+        let own = keys.of_host(host, told);
+        for project in &told.projects {
+            if !project.project_root_path.trim().is_empty() {
+                let key = own[&*project.project_id].clone();
+                homes.entry(key).or_insert_with(|| ProjectHome {
+                    host: host.clone(),
+                    id: project.project_id.clone(),
+                });
+            }
+        }
+    }
+    homes
+}
+
 impl Host<'_> {
+    /// For a menu. One without a name goes by its id.
+    pub(crate) fn choice(&self) -> (HostId, String) {
+        let name = Some(self.name.trim()).filter(|name| !name.is_empty());
+        (self.id.clone(), name.unwrap_or(&self.id.0).to_owned())
+    }
+
     /// The folder, if this machine can show it.
     pub(crate) fn near_folder(&self, folder: &str) -> Option<String> {
         let folder = folder.trim();
@@ -132,21 +162,7 @@ impl Everything {
             .iter()
             .filter_map(|host| Some((host, host.told.as_ref()?)));
         let known: Vec<_> = known.collect();
-        let mut keys = Keys::new(
-            known
-                .iter()
-                .flat_map(|(_, all)| all.projects.iter().copied()),
-        );
-        let mut projects = BTreeMap::new();
-        // Projects of later daemons can have the same key, so all of them come first.
-        let keys = known.iter().map(|(host, all)| {
-            let own = keys.of_host(host.id, all);
-            for project in &all.projects {
-                add(&mut projects, &own[&*project.project_id], project, host);
-            }
-            own
-        });
-        let keys: Vec<_> = keys.collect();
+        let (mut projects, keys) = merged(&known);
         let mut loose = vec![];
         for ((host, all), keys) in known.iter().zip(&keys) {
             for said in &all.workspaces {
@@ -192,6 +208,29 @@ impl Everything {
         });
         self.loose.retain(|workspace| wanted(workspace));
     }
+}
+
+/// Puts projects that are the same on several daemons together. The keys are for each daemon, by the
+/// ids that it uses.
+pub(crate) fn merged<'a>(
+    known: &[(&Host<'a>, &Told<'a>)],
+) -> (
+    BTreeMap<ProjectKey, Project>,
+    Vec<BTreeMap<&'a str, ProjectKey>>,
+) {
+    let all = known.iter().flat_map(|(_, all)| &all.projects);
+    let mut keys = Keys::new(all.copied());
+    let mut projects = BTreeMap::new();
+    // Projects of later daemons can have the same key, so all of them come first.
+    let keys = known.iter().map(|(host, all)| {
+        let own = keys.of_host(host.id, all);
+        for project in &all.projects {
+            add(&mut projects, &own[&*project.project_id], project, host);
+        }
+        own
+    });
+    let keys = keys.collect();
+    (projects, keys)
 }
 
 fn add(

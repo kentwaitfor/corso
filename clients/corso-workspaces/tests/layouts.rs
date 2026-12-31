@@ -117,13 +117,20 @@ fn name(subject: &Subject) -> String {
         Subject::Draft(id) => id.clone(),
         Subject::Subagent(_) => unreachable!("the stories have none"),
         Subject::File(path) => format!("file_{path}"),
-        Subject::Changes => "working_diff".into(),
+        Subject::Changes(own) => own.name().into(),
         Subject::Commit(sha) => format!("commit_diff_{sha}"),
+        Subject::Setup(id) => format!("setup_{id}"),
+        Subject::New(_) => "new".into(),
     }
 }
 
 fn written(layouts: &Layouts) -> Value {
     serde_json::from_str(&layouts.text()).unwrap()
+}
+
+/// Whether there is only the tab where the user picks what to open.
+fn is_as_new(tabs: &Tabs) -> bool {
+    matches!(tabs.open()[..], [Subject::New(_)])
 }
 
 #[test]
@@ -141,7 +148,7 @@ fn tabs_are_kept_as_in_the_original() {
             let kept = &written(&layouts)["state"]["layoutByWorkspace"]["host:here"];
             assert_eq!(kept, &story.kept, "story {at}");
         } else {
-            assert!(tabs.open().is_empty(), "story {at}");
+            assert!(is_as_new(&tabs), "story {at}");
         }
         let mut again = Layouts::read(Some(&layouts.text()));
         let restored = again.tabs(&key());
@@ -154,7 +161,7 @@ fn tabs_are_kept_as_in_the_original() {
 }
 
 #[test]
-fn panes_beside_each_other_become_one() {
+fn panes_beside_each_other_are_read() {
     let stories = include_str!("original-layouts.jsonl").lines();
     for (at, story) in stories.enumerate() {
         let story: Story = serde_json::from_str(story).unwrap();
@@ -164,9 +171,11 @@ fn panes_beside_each_other_become_one() {
         });
         let mut layouts = Layouts::read(Some(&kept.to_string()));
         let tabs = layouts.tabs(&key());
-        let open: Vec<_> = tabs.open().iter().map(name).collect();
+        // The recording leaves panes empty, which get a new tab as soon as they are shown.
+        let old = |tab: &&Subject| !matches!(tab, Subject::New(_));
+        let open: Vec<_> = tabs.open().iter().filter(old).map(name).collect();
         assert_eq!(open, story.restored.open, "story {at}");
-        let selected = tabs.selected().map(name);
+        let selected = tabs.selected().filter(old).map(name);
         assert_eq!(selected, story.restored.selected, "story {at}");
     }
 }
@@ -209,9 +218,9 @@ fn what_the_port_does_not_use_stays() {
     let layouts = &now["layoutByWorkspace"];
     assert_eq!(layouts["host:other"], json!({ "newer": true }));
     let panes = &layouts["host:here"]["root"]["group"]["children"];
-    assert_eq!(panes[0]["pane"]["tabs"][0], agent);
-    assert_eq!(panes[0]["pane"]["tabs"][1]["createdAt"], 9);
-    assert_eq!(panes[1]["pane"], explorer);
+    assert_eq!(panes[1]["pane"]["tabs"][0], agent);
+    assert_eq!(panes[1]["pane"]["tabs"][1]["createdAt"], 9);
+    assert_eq!(panes[0]["pane"], explorer);
 }
 
 #[test]
@@ -276,6 +285,49 @@ fn other_tabs_beside_the_files_stay() {
 }
 
 #[test]
+fn a_layout_without_a_place_for_the_files_gets_one() {
+    let pane = |id: &str, agent: &str| {
+        let tab = format!("agent_{agent}");
+        json!({ "kind": "pane", "pane": {
+            "id": id, "tabIds": [tab], "focusedTabId": tab, "tabs": [
+                { "tabId": tab, "target": { "kind": "agent", "agentId": agent }, "createdAt": 5 },
+            ],
+        } })
+    };
+    let kept = json!({ "version": 2, "state": { "layoutByWorkspace": { "host:here": {
+        "focusedPaneId": "pane_1", "root": { "kind": "group", "group": {
+            "id": "workspace-root", "direction": "horizontal", "sizes": [0.5, 0.5],
+            "children": [pane("main", "a"), pane("pane_1", "b")],
+        } },
+    } } } });
+    let read = || Layouts::read(Some(&kept.to_string()));
+    let all = |layouts: &Layouts| {
+        let mut again = Layouts::read(Some(&layouts.text()));
+        let tabs = again.tabs(&key());
+        let panes = tabs.paned().panes().open().len();
+        (tabs.open().iter().map(name).collect::<Vec<_>>(), panes)
+    };
+    let mut layouts = read();
+    let mut tabs = layouts.tabs(&key());
+    assert_eq!(tabs.selected(), Some(&Subject::Agent("b".into())));
+    tabs.go_to(Subject::Setup("here".into()));
+    assert!(layouts.keep(&tabs, 0));
+    let kept = ["agent_a", "agent_b", "setup_here"].map(String::from);
+    assert_eq!(all(&layouts), (kept.to_vec(), 2));
+    // Once more, now that it has one.
+    tabs.go_to(Subject::Agent("c".into()));
+    assert!(layouts.keep(&tabs, 0));
+    assert_eq!(all(&layouts).0.len(), 4);
+
+    let mut layouts = read();
+    let mut explorer = layouts.explorer(&key());
+    explorer.is_open = true;
+    assert!(layouts.keep_explorer(&key(), &explorer, 0));
+    assert_eq!(all(&layouts), (kept[..2].to_vec(), 2));
+    assert_eq!(layouts.explorer(&key()), explorer);
+}
+
+#[test]
 fn a_pull_request_gets_a_tab_after_the_changes_once() {
     let mut layouts = Layouts::read(None);
     let mut explorer = layouts.explorer(&key());
@@ -335,7 +387,7 @@ fn what_can_not_be_read_counts_as_nothing() {
     ] {
         let mut layouts = Layouts::read(Some(text));
         let mut tabs = layouts.tabs(&key());
-        assert!(tabs.open().is_empty(), "{text}");
+        assert!(is_as_new(&tabs), "{text}");
         tabs.go_to(Subject::Terminal("t".into()));
         assert!(layouts.keep(&tabs, 0));
         assert_eq!(layouts.tabs(&key()).open(), tabs.open(), "{text}");

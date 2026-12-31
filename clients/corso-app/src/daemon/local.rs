@@ -54,13 +54,8 @@ impl Daemons {
         self.settings.update(cx, |settings, cx| {
             settings.set_local_daemon(Some(ForSettings::of(&local)), host, cx);
         });
-        let state = |link: &super::Link| link.client.status().state;
         // As in Paseo, one daemon that answers is enough.
-        if self
-            .links
-            .values()
-            .any(|link| state(link) == State::Connected)
-        {
+        if self.has_answer() {
             return;
         }
         match start {
@@ -83,17 +78,14 @@ impl Daemons {
                     .update(cx, |shell, cx| shell.fail_start(view, cx));
             }
             Start::Over => {
-                let mut is_hopeless = self.links.is_empty();
+                // Nobody needs to wait for the next try, because the daemon may be there now.
                 for link in self.links.values() {
-                    let status = link.client.status();
-                    // One that refuses the app does so again. The others need not wait for their
-                    // next try, because the daemon may be there now.
-                    is_hopeless |= status.rejection.is_some() && self.is_first(link, cx);
-                    if matches!(status.state, State::Disconnected { .. }) {
+                    if matches!(link.client.status().state, State::Disconnected { .. }) {
                         link.client.came_to_front();
                     }
                 }
-                if is_hopeless {
+                self.start(cx);
+                if self.hosts.read(cx).all().is_empty() && self.is_alone() {
                     let _ = self.shell.update(cx, |shell, cx| shell.welcome(cx));
                 }
             }

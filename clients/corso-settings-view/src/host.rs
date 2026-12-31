@@ -2,14 +2,13 @@
 
 use corso_hosts::{Machine, ServerId};
 use corso_ui::color::Color;
+pub use corso_ui::host_icon::Reach;
+use corso_ui::host_icon::host_icon;
 use corso_ui::layout::Sizing;
-use corso_ui::names::Named;
-use corso_ui::theme::{Theme, icon, radius};
-use gpui::prelude::*;
-use gpui::{SharedString, Stateful, div, px};
+use corso_ui::theme::{Theme, icon};
+use gpui::{Div, SharedString, Stateful};
 
-use crate::host_look::{icon_of, reach_color};
-use crate::names;
+use crate::host_look::icon_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Host {
@@ -38,43 +37,17 @@ pub enum Updates {
     ByDesktopApp,
 }
 
-/// Whether the app is connected to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reach {
-    Online,
-    Connecting,
-    Offline,
-}
-
 /// The icon of a machine, with a dot that tells whether it is connected.
 pub(crate) fn status_icon(
     host: &Host,
     behind: Color,
     sizing: Sizing,
     theme: &Theme,
-) -> Stateful<gpui::Div> {
+) -> Stateful<Div> {
     let size = match sizing {
         Sizing::Touch => icon::TOUCH_MD,
         Sizing::Pointer => icon::MD,
     };
-    let color = reach_color(host.reach, theme);
-    let muted = theme.colors.foreground_muted;
-    div()
-        .named(names::HOST_ICON)
-        .relative()
-        .flex_none()
-        .size(size)
-        .child(icon_of(host.machine).draw(size, sizing).text_color(muted))
-        .child(
-            div()
-                .named(names::HOST_DOT)
-                .absolute()
-                .right(px(-2.))
-                .bottom(px(-2.))
-                .size_2()
-                .rounded(radius::FULL)
-                .border_1()
-                .border_color(behind)
-                .bg(color),
-        )
+    let dot = host.reach.corner_dot(behind, theme);
+    host_icon(icon_of(host.machine), dot, size, sizing, theme)
 }

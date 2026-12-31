@@ -15,8 +15,7 @@ pub const LIST_BODY: Name = Name::new("settings-sidebar-scroll-body");
 pub const BACK_TO_WORKSPACE: Name = Name::new("settings-back-to-workspace");
 pub const BACK: Name = Name::new("header-back-button");
 pub const HOST: Name = Name::new("settings-host-picker");
-pub const HOST_ICON: Name = Name::new("host-status-icon");
-pub const HOST_DOT: Name = Name::new("host-status-icon-dot");
+pub use corso_ui::host_icon::{HOST_DOT, HOST_ICON};
 pub const ENABLE_DAEMON: Name = Name::new("settings-enable-built-in-daemon");
 pub const ADD_HOST: Name = Name::new("settings-add-host");
 
@@ -276,6 +275,11 @@ pub const RESTART_PROBLEM: Name = Name::new("host-page-restart-error");
 pub const PROJECT_SHEET: Name = Name::new("project-edit-sheet");
 pub const PROJECT_NAME: Name = Name::new("project-edit-name");
 pub const SAVE_PROJECT_NAME: Name = Name::new("project-edit-save");
+/// Not in Paseo.
+pub const PROJECT_ICON: Name = Name::new("project-edit-icon");
+pub const CHOOSE_PROJECT_ICON: Name = Name::new("project-edit-choose-image");
+pub const AUTOMATIC_PROJECT_ICON: Name = Name::new("project-edit-use-automatic");
+pub const PROJECT_ICON_ADDRESS: Name = Name::new("project-edit-image-url");
 /// Paseo has no name for it.
 pub const CANCEL_PROJECT: Name = Name::new("project-edit-cancel");
 pub const HOOKS: Name = Name::new("worktree-group");
@@ -342,6 +346,11 @@ pub const SCRIPT_SAVE: Name = Name::new("script-edit-save");
 /// What went wrong with a field.
 pub fn field_problem(field: &Name) -> Name {
     Name::of(field.as_str(), "error")
+}
+
+/// What more there is to say about a field.
+pub fn field_hint(field: &Name) -> Name {
+    Name::of(field.as_str(), "hint")
 }
 
 /// Around a field, as Paseo names it.
@@ -415,6 +424,8 @@ pub const SETUP_AGAIN: Name = Name::new("settings-setup-again");
 pub const RUN_PLUGINS_ROW: Name = Name::new("settings-plugin-execution-bypass-row");
 /// Not in Paseo.
 pub const RUN_PLUGINS: Name = Name::new("settings-plugin-execution-bypass-switch");
+pub const APP_LINKS_ROW: Name = Name::new("settings-external-app-links-row");
+pub const APP_LINKS_RESET: Name = Name::new("settings-external-app-links-reset");
 pub const WHATS_NEW: Name = Name::new("settings-whats-new");
 pub const DIAGNOSTIC: Name = Name::new("app-diagnostic-row");
 /// Not in Paseo.

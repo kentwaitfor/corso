@@ -9,7 +9,7 @@ use gpui::{
     App, Bounds, Context, ElementId, ExternalPaths, FileDropEvent, HeadlessAppContext, KeyUpEvent,
     Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     PlatformInput, Point, Render, ScrollDelta, ScrollEvent, Size, TestAppContext, TouchEvent,
-    TouchId, TouchPhase, VisualTestContext, Window, point, px,
+    TouchId, TouchPhase, VisualTestContext, Window, WindowVisibility, point, px,
 };
 use serde_json::Value;
 
@@ -41,12 +41,30 @@ impl Driver {
         preference: Preference,
         view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
     ) -> Self {
-        let mut app = TestAppContext::single();
+        let app = TestAppContext::single();
         app.update(|cx| {
             shell::init(preference, device, cx);
             // A test has no system to ask.
             question::draw_in_window(cx);
         });
+        Self::open_in(app, size, view)
+    }
+
+    /// One more window of the same app, in front of this one.
+    pub fn open_beside<V: Render + 'static>(
+        &self,
+        size: Size<Pixels>,
+        view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Self {
+        let app: &TestAppContext = &self.window;
+        Self::open_in(app.clone(), size, view)
+    }
+
+    fn open_in<V: Render + 'static>(
+        mut app: TestAppContext,
+        size: Size<Pixels>,
+        view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Self {
         let window = app.open_window(size, view);
         let mut window = VisualTestContext::from_window(window.into(), &app);
         // Then the window also tells what a screen reader would hear.
@@ -108,7 +126,12 @@ impl Driver {
     }
 
     pub fn click_at(&mut self, place: Point<Pixels>) {
-        self.window.simulate_click(place, Modifiers::default());
+        self.click_at_holding(place, Modifiers::default());
+    }
+
+    /// The same while these keys are held.
+    pub fn click_at_holding(&mut self, place: Point<Pixels>, keys: Modifiers) {
+        self.window.simulate_click(place, keys);
     }
 
     /// Moves the mouse to the middle of an element.
@@ -133,6 +156,29 @@ impl Driver {
     /// As [`Self::drag`], but downwards.
     pub fn drag_down(&mut self, name: &Name, points: i16) {
         self.drag_along(name, points, |end| &mut end.y);
+    }
+
+    /// Presses the mouse here and moves it there, without letting go.
+    pub fn carry(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
+        let (button, none) = (MouseButton::Left, Modifiers::default());
+        self.move_mouse(from);
+        self.window.simulate_mouse_down(from, button, none);
+        self.window.simulate_mouse_move(to, button, none);
+        self.window.run_until_parked();
+    }
+
+    /// Moves on what [`Self::carry`] started.
+    pub fn carry_on(&mut self, to: Point<Pixels>) {
+        let (button, none) = (MouseButton::Left, Modifiers::default());
+        self.window.simulate_mouse_move(to, button, none);
+        self.window.run_until_parked();
+    }
+
+    /// Ends what [`Self::carry`] started.
+    pub fn let_go(&mut self, at: Point<Pixels>) {
+        let none = Modifiers::default();
+        self.window.simulate_mouse_up(at, MouseButton::Left, none);
+        self.window.run_until_parked();
     }
 
     fn drag_along(
@@ -251,6 +297,15 @@ impl Driver {
         self.window.run_until_parked();
     }
 
+    /// Nothing of the window is to see any more, or something of it is again.
+    pub fn hide(&mut self, is_hidden: bool) {
+        self.window.simulate_visibility_change(match is_hidden {
+            true => WindowVisibility::Hidden,
+            false => WindowVisibility::Visible,
+        });
+        self.window.run_until_parked();
+    }
+
     /// What a screen reader would say about an element, or `None` if it would pass over it.
     pub fn heard(&mut self, name: &Name) -> Option<Heard> {
         let tree = self
@@ -319,6 +374,11 @@ impl Driver {
     /// What the system was asked to open last.
     pub fn opened(&self) -> Option<PathBuf> {
         self.window.opened_path()
+    }
+
+    /// The page or the link to another program that was opened last.
+    pub fn opened_url(&self) -> Option<String> {
+        self.window.opened_url()
     }
 
     /// For what the other methods can't do.

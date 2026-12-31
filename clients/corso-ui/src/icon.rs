@@ -16,6 +16,7 @@ pub enum Icon {
     ArrowDown,
     ArrowDownToLine,
     ArrowDownUp,
+    AppWindow,
     ArrowLeft,
     ArrowLeftRight,
     ArrowLeftToLine,
@@ -97,6 +98,7 @@ pub enum Icon {
     Forgejo,
     FunnelX,
     Gift,
+    Gauge,
     GitBranch,
     GitCommit,
     GitCompareArrows,
@@ -141,6 +143,7 @@ pub enum Icon {
     Mic,
     MicVocal,
     Microscope,
+    Minimize,
     Minimize2,
     Monitor,
     MousePointer,
@@ -258,6 +261,7 @@ impl Icon {
                 include_str!("../assets/icons/arrow-down-to-line.svg")
             }
             Self::ArrowDownUp => include_str!("../assets/icons/arrow-down-up.svg"),
+            Self::AppWindow => include_str!("../assets/icons/app-window.svg"),
             Self::ArrowLeft => include_str!("../assets/icons/arrow-left.svg"),
             Self::ArrowLeftRight => include_str!("../assets/icons/arrow-left-right.svg"),
             Self::ArrowRight => include_str!("../assets/icons/arrow-right.svg"),
@@ -339,6 +343,7 @@ impl Icon {
             Self::Forgejo => include_str!("../assets/icons/forges/forgejo.svg"),
             Self::FunnelX => include_str!("../assets/icons/funnel-x.svg"),
             Self::Gift => include_str!("../assets/icons/gift.svg"),
+            Self::Gauge => include_str!("../assets/icons/gauge.svg"),
             Self::GitBranch => include_str!("../assets/icons/git-branch.svg"),
             Self::GitCommit => include_str!("../assets/icons/git-commit-horizontal.svg"),
             Self::GitCompareArrows => include_str!("../assets/icons/git-compare-arrows.svg"),
@@ -386,6 +391,7 @@ impl Icon {
             Self::Mic => include_str!("../assets/icons/mic.svg"),
             Self::MicVocal => include_str!("../assets/icons/mic-vocal.svg"),
             Self::Microscope => include_str!("../assets/icons/microscope.svg"),
+            Self::Minimize => include_str!("../assets/icons/minimize.svg"),
             Self::Minimize2 => include_str!("../assets/icons/minimize-2.svg"),
             Self::Monitor => include_str!("../assets/icons/monitor.svg"),
             Self::MousePointer => include_str!("../assets/icons/mouse-pointer-2.svg"),
@@ -478,8 +484,21 @@ impl Icon {
 
     /// With lines as thick as this. An icon of Lucide is 24 wide.
     pub fn draw_with(self, stroke: f32, size: Pixels) -> Svg {
-        let stroke = format!(r#"stroke-width="{stroke}""#);
-        let file = self.file().replace(r#"stroke-width="2""#, &stroke);
-        svg().data(file.as_bytes()).size(size).flex_none()
+        drawing(&self.with_lines(stroke), size)
     }
+
+    /// With the color of its lines also between them.
+    pub fn draw_filled(self, size: Pixels) -> Svg {
+        let file = self.with_lines(1.5);
+        drawing(&file.replace(r#"fill="none""#, r##"fill="#000""##), size)
+    }
+
+    fn with_lines(self, stroke: f32) -> String {
+        let stroke = format!(r#"stroke-width="{stroke}""#);
+        self.file().replace(r#"stroke-width="2""#, &stroke)
+    }
+}
+/// Draws the text of an SVG in one color. See [`given_icon`](crate::given_icon::given_icon) for others.
+pub fn drawing(text: &str, size: Pixels) -> Svg {
+    svg().data(text.as_bytes()).size(size).flex_none()
 }

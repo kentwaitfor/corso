@@ -19,6 +19,8 @@ use corso_git_actions::{
 use corso_protocol::CheckoutCheckDetails;
 use corso_pull_request::PullRequest;
 use corso_pull_request_view::Shown;
+use corso_references::{Page, Place as Open, page};
+use corso_ui::leaving;
 use corso_ui::storage::storage;
 use corso_ui::toast::{self, Toast};
 use gpui::prelude::*;
@@ -40,7 +42,8 @@ impl EventEmitter<ToArchive> for Repository {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Watcher {
     Explorer,
-    Tab,
+    /// Several tabs can show them.
+    Tab(usize),
     /// Only needs to know which commits there are.
     Commit,
     /// The panel of the pull request.
@@ -161,7 +164,8 @@ impl Repository {
     }
 
     fn look(&self, cx: &mut App) {
-        let shows_changes = |watcher: &Watcher| matches!(watcher, Watcher::Explorer | Watcher::Tab);
+        let shows_changes =
+            |watcher: &Watcher| matches!(watcher, Watcher::Explorer | Watcher::Tab(_));
         let lists_commits = |watcher: &Watcher| *watcher != Watcher::Request;
         let look = Look {
             comparison: self.comparison,
@@ -310,6 +314,17 @@ impl Repository {
         }
     }
 
+    /// The page of a file of the workspace at its host, or else of the branch.
+    pub(crate) fn page(&self, folder: &str, file: Option<&Open>) -> Option<Page> {
+        let told = self.request.value.as_deref();
+        // As in Paseo, a daemon that names no host means this one.
+        let forge = told.map(|told| {
+            let named = told.forge.as_deref().filter(|forge| !forge.is_empty());
+            named.unwrap_or("github")
+        });
+        page(self.status.value.as_deref()?, forge, folder, file)
+    }
+
     pub(crate) fn is_on_github(&self) -> bool {
         self.hosting().forge == Forge::GitHub
     }
@@ -364,7 +379,9 @@ impl Repository {
         if action == Action::Request
             && let Some(request) = self.hosting().request
         {
-            return cx.open_url(&request.url);
+            // It is a page of the forge.
+            let _ = leaving::open(&request.url, cx);
+            return;
         }
         let git = self.status.value.as_ref().and_then(|own| own.git.as_ref());
         let base = git.and_then(|git| git.base.clone());

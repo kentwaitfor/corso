@@ -11,7 +11,7 @@ use corso_workspaces::new_workspace::{At, Choice, Place, Target, loose_source, m
 use corso_workspaces::{DraftSetup, HostId, WorkspaceKey};
 use gpui::{App, Context, Window};
 
-use crate::new_agent::known;
+use crate::new_agent::{known, path_of};
 use crate::new_workspace::{Forked, Origin};
 use crate::screens::Screens;
 
@@ -44,11 +44,13 @@ impl Screens {
         let Some(page) = &self.page else {
             return Ok(());
         };
-        let (origin, folder) = (page.origin.clone(), self.folder_of_page(page));
+        let origin = page.origin.clone();
         let (draft, forked) = (&origin.draft, page.forked.clone());
+        let folder = self.folder_of_new(draft);
         self.keep_target(&Target::Chat, cx);
         let has_message = !text.is_empty() || !items.is_empty();
-        let known = known(&self.told, &self.providers, &self.profiles, Some(&folder));
+        let host = self.host();
+        let known = known(&self.hosts, &self.providers, host.as_ref(), folder.as_ref());
         let Some(new) = self.new_agents.all.get(draft) else {
             return Ok(());
         };
@@ -67,9 +69,12 @@ impl Screens {
             attachments,
             switch: None,
         };
-        let agent = has_message.then(|| new.form.agent(known, draft, "", &folder, prompt));
+        let agent = has_message.then(|| {
+            new.form
+                .agent(known, draft, "", path_of(folder.as_ref()), prompt)
+        });
         let source = self.source()?;
-        let host = self.host().filter(|_| self.told.is_connected);
+        let host = self.host().filter(|_| self.told().is_connected);
         let host = host.ok_or("Host is not connected")?;
         let order = Order {
             origin,
@@ -87,8 +92,9 @@ impl Screens {
         let choice = self.choice(page);
         let project = match &choice {
             Choice::Project(project) => project,
+            Choice::Gone(_) => return Err("Choose a host for this project".into()),
             Choice::NoProject => return Ok(loose_source()),
-            Choice::Nothing if self.told.adds_loose_workspaces => {
+            Choice::Nothing if self.told().adds_loose_workspaces => {
                 return Err("Choose a project".into());
             }
             Choice::Nothing => {
@@ -120,6 +126,9 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(daemon) = self.hosts.daemon(&order.host).cloned() else {
+            return;
+        };
         let new = NewWorkspace {
             draft: order.origin.draft.clone(),
             source,
@@ -142,7 +151,7 @@ impl Screens {
                 })
             });
         };
-        let answer = self.daemon.make_workspace(new, Box::new(ready), cx);
+        let answer = daemon.make_workspace(new, Box::new(ready), cx);
         cx.spawn_in(window, async move |screens, cx| {
             let result = answer.await.map_err(|why| why.to_string());
             // The app may be closing.
@@ -245,7 +254,7 @@ impl Screens {
                     own.put_back("", vec![], window, cx);
                 }
             });
-        } else if self.has_workspace_draft(whom, text) {
+        } else if self.has_workspace_draft(whom, text, cx) {
             self.forget_workspace_draft(whom, cx);
         }
     }

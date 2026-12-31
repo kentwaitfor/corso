@@ -6,6 +6,7 @@ use gpui::{AnyView, Pixels, SharedString};
 
 use crate::color::Color;
 use crate::content::Bitmap;
+use crate::host_icon::Reach;
 use crate::icon::Icon;
 use crate::menu::row::Row;
 use crate::names::Name;
@@ -85,10 +86,15 @@ pub(super) enum Does<A> {
 pub(super) enum Front {
     /// Muted, if it has no color.
     Icon(Icon, Pixels, Option<Color>),
+    /// The text of an SVG.
+    Drawing(SharedString, Pixels),
     Swatch(Option<Color>),
+    /// By its key and letter.
+    Project(String, Option<String>),
     /// As large as an icon.
     Picture(Arc<Bitmap>),
     Dot(Color),
+    Host(Icon, Reach),
 }
 
 /// Whether an item is chosen, for one that can be.
@@ -196,6 +202,13 @@ impl<A> Item<A> {
         self
     }
 
+    /// In place of an icon, the text of an SVG that keeps its own colors.
+    #[must_use]
+    pub fn drawing(mut self, text: impl Into<SharedString>, size: Pixels) -> Self {
+        self.front = Some(Front::Drawing(text.into(), size));
+        self
+    }
+
     /// A disc in this color, or an empty one.
     #[must_use]
     pub fn swatch(mut self, color: Option<Color>) -> Self {
@@ -203,7 +216,13 @@ impl<A> Item<A> {
         self
     }
 
-    /// The icon has the color of the text, and not a paler one.
+    /// The picture of a project, as in [`project_tile`](crate::project_tile::project_tile).
+    #[must_use]
+    pub fn project(mut self, key: &str, initial: Option<String>) -> Self {
+        self.front = Some(Front::Project(key.into(), initial));
+        self
+    }
+
     /// In place of an icon, such as a logo in its own colors.
     #[must_use]
     pub fn picture(mut self, picture: Arc<Bitmap>) -> Self {
@@ -211,6 +230,14 @@ impl<A> Item<A> {
         self
     }
 
+    /// The machine of a daemon, with a dot that tells whether it can be reached.
+    #[must_use]
+    pub fn host(mut self, machine: Icon, reach: Reach) -> Self {
+        self.front = Some(Front::Host(machine, reach));
+        self
+    }
+
+    /// The icon has the color of the text, and not a paler one.
     #[must_use]
     pub const fn bright_icon(mut self) -> Self {
         self.has_bright_icon = true;

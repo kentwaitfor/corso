@@ -6,7 +6,8 @@ use corso_ui::control::Press;
 use corso_ui::font::line_height;
 use corso_ui::names::Named;
 use corso_ui::theme::{ActiveTheme, radius};
-use corso_ui::toast::Toast;
+use corso_ui::toast::{Notice, Toast};
+use corso_workspaces::AgentKey;
 use gpui::prelude::*;
 use gpui::{Context, Window, div, px};
 
@@ -46,14 +47,15 @@ fn was_there(chat: &ShownChat) -> bool {
 }
 
 impl Screens {
-    fn syncing(&self, agent: &str) -> Sync {
-        let Some(chat) = self.loaded.get(agent) else {
+    fn syncing(&self, agent: &AgentKey) -> Sync {
+        let Some(chat) = self.chat_of(agent) else {
             return Sync::Current;
         };
         let archived =
             (self.agent(agent)).and_then(|agent| agent.said.archived_at.iter().flatten().next());
         let is_archived = archived.is_some();
-        match Sync::of(&chat.status, self.told.is_connected, is_archived) {
+        let is_connected = self.hosts.told(agent.host()).is_connected;
+        match Sync::of(&chat.status, is_connected, is_archived) {
             // The rows of a new chat are only what happened since.
             Sync::Updating if !was_there(chat) => Sync::Current,
             sync => sync,
@@ -61,21 +63,25 @@ impl Screens {
     }
 
     pub(crate) fn show_syncing(&mut self, cx: &mut Context<Self>) {
-        let agent = self.shown_agent().filter(|id| self.chats.contains_key(id));
-        let says = match agent.map(|agent| self.syncing(&agent)) {
-            Some(Sync::Reconnecting) => {
-                Some(Toast::busy("Reconnecting").named(names::RECONNECTING))
-            }
-            Some(Sync::Updating) => Some(Toast::busy("Updating messages").named(names::UPDATING)),
-            _ => None,
-        };
-        self.notice.update(cx, |notice, cx| notice.say(says, cx));
+        let mut seen = self.seen_agents();
+        seen.retain(|agent| self.chats.contains_key(agent));
+        self.notices.retain(|agent, _| seen.contains(agent));
+        for agent in seen {
+            let says = match self.syncing(&agent) {
+                Sync::Reconnecting => Some(Toast::busy("Reconnecting").named(names::RECONNECTING)),
+                Sync::Updating => Some(Toast::busy("Updating messages").named(names::UPDATING)),
+                _ => None,
+            };
+            let notice = self.notices.entry(agent);
+            let notice = notice.or_insert_with(|| cx.new(Notice::new));
+            notice.update(cx, |notice, cx| notice.say(says, cx));
+        }
     }
 
     /// Between the chat and the box.
     pub(crate) fn draw_not_updated(
         &self,
-        agent: &str,
+        agent: &AgentKey,
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<impl IntoElement> {
@@ -86,8 +92,9 @@ impl Screens {
         };
         let theme = cx.theme();
         let base = theme.font_sizes.base;
-        let (daemon, agent) = (self.daemon.clone(), agent.to_owned());
-        let retry: Press = Box::new(move |_, _, _| daemon.retry(&agent));
+        let sides = self.boxes.sides(agent);
+        let (daemon, agent) = (self.hosts.daemon(agent.host())?.clone(), agent.clone());
+        let retry: Press = Box::new(move |_, _, _| daemon.retry(agent.id()));
         let label = if is_retrying { "Retrying…" } else { "Retry" };
         let button = waiting::button(names::UPDATE_AGAIN, label, window, cx);
         let card = div()
@@ -109,7 +116,6 @@ impl Screens {
             .text_color(theme.colors.foreground_muted)
             .child("Couldn't refresh agent history.")
             .child(button.disabled(is_retrying).on_click(retry));
-        let sides = self.boxes.sides();
         Some(
             div()
                 .flex_none()

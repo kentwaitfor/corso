@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, Div, Entity,
-    FocusHandle, MouseButton, Pixels, Role, SharedString, Stateful, Subscription, Task, Window,
-    div, px,
+    Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, Div,
+    Entity, FocusHandle, Global, KeyDownEvent, MouseButton, Pixels, Point, Role, SharedString,
+    Stateful, Subscription, Task, WeakFocusHandle, Window, div, px,
 };
 
 use crate::floating::{Align, Side, Spot, beside, beside_made, over};
@@ -225,6 +225,30 @@ impl Stage {
     }
 }
 
+/// The control that got the focus last.
+struct Latest(WeakFocusHandle);
+
+impl Global for Latest {}
+
+/// Whether the focus is on a control, and not on something to read or to type in. Ask this only
+/// after everything has heard that the focus moved.
+pub fn has_focus(window: &Window, cx: &App) -> bool {
+    let latest = cx.try_global::<Latest>();
+    let latest = latest.and_then(|latest| latest.0.upgrade());
+    latest.is_some_and(|control| control.is_focused(window))
+}
+
+/// The control that the right button was pressed on last, and where in the window.
+struct Asked(WeakFocusHandle, Point<Pixels>);
+
+impl Global for Asked {}
+
+/// The control of which somebody opens the menu now, with the right button at this place.
+pub(crate) fn asked_at(place: Point<Pixels>, cx: &App) -> Option<FocusHandle> {
+    let Asked(control, at) = cx.try_global::<Asked>()?;
+    (*at == place).then(|| control.upgrade()).flatten()
+}
+
 struct State {
     focus: FocusHandle,
     /// The keyboard went here, and not the mouse.
@@ -246,7 +270,8 @@ impl State {
         Self {
             // They run while the window draws, when a change would not be noticed.
             _focused: [
-                cx.on_focus(&focus, window, |_, window, cx| {
+                cx.on_focus(&focus, window, |state: &mut Self, window, cx| {
+                    cx.set_global(Latest(state.focus.downgrade()));
                     cx.defer_in(window, |state, window, cx| {
                         state.has_keyboard = window.last_input_was_keyboard();
                         if state.has_keyboard {
@@ -456,6 +481,18 @@ impl Control {
     }
 }
 
+impl Control {
+    /// Hears a key that is not a shortcut while the keyboard is here, before it is a press.
+    #[must_use]
+    pub fn on_key(
+        mut self,
+        heard: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.button = self.button.capture_key_down(heard);
+        self
+    }
+}
+
 impl ParentElement for Control {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.button.extend(elements);
@@ -495,14 +532,21 @@ impl RenderOnce for Control {
             ..
         } = state.read(cx);
         let ring = has_keyboard.then(|| ring.draw(cx.theme())).flatten();
-        let button = button.relative();
+        let mut button = button.relative();
+        let cursor = button.style().mouse_cursor;
         let button = if !is_disabled {
-            let own = focus.clone();
-            let button = button.track_focus(focus).cursor_pointer().children(ring);
-            button.when(takes_focus, |button| {
-                button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    own.focus(window, cx)
-                })
+            let (own, asked) = (focus.clone(), focus.downgrade());
+            let cursor = cursor.unwrap_or(CursorStyle::PointingHand);
+            let button = button.track_focus(focus).cursor(cursor).children(ring);
+            let button = button.on_mouse_down(MouseButton::Right, move |event, _, cx| {
+                cx.set_global(Asked(asked.clone(), event.position));
+            });
+            // A press gives it the focus at once, but `on_focus` comes only when the window draws.
+            button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.set_global(Latest(own.downgrade()));
+                if takes_focus {
+                    own.focus(window, cx);
+                }
             })
         } else if focus.is_focused(window) {
             // As in a browser, it stays there. The keys still go to what is around it.
