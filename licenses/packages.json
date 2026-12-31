@@ -83,6 +83,9 @@
   "objc2-foundation@0.3.2": [
     "objc2-license.txt"
   ],
+  "objc2-io-surface@0.3.2": [
+    "objc2-license.txt"
+  ],
   "objc2-metal@0.3.2": [
     "objc2-license.txt"
   ],
@@ -119,6 +122,21 @@
   "profiling@1.0.18": [
     "profiling-license-apache.txt",
     "profiling-license-mit.txt"
+  ],
+  "ratex-font@0.1.14": [
+    "ratex-license.txt"
+  ],
+  "ratex-layout@0.1.14": [
+    "ratex-license.txt"
+  ],
+  "ratex-lexer@0.1.14": [
+    "ratex-license.txt"
+  ],
+  "ratex-parser@0.1.14": [
+    "ratex-license.txt"
+  ],
+  "ratex-types@0.1.14": [
+    "ratex-license.txt"
   ],
   "rio-graphics@0.5.32": [
     "rio-license.txt"
