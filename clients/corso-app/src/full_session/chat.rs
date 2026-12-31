@@ -7,7 +7,7 @@ use super::session;
 
 /// `new-workspace`, `agent-message-submission` and `agent-consecutive-turns` do this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn an_agent_answers_the_first_message_of_a_new_workspace_and_the_next_one() {
     session("answers", |app| {
         app.begin("Emit 2 coalesced agent stream updates");
@@ -33,7 +33,7 @@ fn an_agent_answers_the_first_message_of_a_new_workspace_and_the_next_one() {
 
 /// `codex-plan-approval` does this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn a_plan_waits_for_its_answer_and_a_long_turn_can_be_stopped() {
     session("plan", |app| {
         app.begin("Emit synthetic plan approval");

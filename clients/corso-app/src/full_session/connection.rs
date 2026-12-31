@@ -10,7 +10,7 @@ use super::{open, session};
 
 /// `agent-timeline-resume` does this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn what_happened_without_a_connection_comes_after_it() {
     session("cut", |app| {
         let folder = app.begin("Emit 2 coalesced agent stream updates");
@@ -47,7 +47,7 @@ fn what_happened_without_a_connection_comes_after_it() {
 
 /// `background-reconnect`, `workspace-model-restart` and `daemon-lifecycle` do this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn everything_is_there_after_the_daemon_restarts() {
     session("restart", |app| {
         let folder = app.begin("Emit 2 coalesced agent stream updates");

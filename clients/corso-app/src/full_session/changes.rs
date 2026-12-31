@@ -13,7 +13,7 @@ use super::{Session, session};
 
 /// `changes-first-edit` does this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn the_changes_follow_the_first_edit_until_they_are_committed() {
     session("changes", |app| {
         let folder = app.begin("Emit 2 coalesced agent stream updates");
@@ -44,7 +44,7 @@ fn the_changes_follow_the_first_edit_until_they_are_committed() {
 
 /// `new-workspace`, `changes-pane` and `worktree-archive` do this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn a_workspace_in_a_worktree_commits_and_pushes_its_own_branch() {
     session("worktree", |app| {
         let folder = app.machine.repository("alpha");

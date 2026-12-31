@@ -12,7 +12,7 @@ use super::{Session, session};
 
 /// `workspace-lifecycle` and `terminal-retained-tab-stream` do this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn a_terminal_works_in_the_folder_of_the_workspace_and_the_files_follow_it() {
     session("terminal", |app| {
         let folder = app.begin("Emit 2 coalesced agent stream updates");
@@ -47,7 +47,7 @@ fn a_terminal_works_in_the_folder_of_the_workspace_and_the_files_follow_it() {
 
 /// `file-change-conflicts` does this in the original.
 #[test]
-#[ignore = "needs the daemon, which the check full-session builds"]
+#[ignore = "needs the daemon, which the check client-daemon builds"]
 fn a_file_is_saved_and_follows_what_others_write() {
     session("file", |app| {
         let file = app
