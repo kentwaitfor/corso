@@ -21,8 +21,8 @@ use corso_ui::theme::ActiveTheme;
 use corso_ui::toast;
 use corso_workspaces::{
     Action, Arrange, Assignment, Body, Catalog, Empty, Fold, Group, GroupKey, List, More, Outcome,
-    Pinned, ProjectHome, ProjectKey, Reordered, Row, Rows, Selection, Sequence, Show, Shown,
-    Trailing, Workspace, WorkspaceKey,
+    Pinned, ProjectHome, ProjectKey, Reordered, Row, RowItem, Rows, Selection, Sequence, Show,
+    Shown, Trailing, Workspace, WorkspaceKey,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -37,6 +37,7 @@ use crate::card::Cards;
 use crate::display::{self, Display};
 use crate::empty::{ADD_PROJECT, CLEAR_FILTERS, IMPORT_SESSION, Offer, loading};
 use crate::group;
+use crate::hosts::{Badges, Hosts, badges};
 use crate::labels::{self, FormEvent, Labelling};
 use crate::lifted::{self, Spread};
 use crate::menu::{self, Kebab, MenuAction, ProjectAction};
@@ -74,6 +75,9 @@ pub enum ListEvent {
     AddProject,
     /// The user has not agreed to it yet. With its name.
     RemoveProject(ProjectHome, String),
+    OpenProjectSettings(ProjectHome),
+    /// Opens another window with the project in this folder.
+    OpenWindow(String),
     /// Shows this folder in the program of the system for that.
     OpenFolder(String),
     ImportSession,
@@ -121,6 +125,7 @@ pub struct ListView {
     menu: Entity<Menu<MenuAction>>,
     /// The labels that there are.
     catalog: Catalog,
+    hosts: Hosts,
     /// What the menu knows of them. `None` before the first time.
     labelling: Option<Labelling>,
     /// For a message over the end of the list.
@@ -132,6 +137,8 @@ pub struct ListView {
     _menu: Subscription,
     _submenu: Subscription,
     project_menu: Entity<Menu<ProjectAction>>,
+    /// Whether the app can open more than one.
+    has_windows: bool,
     /// Whose menu that is, or was last.
     project: Option<ProjectKey>,
     _project_menu: Subscription,
@@ -199,12 +206,14 @@ impl ListView {
             display: Display::default(),
             _project_menu: cx.subscribe(&project_menu, Self::hear_project_menu),
             project_menu,
+            has_windows: false,
             project: None,
             _menu: cx.subscribe_in(&menu, window, Self::hear_menu),
             _submenu: cx.subscribe_in(&menu, window, Self::open_labels),
             _numbers: cx.observe(&Numbers::of(cx), |_, _, cx| cx.notify()),
             menu,
             catalog: Catalog::default(),
+            hosts: Hosts::default(),
             labelling: None,
             room: toast::room_in_sidebar(cx),
             hovered: None,
@@ -254,9 +263,23 @@ impl ListView {
         }
     }
 
+    pub fn show_hosts(&mut self, hosts: &Hosts, cx: &mut Context<Self>) {
+        if self.hosts != *hosts {
+            self.hosts.clone_from(hosts);
+            self.fill_display_menu(cx);
+            cx.notify();
+        }
+    }
+
     fn fill_display_menu(&self, cx: &mut Context<Self>) {
         let choices = &self.list.choices;
-        let entries = display::entries(&self.display, choices, &self.catalog, cx.theme());
+        let entries = display::entries(
+            &self.display,
+            choices,
+            &self.hosts,
+            &self.catalog,
+            cx.theme(),
+        );
         self.display_menu
             .update(cx, |menu, cx| menu.show(entries, cx));
     }
@@ -529,9 +552,15 @@ impl ListView {
         Some((key, own))
     }
 
+    /// Whether a project can open in a window of its own.
+    pub fn offer_windows(&mut self, has_windows: bool, cx: &mut Context<Self>) {
+        self.has_windows = has_windows;
+        self.fill_project_menu(cx);
+    }
+
     fn fill_project_menu(&self, cx: &mut Context<Self>) {
         let entries = self.project_group();
-        let entries = entries.map(|(key, own)| menu::project_entries(key, own));
+        let entries = entries.map(|(key, own)| menu::project_entries(key, own, self.has_windows));
         if let Some(entries) = entries {
             self.project_menu
                 .update(cx, |menu, cx| menu.show(entries, cx));
@@ -565,6 +594,11 @@ impl ListView {
             return;
         };
         let event = match action {
+            ProjectAction::OpenSettings => {
+                let home = own.homes.first().cloned();
+                home.map(ListEvent::OpenProjectSettings)
+            }
+            ProjectAction::OpenWindow => own.near_folder.clone().map(ListEvent::OpenWindow),
             ProjectAction::OpenFolder => own.near_folder.clone().map(ListEvent::OpenFolder),
             // The app has one daemon at a time.
             ProjectAction::Remove => own.homes.first().map(|home| {
@@ -944,6 +978,10 @@ impl ListView {
         let sizes = look.sizes;
         let mut parts = Parts::default();
         parts.add(div().flex_none().mx(-LIST_PADDING).child(self.top.clone()));
+        if self.list.is_starting {
+            parts.add(loading(cx));
+            return parts;
+        }
         if !sizes.is_compact {
             // The line above it is higher for a finger.
             parts.space(px(if sizes.is_touch() { 4. } else { 10. }));
@@ -1025,6 +1063,8 @@ pub(crate) struct Look {
     pub(crate) sizes: Sizes,
     pub(crate) now: Zoned,
     pub(crate) shown: Shown,
+    /// Empty if the rows do not tell where they are.
+    pub(crate) badges: Badges,
 }
 
 fn column() -> Div {
@@ -1066,6 +1106,10 @@ impl Render for ListView {
             sizes: Sizes::new(window, cx),
             now: (self.clock)(cx),
             shown: self.display.shown.clone(),
+            badges: match self.list.tells_hosts && self.display.shown.items.has(RowItem::Host) {
+                true => badges(&self.hosts),
+                false => Badges::default(),
+            },
         };
         let has_times = look.shown.trailing == Trailing::Time;
         if !has_times || (look.sizes.shows_all() && self.selection.is_none()) {

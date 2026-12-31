@@ -3,7 +3,7 @@
 use corso_ui::control::Press;
 use corso_ui::font::lines;
 use corso_ui::icon::Icon;
-use corso_ui::names::Named;
+use corso_ui::names::{Name, Named};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use corso_workspaces::State;
@@ -78,8 +78,8 @@ pub fn callout(own: Callout, open: Press, window: &Window, cx: &App) -> Div {
         .child(card)
 }
 
-/// What the provider says about the subagent, above its chat.
-pub fn subtitle(text: String, window: &Window, cx: &App) -> Div {
+/// What there is to know about a subagent, above its chat.
+pub fn subtitle(name: Name, text: String, window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .flex_none()
@@ -89,7 +89,7 @@ pub fn subtitle(text: String, window: &Window, cx: &App) -> Div {
         .border_color(theme.colors.border)
         .child(
             div()
-                .named(names::PANE_SUBTITLE)
+                .named(name)
                 .truncate()
                 .text_size(theme.font_sizes.sm)
                 .line_height(lines(window).1)

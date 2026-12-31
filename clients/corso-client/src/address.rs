@@ -308,7 +308,8 @@ mod tests {
         }
         let key = PublicKey::read(&format!("{}=", "A".repeat(43))).unwrap();
         let relayed = Address::at_relay("relay.example", true, "srv", key).unwrap();
-        for elsewhere in [relayed, Address::at_socket("/a/owner.sock")] {
+        let ssh = Address::through_ssh(Ssh::new("box", None, NonZeroU16::MIN).unwrap());
+        for elsewhere in [relayed, ssh, Address::at_socket("/a/owner.sock")] {
             assert_eq!(elsewhere.download("a"), None);
             assert_eq!(elsewhere.direct_host(), None);
         }

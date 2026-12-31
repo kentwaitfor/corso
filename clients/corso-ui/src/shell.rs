@@ -1,6 +1,7 @@
 //! What fills a window: the sidebar and the explorer beside or over the main area.
 
 mod explorer;
+mod focus_mode;
 mod shortcuts;
 
 use std::time::Duration;
@@ -13,6 +14,9 @@ use gpui::{
     WeakEntity, Window, actions, canvas, div, point, px,
 };
 
+pub use corso_content::links::SettingsPage;
+
+use crate::activity::{self, Active};
 use crate::content;
 use crate::control::Press;
 use crate::device::Device;
@@ -33,7 +37,7 @@ use crate::scroller;
 use crate::sheet::{self, Filling, Form, Gone};
 use crate::shortcuts as keys;
 pub use crate::sidebar::Menus;
-use crate::sidebar::{self, Presses};
+use crate::sidebar::{self, Contents, Presses, UsageRow};
 use crate::slide::Slide;
 use crate::startup::splash;
 use crate::storage::{Kept, Panels};
@@ -44,6 +48,7 @@ use crate::toast::{self, Toasts};
 use crate::welcome::welcome;
 use crate::window_buttons::{self, WindowButtons};
 pub use explorer::{Explorer, ExplorerMoved};
+pub use focus_mode::{FocusModeSet, buttons_beside_tabs};
 
 actions!(shell, [FocusNext, FocusPrevious]);
 
@@ -125,9 +130,13 @@ pub struct Shell {
     downloads: Entity<Downloads>,
     /// Below the header there is a row of tabs.
     has_tabs: bool,
+    /// It can have the whole window.
+    has_workspace: bool,
     /// At the end of the line at the top of a phone, for a screen without a header.
     on_phones: Option<AnyView>,
     has_usage: bool,
+    usage: Option<AnyView>,
+    callout: Option<AnyView>,
     menus: Menus,
     /// The screen needs the place of the header.
     is_header_hidden: bool,
@@ -179,17 +188,40 @@ pub enum Asked {
     AgentProfiles,
     /// The page about the profiles for terminals.
     TerminalProfiles,
+    /// The page about the daemon of the open workspace.
+    DaemonSettings,
     /// By the key, which also leaves them.
     ToggleSettings,
     /// The report about the app.
     Diagnostics,
+    /// What accounts have used.
+    Usage,
 }
 
 /// The user wants the settings of the provider with this ID, over what is open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderWanted(pub String);
 
+/// A link leads to this page of the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingsWanted(pub SettingsPage);
+
+/// The user wants the settings of a project, by the IDs of its host and of the project there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectSettingsWanted {
+    pub host: String,
+    pub project: String,
+}
+
+/// The user wants another window, with the project in this folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowWanted(pub String);
+
+impl EventEmitter<Active> for Shell {}
 impl EventEmitter<Asked> for Shell {}
+impl EventEmitter<ProjectSettingsWanted> for Shell {}
+impl EventEmitter<WindowWanted> for Shell {}
+impl EventEmitter<SettingsWanted> for Shell {}
 impl EventEmitter<ProviderWanted> for Shell {}
 impl EventEmitter<ExplorerMoved> for Shell {}
 
@@ -256,8 +288,11 @@ impl Shell {
             toasts: Toasts::of_app(cx),
             downloads: Downloads::of(cx),
             has_tabs: false,
+            has_workspace: false,
             on_phones: None,
             has_usage: true,
+            usage: None,
+            callout: None,
             menus: Menus::default(),
             is_header_hidden: false,
             is_display_open: false,
@@ -517,6 +552,26 @@ impl Shell {
             self.has_usage = has_usage;
             cx.notify();
         }
+    }
+
+    /// Draws that row, which emits what a press asks for by itself.
+    pub fn draw_usage(&mut self, row: AnyView, cx: &mut Context<Self>) {
+        self.usage = Some(row);
+        cx.notify();
+    }
+
+    fn usage_row(&self) -> UsageRow {
+        match &self.usage {
+            _ if !self.has_usage => UsageRow::Hidden,
+            Some(row) => UsageRow::Drawn(row.clone()),
+            None => UsageRow::Plain,
+        }
+    }
+
+    /// Puts this between the list and the footer of a wide sidebar.
+    pub fn show_callout(&mut self, callout: AnyView, cx: &mut Context<Self>) {
+        self.callout = Some(callout);
+        cx.notify();
     }
 
     /// Puts the menus into the sidebar.
@@ -835,10 +890,17 @@ impl Shell {
             sidebar_width,
             ..
         } = self.intent;
-        let kept = (self.panels.sidebar_open, self.panels.sidebar_width);
-        if kept != (sidebar_open, sidebar_width) {
-            self.panels.sidebar_open = sidebar_open;
-            self.panels.sidebar_width = sidebar_width;
+        let now = Panels {
+            sidebar_open,
+            sidebar_width,
+            ..self.panels
+        };
+        self.keep(now, cx);
+    }
+
+    fn keep(&mut self, now: Panels, cx: &App) {
+        if self.panels != now {
+            self.panels = now;
             self.panels.write(&*Kept::of(cx));
         }
     }
@@ -896,6 +958,7 @@ impl Shell {
         Presses {
             new_workspace: Self::press(Asked::NewWorkspace, cx),
             settings: Self::press(Asked::OpenSettings, cx),
+            usage: Self::press(Asked::Usage, cx),
         }
     }
 
@@ -906,12 +969,19 @@ impl Shell {
         })
     }
 
+    fn contents(&self) -> Contents<'_> {
+        Contents {
+            list: self.workspaces.clone(),
+            callout: self.callout.clone(),
+            menus: &self.menus,
+            usage: self.usage_row(),
+        }
+    }
+
     fn docked_sidebar(&self, layout: &Layout, cx: &Context<Self>) -> impl IntoElement {
         let content = sidebar::wide(
             layout,
-            self.workspaces.clone(),
-            &self.menus,
-            self.has_usage,
+            self.contents(),
             Self::press_toggle(cx),
             Self::sidebar_presses(cx),
             cx,
@@ -1065,7 +1135,7 @@ impl Shell {
                     let close = Self::press_close(cx.weak_entity());
                     sidebar::top_of_list(
                         layout,
-                        self.has_usage,
+                        (self.usage_row(), Self::press(Asked::Usage, cx)),
                         !self.intent.touch,
                         close,
                         Self::press_display(cx.weak_entity()),
@@ -1079,9 +1149,7 @@ impl Shell {
         } else {
             sidebar::wide(
                 layout,
-                self.workspaces.clone(),
-                &self.menus,
-                self.has_usage,
+                self.contents(),
                 Self::press_toggle(cx),
                 Self::sidebar_presses(cx),
                 cx,
@@ -1254,15 +1322,20 @@ impl Render for TopOfList {
         let shell = self.shell.upgrade();
         let shell = shell.as_ref().map(|shell| shell.read(cx));
         let is_display_open = shell.is_some_and(|shell| shell.is_display_open);
-        let known = shell.map(|shell| (shell.intent.clone(), shell.has_usage));
-        let (intent, has_usage) = known.unwrap_or_default();
+        let known = shell.map(|shell| (shell.intent.clone(), shell.usage_row()));
+        let (intent, usage) = known.unwrap_or_default();
         let layout = arrange(&viewport(window), &intent);
         div().w_full().flex_none().when(layout.compact, |top| {
             let close = Shell::press_close(self.shell.clone());
             let display = Shell::press_display(self.shell.clone());
+            let shell = self.shell.clone();
+            let press: Press = Box::new(move |_, _, cx| {
+                // Without the shell nobody could hear it.
+                let _ = shell.update(cx, |_, cx| cx.emit(Asked::Usage));
+            });
             top.child(sidebar::top_of_list(
                 &layout,
-                has_usage,
+                (usage, press),
                 !intent.touch,
                 close,
                 display,
@@ -1303,7 +1376,10 @@ impl Render for Shell {
         if let Some(menu) = self.menus.rest.clone().filter(|_| !layout.compact) {
             (menu.show)(&layout.footer(self.has_usage).rest, cx);
         }
-        let has_sidebar = matches!(self.stage, Stage::Started) && self.is_sidebar_open(window);
+        let is_focused = self.has_focus_mode(&layout);
+        let has_sidebar = matches!(self.stage, Stage::Started)
+            && self.is_sidebar_open(window)
+            && layout.sidebar.region.placement != Placement::Hidden;
         cx.defer(move |cx| toast::follow_sidebar(has_sidebar, cx));
         let buttons = self.window_buttons(window);
         let drawn = buttons == WindowButtons::Drawn;
@@ -1311,7 +1387,10 @@ impl Render for Shell {
         let has_grips = drawn && !window.is_maximized();
         let theme = cx.theme();
         let root = div()
-            .capture_key_down(keys::hear_key)
+            .capture_key_down(cx.listener(|_, event, window, cx| {
+                cx.emit(Active);
+                keys::hear_key(event, window, cx);
+            }))
             .on_modifiers_changed(|event, window, cx| keys::hold(event.modifiers, window, cx))
             .track_focus(&self.focus)
             .relative()
@@ -1320,10 +1399,11 @@ impl Render for Shell {
             .text_color(theme.colors.foreground)
             .font_family(font::interface(cx))
             .text_size(theme.font_sizes.base)
-            .child(follow_mouse());
+            .child(follow_mouse())
+            .child(activity::hear(cx.weak_entity()));
         let sheets: Vec<_> = self.sheets.iter().map(|sheet| sheet.view.clone()).collect();
-        let toasts =
-            toast::place(&viewport(window), &layout, self.has_tabs).child(self.toasts.clone());
+        let toasts = toast::place(&viewport(window), &layout, self.has_tabs && !is_focused)
+            .child(self.toasts.clone());
         let quitting = self.is_quitting.then(|| quitting(window, theme));
         let downloads = download::place(&viewport(window)).child(self.downloads.clone());
         let window_buttons = drawn.then(|| window_buttons::draw(window, theme));
@@ -1404,7 +1484,7 @@ impl Render for Shell {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .when(!self.is_header_hidden, |main| {
+                            .when(!self.is_header_hidden && !is_focused, |main| {
                                 main.child(self.header(&layout, buttons, cx))
                             })
                             .children(self.screen.as_ref().map(|screen| {

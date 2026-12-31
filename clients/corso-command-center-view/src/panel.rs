@@ -17,6 +17,7 @@ use corso_ui::scroller::sideways;
 use corso_ui::segments::{Pill, pills, pills_in_line};
 use corso_ui::shell::{FocusNext, FocusPrevious};
 use corso_ui::shortcuts::COMMAND_CENTER;
+use corso_ui::system_view::{covers, shades};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::tight::tight;
 use gpui::prelude::*;
@@ -474,6 +475,7 @@ impl<T: Looks> CenterView<T> {
             .border_1()
             .border_color(theme.colors.border)
             .shadow(vec![theme.shadows.lg.cast()])
+            .child(covers(radius::LG))
             .child(self.header(&notes, window, cx))
             .child(Self::scope(open, window, cx).flex_none().pt_2().pb_3())
             .child(results)
@@ -562,6 +564,7 @@ impl<T: Looks> Render for CenterView<T> {
             .absolute()
             .size_full()
             .bg(gpui::black().opacity(SHADE))
+            .child(shades(SHADE))
             .on_click(cx.listener(|view, _, window, cx| view.close(window, cx)));
         let fade = Animation::new(FADE).with_easing(ease_out_cubic);
         div()

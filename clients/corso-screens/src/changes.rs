@@ -11,14 +11,18 @@ use corso_content::diff::Arrangement;
 use corso_ui::content::Choices;
 use corso_ui::file_menu::{FileAction, Offers};
 use corso_ui::layout::Viewport;
+use corso_ui::leaving;
 use corso_ui::storage::{Storage, storage};
 use corso_ui::theme::ActiveTheme;
 use corso_workspaces::FileSpot;
 use gpui::prelude::*;
-use gpui::{App, AsyncWindowContext, Context, Entity, EventEmitter, Subscription, Window};
+use gpui::{
+    App, AsyncWindowContext, Context, Entity, EventEmitter, SharedString, Subscription, Window,
+};
 use serde_json::{Map, Value, json};
 
 use crate::explorer::Wanted;
+use crate::programs::Near;
 use crate::repository::{Repository, Watcher, complain, words};
 use crate::terminals::copy;
 
@@ -31,6 +35,10 @@ pub(crate) struct ChangesPane {
     preferences: Preferences,
     layout: corso_changes_view::Layout,
     offers: Vec<FileAction>,
+    /// The program that shows files in their folders.
+    file_manager: Option<SharedString>,
+    /// The changes can open in a pane at the side.
+    opens_beside: bool,
     /// What is written about the changes, and where that belongs.
     reviews: (Entity<Reviews>, Place),
     agents: Vec<Recipient>,
@@ -69,6 +77,8 @@ impl ChangesPane {
             preferences,
             layout,
             offers: vec![],
+            file_manager: None,
+            opens_beside: false,
             reviews,
             agents: vec![],
         };
@@ -137,6 +147,16 @@ impl ChangesPane {
         self.tell(cx);
     }
 
+    pub(crate) fn set_near(&mut self, near: &Near, cx: &mut Context<Self>) {
+        let opens_beside = near.has_panes && self.place == Watcher::Explorer;
+        if self.file_manager != near.file_manager || self.opens_beside != opens_beside {
+            self.file_manager.clone_from(&near.file_manager);
+            self.opens_beside = opens_beside;
+            self.offers.clear();
+            self.tell(cx);
+        }
+    }
+
     fn tell(&mut self, cx: &mut Context<Self>) {
         let repository = self.repository.read(cx);
         let can = repository.can();
@@ -151,6 +171,12 @@ impl ChangesPane {
             FileAction::CopyRelativePath,
             FileAction::Download,
         ];
+        if self.opens_beside {
+            offers.push(FileAction::OpenToSide);
+        }
+        if self.file_manager.is_some() {
+            offers.push(FileAction::Reveal);
+        }
         if can.duplicate_files {
             offers.push(FileAction::Duplicate);
         }
@@ -162,7 +188,8 @@ impl ChangesPane {
             if has_other_offers {
                 let offers = Offers {
                     actions: offers.clone(),
-                    ..Offers::default()
+                    file_manager: self.file_manager.clone(),
+                    editor: None,
                 };
                 panel.set_offers(offers, cx);
             }
@@ -255,7 +282,10 @@ impl ChangesPane {
                 repository.update(cx, |own, cx| own.switch(branch, window, cx));
             }
             BranchEvent::ShowRequest => cx.emit(Wanted::Request),
-            BranchEvent::OpenRequest(url) => cx.open_url(url),
+            BranchEvent::OpenRequest(url) => {
+                // It is a page of the forge.
+                let _ = leaving::open(url, cx);
+            }
             BranchEvent::Git(event) => repository.update(cx, |own, cx| own.act(event, cx)),
         }
     }
@@ -277,6 +307,8 @@ impl ChangesPane {
                     cx.emit(Wanted::File(file));
                 }
             }
+            FileAction::OpenToSide => cx.emit(Wanted::ChangesBeside(path.to_owned())),
+            FileAction::Reveal => cx.emit(Wanted::Reveal(place.full(path))),
             FileAction::CopyPath => copy(&place.full(path), "Path", cx),
             FileAction::CopyRelativePath => {
                 let own = place.in_workspace(path);
@@ -328,7 +360,7 @@ fn panel(shows: Shows, window: &mut Window, cx: &mut Context<Panel>) -> Panel {
 }
 
 fn shows(place: Watcher, preferences: Preferences, window: &Window) -> Shows {
-    if place == Watcher::Tab {
+    if matches!(place, Watcher::Tab(_)) {
         return Shows::Changes;
     }
     let size = window.viewport_size();

@@ -7,7 +7,7 @@ use corso_composer::new_draft;
 use corso_protocol::AgentAttachmentText;
 use corso_ui::storage::storage;
 use corso_ui::toast::{self, Toast};
-use corso_workspaces::{DraftSetup, HostId, WorkspaceKey};
+use corso_workspaces::{AgentKey, DraftSetup, HostId, WorkspaceKey};
 use gpui::{Context, Entity, Window};
 use jiff::Timestamp;
 
@@ -17,23 +17,35 @@ use crate::screens::Screens;
 const HOMELESS: &str = "This agent is not in a workspace.";
 const FAILED: &str = "Failed to fork chat";
 
+fn workspace_of(host: &HostId, agent: &Agent) -> Option<WorkspaceKey> {
+    let id = agent.said.workspace_id.clone();
+    Some(WorkspaceKey {
+        host: host.clone(),
+        id: id.filter(|id| !id.is_empty())?,
+    })
+}
+
 impl Screens {
     pub(crate) fn fork(
         &self,
-        agent: &str,
+        agent: &AgentKey,
         chat: &Entity<ChatView>,
         wish: ForkWish,
         window: &Window,
         cx: &Context<Self>,
     ) {
-        let agent = self.agent(agent).cloned();
-        let key = agent.as_ref().and_then(|agent| self.workspace_of(agent));
+        let (own, agent) = (agent, self.agent(agent).cloned());
+        let key = agent.as_ref();
+        let key = key.and_then(|agent| workspace_of(own.host(), agent));
         let is_homeless = wish.target == Target::Tab && key.is_none();
-        let ready = agent.filter(|_| !is_homeless).map(|agent| {
-            let asked = self.daemon.fork_context(&agent.said.id, wish.boundary);
+        let ready = agent.filter(|_| !is_homeless);
+        let ready = ready.zip(self.hosts.daemon_of(own));
+        let ready = ready.map(|(agent, (daemon, id))| {
+            let asked = daemon.fork_context(id, wish.boundary);
             (agent, asked)
         });
         let (chat, turn) = (chat.downgrade(), wish.turn);
+        let host = own.host().clone();
         cx.spawn_in(window, async move |screens, cx| {
             let result = match ready {
                 Some((agent, asked)) => match asked.await {
@@ -51,7 +63,7 @@ impl Screens {
                         screens.go_on_from(workspace, setup, said, window, cx);
                     }
                     (Ok((agent, said)), None) => {
-                        screens.fork_to_workspace(&agent, said, window, cx);
+                        screens.fork_to_workspace(&host, &agent, said, window, cx);
                     }
                     (Err(why), _) => {
                         let why = if why.is_empty() { FAILED.into() } else { why };
@@ -61,14 +73,6 @@ impl Screens {
             });
         })
         .detach();
-    }
-
-    fn workspace_of(&self, agent: &Agent) -> Option<WorkspaceKey> {
-        let id = agent.said.workspace_id.clone();
-        Some(WorkspaceKey {
-            host: HostId(self.told.host.clone()?),
-            id: id.filter(|id| !id.is_empty())?,
-        })
     }
 
     /// Opens a tab for an agent that gets to know what was said.

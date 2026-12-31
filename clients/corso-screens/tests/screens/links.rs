@@ -5,10 +5,11 @@ use corso_files_view::names as file;
 use corso_ui::names as shell;
 
 use super::files::{file_tab, of_files, with_files};
+use super::panes::right;
 use super::*;
 
 /// Workspace "one" with a chat, in which the agent said only this.
-fn said(text: &str) -> App {
+pub fn said(text: &str) -> App {
     let mut app = App::open(WIDE);
     let own = agent("a", "one", &json!({ "cwd": "/repo" }));
     app.tell_files(vec![own], true);
@@ -48,7 +49,7 @@ fn start(app: &mut App) -> gpui::Point<Pixels> {
     text.origin + point(px(24.), px(16.))
 }
 
-fn press(app: &mut App) -> Vec<String> {
+pub fn press(app: &mut App) -> Vec<String> {
     let start = start(app);
     app.driver.click_at(start);
     settle(app);
@@ -215,4 +216,30 @@ fn a_path_in_a_terminal_opens_a_file() {
     settle(&mut app);
     let told = of_files(&app);
     assert!(told.contains(&"open /src/b.rs in /".into()), "{told:?}");
+    assert!(!app.is_there(&right()));
+
+    // With this key, it stands beside the terminal.
+    app.driver.click(&terminal("t"));
+    app.driver.move_mouse(at);
+    settle(&mut app);
+    app.driver.click_at_holding(at, gpui::Modifiers::control());
+    settle(&mut app);
+    let tab = app.place(&file_tab("/src/b.rs")).center();
+    assert!(app.place(&right()).contains(&tab));
+}
+
+#[test]
+fn a_link_in_a_chat_opens_at_the_side_if_the_user_chose_that() {
+    let mut app = said("[there](/repo/src/a.rs:70)");
+    let reading = corso_screens::Reading {
+        beside: corso_screens::Beside {
+            chat_files: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    app.driver.update(|_, cx| reading.set(cx));
+    press(&mut app);
+    let tab = app.place(&file_tab("src/a.rs")).center();
+    assert!(app.place(&right()).contains(&tab));
 }

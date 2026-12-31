@@ -27,7 +27,9 @@ mod ssh;
 mod subagents;
 mod terminals;
 mod tunnel;
+mod usage;
 mod web;
+mod website_icon;
 mod workspaces;
 
 #[cfg(target_family = "wasm")]
@@ -60,4 +62,6 @@ pub use providers::Providers;
 pub use shelf::{Kept, Shelf, StoreError};
 pub use subagents::FollowedSubagents;
 pub use terminals::{NewTerminal, WorkspaceTerminals};
+pub use usage::{UsageNews, tells_of_usage};
 pub use web::{LoadError, load};
+pub use website_icon::website_icon;

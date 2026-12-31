@@ -1,7 +1,7 @@
 //! What there is to see, from top to bottom.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::arrangement::{Arrangement, Fold, Grouping, Sort, reorder};
@@ -21,11 +21,18 @@ pub struct List {
     pub pinned: Option<Pinned>,
     pub workspaces: Section,
     pub choices: Choices,
+    /// Nothing is there yet, and not even a header is to see. That is so only without a filter for
+    /// daemons.
+    pub is_starting: bool,
+    /// What is to see is on several daemons.
+    pub tells_hosts: bool,
 }
 
 /// What the user can choose for the list, beside what is in the arrangement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
+    /// All daemons with their names, also those that the user does not want to see.
+    pub hosts: Vec<(HostId, String)>,
     /// All projects with their names, also those that the user does not want to see.
     pub projects: Vec<(ProjectKey, String)>,
     /// What of the filter fits something now.
@@ -131,9 +138,10 @@ pub fn list(
     arrangement: &mut Arrangement,
     selected: Option<&WorkspaceKey>,
 ) -> List {
-    let has_times = hosts.iter().all(|host| host.has_times);
+    let seen = arrangement.filter.hosts_of(hosts);
+    let has_times = seen.iter().all(|host| host.has_times);
     let sort = arrangement.project_sort(has_times);
-    let mut all = Everything::of(hosts, sort);
+    let mut all = Everything::of(&seen, sort);
     arrangement.take_in(&all.projects, sort);
     put_in_order(&mut all, arrangement, sort);
 
@@ -142,6 +150,7 @@ pub fn list(
     let projects = all.projects.iter();
     let projects = projects.map(|project| (project.key.clone(), project.name.clone()));
     let choices = Choices {
+        hosts: hosts.iter().map(Host::choice).collect(),
         projects: projects.collect(),
         filter,
         has_times,
@@ -152,12 +161,14 @@ pub fn list(
         Some(Empty::Hidden)
     } else if had_some {
         None
-    } else if hosts.iter().any(|host| host.told.is_none()) {
+    } else if seen.iter().any(|host| host.told.is_none()) {
         Some(Empty::Loading)
     } else {
         Some(Empty::NoProjects)
     };
 
+    let is_starting = empty == Some(Empty::Loading) && arrangement.filter.hosts.is_empty();
+    let tells_hosts = all.hosts().len() > 1;
     let see = View {
         hosts,
         names,
@@ -171,6 +182,8 @@ pub fn list(
         pinned,
         workspaces: see.workspaces(all, empty),
         choices,
+        is_starting,
+        tells_hosts,
     }
 }
 
@@ -397,6 +410,13 @@ impl Everything {
     fn names(&self) -> BTreeMap<ProjectKey, String> {
         let name = |project: &Project| (project.key.clone(), project.name.clone());
         self.projects.iter().map(name).collect()
+    }
+
+    /// Those that its projects are on, and the workspaces without one.
+    fn hosts(&self) -> BTreeSet<&HostId> {
+        let projects = self.projects.iter().flat_map(|own| &own.homes);
+        let loose = self.loose.iter().map(|own| &own.key.host);
+        projects.map(|home| &home.host).chain(loose).collect()
     }
 
     fn narrow(&mut self, filter: &Filter, shows_background: bool) {

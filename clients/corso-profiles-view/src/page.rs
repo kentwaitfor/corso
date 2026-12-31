@@ -14,6 +14,7 @@ use corso_ui::names::{Name, Named};
 use corso_ui::popover::Opens;
 use corso_ui::question::{Question, ask};
 use corso_ui::reorder::{Reorder, Reordered};
+use corso_ui::scrolled::scrolled;
 use corso_ui::shell::{Room, Shell};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::text_field::{Kind, TextField};
@@ -772,7 +773,7 @@ impl ProfilesPage {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .child(column),
+                    .child(scrolled(&self.scroll, column)),
             )
     }
 

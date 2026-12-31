@@ -17,7 +17,7 @@ use corso_ui::overlay;
 use corso_ui::shortcuts::{Answers, MESSAGE_INPUT, TERMINAL, TEXT_FIELD, unless_held};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::ActiveTheme;
-use corso_workspaces::{Subject, WorkspaceKey};
+use corso_workspaces::{AgentKey, Subject, WorkspaceKey};
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, Empty, KeyContext, Stateful, Task, Window, div, px};
 use jiff::Timestamp;
@@ -94,11 +94,11 @@ impl Screens {
     fn miss(&mut self, key: WorkspaceKey, has_agent: bool, cx: &mut Context<Self>) {
         let header = cx.new(|_| Empty);
         self.away = Some(Away {
+            was_connected: self.hosts.told(&key.host).is_connected,
             key,
             gone: Gone::new(has_agent),
             is_returning: false,
             has_tabbed: false,
-            was_connected: self.told.is_connected,
             questions: vec![],
             limit: None,
             clock: None,
@@ -117,6 +117,11 @@ impl Screens {
 
     /// Asks what is not known yet, and makes room for the workspace once it is there.
     pub(crate) fn follow_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.away.is_none()
+            && let Some(key) = self.selected.clone().filter(|_| self.is_cut_off())
+        {
+            self.miss(key, false, cx);
+        }
         let is_open =
             |key: &WorkspaceKey| self.page.is_none() && self.selected.as_ref() == Some(key);
         let Some(away) = self.away.as_ref() else {
@@ -144,12 +149,12 @@ impl Screens {
         if !away.is_returning {
             return true;
         }
-        let is_loaded = |agent: String| {
-            let chat = self.loaded.get(&agent);
+        let is_loaded = |agent: AgentKey| {
+            let chat = self.chat_of(&agent);
             chat.is_some_and(|chat| matches!(chat.status, Status::Ready | Status::Failed(_)))
         };
         !away.gone.is_coming_back()
-            && self.told.directory.agents_progress == Progress::Ready
+            && self.hosts.told(&away.key.host).directory.agents_progress == Progress::Ready
             && self.shown_agent().is_none_or(is_loaded)
     }
 
@@ -182,25 +187,27 @@ impl Screens {
     }
 
     fn ask_about_away(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let (help, is_connected) = (self.told.archive.help(), self.told.is_connected);
         let Some(away) = &mut self.away else { return };
+        let told = self.hosts.told(&away.key.host);
+        let (help, is_connected) = (told.archive.help(), told.is_connected);
         if is_connected && !away.was_connected {
             away.gone.reconnected();
         }
         away.was_connected = is_connected;
-        if !is_connected {
+        let daemon = self.hosts.daemon(&away.key.host);
+        let Some(daemon) = daemon.filter(|_| is_connected) else {
             return;
-        }
+        };
         away.questions.retain(|task| !task.is_ready());
         while let Some(question) = away.gone.take_question(help) {
             let id = &away.key.id;
             away.questions.push(match question {
                 Question::LookUp => {
-                    let answer = self.daemon.look_up_archived(id);
+                    let answer = daemon.look_up_archived(id);
                     Self::hear_away(answer, Gone::looked_up, window, cx)
                 }
                 Question::Inspect => {
-                    let answer = self.daemon.inspect_archived(id);
+                    let answer = daemon.inspect_archived(id);
                     Self::hear_away(answer, Gone::inspected, window, cx)
                 }
             });
@@ -282,8 +289,10 @@ impl Screens {
 
     /// Not while anything is above it.
     fn waits_for_enter(&self, window: &Window, cx: &App) -> bool {
-        let help = self.told.archive.help();
-        let page = self.away.as_ref().map(|away| away.gone.page(help));
+        let page = self.away.as_ref().map(|away| {
+            let help = self.hosts.told(&away.key.host).archive.help();
+            away.gone.page(help)
+        });
         let is_free = self
             .shell
             .upgrade()
@@ -298,13 +307,16 @@ impl Screens {
     }
 
     fn bring_workspace_back(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let is_connected = self.told.is_connected;
         let Some(away) = &mut self.away else { return };
+        let is_connected = self.hosts.told(&away.key.host).is_connected;
+        let Some(daemon) = self.hosts.daemon(&away.key.host).cloned() else {
+            return;
+        };
         if !is_connected || !away.gone.bring_back() {
             return;
         }
         away.is_returning = true;
-        let (key, daemon) = (away.key.clone(), self.daemon.clone());
+        let key = away.key.clone();
         let timer = cx.background_executor().timer(AT_LEAST);
         cx.spawn_in(window, async move |screens, cx| {
             timer.await;
@@ -325,7 +337,7 @@ impl Screens {
     }
 
     /// To where the user was before, if that is still there.
-    fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let before = {
             let mut visited = self.switching.visited();
             visited.find(|key| self.listed(key).is_some()).cloned()
@@ -341,17 +353,19 @@ impl Screens {
 
     pub(crate) fn draw_away(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let away = self.away.as_ref()?;
-        let page = if self.told.is_connected || away.is_returning {
-            away.gone.page(self.told.archive.help())
-        } else {
-            Page::Loading
-        };
-        let name = self
-            .told
-            .name
-            .clone()
-            .unwrap_or_else(|| away.key.host.0.clone());
-        Some(match page {
+        let told = self.hosts.told(&away.key.host);
+        let name = told.name.clone();
+        let name = name.unwrap_or_else(|| away.key.host.0.clone());
+        if !told.is_connected && !away.is_returning {
+            return Some(Self::draw_unreachable(
+                &away.key.host,
+                &told.reach,
+                &name,
+                window,
+                cx,
+            ));
+        }
+        Some(match away.gone.page(told.archive.help()) {
             Page::Loading => waiting::loading(names::WORKSPACE_LOADING, "Loading workspace", cx)
                 .into_any_element(),
             Page::Missing => Self::unavailable("Workspace unavailable", name, window, cx),
@@ -386,7 +400,11 @@ impl Screens {
             .into_any_element()
     }
 
-    fn back_button(look: Look, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+    pub(crate) fn back_button(
+        look: Look,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let press: Press = Box::new(cx.listener(|screens, _, window, cx| {
             screens.go_back(window, cx);
         }));
@@ -499,7 +517,7 @@ impl Screens {
     }
 }
 
-fn sizing(window: &Window) -> Sizing {
+pub(crate) fn sizing(window: &Window) -> Sizing {
     if is_compact(window) {
         Sizing::Touch
     } else {
@@ -507,7 +525,7 @@ fn sizing(window: &Window) -> Sizing {
     }
 }
 
-fn middle(window: &Window, cx: &App) -> Div {
+pub(crate) fn middle(window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .size_full()
@@ -521,7 +539,7 @@ fn middle(window: &Window, cx: &App) -> Div {
         .line_height(line_height(theme.font_sizes.base, window))
 }
 
-fn texts() -> Div {
+pub(crate) fn texts() -> Div {
     div()
         .max_w(px(520.))
         .flex()
@@ -531,11 +549,11 @@ fn texts() -> Div {
         .text_center()
 }
 
-fn muted(cx: &App) -> Div {
+pub(crate) fn muted(cx: &App) -> Div {
     div().text_color(cx.theme().colors.foreground_muted)
 }
 
-fn problem(why: String, cx: &App) -> Stateful<Div> {
+pub(crate) fn problem(why: String, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let line = (f32::from(theme.font_sizes.base) * 1.4).round();
     div()

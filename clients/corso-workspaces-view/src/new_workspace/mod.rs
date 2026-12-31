@@ -1,8 +1,8 @@
 //! What a person sets for a new workspace: its project, the daemon, where its agents work, and what a
 //! new worktree starts from. In a narrow window the fields are below each other.
 
-mod field;
-mod hosts;
+pub(crate) mod field;
+pub(crate) mod hosts;
 mod launch;
 pub mod names;
 mod toolbar;
@@ -162,11 +162,11 @@ impl FieldsView {
                     .draw_icons_with(move |choice: &Row<Option<ProjectKey>>, _, cx| {
                         let key = choice.value.as_ref();
                         let view = view.upgrade()?;
+                        let shown = &view.read(cx).shown;
                         let of = |key: &ProjectKey| {
-                            let projects = &view.read(cx).shown.projects;
-                            projects.iter().find(|project| project.key == *key)
+                            shown.projects.iter().find(|project| project.key == *key)
                         };
-                        Some(project_icon(key.and_then(of), cx.theme()))
+                        Some(project_icon(key.and_then(of), &shown.host, cx.theme()))
                     });
                 let mut picker = picker;
                 picker.set_footer(Some(footer.into()), cx);
@@ -375,7 +375,7 @@ impl FieldsView {
         });
         let choices = none.into_iter().chain(projects).collect();
         let chosen = match &shown.choice {
-            Choice::Project(project) => Some(Some(project.key.clone())),
+            Choice::Project(project) | Choice::Gone(project) => Some(Some(project.key.clone())),
             Choice::NoProject => Some(None),
             Choice::Nothing => None,
         };
@@ -401,7 +401,7 @@ impl FieldsView {
         let local = row(Spot::Local).named(names::LOCAL);
         let local = match &shown.choice {
             Choice::Project(project) => local.description(without_home(&project.folder)),
-            Choice::NoProject | Choice::Nothing => local,
+            Choice::Gone(_) | Choice::NoProject | Choice::Nothing => local,
         };
         let new = row(Spot::NewWorktree).named(names::NEW_WORKTREE);
         let old = row(Spot::Existing).named(names::EXISTING_WORKTREE);
@@ -497,10 +497,12 @@ fn quiet(icon: Icon, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// Without a project, it is the icon for that.
-fn project_icon(project: Option<&Candidate>, theme: &Theme) -> AnyElement {
+/// As the host has it. Without a project, it is the icon for that.
+fn project_icon(project: Option<&Candidate>, host: &str, theme: &Theme) -> AnyElement {
     match project {
-        Some(project) => mark::picture(&project.key, &project.name).into_any_element(),
+        Some(project) => mark::picture(&project.key, &project.name)
+            .on(host, &project.id)
+            .into_any_element(),
         None => Icon::NoProject
             .draw(icon::MD, Sizing::Pointer)
             .text_color(theme.colors.foreground_muted)
@@ -587,11 +589,11 @@ impl Render for AddProject {
 }
 
 /// The name of the group of a field.
-fn group(name: &Name) -> SharedString {
+pub(crate) fn group(name: &Name) -> SharedString {
     format!("{}-group", name.as_str()).into()
 }
 
-fn opened_by<T: Clone + PartialEq + 'static>(
+pub(crate) fn opened_by<T: Clone + PartialEq + 'static>(
     field: Control,
     picker: &Entity<Picker<T>>,
 ) -> Control {
@@ -638,10 +640,11 @@ impl FieldsView {
 
     fn project_field(&self, theme: &Theme) -> Field {
         let says = match &self.shown.choice {
-            Choice::Project(project) => {
-                Says::new(project_icon(Some(project), theme), project.name.clone())
-            }
-            Choice::NoProject => Says::new(project_icon(None, theme), "No project"),
+            Choice::Project(project) | Choice::Gone(project) => Says::new(
+                project_icon(Some(project), &self.shown.host, theme),
+                project.name.clone(),
+            ),
+            Choice::NoProject => Says::new(project_icon(None, "", theme), "No project"),
             Choice::Nothing => Says::new(quiet(Icon::Folder, theme), "Choose project"),
         };
         let field = self.field(names::PROJECT, "Project", "Choose the project", says);

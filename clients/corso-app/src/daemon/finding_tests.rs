@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use corso_client::connection::State;
 use corso_hosts::{Connection, Direct, Endpoint, Reached, ServerId};
+use corso_workspaces::HostId;
 use futures_util::{SinkExt, StreamExt};
 use gpui::{TestAppContext, WeakEntity};
 use serde_json::{Value, json};
@@ -148,6 +149,13 @@ fn it_goes_another_way_when_the_one_in_use_ends() {
     };
     drop(ends);
     until_at(&app, &daemons, &[stays.port]);
+    // The screens keep the same link, and know where it leads now.
+    let known = daemons.read_with(&app, |daemons, _| {
+        let shown = daemons.shown.as_ref()?;
+        let own = &shown.hosts.at(&HostId("one".into()))?.own;
+        Some(own.connection.borrow().clone())
+    });
+    assert_eq!(known.unwrap(), Some(at(stays.port)));
 }
 
 #[test]

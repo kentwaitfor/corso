@@ -9,10 +9,12 @@ use corso_client::creation::{NewAgent, NewWorkspace};
 use corso_client::files::ReadFile;
 use corso_client::files::download::NotDownloaded;
 use corso_client::hello::{ClientId, Introduction};
+use corso_client::presence::Focus;
 use corso_client::prompts::Draft;
 use corso_client::{Failure, Settings};
 use corso_network::{Client, FollowedSubagents, News};
 use corso_protocol::{CreationSnapshotWorkspace, WSClientType};
+use corso_usage::list::Wanted;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -52,12 +54,21 @@ async fn welcome(listener: &TcpListener) -> WebSocketStream<TcpStream> {
 }
 
 async fn welcome_with(listener: &TcpListener, features: Value) -> WebSocketStream<TcpStream> {
-    welcomed(accept(listener).await, features).await
+    welcome_as(listener, features, None).await
+}
+
+async fn welcome_as(
+    listener: &TcpListener,
+    features: Value,
+    version: Option<&str>,
+) -> WebSocketStream<TcpStream> {
+    welcomed(accept(listener).await, features, version).await
 }
 
 async fn welcomed<S: AsyncRead + AsyncWrite + Unpin>(
     mut socket: WebSocketStream<S>,
     features: Value,
+    version: Option<&str>,
 ) -> WebSocketStream<S> {
     let hello = socket.next().await.unwrap().unwrap();
     assert!(hello.to_text().unwrap().contains("hello"));
@@ -67,6 +78,7 @@ async fn welcomed<S: AsyncRead + AsyncWrite + Unpin>(
             "type": "status",
             "payload": {
                 "status": "server_info", "serverId": "srv_test", "features": features,
+                "version": version,
             },
         },
     });
@@ -110,7 +122,7 @@ async fn a_socket_on_this_machine() {
     let client = client_at(Address::at_socket(&path));
     let daemon = async {
         let (stream, _) = listener.accept().await.unwrap();
-        welcomed(accept_async(stream).await.unwrap(), json!({})).await
+        welcomed(accept_async(stream).await.unwrap(), json!({}), None).await
     };
     let (connected, _socket) = tokio::join!(client.connect(), daemon);
     connected.unwrap();
@@ -240,6 +252,27 @@ async fn it_goes_another_way_after_the_first_one_failed() {
 }
 
 #[tokio::test]
+async fn a_daemon_that_restarts_can_have_a_new_version() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    client.set_reconnects(true);
+    let version = |client: &Client| client.status().server.and_then(|own| own.version.clone());
+    let old = welcome_as(&listener, json!({}), Some("0.8.0"));
+    let (connected, socket) = tokio::join!(client.connect(), old);
+    connected.unwrap();
+    assert_eq!(version(&client).as_deref(), Some("0.8.0"));
+
+    drop(socket);
+    let new = welcome_as(&listener, json!({}), Some("0.9.1"));
+    let _socket = tokio::time::timeout(PATIENCE, new).await.unwrap();
+    let back = client.until(|status| {
+        let server = status.server.as_ref();
+        server.is_some_and(|server| server.version.as_deref() == Some("0.9.1"))
+    });
+    tokio::time::timeout(PATIENCE, back).await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn the_daemon_hears_when_the_last_copy_is_gone() {
     let (listener, port) = listener().await;
     let client = client(port);
@@ -249,6 +282,7 @@ async fn the_daemon_hears_when_the_last_copy_is_gone() {
     drop(client);
     assert_eq!(copy.status().state, State::Connected);
     drop(copy);
+    hears(&mut socket, "client_heartbeat").await;
     let last = tokio::time::timeout(PATIENCE, socket.next()).await;
     let Some(Ok(Message::Close(Some(frame)))) = last.unwrap() else {
         panic!("no goodbye");
@@ -674,15 +708,14 @@ async fn hands_out(answer: &'static [u8]) -> Result<Vec<u8>, String> {
     let (connected, mut socket) = tokio::join!(client.connect(), welcome(&listener));
     connected.unwrap();
     let daemon = tokio::spawn(async move {
-        let question = socket.next().await.unwrap().unwrap();
-        let question: Value = serde_json::from_str(question.to_text().unwrap()).unwrap();
+        let question = hears(&mut socket, "file_download_token_request").await;
         let granted = json!({
             "type": "session",
             "message": {
                 "type": "file_download_token_response",
                 "payload": {
                     "cwd": "/repo", "path": "a", "token": "t&1", "fileName": "a", "mimeType": null,
-                    "size": 5, "error": null, "requestId": question["message"]["requestId"],
+                    "size": 5, "error": null, "requestId": question["requestId"],
                 },
             },
         });
@@ -739,7 +772,7 @@ async fn hands_over(size: u64, content: Option<&str>) -> Result<Vec<u8>, String>
     let client = client_at(Address::at_socket(&path));
     let daemon = async {
         let (stream, _) = listener.accept().await.unwrap();
-        welcomed(accept_async(stream).await.unwrap(), json!({})).await
+        welcomed(accept_async(stream).await.unwrap(), json!({}), None).await
     };
     let (connected, mut socket) = tokio::join!(client.connect(), daemon);
     connected.unwrap();
@@ -809,4 +842,119 @@ async fn without_http_the_connection_brings_the_file() {
     assert_eq!(nothing, incomplete);
     let large = hands_over(64 * 1024 * 1024 + 1, None).await.unwrap_err();
     assert_eq!(large, "a b is too large (max 64 MB)");
+}
+
+#[tokio::test]
+async fn the_daemon_hears_where_the_user_is_with_each_connection() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    client.set_reconnects(true);
+    client.set_focus(Focus {
+        agent: None,
+        terminal: Some("t".into()),
+    });
+    client.set_visible(false);
+    client.came_to_front();
+    for _ in 0..2 {
+        let mut socket = welcome(&listener).await;
+        let told = hears(&mut socket, "client_heartbeat").await;
+        assert_eq!(told["focusedTerminalId"], "t");
+        assert_eq!(told["appVisible"], false);
+        socket.close(None).await.unwrap();
+    }
+}
+
+fn usage_report(id: &str) -> Value {
+    let report = json!({ "status": "available", "windows": [] });
+    json!({
+        "id": id, "sourceId": id, "sourceLabel": id, "account": {},
+        "fetchedAt": "2026-01-01T00:00:00.000Z", "report": report,
+    })
+}
+
+#[tokio::test]
+async fn usage_is_told_one_by_one_and_by_itself() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let features = json!({ "usageSources": true, "usageReportUpdates": true });
+    let (connected, mut socket) = tokio::join!(client.connect(), welcome_with(&listener, features));
+    connected.unwrap();
+    let (told, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let wanted = Wanted {
+        only: None,
+        is_forced: true,
+    };
+    let listed = client.list_usage(wanted, move |report| told.send(report.id.0).unwrap());
+    let answers = async {
+        const UPDATE: &str = "usage.list_reports.update";
+        let asked = hears(&mut socket, "usage.list_reports.request").await;
+        assert_eq!(asked["forceRefresh"], true);
+        assert!(asked.get("reportIds").is_none());
+        let update =
+            |request: &Value, id| json!({ "requestId": request, "report": usage_report(id) });
+        says(&mut socket, UPDATE, update(&asked["requestId"], "one")).await;
+        assert_eq!(heard.recv().await.unwrap(), "one");
+        says(&mut socket, UPDATE, update(&json!("another"), "stranger")).await;
+        says(&mut socket, UPDATE, update(&asked["requestId"], "two")).await;
+        let end = json!({ "requestId": asked["requestId"], "error": null });
+        says(&mut socket, "usage.list_reports.response", end).await;
+    };
+    let (listed, ()) = tokio::join!(listed, answers);
+    let ids: Vec<_> = listed.unwrap().into_iter().map(|own| own.id.0).collect();
+    assert_eq!(ids, ["one", "two"]);
+
+    let mut news = client.usage_news();
+    let asked = hears(&mut socket, "session.events.set_subscription.request").await;
+    assert_eq!(asked["events"], json!(["status.usage_report_changed"]));
+    let agreed = json!({ "requestId": asked["requestId"], "subscriptionId": "s" });
+    says(
+        &mut socket,
+        "session.events.set_subscription.response",
+        agreed,
+    )
+    .await;
+    let changed = json!({ "status": "usage_report_changed", "report": usage_report("three"), "subscriptionId": "s" });
+    says(&mut socket, "status", changed).await;
+    let report = tokio::time::timeout(PATIENCE, news.next()).await.unwrap();
+    assert_eq!(report.unwrap().id.0, "three");
+}
+
+#[tokio::test]
+async fn an_older_daemon_tells_the_usage_of_its_providers() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let features = json!({ "providerUsageList": true });
+    let (connected, mut socket) = tokio::join!(client.connect(), welcome_with(&listener, features));
+    connected.unwrap();
+    let wanted = Wanted {
+        only: Some("codex".into()),
+        is_forced: false,
+    };
+    let listed = client.list_usage(wanted, |_| {});
+    let answer = async {
+        let asked = hears(&mut socket, "provider.usage.list.request").await;
+        let provider = |id: &str| json!({ "providerId": id, "displayName": id, "status": "available", "planLabel": null, "windows": [] });
+        let all = json!({
+            "requestId": asked["requestId"], "fetchedAt": "2026-01-01T00:00:00.000Z",
+            "providers": [provider("claude"), provider("codex")],
+        });
+        says(&mut socket, "provider.usage.list.response", all).await;
+    };
+    let (listed, ()) = tokio::join!(listed, answer);
+    let listed = listed.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].id.0 == "codex" && listed[0].icon.is_some());
+}
+
+#[tokio::test]
+async fn a_daemon_without_usage_is_not_asked() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let (connected, _socket) = tokio::join!(client.connect(), welcome(&listener));
+    connected.unwrap();
+    let listed = client.list_usage(Wanted::default(), |_| {}).await;
+    assert_eq!(
+        listed.unwrap_err().to_string(),
+        "Update the host to see usage."
+    );
 }

@@ -9,7 +9,7 @@ use corso_changes_view::Feedback;
 use corso_client::prompts::{Draft, When};
 use corso_composer::SendBehavior;
 use corso_protocol::{ActiveTurnBehavior, AgentAttachment};
-use corso_workspaces::WorkspaceKey;
+use corso_workspaces::{AgentId, WorkspaceKey};
 use gpui::Context;
 
 use crate::explorer::From;
@@ -153,7 +153,11 @@ impl Screens {
             SendBehavior::Steer => ActiveTurnBehavior::Steer,
             SendBehavior::Interrupt | SendBehavior::Queue => ActiveTurnBehavior::Interrupt,
         };
-        let answer = self.daemon.send(&feedback.to.agent, draft, When::Now(turn));
+        let Some(daemon) = self.daemon_here() else {
+            return;
+        };
+        let agent = AgentId::new(&*feedback.to.agent);
+        let answer = daemon.send(&agent, draft, When::Now(turn));
         let (reviews, feedback) = (self.reviews.clone(), feedback.clone());
         cx.spawn(async move |_, cx| {
             let result = answer.await.result.map_err(|why| Some(why.to_string()));
@@ -212,14 +216,14 @@ mod tests {
         all.add(&one, &part("a", ""));
         all.review(&one, From::Explorer, Some(review()));
         assert_eq!(*all.0[&one].parts, [review()]);
-        all.leave(&one, From::Tab);
+        all.leave(&one, From::Tab(0));
         assert_eq!(all.0[&one].parts.len(), 1, "the explorer told them");
         all.add(&one, &part("a", ""));
         all.review(&one, From::Explorer, Some(review()));
         assert_eq!(all.0[&one].parts.len(), 2, "they are the same");
         all.leave(&one, From::Explorer);
         assert_eq!(all.0[&one].parts.len(), 2, "something was added since");
-        all.review(&one, From::Tab, None);
+        all.review(&one, From::Tab(0), None);
         assert!(all.0[&one].parts.is_empty());
     }
 }

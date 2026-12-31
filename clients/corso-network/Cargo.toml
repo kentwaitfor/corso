@@ -12,6 +12,7 @@ corso-changes = { path = "../corso-changes" }
 corso-client = { path = "../corso-client" }
 corso-protocol = { path = "../../crates/corso-protocol" }
 corso-relay = { path = "../../crates/corso-relay" }
+corso-usage = { path = "../corso-usage" }
 thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
 url = "2"
@@ -41,6 +42,7 @@ web-sys = { version = "0.3", features = [
   "BinaryType",
   "CloseEvent",
   "DomException",
+  "Headers",
   "IdbCursor",
   "IdbDatabase",
   "IdbFactory",

@@ -9,7 +9,7 @@ use corso_ui::rename::Rename;
 use corso_ui::shortcuts::TERMINAL;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::toast::{self, Toast};
-use corso_workspaces::{Subject, WorkspaceKey};
+use corso_workspaces::{PaneId, Subject, TerminalId, WorkspaceKey};
 use corso_workspaces_view::{NewTabs, TerminalProfile};
 use gpui::prelude::*;
 use gpui::{App, ClipboardItem, Context, KeyBinding, NoAction, Task, Window};
@@ -32,8 +32,19 @@ pub fn init(cx: &mut App) {
 /// A terminal that the user wants in a workspace.
 pub(crate) enum Making {
     /// It is asked for once the daemon is there. Without a launch, it gets the user's shell.
-    Waits(Option<Launch>),
+    Waits(Option<Launch>, Goal),
     Asked(Task<()>),
+}
+
+/// Where the tab of a new terminal comes.
+#[derive(Debug, Clone)]
+pub(crate) enum Goal {
+    /// The pane with the focus.
+    Here,
+    /// The one where the user wanted it, or that with the focus if it is gone.
+    In(PaneId),
+    /// It takes over this tab.
+    For(Subject),
 }
 
 impl Screens {
@@ -49,24 +60,39 @@ impl Screens {
     pub(crate) fn offer_new_tabs(&self, cx: &mut Context<Self>) {
         let making = self.selected.as_ref().and_then(|key| self.making.get(key));
         let new = NewTabs {
-            profiles: self.told.profiles.iter().map(offered).collect(),
+            profiles: self.told().profiles.iter().map(offered).collect(),
             is_making_terminal: making.is_some(),
+            has_changes: self.git(cx).is_some(),
+            archived: self.archived_here(),
         };
-        self.row.update(cx, |row, cx| row.offer(new, cx));
-    }
-
-    pub(crate) fn start_profile(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut profiles = self.told.profiles.iter();
-        // The daemon may have lost it since the menu opened.
-        if let Some(profile) = profiles.find(|profile| profile.id == id) {
-            let launch = profile.launch();
-            self.new_terminal(Some(launch), window, cx);
+        for (_, row) in self.paned.rows() {
+            row.update(cx, |row, cx| row.offer(new.clone(), cx));
         }
     }
 
-    /// Only one at a time for each workspace.
+    /// The daemon may have lost it since the user saw it.
+    pub(crate) fn launch_of(&self, profile: &str) -> Option<Launch> {
+        let mut profiles = self.told().profiles.iter();
+        let profile = profiles.find(|own| own.id == profile)?;
+        Some(profile.launch())
+    }
+
+    /// In the pane with the focus.
     pub(crate) fn new_terminal(
         &mut self,
+        launch: Option<Launch>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pane = self.open_tabs().map(|tabs| tabs.paned().panes().focused());
+        let goal = pane.map_or(Goal::Here, |pane| Goal::In(pane.clone()));
+        self.new_terminal_for(goal, launch, window, cx);
+    }
+
+    /// Only one at a time for each workspace.
+    pub(crate) fn new_terminal_for(
+        &mut self,
+        goal: Goal,
         launch: Option<Launch>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -78,12 +104,12 @@ impl Screens {
             return;
         }
         let is_known = self.workspace().is_some()
-            && self.told.directory.workspaces_progress == Progress::Ready;
+            && self.told().directory.workspaces_progress == Progress::Ready;
         if is_known && self.place().is_none() {
             toast::show(Toast::error("Workspace path is not available yet"), cx);
             return;
         }
-        self.making.insert(key, Making::Waits(launch));
+        self.making.insert(key, Making::Waits(launch, goal));
         if !self.make_terminal(window, cx) {
             let text = "Preparing workspace, opening terminal when ready...";
             toast::show(Toast::new(text), cx);
@@ -96,20 +122,23 @@ impl Screens {
         let Some(key) = self.selected.clone() else {
             return false;
         };
-        let Some(place) = self.place().filter(|_| self.told.is_connected) else {
+        let Some(place) = self.place().filter(|_| self.told().is_connected) else {
             return false;
         };
-        let Some(Making::Waits(launch)) = self.making.get(&key) else {
+        let Some(Making::Waits(launch, goal)) = self.making.get(&key) else {
             return false;
         };
-        let launch = launch.clone();
+        let (launch, goal) = (launch.clone(), goal.clone());
         let colors = default_colors(&cx.theme().colors.terminal);
-        let made = self.daemon.create_terminal(place, launch, colors, cx);
+        let Some(daemon) = self.hosts.daemon(&key.host) else {
+            return false;
+        };
+        let made = daemon.create_terminal(place, launch, colors, cx);
         let own = key.clone();
         let task = cx.spawn_in(window, async move |screens, cx| {
             let made = made.await;
             let _ = screens.update_in(cx, |screens, window, cx| {
-                screens.show_new(&own, made, window, cx);
+                screens.show_new(&own, &goal, made, window, cx);
             });
         });
         self.making.insert(key, Making::Asked(task));
@@ -119,6 +148,7 @@ impl Screens {
     fn show_new(
         &mut self,
         key: &WorkspaceKey,
+        goal: &Goal,
         made: Result<Option<Terminal>, String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -128,7 +158,7 @@ impl Screens {
         }
         match made {
             Ok(Some(terminal)) => {
-                self.go_to_new_terminal(key, terminal);
+                self.go_to_new_terminal(key, goal, terminal);
             }
             Ok(None) => {}
             Err(why) => {
@@ -138,7 +168,13 @@ impl Screens {
         self.show(window, cx);
     }
 
-    pub(crate) fn go_to_new_terminal(&mut self, key: &WorkspaceKey, terminal: Terminal) {
+    /// Its tab opens where the user wanted it.
+    pub(crate) fn go_to_new_terminal(
+        &mut self,
+        key: &WorkspaceKey,
+        goal: &Goal,
+        terminal: Terminal,
+    ) {
         let list = self.lists.entry(key.clone()).or_default();
         let id = terminal.id.clone();
         // The daemon may have told it already.
@@ -146,7 +182,12 @@ impl Screens {
             list.terminals = list.terminals.iter().cloned().chain([terminal]).collect();
         }
         if let Some(tabs) = self.tabs.get_mut(key) {
-            tabs.go_to(Subject::Terminal(id));
+            let terminal = Subject::Terminal(id);
+            match goal {
+                Goal::Here => tabs.go_to(terminal),
+                Goal::In(pane) => tabs.go_to_in(pane, &terminal),
+                Goal::For(tab) => tabs.replace(tab, &terminal),
+            }
         }
     }
 
@@ -154,7 +195,10 @@ impl Screens {
         let list = self.selected.as_ref().and_then(|key| self.lists.get(key));
         let terminal = list.and_then(|list| list.get(id)).cloned();
         let now = terminal.map(|terminal| terminal.title.unwrap_or(terminal.name));
-        let (daemon, own) = (self.daemon.clone(), id.to_owned());
+        let Some(daemon) = self.daemon_here().cloned() else {
+            return;
+        };
+        let own = TerminalId::new(id);
         let save = Box::new(move |title: String, cx: &mut App| {
             daemon.rename_terminal(&own, title.trim(), cx)
         });
@@ -191,12 +235,12 @@ pub(crate) fn copy_id(subject: &Subject, cx: &mut App) {
         Subject::Agent(id) => (id, "Agent ID"),
         Subject::Terminal(id) => (id, "Terminal ID"),
         // Their menus do not offer that.
-        Subject::Subagent(_) | Subject::Draft(_) => return,
+        Subject::Subagent(_) | Subject::Draft(_) | Subject::Setup(_) | Subject::New(_) => return,
         // What it has in place of one is its path.
         Subject::File(path) => (path, "Path"),
         Subject::Commit(sha) => (sha, "Commit"),
         // It has nothing like it.
-        Subject::Changes => return,
+        Subject::Changes(_) => return,
     };
     copy(id, what, cx);
 }

@@ -15,6 +15,7 @@ corso-protocol = { path = "../../crates/corso-protocol" }
 corso-shortcuts = { path = "../corso-shortcuts" }
 corso-ui = { path = "../corso-ui" }
 corso-workspaces = { path = "../corso-workspaces" }
+web-time = "1.1"
 
 [dev-dependencies]
 # On Linux there is only a font system together with a kind of window.

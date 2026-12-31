@@ -7,6 +7,7 @@ use corso_client::chat::{Image, Picture, Prompt};
 use corso_client::files::{Read, ReadFile};
 use corso_protocol::{AgentAttachment, AgentRewindMode, UploadedImage};
 use corso_ui::toast::{self, Toast};
+use corso_workspaces::AgentKey;
 use gpui::{Context, Window};
 
 use crate::daemon::Daemon;
@@ -61,21 +62,24 @@ fn item(attachment: AgentAttachment) -> Item {
 impl Screens {
     pub(crate) fn rewind(
         &mut self,
-        agent: &str,
+        agent: &AgentKey,
         message: &str,
         mode: AgentRewindMode,
         prompt: &Prompt,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.rewinding.insert(agent.to_owned()) {
+        let Some(daemon) = self.hosts.daemon(agent.host()).cloned() else {
+            return;
+        };
+        if !self.rewinding.insert(agent.clone()) {
             return;
         }
         self.refresh_box(agent, window, cx);
         // With the files alone, the message stays in the chat.
         let back = (mode != AgentRewindMode::Files).then(|| prompt.clone());
-        let daemon = self.daemon.clone();
-        let (agent, message) = (agent.to_owned(), message.to_owned());
+
+        let (agent, message) = (agent.clone(), message.to_owned());
         cx.spawn_in(window, async move |screens, cx| {
             // The daemon may not have them any more once it went back.
             let mut pictures = vec![];
@@ -86,7 +90,7 @@ impl Screens {
             {
                 pictures.push(read.await);
             }
-            let result = daemon.rewind(&agent, &message, mode).await;
+            let result = daemon.rewind(agent.id(), &message, mode).await;
             // The app may be closing.
             let _ = screens.update_in(cx, |screens, window, cx| {
                 screens.rewinding.remove(&agent);
@@ -112,7 +116,7 @@ impl Screens {
 
     fn put_back(
         &mut self,
-        agent: &str,
+        agent: &AgentKey,
         prompt: Prompt,
         pictures: Vec<Option<Picture>>,
         window: &mut Window,
@@ -122,7 +126,7 @@ impl Screens {
         let pictures = pictures.into_iter().flatten().map(Item::Picture);
         let others = prompt.attachments.into_iter().map(item);
         let items = pictures.chain(others).collect();
-        let is_shown = self.shown_agent().as_deref() == Some(agent);
+        let is_shown = self.shown_agent().as_ref() == Some(agent);
         if let Some(own) = self.boxes.of(agent).cloned() {
             own.update(cx, |own, cx| {
                 let is_back = own.put_back_if_empty(&prompt.text, items, window, cx);

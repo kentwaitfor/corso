@@ -8,7 +8,7 @@ use corso_completion::Own;
 use corso_composer::new_draft;
 use corso_shortcuts::Action;
 use corso_ui::toast::{self, Button, Toast};
-use corso_workspaces::{ClosedTab, DraftSetup, Loss, Subject, WorkspaceKey};
+use corso_workspaces::{AgentKey, ClosedTab, DraftSetup, Loss, Subject, WorkspaceKey};
 use gpui::{Context, Window};
 use jiff::Timestamp;
 
@@ -43,7 +43,7 @@ impl Screens {
         let agent = |(tab, loss): &(Subject, Loss)| match tab {
             Subject::Agent(id) => {
                 let is_archived = matches!(loss, Loss::Agent { .. });
-                Some(tabs.closed(id, self.agent(id), is_archived))
+                Some(tabs.closed(id, self.agent(&key.agent(&**id)), is_archived))
             }
             _ => None,
         };
@@ -59,6 +59,9 @@ impl Screens {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(daemon) = self.hosts.daemon(&key.host).cloned() else {
+            return;
+        };
         self.closed.push(key, closed.iter().cloned());
         let archived: Vec<_> = closed.iter().filter(|tab| tab.is_archived).collect();
         if archived.is_empty() {
@@ -73,8 +76,8 @@ impl Screens {
             ..ArchiveWish::new(&tab.agent, Wanted::Archived)
         });
         let answers = match is_one {
-            true => wishes.map(|wish| self.daemon.archive(wish)).collect(),
-            false => self.daemon.archive_all(wishes.collect()),
+            true => wishes.map(|wish| daemon.archive(wish)).collect(),
+            false => daemon.archive_all(wishes.collect()),
         };
         for (tab, answer) in archived.iter().zip(answers) {
             self.follow_archiving(key, &tab.agent, answer, is_one, window, cx);
@@ -92,7 +95,7 @@ impl Screens {
     /// that it could not be.
     pub(crate) fn run(
         &mut self,
-        id: &str,
+        agent: &AgentKey,
         command: Own,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -100,8 +103,12 @@ impl Screens {
         let Some(key) = self.selected.clone() else {
             return;
         };
-        let setup = self.agent(id).and_then(DraftSetup::of);
-        let answer = self.daemon.archive(ArchiveWish::new(id, Wanted::Archived));
+        let setup = self.agent(agent).and_then(DraftSetup::of);
+        let Some((daemon, id)) = self.hosts.daemon_of(agent) else {
+            return;
+        };
+        let id = id.as_str();
+        let answer = daemon.archive(ArchiveWish::new(id, Wanted::Archived));
         if let Some(tabs) = self.tabs.get_mut(&key) {
             match command {
                 Own::Exit => tabs.close(&[Subject::Agent(id.into())]),
@@ -237,14 +244,14 @@ impl Screens {
         let Some(tabs) = self.tabs.get(key) else {
             return true;
         };
-        let is_open = tabs.open().contains(&Subject::Agent(tab.agent.clone()));
+        let is_open = tabs.has(&Subject::Agent(tab.agent.clone()));
         if !tab.is_archived {
             return is_open;
         }
-        let agent = self.agent(&tab.agent);
+        let own = key.agent(&*tab.agent);
+        let agent = self.agent(&own);
         let is_active = |agent: &Agent| agent.said.archived_at.iter().flatten().next().is_none();
-        let is_archiving =
-            tabs.is_leaving(&tab.agent) || self.told.directory.archiving.contains_key(&tab.agent);
+        let is_archiving = tabs.is_leaving(&tab.agent) || self.hosts.archiving(&own).is_some();
         !is_archiving && agent.is_some_and(is_active) || is_open && agent.is_none_or(is_active)
     }
 
@@ -263,7 +270,10 @@ impl Screens {
         if !tab.is_archived {
             return;
         }
-        let answer = self.daemon.archive(ArchiveWish {
+        let Some(daemon) = self.hosts.daemon(&key.host) else {
+            return;
+        };
+        let answer = daemon.archive(ArchiveWish {
             was: tab.was,
             ..ArchiveWish::new(&tab.agent, Wanted::Active)
         });

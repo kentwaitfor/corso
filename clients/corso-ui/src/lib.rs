@@ -3,6 +3,7 @@
 //! It draws and reacts, and knows neither the network nor the system it runs on. What is written
 //! after Paseo keeps Paseo's names, so that both can be compared.
 
+pub mod activity;
 pub mod ago;
 pub mod alert;
 pub mod button;
@@ -19,6 +20,7 @@ pub mod dragging;
 pub mod drop_zone;
 pub mod dropdown;
 pub mod elapsed;
+pub mod file_actions;
 pub mod file_icon;
 pub mod file_menu;
 pub mod find_bar;
@@ -26,10 +28,14 @@ pub mod floating;
 pub mod font;
 pub mod footer;
 pub mod form;
+pub mod given_icon;
 pub mod grab;
+pub mod host_badge;
+pub mod host_icon;
 pub mod hover_card;
 pub mod icon;
 pub mod layout;
+pub mod leaving;
 pub mod lightbox;
 pub mod loader;
 pub mod logo;
@@ -52,6 +58,7 @@ pub mod rail;
 pub mod rename;
 pub mod reorder;
 pub mod scrollbar;
+pub mod scrolled;
 pub mod scroller;
 pub mod search_field;
 pub mod segments;
@@ -61,6 +68,7 @@ pub mod shortcut;
 pub mod shortcuts;
 pub mod side_card;
 mod sidebar;
+pub mod sidebar_callout;
 mod slide;
 pub mod slider;
 mod speed;

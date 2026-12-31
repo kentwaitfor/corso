@@ -10,7 +10,7 @@ use corso_ui::names::Named;
 use corso_ui::overlay::focus_beside;
 use corso_ui::shell::{FocusNext, FocusPrevious, Room};
 use corso_ui::theme::{ActiveTheme, icon};
-use corso_ui::toolbar::toolbar_button;
+use corso_ui::toolbar::{menu_button, toolbar_button};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, MouseButton, Window, div, px};
 
@@ -75,8 +75,9 @@ impl ProfilesPage {
             let label = format!("Actions for {title}");
             let opened = self.more.clone();
             let named = (names::MORE, label);
-            let button = toolbar_button(named, Icon::EllipsisVertical, sizing, cx.theme())
-                .highlighted(self.more.read(cx).is_open(), cx.theme())
+            let is_open = self.more.read(cx).is_open();
+            let icon = Icon::EllipsisVertical;
+            let button = menu_button(named, icon, is_open, sizing, cx.theme())
                 .disabled(is_saving)
                 .on_click(Box::new(move |_, window, cx| {
                     opened.update(cx, |menu, cx| {

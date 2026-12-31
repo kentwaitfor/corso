@@ -76,7 +76,14 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-workspaces/tests/original-worktree-setups.jsonl` | What that panel of Paseo's app showed in 40 random stories, recorded from its source |
 | `clients/corso-workspaces-view/tests/original-places.json` | Where Paseo's app draws made-up workspaces in 17 looks of its list, measured in its web app |
 | `clients/corso-workspaces/tests/original-new-workspaces.jsonl` | What Paseo's app let the user choose for new workspaces in 80 random stories, and what it asked the daemon for, recorded from its source |
+| `clients/corso-workspaces/tests/original-new-workspace-projects.jsonl` | Which project Paseo's app took for a new workspace on up to three daemons in 80 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-new-workspace-hosts.jsonl` | Which daemon Paseo's app took for a new workspace in 80 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-layouts.jsonl` | How Paseo's app kept the tabs of a workspace after 60 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-panes.jsonl` | How Paseo's app divided a workspace into panes in 60 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-paned-tabs.jsonl` | How Paseo's app moved tabs between panes and kept them in 120 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-keyed-tabs.json` | Where Paseo's app moved made-up tabs that somebody dragged with the keyboard, measured in its web app |
+| `clients/corso-workspaces/tests/original-tab-sheets.jsonl` | What a narrow window of Paseo's app had in tabs and in the sheets over them in 80 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-side-pane.jsonl` | In which pane Paseo's app opened files, changes and agents in 80 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-importing.jsonl` | What Paseo's app showed and asked for in 24 random stories of importing a session, recorded from its source |
 | `clients/corso-workspaces/tests/original-labels.jsonl` | Which labels Paseo's app had and offered in 30 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-selecting.jsonl` | Which workspaces were picked in Paseo's app after each press in 60 random stories, recorded from its source |
@@ -97,7 +104,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-pull-request-view/src` | Written in Rust after the panel of a pull request in Paseo's app, with its texts, sizes and test IDs |
 | `clients/corso-git-actions/tests/original-offers.jsonl` | Which Git actions Paseo's app offered in 250 random repositories, recorded from its source |
 | `clients/corso-changes/tests/original-changes.jsonl` | What Paseo's client made of 30 random stories of changed files, recorded from its source |
-| `clients/corso-content/src` | Written in Rust after the way Paseo's app prepares, reads and copies markdown, finds links in it and tells what changed in a file |
+| `clients/corso-content/src` | Written in Rust after the way Paseo's app prepares, reads and copies markdown, finds links in it, asks before they open another app and tells what changed in a file |
 | `clients/corso-content/tests/original-markdown.json` | What Paseo's reader of markdown made of the samples there and of random texts, recorded for tests |
 | `clients/corso-content/tests/original-preparation.jsonl` | How Paseo's app prepared the same samples and random texts, recorded for tests |
 | `clients/corso-content/tests/original-copies.jsonl` | What Paseo's app copied when parts of random texts were selected, recorded for tests |
@@ -122,8 +129,13 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-diagnostics/src`, `clients/corso-app/src/daemon/report.rs` | Written in Rust after the report of Paseo's app about itself, with its texts |
 | `clients/corso-diagnostics/tests/original-reports.jsonl` | Written by Paseo's code from made-up hosts, with `clients/compare/record-diagnostics.mjs` |
 | `clients/corso-help-view/src` | Written in Rust after the help menu, the phone's sheet beside it and the report of Paseo's app, with their texts |
+| `clients/corso-usage/src`, `clients/corso-usage/tests` | Written in Rust after the rules of Paseo's app for the usage of accounts and their tests, with their texts |
+| `clients/corso-usage/icons` | The icons of accounts in Paseo's client package. See [Icons of AI providers](#icons-of-ai-providers) |
+| `clients/corso-usage-view/src`, `clients/corso-usage-view/tests`, `clients/corso-app/src/usage.rs` | Written in Rust after the usage of accounts in Paseo's app and its tests, with their texts, sizes and test IDs |
 | `clients/corso-hosts-view/src` | Written in Rust after what Paseo's app has for adding a host: the list of ways, and the forms for a direct connection, for SSH and for a pairing link, with their texts |
 | `clients/corso-setup/src`, `clients/corso-setup/tests/setup.rs` | Written in Rust after the model of the first setup in Paseo's app and its tests |
+| `clients/corso-new-tab-view/src`, `clients/corso-workspaces/src/launching.rs` | Written in Rust after the page of a new tab in Paseo's app, with its texts, sizes and test IDs |
+| `clients/corso-tab-sheets-view/src`, `clients/corso-ui/src/sheet/tab.rs`, `clients/corso-ui/src/file_actions.rs` | Written in Rust after the sheet that shows a tab in a narrow window of Paseo's app and its menu for files, with their texts, sizes and test IDs |
 | `clients/corso-setup-view/src`, `clients/corso-app/src/setup.rs` | Written in Rust after the first setup of Paseo's app, with its texts |
 | `clients/corso-hosts/tests/original-registry.jsonl` | How Paseo's app kept 300 random lists of hosts, recorded from its source |
 | `clients/corso-hosts/tests/original-ssh.jsonl` | How Paseo's protocol package read and wrote 400 random addresses for SSH, recorded from its source |
@@ -175,6 +187,10 @@ These parts of this repository are derived from Paseo. All of them were changed 
 The files in `clients/corso-ui/assets/providers` are drawings from Paseo's app, version 0.22.4. The shapes are not
 changed. Nine of them (`antigravity`, `claude`, `codex`, `copilot`, `kiro`, `minimax`, `omp`, `opencode` and `pi`) were
 parts of its code and are SVG files here.
+
+The eight in `clients/corso-usage/icons` were parts of the code of Paseo's client package, and are SVG files here, also
+with their shapes unchanged. All but `grok` and `zai` are the same drawings as those with their names above. For these two
+no source is known.
 
 They show names and logos of other companies and projects. These marks belong to their owners. They are used here only
 to name the provider that a person can choose. No owner has been asked for permission yet, and none of them endorses or

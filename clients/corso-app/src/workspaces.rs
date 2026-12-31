@@ -6,13 +6,12 @@ use corso_client::checkouts::branches::BranchDetail;
 use corso_client::creation::NewWorkspace;
 use corso_client::references::{Found, readable};
 use corso_hosts::{Connection, Host, place};
-use corso_network::Client;
 use corso_protocol::{CheckoutWorktree, CreationSnapshotWorkspace};
 use corso_screens::{Answer, Hear, Machine, Workspaces};
-use corso_settings_view::icon_of;
+use corso_settings_view::{badge_of, icon_of};
 use gpui::{App, Task};
 
-use crate::daemon::{Shared, machine};
+use crate::daemon::Shared;
 
 impl Workspaces for Shared {
     fn make_workspace(
@@ -67,21 +66,22 @@ impl Workspaces for Shared {
     }
 }
 
-/// How the user tells this daemon from others. `host` is what the app keeps of it.
-pub(crate) fn describe(client: &Client, host: Option<&Host>, connection: &Connection) -> Machine {
-    let status = client.status();
-    let hostname = status
-        .server
-        .as_deref()
-        .and_then(|server| server.hostname.as_deref());
-    let look = host.map(Host::appearance).cloned().unwrap_or_default();
+/// How the user tells this daemon from others. `kind` is the kind of machine that it says it runs on.
+/// `is_near` tells whether it is the one that the app runs on.
+pub(crate) fn describe(
+    kind: Option<&str>,
+    host: &Host,
+    connection: &Connection,
+    is_near: bool,
+) -> Machine {
+    let looks = host.appearance();
+    let machine = looks.machine_or(kind);
+    let name = Some(host.label()).filter(|label| !label.trim().is_empty());
+    let name = name.unwrap_or(host.server_id().as_str());
     Machine {
-        label: host
-            .map(Host::label)
-            .or(hostname)
-            .unwrap_or_default()
-            .to_owned(),
-        icon: Some(icon_of(look.machine_or(machine(&status)))),
+        label: host.label().to_owned(),
+        icon: Some(icon_of(machine)),
+        badge: badge_of(looks, machine, name, is_near),
         address: Some(place(connection)),
     }
 }

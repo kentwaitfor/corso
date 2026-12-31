@@ -19,6 +19,7 @@ use corso_client::directory::{
 };
 use corso_client::files::folders::Found;
 use corso_client::files::{AboutFile, FileKind, FileRead, Folder, Read, ReadFile};
+use corso_client::presence::Focus;
 use corso_client::prompts::{Draft, When};
 use corso_client::questions::Failure;
 use corso_client::references::Found as Reference;
@@ -53,7 +54,10 @@ use corso_ui::storage::{Memory, storage};
 use corso_ui::theme::Preference;
 use corso_ui::toast::TOAST;
 use corso_ui::window_buttons::WindowButtons;
-use corso_workspaces::{HostId, Layouts, Subject, WorkspaceKey};
+use corso_workspaces::{
+    AgentId, Folder as FolderId, FolderKey, HostId, Layouts, OnHost, State, Subject, TerminalId,
+    WorkspaceKey,
+};
 use corso_workspaces_view::names as list;
 use gpui::{ClipboardItem, Entity, Image, ImageFormat, Pixels, Point, Size, Task, point, px, size};
 use jiff::Timestamp;
@@ -62,6 +66,8 @@ use serde_json::{Value, json};
 
 #[path = "screens/adding.rs"]
 mod adding;
+#[path = "screens/app_links.rs"]
+mod app_links;
 #[path = "screens/archived.rs"]
 mod archived;
 #[path = "screens/archiving.rs"]
@@ -80,6 +86,8 @@ mod center;
 mod center_entries;
 #[path = "screens/changing.rs"]
 mod changing;
+#[path = "screens/choosing_host.rs"]
+mod choosing_host;
 #[path = "screens/commands.rs"]
 mod commands;
 #[path = "screens/comments.rs"]
@@ -90,12 +98,22 @@ mod content_width;
 mod explorer;
 #[path = "screens/files.rs"]
 mod files;
+#[path = "screens/filtering_hosts.rs"]
+mod filtering_hosts;
 #[path = "screens/find.rs"]
 mod find;
+#[path = "screens/focus_mode.rs"]
+mod focus_mode;
 #[path = "screens/forks.rs"]
 mod forks;
 #[path = "screens/header_menu.rs"]
 mod header_menu;
+#[path = "screens/host_subagents.rs"]
+mod host_subagents;
+#[path = "screens/hosts.rs"]
+mod hosts;
+#[path = "screens/icons.rs"]
+mod icons;
 #[path = "screens/importing.rs"]
 mod importing;
 #[path = "screens/issues.rs"]
@@ -112,6 +130,8 @@ mod large_box;
 mod launching;
 #[path = "screens/links.rs"]
 mod links;
+#[path = "screens/making_panes.rs"]
+mod making_panes;
 #[path = "screens/new_agent_box.rs"]
 mod new_agent_box;
 #[path = "screens/new_agents.rs"]
@@ -126,6 +146,8 @@ mod outline;
 mod own_commands;
 #[path = "screens/panels.rs"]
 mod panels;
+#[path = "screens/panes.rs"]
+mod panes;
 #[path = "screens/pictures.rs"]
 mod pictures;
 #[path = "screens/profiles.rs"]
@@ -146,14 +168,24 @@ mod senders;
 mod sending;
 #[path = "screens/settings.rs"]
 mod settings;
+#[path = "screens/setup_notice.rs"]
+mod setup_notice;
+#[path = "screens/setups.rs"]
+mod setups;
 #[path = "screens/subagents.rs"]
 mod subagents;
 #[path = "screens/syncing.rs"]
 mod syncing;
 #[path = "screens/tasks.rs"]
 mod tasks;
+#[path = "screens/two_windows.rs"]
+mod two_windows;
+#[path = "screens/unreachable.rs"]
+mod unreachable;
 #[path = "screens/web.rs"]
 mod web;
+#[path = "screens/whereabouts.rs"]
+mod whereabouts;
 #[path = "screens/workspace_archives.rs"]
 mod workspace_archives;
 #[path = "screens/writing.rs"]
@@ -169,6 +201,8 @@ struct Asked {
     page: new_workspace::AskedByPage,
     background_work: background_work::Wishes,
     notes: Rc<RefCell<Vec<String>>>,
+    /// What it heard of where the user is, apart from the notes.
+    focuses: RefCell<Vec<Focus>>,
     explorer: explorer::Folders,
     files: files::Files,
     archive: RefCell<away::Archive>,
@@ -178,6 +212,12 @@ struct Asked {
     /// By the folders, who wants to know about their repositories.
     remotes: Heard<Option<String>>,
     forges: Heard<Option<String>>,
+    setups: Heard<corso_screens::FromSetup>,
+    /// Whether the file of every project has a setup.
+    setup: Cell<Option<bool>>,
+    /// How often it was read.
+    setups_read: Cell<usize>,
+    icons: icons::Given,
     is_broken: Cell<bool>,
     /// What a provider says about the next choice.
     notice: Cell<Option<Notice>>,
@@ -206,6 +246,8 @@ struct Asked {
     started: Rc<RefCell<Option<Started>>>,
     /// It makes no terminals and gives none a name, for this reason.
     refuses: RefCell<Option<String>>,
+    /// The workspace of an agent that is in no list.
+    works_in: RefCell<Option<String>>,
 }
 
 impl Default for Asked {
@@ -213,8 +255,10 @@ impl Default for Asked {
         Self {
             page: Default::default(),
             background_work: Default::default(),
+            icons: Default::default(),
             archive: Default::default(),
             notes: Rc::default(),
+            focuses: RefCell::default(),
             explorer: Default::default(),
             files: Default::default(),
             folders: RefCell::default(),
@@ -222,6 +266,9 @@ impl Default for Asked {
             terminals: Heard::default(),
             remotes: Heard::default(),
             forges: Heard::default(),
+            setups: Rc::default(),
+            setup: Cell::default(),
+            setups_read: Cell::default(),
             is_broken: Cell::default(),
             notice: Cell::default(),
             profile: RefCell::default(),
@@ -238,6 +285,7 @@ impl Default for Asked {
             has_diverged: Cell::default(),
             rewinds_later: Rc::default(),
             revision: RefCell::default(),
+            works_in: RefCell::default(),
         }
     }
 }
@@ -259,18 +307,26 @@ const ALL: Abilities = Abilities {
 const WHILE: Duration = Duration::from_millis(100);
 
 /// Who wants to hear what, by the workspace or the terminal.
-type Heard<T> = Rc<RefCell<BTreeMap<String, Hear<T>>>>;
+/// Who listens, each with a mark of its own.
+type Heard<T> = Rc<RefCell<BTreeMap<String, (Rc<()>, Hear<T>)>>>;
 
-/// Listens until the task is dropped.
+/// Listens until the task is dropped, or until another listens to the same.
 fn listen<T: 'static>(all: &Heard<T>, id: String, hear: Hear<T>, cx: &mut gpui::App) -> Task<()> {
-    struct Listening<T>(Heard<T>, String);
+    struct Listening<T>(Heard<T>, String, Rc<()>);
     impl<T> Drop for Listening<T> {
         fn drop(&mut self) {
-            self.0.borrow_mut().remove(&self.1);
+            let mut all = self.0.borrow_mut();
+            if all
+                .get(&self.1)
+                .is_some_and(|own| Rc::ptr_eq(&own.0, &self.2))
+            {
+                all.remove(&self.1);
+            }
         }
     }
-    all.borrow_mut().insert(id.clone(), hear);
-    let listening = Listening(all.clone(), id);
+    let mark = Rc::new(());
+    all.borrow_mut().insert(id.clone(), (mark.clone(), hear));
+    let listening = Listening(all.clone(), id, mark);
     cx.spawn(async move |_| {
         let _listening = listening;
         std::future::pending().await
@@ -336,33 +392,52 @@ impl Asked {
     }
 }
 
+/// These, or that there are none.
+fn all<'a>(ids: impl Iterator<Item = &'a str>) -> String {
+    let ids: Vec<_> = ids.collect();
+    if ids.is_empty() {
+        "nothing".into()
+    } else {
+        ids.join(" ")
+    }
+}
+
 impl Daemon for Asked {
-    fn view(&self, agent: Option<&str>) {
-        self.note(format!("view {}", agent.unwrap_or("nothing")));
+    fn reach_again(&self) {
+        self.note("reach again".into());
     }
 
-    fn keep_open(&self, agents: Vec<String>) {
+    fn view(&self, agents: &BTreeSet<AgentId>) {
+        self.note(format!("view {}", all(agents.iter().map(AgentId::as_str))));
+    }
+
+    fn set_focus(&self, focus: Focus) {
+        self.focuses.borrow_mut().push(focus);
+    }
+
+    fn keep_open(&self, agents: Vec<AgentId>) {
+        let agents: Vec<_> = agents.iter().map(AgentId::as_str).collect();
         self.note(format!("keep {}", agents.join(" ")));
     }
 
-    fn load_older(&self, agent: &str) {
+    fn load_older(&self, agent: &AgentId) {
         self.note(format!("older {agent}"));
     }
 
-    fn view_subagent(&self, subagent: Option<&SubagentKey>) {
-        let id = subagent.map_or("nothing", |subagent| &subagent.id);
-        self.note(format!("view inside {id}"));
+    fn view_subagents(&self, subagents: &BTreeSet<SubagentKey>) {
+        let ids = subagents.iter().map(|subagent| &*subagent.id);
+        self.note(format!("view inside {}", all(ids)));
     }
 
     fn load_older_of_subagent(&self, subagent: &SubagentKey) {
         self.note(format!("older inside {}", subagent.id));
     }
 
-    fn retry(&self, agent: &str) {
+    fn retry(&self, agent: &AgentId) {
         self.note(format!("retry {agent}"));
     }
 
-    fn clear_attention(&self, agent: &str) -> Answer<()> {
+    fn clear_attention(&self, agent: &AgentId) -> Answer<()> {
         self.note(format!("seen {agent}"));
         self.answer(())
     }
@@ -395,7 +470,7 @@ impl Daemon for Asked {
 
     fn rename_terminal(
         &self,
-        id: &str,
+        id: &TerminalId,
         title: &str,
         cx: &mut gpui::App,
     ) -> Task<Result<(), String>> {
@@ -403,11 +478,12 @@ impl Daemon for Asked {
         self.answer_later((), cx)
     }
 
-    fn close_terminal(&self, id: &str) {
+    fn close_terminal(&self, id: &TerminalId) {
         self.note(format!("close {id}"));
     }
 
-    fn close_terminals(&self, ids: Vec<String>) {
+    fn close_terminals(&self, ids: Vec<TerminalId>) {
+        let ids: Vec<_> = ids.iter().map(TerminalId::as_str).collect();
         self.note(format!("close all {}", ids.join(" ")));
     }
 
@@ -416,7 +492,7 @@ impl Daemon for Asked {
         self.answer(Some("run".into()))
     }
 
-    fn stop_script(&self, script: &str, terminal: &str) -> Answer<()> {
+    fn stop_script(&self, script: &str, terminal: &TerminalId) -> Answer<()> {
         self.note(format!("stop {script} in {terminal}"));
         self.answer(())
     }
@@ -475,7 +551,7 @@ impl Daemon for Asked {
 
     fn send(
         &self,
-        agent: &str,
+        agent: &AgentId,
         draft: Draft,
         when: When,
     ) -> Pin<Box<dyn Future<Output = Delivery>>> {
@@ -522,11 +598,11 @@ impl Daemon for Asked {
 
     fn list_commands(
         &self,
-        agent: &str,
+        agent: &AgentId,
         setup: Option<&Setup>,
     ) -> Answer<Vec<ListCommandsResponsePayloadCommandsItem>> {
         // The name of a new agent is another one each time.
-        let whose = setup.map_or(agent.into(), |setup| json!(setup).to_string());
+        let whose = setup.map_or(agent.to_string(), |setup| json!(setup).to_string());
         self.asked_commands.borrow_mut().push(whose);
         let answer = match &*self.commands.borrow() {
             Ok(names) => Ok(names
@@ -550,6 +626,11 @@ impl Daemon for Asked {
     fn find_file(&self, folder: &str, ending: &str) -> Answer<Option<String>> {
         self.note(format!("find {ending} in {folder}"));
         self.answer(self.files.find(ending))
+    }
+
+    fn find_agent(&self, agent: &AgentId) -> Answer<Option<String>> {
+        self.note(format!("find agent {agent}"));
+        self.answer(self.works_in.borrow().clone())
     }
 
     fn list_folder(&self, workspace: &str, path: &str) -> Answer<Folder> {
@@ -621,12 +702,17 @@ impl Daemon for Asked {
         self.answer(names.into_iter().map(kept).collect())
     }
 
-    fn stop(&self, agent: &str) -> Answer<()> {
+    fn stop(&self, agent: &AgentId) -> Answer<()> {
         self.note(format!("stop {agent}"));
         self.answer(())
     }
 
-    fn answer(&self, agent: &str, request: &str, response: AgentPermissionResponse) -> Answer<()> {
+    fn answer(
+        &self,
+        agent: &AgentId,
+        request: &str,
+        response: AgentPermissionResponse,
+    ) -> Answer<()> {
         let what = match response {
             AgentPermissionResponse::Allow(_) => "allow",
             AgentPermissionResponse::Deny(_) => "deny",
@@ -637,7 +723,7 @@ impl Daemon for Asked {
 
     fn archive_subagents(
         &self,
-        agent: &str,
+        agent: &AgentId,
         ids: Vec<String>,
         starter: Option<&str>,
     ) -> Answer<()> {
@@ -647,12 +733,17 @@ impl Daemon for Asked {
         self.answer(())
     }
 
-    fn detach(&self, agent: &str) -> Answer<()> {
+    fn detach(&self, agent: &AgentId) -> Answer<()> {
         self.note(format!("detach {agent}"));
         self.answer(())
     }
 
-    fn search(&self, agent: &str, query: &str, cursor: Option<i64>) -> Answer<corso_screens::Page> {
+    fn search(
+        &self,
+        agent: &AgentId,
+        query: &str,
+        cursor: Option<i64>,
+    ) -> Answer<corso_screens::Page> {
         self.note(format!("search {agent} from {cursor:?}: {query}"));
         let hit = |seq| corso_chat::find::Hit {
             seq,
@@ -666,7 +757,7 @@ impl Daemon for Asked {
         })
     }
 
-    fn list_prompts(&self, agent: &str) -> Answer<corso_screens::Prompts> {
+    fn list_prompts(&self, agent: &AgentId) -> Answer<corso_screens::Prompts> {
         self.note(format!("prompts of {agent}"));
         let prompt = |seq| corso_chat::outline::Prompt {
             seq,
@@ -678,17 +769,17 @@ impl Daemon for Asked {
         })
     }
 
-    fn return_to_end(&self, agent: &str) {
+    fn return_to_end(&self, agent: &AgentId) {
         self.note(format!("end of {agent}"));
     }
 
-    fn jump(&self, agent: &str, to: corso_client::chat::Place) {
+    fn jump(&self, agent: &AgentId, to: corso_client::chat::Place) {
         self.note(format!("jump {agent} to {}", to.seq));
     }
 
     fn rewind(
         &self,
-        agent: &str,
+        agent: &AgentId,
         message: &str,
         mode: corso_protocol::AgentRewindMode,
     ) -> Answer<()> {
@@ -708,7 +799,7 @@ impl Daemon for Asked {
         })
     }
 
-    fn fork_context(&self, agent: &str, boundary: Boundary) -> Answer<AgentAttachmentText> {
+    fn fork_context(&self, agent: &AgentId, boundary: Boundary) -> Answer<AgentAttachmentText> {
         self.note(format!("fork {agent} at {boundary:?}"));
         self.answer(from(json!({
             "type": "text", "mimeType": "text/plain", "text": "We talked", "title": "Our talk",
@@ -716,7 +807,7 @@ impl Daemon for Asked {
         })))
     }
 
-    fn reload(&self, agent: &str) -> Answer<History> {
+    fn reload(&self, agent: &AgentId) -> Answer<History> {
         self.note(format!("reload {agent}"));
         match self.is_slow.get() {
             true => Box::pin(std::future::pending()),
@@ -724,7 +815,7 @@ impl Daemon for Asked {
         }
     }
 
-    fn rename_agent(&self, agent: &str, name: &str) -> Answer<()> {
+    fn rename_agent(&self, agent: &AgentId, name: &str) -> Answer<()> {
         self.note(format!("rename {agent} {name}"));
         self.answer(())
     }
@@ -750,7 +841,7 @@ impl Daemon for Asked {
         wishes.iter().map(|_| self.archived()).collect()
     }
 
-    fn withdraw(&self, agent: &str, message: &str, at_once: bool) -> Answer<Withdrawn> {
+    fn withdraw(&self, agent: &AgentId, message: &str, at_once: bool) -> Answer<Withdrawn> {
         let how = if at_once { "cancel" } else { "edit" };
         self.note(format!("{how} {agent} {message}"));
         self.answer(match message {
@@ -766,7 +857,12 @@ impl Daemon for Asked {
         })
     }
 
-    fn send_now(&self, agent: &str, message: &str, behavior: ActiveTurnBehavior) -> Answer<bool> {
+    fn send_now(
+        &self,
+        agent: &AgentId,
+        message: &str,
+        behavior: ActiveTurnBehavior,
+    ) -> Answer<bool> {
         let how = match behavior {
             ActiveTurnBehavior::Interrupt => "interrupt",
             ActiveTurnBehavior::Steer => "now",
@@ -775,21 +871,22 @@ impl Daemon for Asked {
         self.answer(true)
     }
 
-    fn choose(&self, agent: &str, choice: Choice) -> Answer<Option<Notice>> {
+    fn choose(&self, agent: &AgentId, choice: Choice) -> Answer<Option<Notice>> {
         self.note(format!("choose {choice:?} for {agent}"));
         self.answer(self.notice.take())
     }
 
-    fn follow_providers(&self, folder: Option<&str>) {
-        self.folders.borrow_mut().push(folder.map(Into::into));
+    fn follow_providers(&self, folders: &BTreeSet<FolderId>) {
+        let folder = (!folders.is_empty()).then(|| all(folders.iter().map(FolderId::as_str)));
+        self.folders.borrow_mut().push(folder);
     }
 
-    fn retry_provider(&self, folder: &str, provider: &str) -> Answer<()> {
+    fn retry_provider(&self, folder: &FolderId, provider: &str) -> Answer<()> {
         self.note(format!("retry {provider} in {folder}"));
         self.answer(())
     }
 
-    fn retry_queue(&self, agent: &str) {
+    fn retry_queue(&self, agent: &AgentId) {
         self.note(format!("retry the queue of {agent}"));
     }
 
@@ -846,10 +943,14 @@ impl Daemon for Asked {
     }
 }
 
+type View = Box<dyn FnOnce(&mut gpui::Window, &mut gpui::Context<Shell>) -> Shell>;
+
 struct App {
     driver: Driver,
     screens: Entity<Screens>,
     asked: Rc<Asked>,
+    /// The daemon that tells the next.
+    host: HostId,
 }
 
 impl App {
@@ -874,25 +975,47 @@ impl App {
     }
 
     fn open_on(device: Device, size: Size<Pixels>) -> Self {
+        Self::open_with(|view| {
+            Driver::open_on(device, size, Preference::Auto, move |window, cx| {
+                corso_screens::init(cx);
+                view(window, cx)
+            })
+        })
+    }
+
+    /// `open` makes a window with this view.
+    fn open_with(open: impl FnOnce(View) -> Driver) -> Self {
         let asked = Rc::new(Asked::default());
         let handle = Rc::new(RefCell::new(None));
         let (daemon, out) = (asked.clone(), handle.clone());
-        let driver = Driver::open_on(device, size, Preference::Auto, move |window, cx| {
-            corso_screens::init(cx);
+        let driver = open(Box::new(move |window, cx| {
             let mut shell = Shell::new(window, cx);
             shell.set_window_buttons(WindowButtons::Outside, cx);
             let clock = |_: &gpui::App| Timestamp::UNIX_EPOCH.to_zoned(TimeZone::UTC);
-            let screens = Screens::open(&mut shell, daemon.clone(), daemon, clock, window, cx);
+            let screens = Screens::open(&mut shell, daemon, clock, window, cx);
             out.replace(Some(screens));
             shell.start(cx);
             shell
-        });
+        }));
         let screens = handle.take().expect("it was opened");
-        Self {
+        let mut app = Self {
             driver,
             screens,
             asked,
-        }
+            host: host(),
+        };
+        app.add_host(&host());
+        app
+    }
+
+    /// All of them answer in the same way.
+    fn add_host(&mut self, host: &HostId) {
+        let (screens, daemon) = (self.screens.clone(), self.asked.clone());
+        self.driver.update(|_, cx| {
+            screens.update(cx, |screens, cx| {
+                screens.add_host(host.clone(), daemon, cx);
+            });
+        });
     }
 
     fn tell(&mut self, agents: Vec<Agent>) {
@@ -944,8 +1067,9 @@ impl App {
 
     fn follow(&mut self, told: Told) {
         let screens = self.screens.clone();
+        let host = self.host.clone();
         self.driver.update(|window, cx| {
-            screens.update(cx, |screens, cx| screens.follow(told, window, cx));
+            screens.update(cx, |screens, cx| screens.follow(&host, told, window, cx));
         });
     }
 
@@ -960,10 +1084,13 @@ impl App {
             status,
             open: Some(Arc::new(open)),
         };
+        let host = self.host.clone();
         let chats: chats::Shown = [(agent.to_owned(), chat)].into_iter().collect();
         let screens = self.screens.clone();
         self.driver.update(|window, cx| {
-            screens.update(cx, |screens, cx| screens.follow_chats(chats, window, cx));
+            screens.update(cx, |screens, cx| {
+                screens.follow_chats(&host, chats, window, cx)
+            });
         });
     }
 
@@ -1016,9 +1143,10 @@ impl App {
             ..synced::Shown::default()
         };
         let screens = self.screens.clone();
+        let agent = OnHost::new(self.host.clone(), AgentId::new(agent));
         self.driver.update(|window, cx| {
             screens.update(cx, |screens, cx| {
-                screens.follow_queue(agent, queue, window, cx)
+                screens.follow_queue(&agent, queue, window, cx)
             });
         });
     }
@@ -1047,13 +1175,24 @@ impl App {
     }
 }
 
+fn host() -> HostId {
+    HostId("host".into())
+}
+
+fn folder(path: &str) -> FolderKey {
+    OnHost::new(host(), FolderId::new(path))
+}
+
 fn tell<T>(all: &Heard<T>, id: &str, what: T, cx: &mut gpui::App) {
     // Who hears it may stop or begin to listen.
-    let mut hear = all.borrow_mut().remove(id).expect("somebody listens");
-    all.borrow_mut().insert(id.into(), Box::new(|_, _| {}));
+    let (mark, mut hear) = all.borrow_mut().remove(id).expect("somebody listens");
+    let nobody: Hear<T> = Box::new(|_, _| {});
+    all.borrow_mut().insert(id.into(), (mark.clone(), nobody));
     hear(what, cx);
-    if let Some(own) = all.borrow_mut().get_mut(id) {
-        *own = hear;
+    if let Some(own) = all.borrow_mut().get_mut(id)
+        && Rc::ptr_eq(&own.0, &mark)
+    {
+        own.1 = hear;
     }
 }
 
@@ -1245,6 +1384,30 @@ fn everything_stays_while_the_daemon_is_away() {
     assert!(app.is_there(&row("two")));
     assert!(app.is_there(&list::HEADER_TITLE));
     assert_eq!(app.asked.take(), Vec::<String>::new());
+}
+
+/// The daemon also says it of the workspace, but that can come much later.
+#[test]
+fn a_workspace_shows_what_its_agents_do_before_the_daemon_says_it_of_the_workspace() {
+    let mut app = App::open(WIDE);
+    let running = || Agent {
+        turn: Turn::Open(OpenTurn::default()),
+        ..agent("b", "one", &json!({ "status": "running" }))
+    };
+    let request = json!({
+        "id": "plan", "provider": "mock", "name": "Plan", "kind": "plan", "title": "Plan",
+    });
+    let asking = json!({ "pendingPermissions": [request] });
+    let shows = |app: &mut App, state| app.is_there(&list::status(state));
+
+    app.tell(vec![agent("a", "one", &asking)]);
+    assert!(shows(&mut app, State::NeedsInput));
+    app.tell(vec![agent("a", "one", &asking), running()]);
+    assert!(shows(&mut app, State::NeedsInput));
+    assert!(!shows(&mut app, State::Running));
+    app.tell(vec![agent("a", "one", &json!({})), running()]);
+    assert!(shows(&mut app, State::Running));
+    assert!(!shows(&mut app, State::NeedsInput));
 }
 
 #[test]
@@ -1550,15 +1713,15 @@ fn a_terminal_gets_another_name() {
 }
 
 #[test]
-fn nothing_has_the_keyboard_after_the_menu_of_a_tab() {
+fn a_tab_has_the_keyboard_after_its_menu() {
     let mut app = with_terminals(&["t"]);
     app.show("t", granted("t"));
     app.asked.take();
     app.driver.right_click(&terminal("t"));
     app.driver.press("escape");
     app.driver.type_text("x");
-    assert!(app.asked.take().is_empty());
-    assert!(!app.driver.has_focus(&terminal("t")));
+    assert!(app.asked.take().is_empty(), "the terminal hears nothing");
+    assert!(app.driver.has_focus(&terminal("t")));
 }
 
 const SURFACE: Name = Name::new("terminal-surface");
@@ -1884,7 +2047,11 @@ fn what_was_written_is_kept_for_the_next_start() {
     app.driver.press("enter");
     app.driver.wait(Duration::from_secs(1));
     let kept = app.driver.update(|_, cx| storage(cx).read("paseo-drafts"));
-    assert!(!kept.expect("it is kept").contains("agent:host:a"));
+    let kept: Value = serde_json::from_str(&kept.expect("it is kept")).expect("JSON");
+    // As in Paseo, other windows learn that it is gone.
+    let draft = &kept["state"]["drafts"]["agent:host:a"];
+    assert_eq!(draft["input"], json!({ "text": "", "attachments": [] }));
+    assert_eq!(draft["lifecycle"], "abandoned");
 }
 
 #[test]
@@ -2075,7 +2242,9 @@ fn another_mode_is_chosen_for_the_agent_whose_chat_is_to_see() {
     let screens = app.screens.clone();
     app.driver.update(|window, cx| {
         let nothing = Vec::new().into();
-        screens.update(cx, |own, cx| own.follow_providers("/", nothing, window, cx));
+        screens.update(cx, |own, cx| {
+            own.follow_providers(folder("/"), nothing, window, cx)
+        });
     });
     assert_eq!(model(&mut app), "Select model (Select model)");
 
@@ -2104,7 +2273,9 @@ impl App {
         let screens = app.screens.clone();
         app.driver.update(|window, cx| {
             let all = vec![model("mock", "small"), model("other", "large")].into();
-            screens.update(cx, |own, cx| own.follow_providers("/", all, window, cx));
+            screens.update(cx, |own, cx| {
+                own.follow_providers(folder("/"), all, window, cx)
+            });
         });
         app.driver.click(&composer::MODEL);
         app.driver.click(&composer::provider("other"));
@@ -2236,8 +2407,14 @@ fn a_box_that_sends_takes_no_files() {
 
 #[path = "screens/agent_tab.rs"]
 mod agent_tab;
+#[path = "screens/programs.rs"]
+mod programs;
 #[path = "screens/request.rs"]
 mod request;
+#[path = "screens/sheets.rs"]
+mod sheets;
+#[path = "screens/side.rs"]
+mod side;
 #[path = "screens/sidebar.rs"]
 mod sidebar;
 #[path = "screens/sidebar_order.rs"]

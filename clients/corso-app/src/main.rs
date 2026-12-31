@@ -10,6 +10,7 @@ mod help;
 mod host_config;
 mod host_lifecycle;
 mod hosts;
+mod icons;
 mod importing;
 mod labels;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -21,18 +22,24 @@ mod menus;
 mod motion;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod placement;
+mod presence;
 mod profiles;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod programs;
 mod project_config;
 mod settings;
 mod setup;
+mod setups;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod signals;
 mod storage;
+mod usage;
 mod workspaces;
 
 use std::rc::Rc;
 
 use corso_hosts::Connection;
+use corso_network::Shelf;
 use corso_settings_view::Choices;
 use corso_ui::device::Device;
 use corso_ui::pointer::Pointer;
@@ -109,11 +116,8 @@ fn start(storage: Rc<dyn Storage>, cx: &mut App) {
     menus::init(cx);
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     signals::follow(cx);
-    #[cfg_attr(
-        any(target_family = "wasm", target_os = "ios"),
-        expect(unused_mut, reason = "only the desktop app has a daemon")
-    )]
     let mut kept = Kept::new(storage, choices, cx);
+    kept.shelf = storage::shelf(kept.hosts.read(cx).ids());
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     {
         kept.local = local_daemon::find(&kept.hosts, &kept.choices, cx);
@@ -132,6 +136,8 @@ struct Kept {
     storage: Rc<dyn Storage>,
     choices: Entity<Choices>,
     hosts: Entity<Hosts>,
+    /// What the hosts told before. `None` if nothing can be kept.
+    shelf: Option<Shelf>,
     /// The daemon that the app starts, if it has one.
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     local: Option<Entity<local_daemon::Local>>,
@@ -141,6 +147,7 @@ impl Kept {
     fn new(storage: Rc<dyn Storage>, choices: Entity<Choices>, cx: &mut App) -> Self {
         Self {
             hosts: cx.new(|_| Hosts::open(storage.clone())),
+            shelf: None,
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
             local: None,
             storage,
@@ -180,8 +187,16 @@ fn fill(
     let shell = cx.new(|cx| Shell::new(window, cx));
     let settings = settings::follow(&shell, choices.clone(), window, cx);
     let providers = settings.read(cx).providers_for_setup();
-    let guide = Guide::new(&shell, choices.clone(), providers, storage, window, cx);
-    let daemons = daemon::connect(&shell, settings, guide, kept, near, window, cx);
+    let guide = Guide::new(
+        &shell,
+        choices.clone(),
+        providers,
+        storage.clone(),
+        window,
+        cx,
+    );
+    let daemons = daemon::connect(&shell, settings.clone(), guide, kept, near, window, cx);
+    usage::follow(&shell, &choices, &daemons, &settings, &storage, window, cx);
     help::follow(&shell, &choices, &daemons, window, cx);
     (shell, daemons.downgrade())
 }

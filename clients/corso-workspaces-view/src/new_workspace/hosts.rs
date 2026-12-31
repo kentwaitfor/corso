@@ -1,40 +1,18 @@
 //! The daemons that can make the workspace.
 
-use corso_ui::color::Color;
+pub use corso_ui::host_icon::Reach as Link;
+use corso_ui::host_icon::host_icon;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
-use corso_ui::names::Named;
 use corso_ui::picker::{Choice, Look};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, Pixels, SharedString, Stateful, Window, div, px};
 
-use super::names;
-
-const DOT: Pixels = px(8.);
-const BEYOND: Pixels = px(2.);
 /// Of the first line of a row, and what leads it.
 const LINE: Pixels = px(18.);
 const SMALL_LINE: Pixels = px(16.);
 const WAY: Pixels = px(11.);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Link {
-    Online,
-    Connecting,
-    Offline,
-}
-
-impl Link {
-    fn color(self, theme: &Theme) -> Color {
-        let signals = &theme.colors.signals;
-        match self {
-            Self::Online => signals.status_success,
-            Self::Connecting => signals.status_warning,
-            Self::Offline => signals.status_danger,
-        }
-    }
-}
 
 /// How a daemon is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,46 +34,31 @@ pub struct Daemon {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Pick {
+pub(crate) enum Pick {
     Host(String),
     Add,
 }
 
 /// The machine, with how the connection to it is in the corner. The field with the name `group` is
 /// behind it.
-pub(super) fn mark(
+pub(crate) fn mark(
     host: &Daemon,
     group: SharedString,
     is_compact: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
     let colors = &theme.colors;
-    let machine = host.icon.draw(icon::SM, Sizing::Pointer);
     let (plain, pressed) = if is_compact {
         (colors.surface1, colors.surface2)
     } else {
         (colors.surface0, colors.surface0)
     };
     let hovered = colors.surface2;
-    let dot = div()
-        .named(names::HOST_DOT)
-        .absolute()
-        .right(-BEYOND)
-        .bottom(-BEYOND)
-        .size(DOT)
-        .rounded_full()
-        .border_1()
-        .border_color(plain)
-        .bg(host.link.color(theme))
+    let dot = host.link.corner_dot(plain, theme);
+    let dot = dot
         .group_hover(group.clone(), move |dot| dot.border_color(hovered))
         .group_active(group, move |dot| dot.border_color(pressed));
-    div()
-        .named(names::HOST_ICON)
-        .relative()
-        .size(icon::SM)
-        .flex_none()
-        .child(machine.text_color(colors.foreground_muted))
-        .child(dot)
+    host_icon(host.icon, dot, icon::SM, Sizing::Pointer, theme)
 }
 
 fn row(look: Look, theme: &Theme) -> Div {
@@ -116,7 +79,7 @@ fn lead() -> Div {
 }
 
 /// One of the list. `hosts` are all of them.
-pub(super) fn draw(
+pub(crate) fn draw(
     choice: &Choice<Pick>,
     look: Look,
     hosts: &[Daemon],
@@ -132,7 +95,7 @@ pub(super) fn draw(
     };
     let (colors, sizes) = (&theme.colors, &theme.font_sizes);
     let is_offline = host.link == Link::Offline;
-    let dot = div().size(DOT).rounded_full().bg(host.link.color(theme));
+    let dot = host.link.dot(theme);
     let machine = host.icon.draw(icon::SM, Sizing::Pointer).flex_none();
     let color = if is_offline {
         colors.foreground_muted

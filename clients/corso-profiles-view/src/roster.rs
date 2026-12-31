@@ -12,7 +12,7 @@ use corso_ui::names::Named;
 use corso_ui::pointer::Pointer;
 use corso_ui::reorder::reorderable;
 use corso_ui::theme::{ActiveTheme, icon, radius};
-use corso_ui::toolbar::toolbar_button;
+use corso_ui::toolbar::menu_button;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, FontWeight, Pixels, Role, Window, div, px};
 
@@ -128,13 +128,13 @@ impl ProfilesPage {
             };
             let entry = &all[entry];
             let row = self.row(entry, place, is_stacked, sizing, window, cx);
-            (entry.id.clone(), row)
+            (entry.id.clone(), spoken(entry).into(), row)
         });
         let rows: Vec<_> = rows.collect();
         let rows = if can_move {
             reorderable(&self.order, rows, window, cx)
         } else {
-            div().children(rows.into_iter().map(|(_, row)| row))
+            div().children(rows.into_iter().map(|(.., row)| row))
         };
         let add = self.add_row(sizing, window, cx);
         let line = cx.theme().colors.border;
@@ -197,7 +197,7 @@ impl ProfilesPage {
         let press = div()
             .named(names::press(id))
             .role(Role::Button)
-            .aria_label(format!("{}, {}", entry.name, entry.summary))
+            .aria_label(spoken(entry))
             .size_full()
             .active(move |row| row.bg(pressed));
         let press = Control::new(names::press(id), press, Ring::Inside(px(0.))).on_click(Box::new(
@@ -306,22 +306,28 @@ impl ProfilesPage {
         let is_own = self.menu_row.as_ref() == Some(&id);
         let is_open = is_own && self.menu.read(cx).is_open();
         let named = (names::menu(&id), format!("Actions for {}", entry.name));
-        let button = toolbar_button(named, Icon::EllipsisVertical, sizing, cx.theme())
-            .highlighted(is_open, cx.theme())
-            .on_click(Box::new(cx.listener(move |page, _, window, cx| {
+        let icon = Icon::EllipsisVertical;
+        let button = menu_button(named, icon, is_open, sizing, cx.theme()).on_click(Box::new(
+            cx.listener(move |page, _, window, cx| {
                 page.menu_row = Some(id.clone());
                 page.menu.update(cx, |menu, cx| {
                     menu.show(entries(&id, place), cx);
                     menu.toggle(window, cx);
                 });
                 cx.notify();
-            })));
+            }),
+        ));
         div()
             .relative()
             .flex_none()
             .child(button)
             .children(is_own.then(|| self.menu.clone()))
     }
+}
+
+/// What screen readers say of a row.
+fn spoken(entry: &Entry) -> String {
+    format!("{}, {}", entry.name, entry.summary)
 }
 
 fn tile(entry: &Entry, cx: &App) -> Div {

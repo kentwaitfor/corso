@@ -12,7 +12,7 @@ use corso_ui::shell::{Screen, Shell};
 use corso_ui::theme::Preference;
 use corso_ui::window_buttons::WindowButtons;
 use corso_workspaces::{Heading, State, Subject, Tab};
-use corso_workspaces_view::{HeaderView, SwitcherView, TabsEvent, TabsView, names};
+use corso_workspaces_view::{HeaderOffers, HeaderView, SwitcherView, TabsEvent, TabsView, names};
 use gpui::prelude::*;
 use gpui::{Bounds, Context, Entity, Pixels, Size, Window, div, point, px, size};
 use jiff::Timestamp;
@@ -55,7 +55,7 @@ fn opened(size: Size<Pixels>, heading: Option<Heading>, tabs: Vec<Tab>) -> (Driv
         .detach();
         let header = cx.new(|cx| {
             let mut header = HeaderView::new(switcher, cx);
-            header.show(heading, cx);
+            header.show(heading, HeaderOffers::default(), cx);
             header
         });
         let row = cx.new(|cx| {
@@ -110,6 +110,7 @@ fn tab(id: &str, title: Option<&str>, state: State) -> Tab {
         state: Some(state),
         is_selected: false,
         is_unsaved: false,
+        setup: None,
         provider: None,
         last_activity: Some(Time(5 * MINUTE)),
     }
@@ -200,6 +201,24 @@ fn the_row_scrolls_to_the_selected_tab() {
     driver.update(|_, cx| view.update(cx, |view, cx| view.show(tabs(30, 29), cx)));
     let last = place(&mut driver, &last);
     assert!(last.right() <= row.right(), "{last:?}");
+}
+
+/// A mouse has no wheel for sideways.
+#[test]
+fn the_wheel_moves_a_full_row_of_tabs() {
+    let (mut driver, _) = opened(WIDE, None, tabs(30, 0));
+    let (first, last) = (
+        names::tab(&agent("agent-0")),
+        names::tab(&agent("agent-29")),
+    );
+    let start = place(&mut driver, &first);
+    let row = place(&mut driver, &names::TABS);
+    driver.scroll(&names::TABS, 200.);
+    assert_eq!(place(&mut driver, &first).left(), start.left() - px(200.));
+    driver.scroll(&names::TABS, 99_999.);
+    assert!(place(&mut driver, &last).right() <= row.right());
+    driver.scroll(&names::TABS, -99_999.);
+    assert_eq!(place(&mut driver, &first), start);
 }
 
 #[test]
