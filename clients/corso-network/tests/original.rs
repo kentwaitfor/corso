@@ -1272,7 +1272,10 @@ impl Viewer {
     }
 
     async fn connect(&mut self) {
-        let status = self.client.status();
+        self.hear(self.client.status()).await;
+    }
+
+    async fn hear(&mut self, status: corso_network::Status) {
         let connected = status.server.filter(|_| status.state == State::Connected);
         let orders = self.session.connected(connected.map(|server| Abilities {
             restores: server.can("terminal-restore-modes"),
@@ -1449,8 +1452,9 @@ async fn a_terminal_takes_keys_and_comes_back_whole() {
         .await;
 
     let lost = client.until(|status| status.state != State::Connected);
-    tokio::join!(daemon.order("restart"), lost);
-    beside.connect().await;
+    let ((), lost) = tokio::join!(daemon.order("restart"), lost);
+    // The client may be connected again by now, so this hears of the moment when it was not.
+    beside.hear(lost.unwrap()).await;
     assert_eq!(beside.session.state(), None);
     client.connect().await.unwrap();
     beside.connect().await;
