@@ -14,6 +14,8 @@ use corso_browser_program::Program;
 
 #[path = "real/agents.rs"]
 mod agents;
+#[path = "real/elements.rs"]
+mod elements;
 
 const VIEW: View = View {
     width: 200,

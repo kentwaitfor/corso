@@ -13,6 +13,14 @@ fn elements_of(AgentWindow(window): AgentWindow) -> String {
     format!("__PASEO_BROWSER_AUTOMATION_{window}__")
 }
 
+/// Describes the page and remembers its elements there, until it goes.
+pub fn snapshot(window: AgentWindow) -> String {
+    let lines = include_str!("scripts/lines.js");
+    let snapshot = include_str!("scripts/snapshot.js");
+    let snapshot = snapshot.replace("__PASEO_BROWSER_AUTOMATION__", &elements_of(window));
+    format!("({lines})(() => {snapshot})")
+}
+
 const MARKER: &str = "__PASEO_ARIA_SNAPSHOT__";
 
 const MOST_TEXT: usize = 80_000;
@@ -279,7 +287,7 @@ fn capped(text: String, is_cut: bool) -> (String, bool) {
 }
 
 impl Snapshot {
-    /// What the script told that reads a page.
+    /// What the script of [`snapshot`] told.
     pub fn read(told: &Value) -> (Self, SeenElements) {
         let Some(told) = Told::read(told) else {
             let text = "- document".to_owned();

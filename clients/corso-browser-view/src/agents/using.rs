@@ -5,7 +5,7 @@ use std::time::Duration;
 use corso_browser::logs::NETWORK;
 use corso_browser::{
     AgentTab, Click, Evaluated, Failure, Focused, Function, Loaded, Logged, NotEvaluated,
-    SeenElement, Spot, Used, input,
+    SeenElement, Snapshot, Spot, Used, input, snapshot,
 };
 use gpui::{App, AsyncApp, Context, Task};
 use serde_json::{Value, json};
@@ -43,6 +43,14 @@ pub enum Came {
     Url,
 }
 
+/// The text of a page, with where it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadPage {
+    pub url: String,
+    pub title: String,
+    pub snapshot: Snapshot,
+}
+
 /// The last lines of its console, and what it has loaded.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Logs {
@@ -51,6 +59,23 @@ pub struct Logs {
 }
 
 impl BrowserTabs {
+    /// Reads the page. From then on, the agent can name the elements that it has read of.
+    pub fn read_page(&mut self, at: &AgentTab, cx: &mut Context<Self>) -> Task<Done<ReadPage>> {
+        self.for_agent(at, cx, async move |page, cx| {
+            let told = page.script(&snapshot(page.at.window), cx).await?;
+            page.update(cx, |tabs, id| {
+                let (snapshot, seen) = Snapshot::read(&told);
+                tabs.pages.remember(&page.at, seen);
+                let browser = tabs.get(id);
+                ReadPage {
+                    url: browser.map_or_else(String::new, |own| own.address.as_str().into()),
+                    title: browser.map_or_else(String::new, |own| own.title.clone()),
+                    snapshot,
+                }
+            })
+        })
+    }
+
     /// Waits until the page shows this or is there.
     pub fn wait_for(
         &mut self,
