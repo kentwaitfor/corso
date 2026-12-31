@@ -12,6 +12,7 @@ use corso_browser_link::{Ask, Copied, PageAsk, PageId, Tell};
 use serde_json::{Value, json};
 
 use crate::tell::tell;
+use crate::unseen::{self, Unseen};
 use crate::{pages, refused};
 
 /// Only a page with an address that counts as safe may read the clipboard. No request for it leaves this program.
@@ -48,10 +49,6 @@ enum State {
 
 /// Opens the page for it. Until then, what the app puts there waits.
 pub fn open() {
-    let window = WindowInfo {
-        windowless_rendering_enabled: 1,
-        ..Default::default()
-    };
     if cfg!(target_os = "linux")
         && let Some(profile) = request_context_get_global_context()
     {
@@ -61,16 +58,11 @@ pub fn open() {
         );
         profile.set_content_setting(Some(&ADDRESS.into()), Some(&ADDRESS.into()), kind, answer);
     }
-    // Nobody looks at it.
-    let settings = BrowserSettings {
-        windowless_frame_rate: 1,
-        ..Default::default()
-    };
     let opened = browser_host_create_browser(
-        Some(&window),
+        Some(&unseen::window()),
         Some(&mut Clipboard::new()),
         Some(&ADDRESS.into()),
-        Some(&settings),
+        Some(&unseen::settings()),
         None,
         None,
     );
@@ -153,18 +145,6 @@ wrap_client! {
 
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(Requests::new())
-        }
-    }
-}
-
-wrap_render_handler! {
-    struct Unseen {}
-
-    impl RenderHandler {
-        fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
-            if let Some(rect) = rect {
-                *rect = Rect { x: 0, y: 0, width: 1, height: 1 };
-            }
         }
     }
 }

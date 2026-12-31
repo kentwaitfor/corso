@@ -14,6 +14,7 @@ mod menus;
 mod options;
 mod page;
 mod pages;
+mod partitions;
 mod pictures;
 mod questions;
 mod quiet;
@@ -23,6 +24,7 @@ mod sandbox;
 mod surfaces;
 mod tell;
 mod tools;
+mod unseen;
 
 use std::io;
 use std::process::exit;
@@ -211,6 +213,7 @@ fn main() {
         eprintln!("The app cannot get surfaces: {error}");
         exit(1);
     }
+    partitions::are_in(options.data.clone());
     let data = options.data.to_string_lossy();
     let settings = Settings {
         no_sandbox: 0,
@@ -235,5 +238,6 @@ fn main() {
     run_message_loop();
     pages::forget();
     document::forget();
+    partitions::forget();
     shutdown();
 }

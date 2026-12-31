@@ -10,6 +10,7 @@ use corso_browser_link::{Ask, PageAsk, PageId, PageTell, Place, View};
 
 use crate::clipboard;
 use crate::page::{Kind, Page};
+use crate::partitions;
 use crate::tell::tell_of;
 
 thread_local! {
@@ -26,12 +27,18 @@ pub fn perform(ask: Ask) {
             page,
             address,
             view,
-        } => open(page, view, Kind::Web, &address),
+            partition,
+        } => open(page, view, Kind::Web, |page| match &partition {
+            Some(partition) => partitions::open(partition, page, &address),
+            None => page.open(&address),
+        }),
         Ask::OpenDocument {
             page,
             address,
             view,
-        } => open(page, view, Kind::Document, &address),
+        } => open(page, view, Kind::Document, |page| {
+            page.open_document(&address)
+        }),
         Ask::Clipboard { copied } => clipboard::put(copied),
         Ask::Page { page, ask } => {
             let Some(ask) = clipboard::holds(page, ask) else {
@@ -53,14 +60,14 @@ pub fn perform(ask: Ask) {
     }
 }
 
-fn open(page: PageId, view: View, kind: Kind, address: &str) {
+fn open(page: PageId, view: View, kind: Kind, start: impl FnOnce(&Rc<Page>) -> bool) {
     if LEAVING.get() || PAGES.with_borrow(|pages| pages.contains_key(&page)) {
         eprintln!("Page {} is not opened.", page.0);
         return;
     }
     let opened = Rc::new(Page::new(page, view, kind));
     PAGES.with_borrow_mut(|pages| pages.insert(page, opened.clone()));
-    if !opened.open(address) {
+    if !start(&opened) {
         closed(page);
     }
 }
@@ -133,7 +140,8 @@ pub fn leave_if_empty() {
     if !LEAVING.get() || !PAGES.with_borrow(BTreeMap::is_empty) {
         return;
     }
-    if clipboard::close() {
+    let (clipboard, partitions) = (clipboard::close(), partitions::close());
+    if clipboard || partitions {
         // It comes back here when that is done.
         return;
     }

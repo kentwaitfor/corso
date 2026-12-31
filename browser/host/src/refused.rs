@@ -6,8 +6,9 @@
 use std::os::raw::c_int;
 
 use cef::{
-    BrowserHost, ContentSettingTypes as Setting, ContentSettingValues, ImplBrowserHost,
-    ImplRequestContext, RequestContext,
+    BrowserHost, CefString, ContentSettingTypes as Setting, ContentSettingValues, ImplBrowserHost,
+    ImplPreferenceManager, ImplRequestContext, ImplValue, RequestContext,
+    preference_manager_get_global, value_create,
 };
 use serde_json::json;
 
@@ -82,4 +83,33 @@ pub fn refuse_rest(host: &BrowserHost) {
             eprintln!("Chromium does not refuse {name}.");
         }
     }
+}
+
+/// The setting with the folder of the profile that was used last.
+const LAST_USED: &str = "profile.last_used";
+
+/// As [`refuse_rest`], for the profile in this folder, which has to be open already.
+///
+/// What [`refuse_rest`] says is always about the profile that was used last, whichever page says it. Chromium looks that
+/// up at once, so the one from before can come back right after.
+pub fn refuse_rest_in(host: &BrowserHost, folder: &str) {
+    let Some(settings) = preference_manager_get_global() else {
+        eprintln!("Chromium has no settings for all profiles.");
+        return;
+    };
+    let last_used = |folder: Option<&CefString>| {
+        let mut value = value_create();
+        if let Some(value) = &value {
+            value.set_string(folder);
+        }
+        let mut error = CefString::from("");
+        if settings.set_preference(Some(&LAST_USED.into()), value.as_mut(), Some(&mut error)) != 1 {
+            eprintln!("Chromium does not change the profile that was used last: {error}");
+        }
+    };
+    let before = settings.preference(Some(&LAST_USED.into()));
+    let before = before.map(|value| CefString::from(&value.string()));
+    last_used(Some(&folder.into()));
+    refuse_rest(host);
+    last_used(before.as_ref());
 }

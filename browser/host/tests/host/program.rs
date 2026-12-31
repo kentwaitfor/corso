@@ -12,7 +12,7 @@ use std::thread::{panicking, sleep, spawn};
 use std::time::{Duration, Instant};
 
 use corso_browser_link::{
-    Ask, Buffer, Memory, PageAsk, PageId, PageTell, ScriptId, Tell, View, receive, send,
+    Ask, Buffer, Memory, PageAsk, PageId, PageTell, Partition, ScriptId, Tell, View, receive, send,
 };
 use serde_json::Value;
 
@@ -164,10 +164,16 @@ impl Program {
     }
 
     pub fn open(&mut self, page: PageId, address: &str) {
+        self.open_in(None, page, address);
+    }
+
+    pub fn open_in(&mut self, partition: Option<&str>, page: PageId, address: &str) {
+        let partition = partition.map(|name| Partition::new(name.into()).unwrap());
         self.ask(&Ask::Open {
             page,
             address: address.into(),
             view: VIEW,
+            partition,
         });
     }
 

@@ -119,25 +119,28 @@ impl Page {
         }
     }
 
+    /// Opens it where all pages are that need no other place.
     pub fn open(self: &Rc<Self>, address: &str) -> bool {
-        let mut client = Events::new(self.clone());
-        let (address, mut memory) = match self.kind {
-            Kind::Document => {
-                self.document.replace(address.into());
-                let Some(memory) = document::memory() else {
-                    return false;
-                };
-                ("about:blank", Some(memory))
-            }
-            Kind::Web | Kind::Tools(_) => (address, None),
-        };
+        self.open_in(address, None)
+    }
+
+    /// Shows this document.
+    pub fn open_document(self: &Rc<Self>, address: &str) -> bool {
+        self.document.replace(address.into());
+        match document::memory() {
+            Some(memory) => self.open_in("about:blank", Some(memory)),
+            None => false,
+        }
+    }
+
+    pub fn open_in(self: &Rc<Self>, address: &str, mut place: Option<RequestContext>) -> bool {
         browser_host_create_browser(
             Some(&window_of_pages()),
-            Some(&mut client),
+            Some(&mut Events::new(self.clone())),
             Some(&address.into()),
             Some(&settings_of_pages()),
             None,
-            memory.as_mut(),
+            place.as_mut(),
         ) == 1
     }
 

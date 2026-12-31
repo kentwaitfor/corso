@@ -10,6 +10,7 @@ mod document;
 mod input;
 mod life;
 mod pages;
+mod partitions;
 mod permissions;
 mod picking;
 mod program;
