@@ -41,7 +41,7 @@ impl Pictures {
         let mut buffers = Vec::new();
         for index in 0..COUNT {
             let file = folder().join(format!(
-                "paseo-browser-{}-{}-{set}-{index}",
+                "corso-browser-{}-{}-{set}-{index}",
                 std::process::id(),
                 page.0
             ));

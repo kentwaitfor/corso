@@ -53,9 +53,10 @@ test("the clients have checks of their own", () => {
 test("the program with Chromium has checks of its own, and shares its messages with the clients", () => {
   const browser = ["browser-format", "browser-lint"];
   assert.deepEqual(names(["browser/host/src/main.rs"]), browser);
-  for (const shared of ["link", "surfaces"]) {
+  for (const shared of ["link", "program", "surfaces"]) {
     assert.deepEqual(names([`clients/corso-browser-${shared}/src/lib.rs`]), [...CLIENT, ...browser]);
   }
+  assert.deepEqual(names(["clients/corso-browser-view/src/lib.rs"]), CLIENT);
 });
 
 test("Chromium runs only when it is asked for by name", () => {

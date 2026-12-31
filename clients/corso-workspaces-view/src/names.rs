@@ -5,8 +5,8 @@ use corso_ui::names::Name;
 use corso_workspaces::importing::SessionKey;
 use corso_workspaces::worktree_setup::Number;
 use corso_workspaces::{
-    ExplorerView, GroupId, GroupKey, HostId, LabelColor, LabelName, PaneId, ProjectKey, State,
-    Subject, WorkspaceKey,
+    ExplorerView, GroupId, GroupKey, HostId, LabelColor, LabelName, Launch, PaneId, ProjectKey,
+    State, Subject, WorkspaceKey,
 };
 
 /// Not Paseo's. There, the grouping decides what it is called.
@@ -74,6 +74,9 @@ pub fn script_button(button: &str, script: &str) -> Name {
 pub const TABS: Name = Name::new("workspace-tabs-row");
 pub const SWITCHER: Name = Name::new("workspace-tab-switcher");
 pub const SWITCHER_BUTTON: Name = Name::new("workspace-tab-switcher-trigger");
+/// At its end.
+pub const SWITCHER_NEW_AGENT: Name = Name::new("workspace-tab-switcher-new-agent");
+pub const SWITCHER_NEW_TERMINAL: Name = Name::new("workspace-tab-switcher-new-terminal");
 pub const TABS_SCROLL: Name = Name::new("workspace-tabs-scroll");
 /// How its agent or terminal is. Not in Paseo either.
 pub const TAB_BADGE: Name = Name::new("workspace-tab-badge");
@@ -122,8 +125,10 @@ pub fn subagents_part(at: usize) -> Name {
     Name::of("subagents-track-header-segment", at)
 }
 
-/// Not in Paseo, where it has the name of the other row.
+/// Not in Paseo, where they have the names of those of the other rows.
 pub const EXPLORER_TABS: Name = Name::new("explorer-tabs-row");
+pub const EXPLORER_TABS_SCROLL: Name = Name::new("explorer-tabs-scroll");
+pub const EXPLORER_NEW_TAB: Name = Name::new("explorer-new-tab-button");
 
 pub fn explorer_tab(view: ExplorerView) -> Name {
     Name::of("workspace-tab", view.kind())
@@ -139,6 +144,8 @@ pub fn tab(subject: &Subject) -> Name {
         Subject::Changes(own) => Name::of("workspace-tab", own.name()),
         Subject::Setup(id) => Name::of("workspace-tab", format_args!("setup_{id}")),
         Subject::Commit(sha) => Name::of("workspace-tab", format_args!("commit_diff_{sha}")),
+        Subject::Browser(id) => Name::of("workspace-tab", format_args!("browser_{id}")),
+        Subject::View(view) => explorer_tab(*view),
         Subject::New(number) => Name::of("workspace-tab", format_args!("tab_{number}")),
     }
 }
@@ -154,9 +161,23 @@ pub const NEW_TAB: Name = Name::new("workspace-new-tab-button");
 pub const NEW_TAB_MENU: Name = Name::new("workspace-new-tab-menu");
 pub const NEW_AGENT: Name = Name::new("workspace-new-tab-menu-agent");
 pub const NEW_TERMINAL: Name = Name::new("workspace-new-tab-menu-terminal");
+pub const NEW_BROWSER: Name = Name::new("workspace-new-tab-menu-browser");
 pub const NEW_DIFF: Name = Name::new("workspace-new-tab-menu-diff");
 pub const EDIT_PROFILES: Name = Name::new("workspace-new-tab-menu-edit-terminal-profiles");
 pub const REOPEN_CLOSED: Name = Name::new("workspace-new-tab-menu-reopen-closed");
+
+/// In the menu for new tabs.
+pub fn new_tab(launch: Launch) -> Name {
+    match launch {
+        Launch::Agent => NEW_AGENT,
+        Launch::Terminal => NEW_TERMINAL,
+        Launch::Changes => Name::new("workspace-new-tab-menu-changes"),
+        Launch::Diff => NEW_DIFF,
+        Launch::Files => Name::new("workspace-new-tab-menu-files"),
+        Launch::Browser => Name::new("workspace-new-tab-menu-browser"),
+        Launch::PullRequest => Name::new("workspace-new-tab-menu-pull-request"),
+    }
+}
 
 pub fn terminal_profile(id: &str) -> Name {
     Name::of("workspace-new-tab-menu-terminal-profile", id)
@@ -211,6 +232,11 @@ pub fn close_tab(subject: &Subject) -> Name {
         // Paseo writes what follows in Base64 here too.
         Subject::Setup(id) => Name::of("workspace-setup-close", id),
         Subject::Commit(sha) => Name::of("workspace-commit-diff-close", sha),
+        Subject::Browser(id) => Name::of("workspace-browser-close", id),
+        Subject::View(ExplorerView::Changes) => {
+            Name::of("workspace-working-diff-close", ExplorerView::Changes.kind())
+        }
+        Subject::View(view) => Name::of("workspace", format_args!("{}-close", view.kind())),
         Subject::New(number) => Name::of("workspace-new-tab-close", format_args!("tab_{number}")),
     }
 }
@@ -235,6 +261,8 @@ pub fn tab_menu(subject: &Subject) -> Name {
         Subject::Commit(sha) => {
             Name::of("workspace-tab-context", format_args!("commit_diff_{sha}"))
         }
+        Subject::Browser(id) => Name::of("workspace-tab-context", format_args!("browser_{id}")),
+        Subject::View(view) => Name::of("workspace-tab-context", view.kind()),
         Subject::New(number) => Name::of("workspace-tab-context", format_args!("tab_{number}")),
     }
 }
@@ -242,6 +270,18 @@ pub fn tab_menu(subject: &Subject) -> Name {
 /// One of the items of [`tab_menu`], such as `close-left`.
 pub fn tab_menu_item(subject: &Subject, item: &str) -> Name {
     Name::of(tab_menu(subject).as_str(), item)
+}
+
+/// The menu of a tab in the list of a phone.
+pub fn listed_tab_menu(subject: &Subject) -> Name {
+    let own = tab_menu(subject);
+    let own = own.as_str().trim_start_matches("workspace-tab-context-");
+    Name::of("workspace-tab-menu", own)
+}
+
+/// What opens it.
+pub fn listed_tab_menu_button(subject: &Subject) -> Name {
+    Name::of(listed_tab_menu(subject).as_str(), "trigger")
 }
 
 pub fn row(key: &WorkspaceKey) -> Name {

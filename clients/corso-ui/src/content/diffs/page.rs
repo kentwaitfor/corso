@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use corso_content::diff::{File, Section, Stretch};
+use corso_content::diff::{Change, File, Section, Stretch};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
@@ -18,7 +18,7 @@ use super::notes;
 use super::paint::{Look, Painter};
 use crate::control::{Control, Ring};
 use crate::menu::on_long_press;
-use crate::names::{Named, diff_header};
+use crate::names::{Name, Named, diff_header};
 use crate::scrollbar::track;
 use crate::theme::ActiveTheme;
 
@@ -56,6 +56,13 @@ impl Page {
         let header = header
             .aria_expanded(!section.is_collapsed)
             .aria_selected(is_selected);
+        let source = diffs.source.as_ref();
+        let held = source.filter(|_| section.file.change != Change::Deleted);
+        let header = header.children(held.map(|source| {
+            let whole = (Name::of(name.as_str(), "drag"), div().size_full());
+            // In Paseo the page has painted the header, so nothing follows the mouse.
+            source.drag(whole, &path, |_, _| gpui::Empty.into_any_element())
+        }));
         let diffs = self.diffs.clone();
         Control::new(name, header, Ring::Missing)
             .on_click(Box::new(move |_, _, cx| {

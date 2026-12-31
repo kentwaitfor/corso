@@ -3,7 +3,7 @@
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::theme::Theme;
-use corso_workspaces::{ProjectKey, State};
+use corso_workspaces::{Dock, ProjectKey, State};
 use gpui::prelude::*;
 use gpui::{Div, Pixels, SharedString, div, px};
 
@@ -24,7 +24,7 @@ impl Picture {
     /// `row` is the name of the group of the row, if the row changes its color under a mouse.
     pub fn draw(&self, row: Option<SharedString>, is_selected: bool, theme: &Theme) -> Div {
         let row = row.unwrap_or_else(|| "nothing".into());
-        let backdrop = Backdrop::of_tab(row, is_selected, false);
+        let backdrop = Backdrop::of_tab(row, Dock::Main, is_selected, false);
         let badge = |state| mark::small_badge(state, &backdrop, theme);
         let picture = match &self.project {
             Some((key, name)) => mark::tile(key, name, SIZE)

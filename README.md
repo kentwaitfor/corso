@@ -43,8 +43,11 @@ Early. There is nothing to install or use yet. So far the repository holds:
 | `clients/corso-app` | The app for Mac, Linux, iOS and the browser |
 | `clients/corso-terminal` | What a terminal of the clients does: keys, mouse reports, its size, following the daemon, and what to draw where |
 | `clients/corso-terminal-view` | Draws a terminal with GPUI |
+| `clients/corso-browser` | Which web pages are open, their addresses, and what the browser pane does with them, without any interface |
+| `clients/corso-browser-view` | The browser pane, drawn |
+| `clients/corso-browser-program` | Starts the program that runs Chromium, and talks to it |
 | `clients/corso-browser-link` | What the app and the program that runs Chromium say to each other |
-| `browser` | [The program that runs Chromium](browser/README.md) for the browser pane on Mac and Linux. The app does not use it yet |
+| `browser` | [The program that runs Chromium](browser/README.md) for the browser pane on Mac and Linux. So far only the Linux app uses it |
 | `tools/protocol-gen` | Generates those types from Paseo's published package, and compares the two |
 | `parity` | Recorded sessions of the original Paseo 0.22.4 daemon, and the tool that compares another daemon with them |
 | `docs` | The [plan](docs/port-plan.md), [test design](docs/test-design.md), [scope](docs/scope/README.md), [process contract](docs/process-contract.md), [trial findings](docs/findings.md), [map of Paseo's code](docs/upstream/README.md), [names](docs/names.md) and [checks](docs/checks.md) |

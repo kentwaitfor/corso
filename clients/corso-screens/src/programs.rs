@@ -8,6 +8,7 @@ use corso_client::files::ReadFile;
 use corso_editors::{Offer, Preference, Request, editor, file_manager};
 use corso_editors_view::{FAILED, OpenButton, OpenEvent, Opens, Shown};
 use corso_references::Place;
+use corso_ui::file_drag::Origin;
 use corso_ui::leaving;
 use corso_ui::storage::storage;
 use corso_ui::toast::{self, Toast};
@@ -15,6 +16,7 @@ use corso_workspaces_view::NearFiles;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, SharedString, Subscription, Task};
 
+use crate::attached_file::origin;
 use crate::download::download;
 use crate::screens::Screens;
 
@@ -39,6 +41,10 @@ pub(crate) struct Near {
     pub(crate) file_manager: Option<SharedString>,
     /// A file can open in a pane at the side.
     pub(crate) has_panes: bool,
+    /// A file can go to a chat.
+    pub(crate) has_chat: bool,
+    /// From where files can be dragged into a chat. On a phone they can't.
+    pub(crate) origin: Option<Origin>,
 }
 
 #[derive(Default)]
@@ -165,6 +171,12 @@ impl Screens {
             editor: editor(&offers, self.wanted_program(cx).as_deref()).map(label),
             file_manager: file_manager(&offers).map(label),
             has_panes: self.has_panes(),
+            has_chat: self.has_near_chat(),
+            origin: self
+                .selected
+                .as_ref()
+                .filter(|_| !cfg!(target_os = "ios"))
+                .map(origin),
         }
     }
 

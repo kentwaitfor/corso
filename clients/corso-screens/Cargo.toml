@@ -14,6 +14,8 @@ corso-attachments = { path = "../corso-attachments" }
 corso-attachments-view = { path = "../corso-attachments-view" }
 corso-chat = { path = "../corso-chat" }
 corso-chat-view = { path = "../corso-chat-view" }
+corso-browser = { path = "../corso-browser" }
+corso-browser-view = { path = "../corso-browser-view" }
 corso-changes = { path = "../corso-changes" }
 corso-changes-view = { path = "../corso-changes-view" }
 corso-client = { path = "../corso-client" }
@@ -51,4 +53,6 @@ web-time = "1.1"
 
 [dev-dependencies]
 serde = "1"
+corso-browser-link = { path = "../corso-browser-link" }
+async-channel = "2"
 corso-ui = { path = "../corso-ui", features = ["driver"] }
