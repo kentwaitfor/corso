@@ -4,7 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
-use super::frames::Reason;
+use corso_tunnel_frames::Reason;
 
 /// Where Alibaba's cloud tells secrets.
 const ALIBABA: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);

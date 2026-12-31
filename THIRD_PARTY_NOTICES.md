@@ -180,7 +180,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `crates/corso-code-hosts/src/gitlab.rs` and its folder, `crates/corso-core/src/pull_requests/gitlab.rs`, `crates/corso-core/src/pull_requests/pipelines.rs` | Written in Rust after the way Paseo's daemon asks GitLab about merge requests, with its texts |
 | `crates/corso-code-hosts/src/gitea.rs` and its folder, `crates/corso-core/src/pull_requests/gitea.rs` | Written in Rust after the way Paseo's daemon asks Gitea about pull requests, with its texts |
 | `crates/corso-core/src/tickets.rs`, `crates/corso-code-hosts/src/github/tickets.rs` | Written in Rust after the way Paseo's daemon searches issues and pull requests |
-| `crates/corso-tunnels/src`, `crates/corso-server/src/network_tunnels.rs` | Written in Rust after the tunnels of Paseo's daemon and its two plugins for Cloudflare and Tailscale, with their texts |
+| `crates/corso-tunnels/src`, `crates/corso-tunnel-frames/src`, `crates/corso-server/src/network_tunnels.rs` | Written in Rust after the tunnels of Paseo's daemon and its two plugins for Cloudflare and Tailscale, with their texts |
 | `crates/corso-plugins/src`, `crates/corso-git/src/sources.rs`, `crates/corso-plugins/plugin-host/host.mjs`, `crates/corso-server/src/plugin_door.rs` | Written after the way Paseo's daemon starts plugins and talks to them. The packages have Paseo's own code for plugins, unchanged |
 | `docs/process-contract.md` | A description of the behavior of Paseo's daemon |
 | `crates/corso-git/src/removing.rs`, `crates/corso-git/src/making/again.rs`, `crates/corso-server/src/clearing.rs`, `crates/corso-server/src/worktree_archives.rs` | Written in Rust after the way Paseo deletes worktrees and makes them again, with its texts |

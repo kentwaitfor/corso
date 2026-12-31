@@ -1,0 +1,10 @@
+[package]
+name = "corso-tunnel-frames"
+version.workspace = true
+description = "What a client and a daemon say to each other in the network tunnel. It has no network code."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror = "2.0.24"

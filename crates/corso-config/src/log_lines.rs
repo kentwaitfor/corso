@@ -16,7 +16,7 @@ use crate::LogFormat;
 pub const FATAL: &str = "fatal";
 
 /// The crates that the daemon is made of. Their modules have the names that they had when it was one crate.
-const PARTS: [&str; 20] = [
+const PARTS: [&str; 21] = [
     "corso_acp",
     "corso_agents",
     "corso_browser_tools",
@@ -35,6 +35,7 @@ const PARTS: [&str; 20] = [
     "corso_storage",
     "corso_system",
     "corso_terminal_host",
+    "corso_tunnel_frames",
     "corso_tunnels",
     "corso_workspaces",
 ];
