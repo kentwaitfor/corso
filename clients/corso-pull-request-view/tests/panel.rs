@@ -251,6 +251,27 @@ fn it_says_what_the_pull_request_is_and_leads_to_it() {
     }
 }
 
+/// `pr-pane.spec.ts`: renders the label of an open, merged, closed and draft pull request.
+#[test]
+fn it_says_what_became_of_the_pull_request() {
+    let states = [
+        (json!({}), "Open"),
+        (json!({"isDraft": true}), "Draft"),
+        (json!({"state": "merged", "isMerged": true}), "Merged"),
+        (json!({"state": "closed"}), "Closed"),
+        (json!({"state": "closed", "isDraft": true}), "Closed"),
+    ];
+    let mut person = Person::sees(open_request());
+    for (more, label) in states {
+        let mut status = status();
+        let more = more.as_object().expect("fields").clone();
+        status.as_object_mut().expect("fields").extend(more);
+        person.told(told(request("github", status, messages())));
+        assert_eq!(person.label(&names::STATE), label);
+        assert_eq!(person.label(&names::TITLE), "Keep the place #128");
+    }
+}
+
 #[test]
 fn it_reads_everything_again_once_at_a_time() {
     let mut person = Person::sees(open_request());

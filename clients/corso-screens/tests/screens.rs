@@ -88,6 +88,8 @@ mod browsing;
 mod center;
 #[path = "screens/center_entries.rs"]
 mod center_entries;
+#[path = "screens/changes_open.rs"]
+mod changes_open;
 #[path = "screens/changing.rs"]
 mod changing;
 #[path = "screens/chats_open.rs"]
