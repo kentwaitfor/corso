@@ -6,6 +6,11 @@ mod finding_tests;
 mod folder;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod local;
+#[cfg(all(test, unix))]
+mod local_tests;
+mod refused;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod refused_tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod relay_tests;
 pub(crate) mod report;
@@ -42,8 +47,8 @@ use corso_client::upload::File;
 use corso_composer::profiles::roster::Change;
 use corso_hosts::way_finder::{Probe, WayFinder};
 use corso_hosts::{
-    Connection, Direct, Endpoint, Offer, Password, Reached, Refusal, Registry, Relayed, ServerId,
-    Target, best_reason, describe_failure,
+    Connection, Direct, Endpoint, Offer, Password, Reached, Refusal, Refusals, Registry, Relayed,
+    ServerId, Target, best_reason, describe_failure,
 };
 use corso_hosts_view::{AddHost, Connecting, Trust, Trusted, names::TRUST};
 use corso_network::{
@@ -68,7 +73,7 @@ use corso_settings_view::{
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
 use corso_ui::download::Progress;
-use corso_ui::shell::{Asked, ProjectSettingsWanted, Shell};
+use corso_ui::shell::{Asked, ProjectSettingsWanted, RefusalWanted, Shell};
 use corso_ui::storage::Storage;
 use corso_workspaces::{
     AgentId, ByHost, Folder as FolderId, HostId, OnHost, TerminalId, adding, importing,
@@ -179,6 +184,8 @@ pub(crate) struct Connected {
     kind: RefCell<Option<String>>,
     /// Whether it was reached since the app started.
     was_reached: Cell<bool>,
+    /// The user wants to try again, and the daemon has not refused the app since.
+    tried_again: Cell<bool>,
     /// How it is reached now.
     connection: RefCell<Connection>,
     pub(crate) client: Client,
@@ -310,6 +317,7 @@ impl std::ops::Deref for Shared {
 
 impl Daemon for Shared {
     fn reach_again(&self) {
+        self.tried_again.set(true);
         self.client.came_to_front();
     }
 
@@ -1144,6 +1152,7 @@ fn follow_host(
         known: RefCell::new(known),
         kind: RefCell::default(),
         was_reached: Cell::default(),
+        tried_again: Cell::default(),
         connection: RefCell::new(link.connection.clone()),
         client: client.clone(),
         directory: client.directory(),
@@ -1274,11 +1283,22 @@ impl By {
     }
 }
 
+/// How long the logo stays for a daemon that is there but does not tell its projects. As in Paseo.
+const SETUP_WAIT: Duration = Duration::from_secs(3);
+
+/// The logo stays until it is known if the setup opens, but not for ever.
+#[derive(Default)]
+struct SetupWait {
+    ends: Option<Task<()>>,
+    is_over: bool,
+}
+
 /// Reaches the daemons that the app knows, and tells the screens about all of them.
 pub(crate) struct Daemons {
     shell: WeakEntity<Shell>,
     settings: Entity<SettingsScreen>,
     guide: Entity<Guide>,
+    setup_wait: SetupWait,
     /// The link to the daemon that the setup is for.
     set_up: Option<LinkId>,
     storage: Rc<dyn Storage>,
@@ -1291,6 +1311,10 @@ pub(crate) struct Daemons {
     started: Instant,
     next: LinkId,
     shown: Option<Shown>,
+    /// The hosts that refuse the app.
+    refusals: Refusals<Rejection>,
+    /// The sheet about one of them.
+    refused: Option<refused::Sheet>,
     /// The host whose settings the user asked for, in place of that of the open workspace.
     settings_of: Option<HostId>,
     /// Whose projects and own settings the settings show, and what follows them.
@@ -1331,6 +1355,25 @@ pub(crate) fn connect(
                 daemons.show_project(&shell, wanted, window, cx);
             });
         })
+        .detach();
+    let refused = daemons.clone();
+    window
+        .subscribe(shell, cx, move |_, wanted: &RefusalWanted, window, cx| {
+            refused.update(cx, |daemons, cx| daemons.want_refusal(wanted, window, cx));
+        })
+        .detach();
+    // The settings must not keep it either.
+    let looking = daemons.downgrade();
+    // The settings came or went, or show another host.
+    let look = move |window: &mut Window, cx: &mut App| {
+        let _ = looking.update(cx, |daemons, cx| daemons.show_refusal(window, cx));
+    };
+    let looked = look.clone();
+    window
+        .observe(shell, cx, move |_, window, cx| look(window, cx))
+        .detach();
+    window
+        .observe(&settings, cx, move |_, window, cx| looked(window, cx))
         .detach();
     let own = daemons.clone();
     // The shell keeps them.
@@ -1411,6 +1454,7 @@ impl Daemons {
             shell: shell.downgrade(),
             settings,
             guide,
+            setup_wait: SetupWait::default(),
             set_up: None,
             shelf: kept.shelf.clone(),
             hosts: kept.hosts.clone(),
@@ -1419,6 +1463,8 @@ impl Daemons {
             started: cx.background_executor().now(),
             next: LinkId(0),
             shown: None,
+            refusals: Refusals::default(),
+            refused: None,
             settings_of: None,
             pages: None,
             wanted: None,
@@ -1468,11 +1514,26 @@ impl Daemons {
     /// Leaves the logo for the page for a new workspace, as soon as there is a host to make one on.
     /// As in Paseo, none of them has to be there for that, but the app's own daemon has its time to
     /// start.
-    fn start(&self, cx: &mut Context<Self>) {
-        let has_hosts = !self.hosts.read(cx).all().is_empty();
-        if has_hosts && !self.waits_for_local(cx) && !self.waits_for_setup(cx) {
-            let _ = self.shell.update(cx, |shell, cx| shell.start(cx));
+    fn start(&mut self, cx: &mut Context<Self>) {
+        if self.hosts.read(cx).all().is_empty() || self.waits_for_local(cx) {
+            self.setup_wait.ends = None;
+            return;
         }
+        if self.waits_for_setup(cx) {
+            // It goes on while other hosts come and go.
+            self.setup_wait.ends.get_or_insert_with(|| {
+                cx.spawn(async move |daemons, cx| {
+                    cx.background_executor().timer(SETUP_WAIT).await;
+                    let _ = daemons.update(cx, |daemons, cx| {
+                        daemons.setup_wait.is_over = true;
+                        daemons.start(cx);
+                    });
+                })
+            });
+            return;
+        }
+        self.setup_wait.ends = None;
+        let _ = self.shell.update(cx, |shell, cx| shell.start(cx));
     }
 
     /// Whether the logo, or why there is no daemon, has to stay until the app's own one is there.
@@ -1560,6 +1621,7 @@ impl Daemons {
             "Daemon {}: {state:?}",
             version.unwrap_or_default()
         ));
+        self.hear_refusal(id, state, cx);
         match state {
             State::Connected => {
                 if let Some(link) = self.links.get_mut(&id) {
@@ -1580,6 +1642,7 @@ impl Daemons {
         }
         self.tell_finder(id, window, cx);
         self.tell_settings(cx);
+        self.show_refusal(window, cx);
     }
 
     /// The hosts that the app keeps, in its order.
@@ -1622,15 +1685,19 @@ impl Daemons {
 
     /// Makes that the screens know just the hosts that the app keeps, each one over one link.
     fn follow_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forget_refusals(cx);
         let registry = self.hosts.read(cx);
         if let Some(shelf) = &self.shelf {
             shelf.set_hosts(registry.ids());
         }
         self.links.retain(|_, link| {
-            let is_there = registry.at(&link.connection).is_some();
-            let stays = is_there || !link.is_known;
-            link.is_known = is_there;
-            stays
+            let host = registry.at(&link.connection);
+            let stays = host.is_some() || !link.is_known;
+            link.is_known = host.is_some();
+            // A link says who it is when it begins, so another password needs another one.
+            let is_old = host.is_some_and(|host| host.password() != link.password.as_ref())
+                && link.client.status().state != State::Connected;
+            stays && !is_old
         });
         let hosts = registry.all().to_vec();
         if hosts.is_empty() {
@@ -1694,7 +1761,7 @@ impl Daemons {
 
     fn open_screens(shell: &Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> Shown {
         let screens = open_screens(shell, window, cx);
-        let look = cx.observe(&screens, |daemons, screens, cx| {
+        let look = cx.observe_in(&screens, window, |daemons, screens, window, cx| {
             let host = screens.read(cx).open_host();
             if let Some(shown) = &mut daemons.shown
                 && shown.host != host
@@ -1702,6 +1769,7 @@ impl Daemons {
                 shown.host = host;
                 daemons.tell_settings(cx);
             }
+            daemons.show_refusal(window, cx);
         });
         Shown {
             screens,
@@ -2047,7 +2115,9 @@ impl Daemons {
             })
         };
         let links = self.links_to(host.server_id(), cx);
-        self.guide.read(cx).is_deciding(cx) && !links.iter().all(is_away)
+        !self.setup_wait.is_over
+            && self.guide.read(cx).is_deciding(cx)
+            && !links.iter().all(is_away)
     }
 
     /// Opens the form for a direct connection.

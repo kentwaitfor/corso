@@ -10,7 +10,7 @@ use gpui::prelude::*;
 use gpui::{Animation, AnimationExt, App, Pixels, Role, SharedString, div, px, relative};
 
 use crate::names;
-use crate::sizes::{END, GAP, Item, LINE, PADDING, Sizes, TITLE_LINE};
+use crate::sizes::{END, Item, PADDING, Sizes};
 
 /// Something to do, that looks like the row of a workspace.
 pub(crate) struct Offer {
@@ -54,8 +54,8 @@ pub(crate) fn offer(offer: Offer, press: Press, sizes: Sizes, cx: &App) -> Contr
         .aria_label(offer.title)
         .flex_none()
         .min_h(sizes.height(Item::Row))
-        .mb(GAP)
-        .py(PADDING)
+        .mb(sizes.gap())
+        .py(sizes.padding())
         .pl(PADDING)
         .pr(END)
         .flex()
@@ -68,7 +68,7 @@ pub(crate) fn offer(offer: Offer, press: Press, sizes: Sizes, cx: &App) -> Contr
         .child(
             div()
                 .w(sizes.icon())
-                .h(TITLE_LINE)
+                .h(sizes.title_line())
                 .flex_none()
                 .flex()
                 .items_center()
@@ -88,7 +88,7 @@ pub(crate) fn offer(offer: Offer, press: Press, sizes: Sizes, cx: &App) -> Contr
                 .child(
                     div()
                         .text_size(theme.font_sizes.base)
-                        .line_height(TITLE_LINE)
+                        .line_height(sizes.title_line())
                         .text_color(foreground)
                         .opacity(0.76)
                         .group_hover(group, |title| title.opacity(1.))
@@ -98,7 +98,7 @@ pub(crate) fn offer(offer: Offer, press: Press, sizes: Sizes, cx: &App) -> Contr
                     div()
                         .truncate()
                         .text_size(theme.font_sizes.sm)
-                        .line_height(LINE)
+                        .line_height(sizes.line())
                         .text_color(theme.colors.foreground_muted)
                         .child(offer.about),
                 ),
@@ -135,10 +135,14 @@ pub(crate) fn loading(cx: &App) -> impl IntoElement {
     let sections = [1., 0.7, 0.4].map(|opacity| {
         let rows = div().flex().flex_col().gap_1();
         let rows = rows.children((0..3).map(|_| row()));
-        div().mb_2().opacity(opacity).child(header()).child(rows)
+        // Without a column, the margins of neighbors would become one.
+        let section = div().flex().flex_col().mb_2().opacity(opacity);
+        section.child(header()).child(rows)
     });
     div()
         .named(names::LOADING)
+        .flex()
+        .flex_col()
         .flex_none()
         .pt_2()
         .pb_4()
