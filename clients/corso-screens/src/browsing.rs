@@ -1,6 +1,6 @@
 //! Web pages in tabs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use corso_attachments::{Area, Element, MadeBy, cut, written_out};
 use corso_browser::{Address, BrowserId, HostName, Mark, Marks, Selection};
@@ -19,6 +19,7 @@ use gpui::{
 use jiff::Timestamp;
 use uuid::Uuid;
 
+use crate::browsing_agents::Lender;
 use crate::screens::Screens;
 
 /// All windows show the same pages.
@@ -97,6 +98,11 @@ pub(crate) struct Browsing {
     pub(crate) tabs: Entity<BrowserTabs>,
     /// Of the tabs that the user has seen.
     panes: BTreeMap<String, (Entity<BrowserPane>, Subscription)>,
+    /// The tabs whose page this window has shown, or opened for an agent. As in Paseo, agents that use this window reach
+    /// no others.
+    pub(crate) attached: BTreeSet<String>,
+    /// How daemons know this window as a place for the pages of their agents.
+    pub(crate) lender: Lender,
     /// The pictures that show, as they arrived.
     icons: BTreeMap<String, String>,
     is_covered: bool,
@@ -117,6 +123,8 @@ impl Browsing {
             _hearing: cx.subscribe_in(&tabs, window, Screens::hear_browsers),
             tabs,
             panes: BTreeMap::new(),
+            attached: BTreeSet::new(),
+            lender: Lender::new(cx),
             icons: BTreeMap::new(),
             is_covered: false,
         }
@@ -153,6 +161,7 @@ impl Browsing {
     /// The page goes with its tab.
     pub(crate) fn close(&mut self, id: &str, cx: &mut App) {
         self.panes.remove(id);
+        self.attached.remove(id);
         self.tabs
             .update(cx, |tabs, cx| tabs.close(&BrowserId(id.into()), cx));
     }
@@ -234,6 +243,7 @@ impl Screens {
                 let own = BrowserId(id.clone());
                 (self.browsing.tabs).update(cx, |tabs, cx| tabs.settle(&own, host, cx));
             }
+            self.browsing.attached.insert(id.clone());
             if !self.browsing.panes.contains_key(&id) {
                 let (tabs, own) = (self.browsing.tabs.clone(), BrowserId(id.clone()));
                 let pane = cx.new(|cx| BrowserPane::new(tabs, own, window, cx));

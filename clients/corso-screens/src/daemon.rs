@@ -53,6 +53,7 @@ use crate::removing::RemovesProjects;
 use crate::workspace_archives::ArchivesWorkspaces;
 
 use crate::background_work::BackgroundWork;
+use crate::browsing_agents::LetsAgentsBrowse;
 use crate::center::SearchesArchive;
 use crate::setups::{PreparesWorktrees, SetupAbilities};
 use crate::through::LeadsPages;
@@ -116,6 +117,7 @@ pub trait Daemon:
     + KnowsArchived
     + LabelsWorkspaces
     + LeadsPages
+    + LetsAgentsBrowse
     + PreparesWorktrees
     + RemovesProjects
     + SearchesArchive

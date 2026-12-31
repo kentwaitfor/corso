@@ -30,7 +30,7 @@ impl LeadsPages for Asked {
 }
 
 impl App {
-    fn leads(&mut self, is_near: bool, is_connected: bool) {
+    pub fn leads(&mut self, is_near: bool, is_connected: bool) {
         self.asked.page_lead.set(PageLead {
             is_near,
             is_open: true,

@@ -1,6 +1,7 @@
 //! Web pages in tabs, with a stand-in for the program that has them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::io;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -27,6 +28,7 @@ use super::{App, Memory, PHONE, WIDE, agent, agent_tab, host, row};
 pub struct Program {
     asked: Rc<RefCell<Vec<Ask>>>,
     tells: Rc<RefCell<Option<Sender<Told>>>>,
+    pub is_missing: Rc<Cell<bool>>,
 }
 
 impl Engine for Program {
@@ -39,10 +41,18 @@ impl Program {
     fn start(&self) -> Start {
         let own = self.clone();
         Box::new(move || {
+            if own.is_missing.get() {
+                return Err(io::ErrorKind::NotFound.into());
+            }
             let (sender, told) = unbounded();
             own.tells.replace(Some(sender));
             Ok((Box::new(own.clone()), told))
         })
+    }
+
+    /// All that was asked since the last time.
+    pub fn take(&self) -> Vec<Ask> {
+        self.asked.take()
     }
 
     /// The addresses of the pages that opened since the last time.
@@ -104,7 +114,7 @@ impl App {
     }
 
     /// The tabs with web pages, from left to right. As in the original, each says its address.
-    fn web_tabs(&mut self) -> Vec<(Subject, String)> {
+    pub fn web_tabs(&mut self) -> Vec<(Subject, String)> {
         let kept = self.driver.update(|_, cx| storage(cx).read(Layouts::NAME));
         let key = WorkspaceKey {
             host: host(),
