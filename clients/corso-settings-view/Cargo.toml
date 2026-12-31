@@ -14,6 +14,7 @@ corso-client = { path = "../corso-client" }
 corso-composer = { path = "../corso-composer" }
 corso-composer-view = { path = "../corso-composer-view" }
 corso-hosts = { path = "../corso-hosts" }
+corso-notifications = { path = "../corso-notifications" }
 corso-profiles-view = { path = "../corso-profiles-view" }
 corso-settings = { path = "../corso-settings" }
 corso-shortcuts = { path = "../corso-shortcuts" }

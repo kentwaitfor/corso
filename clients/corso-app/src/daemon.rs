@@ -8,6 +8,7 @@ mod folder;
 mod local;
 #[cfg(all(test, unix))]
 mod local_tests;
+mod notices;
 mod refused;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod refused_tests;
@@ -67,8 +68,8 @@ use corso_screens::{
     History, OpenFile, Page, Prompts, Screens, Setup, Switched, Told, Tree, Waited, Web, Withdrawn,
 };
 use corso_settings_view::{
-    Host, HostChange, Known, Problem, ProjectStore, Projects, Reach, SettingsScreen, SetupAgain,
-    Speed, Updates, Way,
+    Choices, Host, HostChange, Known, Notices, Problem, ProjectStore, Projects, Reach,
+    SettingsScreen, SetupAgain, Speed, Updates, Way,
 };
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
@@ -96,7 +97,7 @@ use crate::project_config::{Overheard, Remote, projects};
 use crate::say;
 use crate::setup::Guide;
 use crate::workspaces::describe;
-use crate::{Kept, background_work};
+use crate::{Kept, Windows, background_work};
 use folder::{ShownCheckout, ShownTree};
 
 /// A page connects to the daemon that it came from.
@@ -1317,6 +1318,10 @@ pub(crate) struct Daemons {
     refused: Option<refused::Sheet>,
     /// The host whose settings the user asked for, in place of that of the open workspace.
     settings_of: Option<HostId>,
+    choices: Entity<Choices>,
+    notices: Option<Entity<Notices>>,
+    noticed: notices::Noticed,
+    windows: Windows,
     /// Whose projects and own settings the settings show, and what follows them.
     pages: Option<(LinkId, [Task<()>; 4])>,
     /// The page of this host opens in the settings as soon as it is connected.
@@ -1466,6 +1471,10 @@ impl Daemons {
             refusals: Refusals::default(),
             refused: None,
             settings_of: None,
+            choices: kept.choices.clone(),
+            notices: kept.notices.clone(),
+            noticed: notices::Noticed::default(),
+            windows: kept.windows.clone(),
             pages: None,
             wanted: None,
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -1576,6 +1585,11 @@ impl Daemons {
                     News::Unreadable(what) => {
                         say("The daemon sent something that can't be read.");
                         crate::say_aside(&what);
+                    }
+                    News::Message(message) if notices::may_tell(&message) => {
+                        let _ = daemons.update_in(cx, |daemons, window, cx| {
+                            daemons.tell(id, &message, window, cx);
+                        });
                     }
                     News::Message(_) | News::Bytes(_) => {}
                 }
@@ -1704,6 +1718,7 @@ impl Daemons {
             if self.shown.take().is_some() {
                 let _ = self.shell.update(cx, |shell, cx| shell.forget(cx));
             }
+            self.follow_waiting(cx);
             self.tell_settings(cx);
             return;
         }
@@ -1742,6 +1757,8 @@ impl Daemons {
             .update(cx, |screens, cx| screens.forget_gone_hosts(cx));
         self.shown = Some(shown);
         self.describe_hosts(window, cx);
+        self.follow_waiting(cx);
+        self.open_clicked(window, cx);
         self.tell_settings(cx);
     }
 
