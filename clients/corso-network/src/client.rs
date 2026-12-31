@@ -428,6 +428,11 @@ impl Client {
         }
     }
 
+    /// What is known of the settings of the daemon, without asking for them.
+    pub fn known_daemon_config(&self) -> daemon_config::Shown {
+        self.config.borrow().clone()
+    }
+
     /// Changes the settings of the daemon, once the changes before this one are written. `change`
     /// gets the newest settings, and says nothing if there is nothing to do any more. False if
     /// nothing was written, also because the settings are not known yet.
@@ -1133,12 +1138,14 @@ impl<N: Network> Driver<N> {
                 .into_iter()
                 .flatten()
                 .min();
+            let wait = wake.map(|at| at.saturating_sub(self.started.elapsed()));
+            // The clock is on time even if there is always one more order. A browser's timer needs a turn of the
+            // page also for no time at all, so it is not asked.
+            let is_due = wait.is_some_and(|wait| wait.is_zero());
             let sleep = async {
-                match wake {
-                    Some(at) => {
-                        let wait = at.saturating_sub(self.started.elapsed());
-                        self.network.sleep(wait).await;
-                    }
+                match wait {
+                    Some(_) if is_due => {}
+                    Some(wait) => self.network.sleep(wait).await,
                     None => std::future::pending().await,
                 }
             };
@@ -1159,7 +1166,7 @@ impl<N: Network> Driver<N> {
             tokio::select! {
                 // The clock last, so that a daemon that did answer is heard before it is given up.
                 biased;
-                order = self.orders.recv() => match order {
+                order = self.orders.recv(), if !is_due => match order {
                     Some(order) => self.obey(order),
                     None => self.connection.close(),
                 },
@@ -1690,5 +1697,69 @@ fn slot(message: &SessionOutboundMessage) -> Option<i64> {
             SubscribeTerminalResponsePayload::Option_(_) => None,
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use corso_client::hello::{ClientId, Password};
+    use corso_protocol::WSClientType;
+
+    use super::*;
+
+    /// Nobody is there, and its timers need some turns after their time, like those of a page.
+    struct Page(Arc<AtomicUsize>);
+
+    struct NoSocket;
+
+    impl Network for Page {
+        type Socket = NoSocket;
+
+        fn open(&self, _: &Address, _: Option<&Password>, reports: Reports) -> NoSocket {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            reports.send(Report::Closed {
+                code: Some(1006),
+                reason: String::new(),
+            });
+            NoSocket
+        }
+
+        async fn sleep(&self, time: Duration) {
+            tokio::time::sleep(time).await;
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        }
+    }
+
+    impl Socket for NoSocket {
+        fn send(&mut self, _: corso_client::frames::Frame) {}
+
+        fn waiting(&self) -> usize {
+            0
+        }
+
+        fn close(self, _: u16, _: &str) {}
+    }
+
+    #[tokio::test]
+    async fn orders_do_not_hold_up_the_next_try() {
+        let introduction = Introduction::new(ClientId::new("test").unwrap(), WSClientType::Cli);
+        let address = "ws://127.0.0.1:1/ws".parse().unwrap();
+        let mut settings = Settings::new(address, introduction, || "q".into());
+        settings.retry.first = Duration::from_millis(1);
+        let tries = Arc::new(AtomicUsize::new(0));
+        let (client, driver) = Driver::new(settings, Page(tries.clone()), None);
+        tokio::spawn(driver.run());
+        client.came_to_front();
+        let ends = Instant::now() + Duration::from_secs(10);
+        while tries.load(Ordering::Relaxed) < 3 {
+            assert!(Instant::now() < ends, "it does not try again");
+            // There is one more at each turn.
+            client.set_reconnects(true);
+            tokio::task::yield_now().await;
+        }
     }
 }

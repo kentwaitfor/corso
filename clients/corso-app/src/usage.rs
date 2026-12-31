@@ -104,7 +104,8 @@ fn known(own: &Connected) -> KnownHost {
     let server = own.client.status().server;
     let can = |feature: &str| server.as_ref().is_some_and(|server| server.can(feature));
     let is_first = matches!(told.reach, Reach::Connecting);
-    let config = own.client.daemon_config().shown().config;
+    // This runs whenever they change. To ask here would change them again if that fails.
+    let config = own.client.known_daemon_config().config;
     KnownHost {
         host: Host {
             id: own.host.0.clone(),
@@ -344,9 +345,94 @@ pub(crate) fn follow(
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
+    use corso_client::directory::Progress;
+    use corso_hosts::{Connection, Direct, Endpoint, Reached, ServerId};
     use corso_ui::storage::Memory;
+    use futures_util::{FutureExt, SinkExt, StreamExt};
+    use gpui::TestAppContext;
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
 
     use super::*;
+    use crate::tests::{open, start};
+
+    /// A made-up daemon that lets the app in once, and is gone when it is asked for its settings.
+    async fn come_and_go(listener: TcpListener) {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = accept_async(stream).await.unwrap();
+        socket.next().await.unwrap().unwrap();
+        let say = |kind: &str, payload: Value| {
+            let message = json!({ "type": kind, "payload": payload });
+            json!({ "type": "session", "message": message }).to_string()
+        };
+        let info = json!({ "status": "server_info", "serverId": "one", "features": {} });
+        socket.send(say("status", info).into()).await.unwrap();
+        while let Some(Ok(said)) = socket.next().await {
+            let said: Value = serde_json::from_slice(&said.into_data()).unwrap_or_default();
+            let asked = &said["message"];
+            if asked["type"] == "get_daemon_config_request" {
+                return;
+            }
+            if asked["type"] == "session.events.set_subscription.request" {
+                let id = &asked["requestId"];
+                let agreed = json!({ "requestId": id, "subscriptionId": id });
+                let kind = "session.events.set_subscription.response";
+                socket.send(say(kind, agreed).into()).await.unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_lost_daemon_is_not_asked_for_its_settings_all_the_time() {
+        let network = tokio::runtime::Runtime::new().unwrap();
+        let _guard = network.enter();
+        let listener = network.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        network.spawn(come_and_go(listener));
+
+        let mut app = TestAppContext::single();
+        app.executor().allow_parking();
+        let kept = start(&mut app);
+        let (_, daemons) = open(&kept, &mut app);
+        kept.hosts.update(&mut app, |hosts, cx| {
+            let found = Reached {
+                server_id: ServerId::new("one").unwrap(),
+                label: None,
+                connection: Connection::Tcp(Direct {
+                    endpoint: Endpoint::read(&format!("127.0.0.1:{port}")).unwrap(),
+                    use_tls: false,
+                }),
+                password: None,
+            };
+            hosts.change(|hosts, now| hosts.keep(found, now), cx);
+        });
+        let turn = |app: &mut TestAppContext| {
+            std::thread::sleep(Duration::from_millis(5));
+            app.run_until_parked();
+            let all = daemons.read_with(app, |daemons, cx| daemons.connected(cx));
+            let client = all.unwrap().first().map(|own| own.client.clone());
+            client.expect("the host is in the list")
+        };
+        let start = Instant::now();
+        app.run_until_parked();
+        let is_lost =
+            |client: &Client| matches!(client.known_daemon_config().progress, Progress::Failed(_));
+        while !is_lost(&turn(&mut app)) {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "it was not asked"
+            );
+        }
+        let mut told = turn(&mut app).daemon_config();
+        let mut changes = 0;
+        for _ in 0..100 {
+            turn(&mut app);
+            changes += usize::from(told.changed().now_or_never().is_some());
+        }
+        assert!(changes < 10, "{changes} changes");
+    }
 
     #[test]
     fn the_lines_are_kept() {
