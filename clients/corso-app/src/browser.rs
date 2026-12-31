@@ -8,6 +8,7 @@ use corso_browser_program::{NAME, Program};
 use gpui::App;
 
 use crate::storage;
+use crate::tunnels::gates::Opener;
 
 /// Where it is, unless it is with the app.
 const CHOSEN: &str = "PASEO_BROWSER_HOST";
@@ -23,7 +24,7 @@ pub(crate) fn offer(cx: &mut App) {
         let (engine, told) = Program::start(&place()?, &data)?;
         Ok((Box::new(engine) as _, told))
     };
-    corso_screens::browse_with(Box::new(start), cx);
+    corso_screens::browse_with(Box::new(start), Some(Box::new(Opener)), cx);
 }
 
 fn place() -> io::Result<PathBuf> {

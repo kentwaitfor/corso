@@ -46,6 +46,7 @@ mod setups;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod signals;
 mod storage;
+mod tunnels;
 mod usage;
 mod windows;
 mod workspaces;

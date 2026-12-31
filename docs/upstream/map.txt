@@ -1312,6 +1312,7 @@ paseo packages/app/src/desktop/browser/
 paseo packages/desktop/src/features/browser-*
 ours  clients/corso-browser*
 ours  clients/corso-app/src/browser.rs
+ours  clients/corso-app/src/tunnels.rs
 
 ### The desktop system
 paseo packages/app/src/desktop/electron/
