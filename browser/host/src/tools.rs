@@ -17,6 +17,8 @@ const SEND: &str = "sendToInspectedPage";
 
 /// Scripts for a page have numbers from here on, and what the tools say to it begins with 1.
 pub const SCRIPTS: c_int = 1 << 30;
+/// Calls of the app have numbers from here on.
+pub const CALLS: c_int = SCRIPTS + (1 << 29);
 /// What [`prepare`] says has numbers below those.
 const PREPARING: c_int = 1 << 29;
 /// Keys that change a text have this number. Nobody waits for the answer.

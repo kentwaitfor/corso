@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use cef::*;
-use corso_browser_link::{FileWish, Message, PageTell, QuestionId};
+use corso_browser_link::{FileWish, Message, PageTell, QuestionId, Skipped};
 
 use crate::page::Page;
 use crate::tell::text;
@@ -97,7 +97,7 @@ wrap_jsdialog_handler! {
             _origin_url: Option<&CefString>,
             dialog_type: JsdialogType,
             message_text: Option<&CefString>,
-            _default_prompt_text: Option<&CefString>,
+            default_prompt_text: Option<&CefString>,
             callback: Option<&mut JsdialogCallback>,
             suppress_message: Option<&mut c_int>,
         ) -> c_int {
@@ -105,6 +105,10 @@ wrap_jsdialog_handler! {
             let (false, Some(callback)) = (dialog_type == JsdialogType::PROMPT, callback) else {
                 if let Some(suppress) = suppress_message {
                     *suppress = 1;
+                }
+                if dialog_type == JsdialogType::PROMPT {
+                    let skipped = Skipped::Prompt { text: text(message_text), given: text(default_prompt_text) };
+                    self.page.tell(PageTell::Skipped { skipped });
                 }
                 return 0;
             };
@@ -117,7 +121,7 @@ wrap_jsdialog_handler! {
         fn on_before_unload_dialog(
             &self,
             _browser: Option<&mut Browser>,
-            _message_text: Option<&CefString>,
+            message_text: Option<&CefString>,
             _is_reload: c_int,
             callback: Option<&mut JsdialogCallback>,
         ) -> c_int {
@@ -125,6 +129,7 @@ wrap_jsdialog_handler! {
             if let Some(callback) = callback {
                 callback.cont(0, None);
             }
+            self.page.tell(PageTell::Skipped { skipped: Skipped::Leaving { text: text(message_text) } });
             1
         }
 

@@ -4,7 +4,9 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::*;
-use corso_browser_link::{Area, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId};
+use corso_browser_link::{
+    Area, CallId, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId,
+};
 
 use crate::document;
 use crate::menus::Menus;
@@ -347,6 +349,16 @@ wrap_dev_tools_message_observer! {
                 let id = CaptureId((message_id - tools::CAPTURES) as u32);
                 let png = answer()["data"].as_str().filter(|_| success == 1).map(str::to_owned);
                 tell_of(self.page, PageTell::Captured { id, png });
+                return;
+            }
+            if message_id >= tools::CALLS {
+                let id = CallId((message_id - tools::CALLS) as u32);
+                let answer = answer();
+                let result = match success {
+                    1 => Ok(answer),
+                    _ => Err(answer["message"].as_str().unwrap_or("The call failed.").into()),
+                };
+                tell_of(self.page, PageTell::Answered { id, result });
                 return;
             }
             let id = message_id - tools::SCRIPTS;

@@ -32,6 +32,11 @@ pub struct ScriptId(pub u32);
 #[serde(transparent)]
 pub struct CaptureId(pub u32);
 
+/// Tells the answers to calls of one page apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CallId(pub u32);
+
 /// What the app asks of the program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -150,6 +155,12 @@ pub enum PageAsk {
         id: CaptureId,
         area: Area,
     },
+    /// Call a method that Chromium has for tools. [`PageTell::Answered`] brings what it gives.
+    Call {
+        id: CallId,
+        method: String,
+        params: serde_json::Value,
+    },
     /// What a menu or a key does with the text of the page.
     Edit {
         edit: Edit,
@@ -247,6 +258,16 @@ pub struct Message {
     pub text: String,
     /// Whether it asks for yes or no.
     pub asks: bool,
+}
+
+/// What a page wanted to show, and nobody sees.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Skipped {
+    /// It asked for a text, and got none. `given` is what it offered.
+    Prompt { text: String, given: String },
+    /// It had something against being left, and stays.
+    Leaving { text: String },
 }
 
 /// Which files a page wants.
@@ -383,6 +404,11 @@ pub enum PageTell {
         id: CaptureId,
         png: Option<String>,
     },
+    /// What a method of Chromium gave, or why it failed.
+    Answered {
+        id: CallId,
+        result: Result<serde_json::Value, String>,
+    },
     /// The program that draws the page ended. The other pages go on, and `Reload` starts a new one.
     PageCrashed {
         reason: String,
@@ -425,6 +451,10 @@ pub enum PageTell {
     },
     /// The page no longer waits for that answer.
     SaysNoMore,
+    /// The page wanted to show this, and went on at once without an answer.
+    Skipped {
+        skipped: Skipped,
+    },
     /// The page waits for [`PageAsk::Files`].
     WantsFiles {
         question: QuestionId,
