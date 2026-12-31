@@ -159,6 +159,11 @@ impl<E: Engine + 'static> TerminalView<E> {
         &self.terminal
     }
 
+    /// An input method has not finished with what it writes here.
+    pub fn is_composing(&self) -> bool {
+        self.marked.is_some()
+    }
+
     pub fn write(&mut self, output: &[u8], cx: &mut Context<Self>) {
         const LONGEST: Duration = Duration::from_secs(1);
         let now = self.now(cx);

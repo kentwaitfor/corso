@@ -9,7 +9,7 @@ use gpui::{
 
 use super::edited::utf16;
 use super::{DOT, Kind, TextField, TextFieldEvent};
-use crate::activity;
+use crate::{activity, composing};
 
 impl EntityInputHandler for TextField {
     fn text_for_range(
@@ -112,6 +112,12 @@ impl EntityInputHandler for TextField {
         let text = self.with_room(range.as_ref(), text);
         let selected = selected.map(|selected| utf16::range_to(&text, &selected));
         self.edited.compose(range, &text, selected);
+        let field = cx.weak_entity();
+        let still_does = move |cx: &gpui::App| {
+            let field = field.upgrade();
+            field.is_some_and(|field| field.read(cx).is_composing())
+        };
+        composing::began(&self.focus, still_does, window, cx);
         self.changed(window, cx);
     }
 
