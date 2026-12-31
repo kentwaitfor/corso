@@ -22,7 +22,7 @@ const RUST = /^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo\/.*|crates\/.*)$
 /** A change to any of these can affect every crate. */
 const EVERY_CRATE = /^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo\/.*|parity\/captures\/.*)$/;
 /** A change to the checks themselves runs all of them. */
-const CHECKS = /^(scripts\/.*|\.github\/(workflows|actions)\/.*)$/;
+const CHECKS = /^(scripts\/.*|tools\/corso-command\/.*|\.github\/(workflows|actions)\/.*)$/;
 /** The clients have a workspace of their own, and share only these crates with the daemon. */
 const CLIENTS = /^(clients\/.*|crates\/corso-(highlight|protocol|screen)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
 /** The program that runs Chromium has one too, and shares its messages and pictures with the clients. */
@@ -50,7 +50,7 @@ export const CHECKS_IN_ORDER = [
     needs: "scripts/check.test.mjs",
     // One of its tests reads the map.
     when: (file) => CHECKS.test(file) || file === "docs/upstream/map.txt",
-    commands: () => [["node", "--test", "scripts/check.test.mjs", "scripts/private-details.test.mjs", "scripts/queue-approval.test.mjs", "scripts/decisions.test.mjs", "scripts/drop-own-builds.test.mjs", "scripts/upstream-map.test.mjs", "scripts/package.test.mjs"]],
+    commands: () => [["node", "--test", "scripts/check.test.mjs", "scripts/private-details.test.mjs", "scripts/queue-approval.test.mjs", "scripts/decisions.test.mjs", "scripts/drop-own-builds.test.mjs", "scripts/upstream-map.test.mjs", "scripts/package.test.mjs", "tools/corso-command/bundle.test.mjs"]],
   },
   {
     name: "private-details",

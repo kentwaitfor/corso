@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Starts the daemon of a package as on a machine without Node, asks Claude's helper in it for the SDK, and compiles a
-// plugin with it. It needs no screen and no account: the home folder is made up, and every provider is turned off.
+// Starts the daemon of a package as on a machine without Node, asks Claude's helper in it for the SDK, compiles a plugin
+// with it, and starts and stops the daemon once more with the command `corso`. It needs no screen and no account: the home folder is made up, and every provider is turned off.
 //
 //   node scripts/try-package.mjs <the .app, or the folder with corso-daemon>
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -53,6 +53,27 @@ const [programs, resources] = existsSync(contents)
   ? [path.join(contents, "MacOS"), path.join(contents, "Resources")]
   : [path.resolve(given), path.resolve(given)];
 
+/** Tries the command `corso` through a link, as people have it. It has to find the daemon of the package, and no other one. */
+function tryCommand(env, link) {
+  symlinkSync(path.join(resources, "bin/corso"), link);
+  // It says nothing of a home folder, so the usual one counts.
+  const { PASEO_HOME: _, ...usual } = env;
+  const corso = (...args) => execFileSync(link, args, { env: usual, encoding: "utf8", timeout: 2 * START_LIMIT });
+  const status = () => JSON.parse(corso("daemon", "status", "--json"));
+  corso("daemon", "start");
+  try {
+    const { localDaemon, home, listen, daemonNode } = status();
+    const found = { localDaemon, home, listen, daemonNode: daemonNode && realpathSync(daemonNode) };
+    const wanted = { localDaemon: "running", home: data, listen: address, daemonNode: realpathSync(path.join(programs, "corso-daemon")) };
+    if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`corso found ${JSON.stringify(found)}.`);
+    corso("ls");
+  } finally {
+    corso("daemon", "stop");
+  }
+  if (status().localDaemon !== "stopped") throw new Error("corso did not stop the daemon.");
+  if (existsSync(path.join(home, ".paseo"))) throw new Error("corso made Paseo's folder.");
+}
+
 const freePort = () =>
   new Promise((resolve) => {
     const server = net.createServer().listen(0, "127.0.0.1", () => {
@@ -75,8 +96,10 @@ const folder = mkdtempSync(path.join(realpathSync("/tmp"), "corso-package-"));
 const home = path.join(folder, "home");
 const data = path.join(home, ".corso");
 mkdirSync(data, { recursive: true });
-writeFileSync(path.join(data, "config.json"), JSON.stringify({ version: 1, agents: { providers: PROVIDERS_OFF } }));
 const address = `127.0.0.1:${await freePort()}`;
+// A daemon in the background takes neither from the variables.
+const own = { listen: address, relay: { enabled: false } };
+writeFileSync(path.join(data, "config.json"), JSON.stringify({ version: 1, daemon: own, agents: { providers: PROVIDERS_OFF } }));
 const env = {
   HOME: home,
   PASEO_HOME: data,
@@ -106,7 +129,8 @@ try {
     await ended.catch(() => {});
   }
   if (daemon.exitCode !== 0) throw new Error(`The daemon did not end well: ${daemon.exitCode ?? daemon.signalCode}.`);
-  console.log("The daemon of the package started and ended, and its Node finds Anthropic's SDK and compiles plugins.");
+  tryCommand(env, path.join(folder, "corso"));
+  console.log("The daemon of the package started and ended, its Node finds Anthropic's SDK and compiles plugins, and corso works.");
 } catch (error) {
   console.error(`${error.message}\n${said.slice(-2000)}`);
   process.exitCode = 1;

@@ -669,8 +669,9 @@ paseo packages/highlight/
 ours  crates/corso-highlight/
 
 ### The paseo command
-note It stays as it is. Our daemon has to keep working with it.
+note It stays as it is, and our daemon has to keep working with it. The packages have it as `corso`, for our daemon.
 paseo packages/cli/
+ours  tools/corso-command/
 
 ### Paseo's tests of whole programs
 note docs/scope says for each of them when the port has to pass it.

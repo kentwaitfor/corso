@@ -50,8 +50,11 @@ daemon of one with a made-up home folder.
 A program needs at least the C library that it was built with. So the Linux packages that people get have to be made on
 Ubuntu 22.04, as Paseo's are, and the script warns on a newer system. GitHub has free runners for that, also with arm64.
 
-With `--daemon`, the script makes only the folder `target/package/corso-daemon`: the daemon, Node and Claude's helper,
-without the app. The three belong side by side. `corso-daemon` in it starts the daemon.
+With `--daemon`, the script makes only the folder `target/package/corso-daemon`: the daemon with everything that it
+needs, without the app. The parts belong side by side. `corso-daemon` in it starts the daemon.
+
+The command `corso` is Paseo's own command, which `tools/corso-command` changes in a few places while it is bundled.
+When Paseo's version changes, the script stops if one of those places is not there any more.
 
 A crate that brings no license text stops the script. Take the text from the crate's own repository, at the commit that
 its package names, and add it to `licenses`.
