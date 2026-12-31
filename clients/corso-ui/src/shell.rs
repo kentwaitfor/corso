@@ -740,6 +740,9 @@ impl Shell {
         if scroller::is_kept(self.scrollers_keep_fingers, cx) {
             self.swipes.clear();
         }
+        if scroller::keeps_sidebars_out(cx) {
+            self.swipes.retain(|swipe| !swipe.is_opening());
+        }
         let slide = self.slide;
         for swipe in &mut self.swipes {
             swipe.catch_up(slide.how_far(swipe.over()), width(swipe.over()));

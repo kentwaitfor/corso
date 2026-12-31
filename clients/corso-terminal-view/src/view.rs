@@ -12,18 +12,21 @@ use corso_terminal::scrolling::Slider;
 use corso_terminal::search::Way;
 use corso_terminal::size::{Resize, Settling, Size};
 use corso_terminal::terminal::{Goal, Mouse, Terminal, Wish};
+use corso_terminal::touching::Place;
 use gpui::prelude::*;
 use gpui::{
     App, BorderStyle, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
     DispatchPhase, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, Hitbox, HitboxBehavior, Image, KeyDownEvent, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, Subscription, Task, TextRun,
-    UTF16Selection, Window, canvas, div, fill, outline, point, px, size,
+    Focusable, Hitbox, HitboxBehavior, Image, KeyDownEvent, LongPressEvent, MouseDownEvent,
+    MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, Subscription, Task,
+    TextRun, TouchDragEvent, TouchPhase, UTF16Selection, Window, canvas, div, fill, outline, point,
+    px, size,
 };
 
 use web_time::Instant;
 
 use crate::font::TerminalFont;
+use crate::handles;
 use crate::input::{self, SYSTEM};
 use crate::picture::{Painter, Shapes, color};
 
@@ -73,6 +76,8 @@ pub struct TerminalView<E> {
     marked: Option<String>,
     /// What an input method finds before it.
     before: &'static str,
+    /// Fingers select text, and do nothing that a mouse does.
+    has_fingers: bool,
     /// The cells, and where the first one is in the window. `None` before it was drawn once.
     grid: Option<(CellSize, Point<Pixels>)>,
     /// The width of the whole terminal, in points.
@@ -125,6 +130,7 @@ impl<E: Engine + 'static> TerminalView<E> {
             held: Held::default(),
             marked: None,
             before: "",
+            has_fingers: false,
             grid: None,
             width: 0.,
             mouse: None,
@@ -141,8 +147,11 @@ impl<E: Engine + 'static> TerminalView<E> {
 
     /// iOS shows its keyboard only for something that has a text, and its Delete does nothing where
     /// the text begins. So it always finds a space before the cursor.
-    pub fn with_text_for_phones(mut self) -> Self {
+    ///
+    /// In Paseo only this app selects with fingers. Its web page leaves them to the browser.
+    pub fn for_phone_app(mut self) -> Self {
         self.before = " ";
+        self.has_fingers = true;
         self
     }
 
@@ -281,11 +290,16 @@ impl<E: Engine + 'static> TerminalView<E> {
         }
     }
 
-    /// To the clipboard.
-    pub fn copy(&self, cx: &mut Context<Self>) {
+    /// To the clipboard. What a finger selected is not selected any more after that.
+    pub fn copy(&mut self, cx: &mut Context<Self>) {
         let text = self.terminal.selected_text();
-        if !text.is_empty() {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        if text.is_empty() {
+            return;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        if self.terminal.is_touched() {
+            self.terminal.deselect();
+            self.changed(cx);
         }
     }
 
@@ -448,6 +462,11 @@ impl<E: Engine + 'static> TerminalView<E> {
         };
         cx.emit(TerminalEvent::Pressed);
         self.focus.focus(window, cx);
+        if self.is_finger(window) {
+            self.terminal.deselect();
+            self.changed(cx);
+            return;
+        }
         let Some(button) = input::button(event.button) else {
             return;
         };
@@ -495,7 +514,16 @@ impl<E: Engine + 'static> TerminalView<E> {
         }
     }
 
-    fn mouse_up(&mut self, event: &MouseUpEvent, over: bool, cx: &mut Context<Self>) {
+    fn mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        over: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_finger(window) {
+            return;
+        }
         let Some(mouse) = self.place(event.position, event.modifiers) else {
             return;
         };
@@ -561,6 +589,81 @@ impl<E: Engine + 'static> TerminalView<E> {
             cx.emit(TerminalEvent::Input(sent));
         }
         self.changed(cx);
+    }
+
+    // Fingers
+
+    /// GPUI makes a click out of a short tap.
+    fn is_finger(&self, window: &Window) -> bool {
+        self.has_fingers && window.last_input_was_touch()
+    }
+
+    fn finger_at(&self, at: Point<Pixels>) -> Option<Place> {
+        let (_, origin) = self.grid?;
+        let place = at - origin;
+        Some(Place {
+            x: place.x.into(),
+            y: place.y.into(),
+        })
+    }
+
+    /// Whether the finger that came down holds a handle now.
+    fn take_handle(&mut self, at: Point<Pixels>) -> bool {
+        let place = self.finger_at(at);
+        place.is_some_and(|place| self.terminal.take_handle(place))
+    }
+
+    /// The keyboard stays as it is.
+    fn rest_finger(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(place) = self.finger_at(at) {
+            self.terminal.rest_finger(place);
+            self.changed(cx);
+        }
+    }
+
+    /// The one that rested on a word or holds a handle.
+    fn follow_finger(&mut self, phase: TouchPhase, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let now = self.now(cx);
+        match (phase, self.finger_at(at)) {
+            (TouchPhase::Moved, Some(place)) => self.terminal.move_finger(place, now),
+            _ => self.terminal.lift_finger(),
+        }
+        self.changed(cx);
+    }
+
+    fn listen_to_fingers(view: &Entity<Self>, hitbox: &Hitbox, window: &mut Window) {
+        let (this, area) = (view.clone(), hitbox.clone());
+        // Every finger is first offered as one that drags.
+        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+            if event.phase != TouchPhase::Started {
+                if phase.capture() && this.read(cx).terminal.has_finger() {
+                    this.update(cx, |view, cx| {
+                        view.follow_finger(event.phase, event.position, cx);
+                    });
+                }
+            } else if phase.bubble()
+                && area.is_hovered(window)
+                && this.update(cx, |view, _| view.take_handle(event.position))
+            {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        });
+        let (this, area) = (view.clone(), hitbox.clone());
+        // Paseo waits for 450 ms, and GPUI for 500 ms in all of the app.
+        window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+            if event.phase != TouchPhase::Started {
+                if phase.capture() && this.read(cx).terminal.has_finger() {
+                    this.update(cx, |view, cx| {
+                        view.follow_finger(event.phase, event.position, cx);
+                    });
+                }
+            } else if phase.bubble() && area.is_hovered(window) {
+                this.update(cx, |view, cx| view.rest_finger(event.start_position, cx));
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        });
     }
 
     // The picture
@@ -659,6 +762,11 @@ impl<E: Engine + 'static> TerminalView<E> {
         self.paint_marks(&cell, origin, bounds.right(), window);
         self.paint_slider(bounds, origin, now, window);
         self.paint_marked(&cell, origin, window, cx);
+        let columns = self.terminal.engine().size().columns() as f32;
+        let (width, height) = cell.in_points();
+        for handle in self.terminal.handles() {
+            handles::paint(&handle, origin, height, columns * width, window, cx);
+        }
     }
 
     /// What the search found, and at the right where it is in all of the text.
@@ -799,7 +907,7 @@ impl<E: Engine + 'static> TerminalView<E> {
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase == DispatchPhase::Capture {
                 let over = area.is_hovered(window);
-                this.update(cx, |view, cx| view.mouse_up(event, over, cx));
+                this.update(cx, |view, cx| view.mouse_up(event, over, window, cx));
             }
         });
         let (this, area) = (view.clone(), hitbox.clone());
@@ -842,6 +950,9 @@ impl<E: Engine + 'static> Render for TerminalView<E> {
                     },
                     move |bounds, hitbox, window, cx| {
                         Self::listen(&painted, &hitbox, window);
+                        if painted.read(cx).has_fingers {
+                            Self::listen_to_fingers(&painted, &hitbox, window);
+                        }
                         let focus = painted.read(cx).focus.clone();
                         let handler = ElementInputHandler::new(bounds, painted.clone());
                         window.handle_input(&focus, handler, cx);

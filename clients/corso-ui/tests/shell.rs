@@ -786,6 +786,44 @@ fn what_scrolls_sideways_keeps_its_fingers_in_the_app_for_phones() {
     assert_eq!(sidebar_at(&mut page), Some(-210.));
 }
 
+/// Something in it wants no sidebar to come, such as a terminal with selected text.
+struct SelectedBody;
+
+impl Render for SelectedBody {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(scroller::keep_sidebars_out())
+    }
+}
+
+#[test]
+fn a_sidebar_can_be_kept_out_but_not_in() {
+    let (left, right) = (point(px(10.), px(600.)), point(px(380.), px(600.)));
+    let mut phone = Driver::open(PHONE, Preference::Auto, |window, cx| {
+        let mut shell = Shell::new(window, cx);
+        shell.set_window_buttons(WindowButtons::Outside, cx);
+        let screen = Screen {
+            header: None,
+            actions: None,
+            body: cx.new(|_| SelectedBody).into(),
+        };
+        shell.show(screen, cx);
+        shell.start(cx);
+        shell
+    });
+    phone.touch(left, &[(20., 0.); 10], SLOWLY);
+    phone.lift(false);
+    phone.wait(ARRIVED);
+    assert_eq!(sidebar_at(&mut phone), None);
+
+    phone.click(&names::MENU_BUTTON);
+    phone.wait(ARRIVED);
+    assert_eq!(sidebar_at(&mut phone), Some(0.));
+    phone.touch(right, &[(-20., 0.); 15], SLOWLY);
+    phone.lift(false);
+    phone.wait(ARRIVED);
+    assert_eq!(sidebar_at(&mut phone), None);
+}
+
 const FILES: Name = Name::new("files");
 const FILE_TABS: Name = Name::new("file-tabs");
 
