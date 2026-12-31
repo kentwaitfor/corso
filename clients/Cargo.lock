@@ -1102,7 +1102,10 @@ version = "0.22.4-alpha.1"
 dependencies = [
  "ashpd 0.13.13",
  "corso-archive",
+ "corso-browser",
  "corso-browser-program",
+ "corso-browser-proxy",
+ "corso-browser-view",
  "corso-changes",
  "corso-client",
  "corso-command-center-contents",
@@ -1198,6 +1201,7 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+ "uuid",
 ]
 
 [[package]]

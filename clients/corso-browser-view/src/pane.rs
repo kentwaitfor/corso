@@ -178,6 +178,10 @@ impl BrowserPane {
                 self.fill_profiles(cx);
                 cx.notify();
             }
+            BrowserEvent::Hosts => {
+                self.follow(window, cx);
+                cx.notify();
+            }
             BrowserEvent::Drawn(id) if *id == self.id => cx.notify(),
             BrowserEvent::Program => {
                 // All pages are gone, so that the next one is a new one.
@@ -386,6 +390,7 @@ impl Render for BrowserPane {
                 (None, Some(browser)) => {
                     let page = div().relative().flex_1().min_h_0().flex().flex_col();
                     let page = page.child(self.frame(browser, window, cx));
+                    let page = page.children(self.no_route(window, cx));
                     ground.child(page.children(self.card(window, cx)))
                 }
                 (None, None) => ground,

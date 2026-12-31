@@ -1,18 +1,19 @@
 //! The tabs together with their pages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Place, ScriptId, Tell,
-    View,
+    Area, Ask, Buffer, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Partition, Place,
+    ScriptId, Tell, View,
 };
 use serde_json::Value;
 
 use crate::address::Address;
-use crate::browser::{Browser, BrowserId};
+use crate::browser::{Browser, BrowserId, Routing};
 use crate::browsers::Browsers;
 use crate::documents::Documents;
 use crate::engine::{Engine, Pictures, Told};
+use crate::hosts::{Gate, HostName, Hosts, Opens, Route, Way};
 use crate::icons::Icons;
 use crate::menu;
 use crate::picking::Selection;
@@ -85,6 +86,8 @@ pub enum Drawing {
 struct Page {
     id: PageId,
     view: View,
+    /// `None` for a document, too.
+    partition: Option<Partition>,
     state: State,
 }
 
@@ -103,8 +106,11 @@ pub struct Pages {
     windows: Windows,
     documents: Documents,
     icons: Icons,
+    hosts: Hosts,
     running: Running,
     pages: BTreeMap<BrowserId, Page>,
+    /// Tabs on the screen whose page has to wait for a host, with the room for it.
+    waiting: BTreeMap<BrowserId, View>,
     /// How many pages there were. No number comes twice, also not after another start.
     count: u32,
 }
@@ -119,8 +125,10 @@ impl Pages {
             windows: Windows::default(),
             documents: Documents::default(),
             icons,
+            hosts: Hosts::default(),
             running: Running::NotYet,
             pages: BTreeMap::new(),
+            waiting: BTreeMap::new(),
             count: 0,
         }
     }
@@ -190,6 +198,7 @@ impl Pages {
     /// Without the pages from before, if there were any.
     pub fn runs(&mut self, running: Running) {
         self.pages.clear();
+        self.waiting.clear();
         self.windows.clear();
         self.running = running;
     }
@@ -203,6 +212,7 @@ impl Pages {
         self.close(id);
         self.browsers.remove(id);
         self.documents.remove(id);
+        self.hosts.leave(id);
         self.icons.forget(&self.browsers);
     }
 
@@ -211,6 +221,7 @@ impl Pages {
         for id in windows.iter().chain([id]) {
             self.ask(id, PageAsk::Close);
             self.pages.remove(id);
+            self.waiting.remove(id);
         }
     }
 
@@ -219,6 +230,11 @@ impl Pages {
         if let Running::Yes(engine) = &mut self.running {
             engine.ask(ask);
         }
+    }
+
+    /// Whether the tab was on the screen, so that it has a page or waits for one.
+    pub fn has_room(&self, id: &BrowserId) -> bool {
+        self.pages.contains_key(id) || self.waiting.contains_key(id)
     }
 
     /// Whether there is something to see of its page.
@@ -245,7 +261,7 @@ impl Pages {
     fn open(&mut self, id: &BrowserId, view: View) -> bool {
         if let Some(address) = self.documents.address(id) {
             let address = address.to_owned();
-            self.start_page(id, view, |page| Ask::OpenDocument {
+            self.start_page(id, view, None, |page| Ask::OpenDocument {
                 page,
                 address,
                 view,
@@ -255,6 +271,13 @@ impl Pages {
         let (Running::Yes(_), Some(browser)) = (&self.running, self.browsers.get_mut(id)) else {
             return false;
         };
+        self.hosts.bind(browser);
+        let Opens::In(partition) = self.hosts.opens(browser) else {
+            browser.is_loading = false;
+            self.waiting.insert(id.clone(), view);
+            return true;
+        };
+        self.waiting.remove(id);
         let refused = browser.address.refused();
         let address = match &refused {
             Some(why) => {
@@ -264,8 +287,8 @@ impl Pages {
             }
             None => browser.address.clone(),
         };
-        let partition = browser.profile.partition();
-        self.start_page(id, view, |page| Ask::Open {
+        let own = partition.clone();
+        self.start_page(id, view, own, |page| Ask::Open {
             page,
             address: address.as_str().into(),
             view,
@@ -275,7 +298,13 @@ impl Pages {
     }
 
     /// Does nothing if there is no program.
-    fn start_page(&mut self, id: &BrowserId, view: View, ask: impl FnOnce(PageId) -> Ask) {
+    fn start_page(
+        &mut self,
+        id: &BrowserId,
+        view: View,
+        partition: Option<Partition>,
+        ask: impl FnOnce(PageId) -> Ask,
+    ) {
         let Running::Yes(engine) = &mut self.running else {
             return;
         };
@@ -288,6 +317,7 @@ impl Pages {
             Page {
                 id: page,
                 view,
+                partition,
                 state,
             },
         );
@@ -382,12 +412,85 @@ impl Pages {
             return;
         }
         browser.profile = profile;
-        browser.can_go_back = false;
-        browser.can_go_forward = false;
         browser.error = None;
-        if let Some(view) = self.pages.get(id).map(|page| page.view) {
-            self.close(id);
-            self.open(id, view);
+        self.follow_routes();
+    }
+
+    /// Whether the page comes through the computer of its workspace or from this one. It opens anew at its address.
+    pub fn choose_routing(&mut self, id: &BrowserId, routing: Routing) {
+        if let Some(browser) = self.browsers.get_mut(id) {
+            browser.routing_mode = Some(routing);
+            self.follow_routes();
+        }
+    }
+
+    pub fn route(&self, id: &BrowserId) -> Route {
+        let browser = self.browsers.get(id);
+        browser.map_or(Route::Here { other: None }, |browser| {
+            self.hosts.route(browser)
+        })
+    }
+
+    /// The tab is in a workspace of this host. Gives whether that is new.
+    pub fn settle(&mut self, id: &BrowserId, host: HostName) -> bool {
+        let is_new = self.hosts.settle(id, host);
+        if is_new {
+            self.follow_routes();
+        }
+        is_new
+    }
+
+    /// Whether pages can come through this host now. Gives whether that is new.
+    pub fn follow_host(&mut self, host: HostName, way: Way) -> bool {
+        let is_new = self.hosts.follow(host, way);
+        if is_new {
+            self.follow_routes();
+        }
+        is_new
+    }
+
+    pub fn follow_gate(&mut self, host: &HostName, gate: Gate) {
+        self.hosts.follow_gate(host, gate);
+        self.follow_routes();
+    }
+
+    /// The person does not want this host any more.
+    pub fn forget_host(&mut self, host: &HostName) {
+        self.hosts.forget(host);
+        self.follow_routes();
+    }
+
+    /// The host whose gate the page of this tab needs, if there can be one.
+    pub fn needs(&self, id: &BrowserId) -> Option<HostName> {
+        self.hosts.needed(self.browsers.get(id)?)
+    }
+
+    /// Whether a tab with a page, or with one that waits, needs the gate of this host.
+    pub fn need(&self, host: &HostName) -> bool {
+        let mut tabs = self.pages.keys().chain(self.waiting.keys());
+        tabs.any(|id| self.needs(id).as_ref() == Some(host))
+    }
+
+    /// A page that has to be somewhere else now opens there anew, or waits until it can.
+    fn follow_routes(&mut self) {
+        let tabs = self.pages.keys().chain(self.waiting.keys()).cloned();
+        for id in tabs.collect::<BTreeSet<_>>() {
+            let Some(browser) = self.browsers.get_mut(&id) else {
+                continue;
+            };
+            self.hosts.bind(browser);
+            let opens = self.hosts.opens(browser);
+            let view = match (self.pages.get(&id), self.waiting.get(&id)) {
+                (Some(page), _) if opens == Opens::In(page.partition.clone()) => continue,
+                (None, _) if opens == Opens::Waits => continue,
+                (Some(page), _) => page.view,
+                (None, Some(view)) => *view,
+                (None, None) => continue,
+            };
+            browser.can_go_back = false;
+            browser.can_go_forward = false;
+            self.close(&id);
+            self.open(&id, view);
         }
     }
 
@@ -446,6 +549,7 @@ impl Pages {
         let opened = Page {
             id: page,
             view: opener.view,
+            partition: opener.partition.clone(),
             state: State::Shown,
         };
         let id = BrowserId(format!("window-{}", page.0));

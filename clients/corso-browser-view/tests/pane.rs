@@ -22,6 +22,8 @@ mod document;
 mod picking;
 #[path = "pane/profiles.rs"]
 mod profiles;
+#[path = "pane/routing.rs"]
+mod routing;
 #[path = "pane/wishes.rs"]
 mod wishes;
 
