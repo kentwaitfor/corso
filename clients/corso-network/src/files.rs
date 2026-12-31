@@ -4,7 +4,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use corso_client::files::FileRead;
-use corso_client::files::open::{Done, FileId, News, OpenFiles, Trouble};
+use corso_client::files::open::{Done, FileId, News, OpenFiles, Trouble, Version};
 use corso_client::time::Moment;
 use corso_client::{Connection, Failure};
 use tokio::sync::mpsc::{UnboundedReceiver, WeakUnboundedSender, unbounded_channel};
@@ -80,7 +80,7 @@ impl OpenFile {
         &self,
         text: String,
         force: bool,
-    ) -> impl Future<Output = Result<(), Trouble>> + use<> {
+    ) -> impl Future<Output = Result<Version, Trouble>> + use<> {
         let id = self.id;
         self.work(move |files, connection, now, done| {
             files.write_text(now, connection, id, &text, force, done);
@@ -92,7 +92,7 @@ impl OpenFile {
         &self,
         bytes: Arc<[u8]>,
         force: bool,
-    ) -> impl Future<Output = Result<(), Trouble>> + use<> {
+    ) -> impl Future<Output = Result<Version, Trouble>> + use<> {
         let id = self.id;
         self.work(move |files, connection, now, done| {
             files.write_bytes(now, connection, id, bytes, force, done);

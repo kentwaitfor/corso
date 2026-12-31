@@ -18,10 +18,11 @@ use corso_client::directory::{
     Workspaces,
 };
 use corso_client::files::folders::Found;
-use corso_client::files::{AboutFile, FileKind, FileRead, Read, ReadFile};
+use corso_client::files::{AboutFile, FileKind, FileRead, Folder, Read, ReadFile};
 use corso_client::prompts::{Draft, When};
 use corso_client::questions::Failure;
 use corso_client::references::Found as Reference;
+use corso_client::resume::{self, NoCommand};
 use corso_client::subagents::SubagentKey;
 use corso_client::synced::{self, AgentQueue, Collection};
 use corso_client::terminals::{List, Place, Terminal};
@@ -30,8 +31,9 @@ use corso_composer::profiles::roster::Change;
 use corso_composer_view::names as composer;
 use corso_protocol::{
     ActiveTurnBehavior, AgentAttachment, AgentAttachmentText, AgentPermissionResponse,
-    AgentProfile, ListCommandsResponsePayloadCommandsItem, SessionInboundMessage,
-    SubscribeTerminalRequest, TerminalDefaultColors, TerminalInputMessage, UploadedFileAttachment,
+    AgentProfile, AgentSnapshotPayload, ListCommandsResponsePayloadCommandsItem,
+    SessionInboundMessage, SubscribeTerminalRequest, TerminalDefaultColors, TerminalInputMessage,
+    UploadedFileAttachment,
 };
 use corso_screens::{
     Answer, Available, Daemon, Delivery, FromTerminal, Hear, History, Screens, SendBehavior,
@@ -80,6 +82,8 @@ mod center_entries;
 mod changing;
 #[path = "screens/commands.rs"]
 mod commands;
+#[path = "screens/comments.rs"]
+mod comments;
 #[path = "screens/content_width.rs"]
 mod content_width;
 #[path = "screens/explorer.rs"]
@@ -106,6 +110,8 @@ mod labels;
 mod large_box;
 #[path = "screens/launching.rs"]
 mod launching;
+#[path = "screens/links.rs"]
+mod links;
 #[path = "screens/new_agent_box.rs"]
 mod new_agent_box;
 #[path = "screens/new_agents.rs"]
@@ -541,6 +547,16 @@ impl Daemon for Asked {
         ])))
     }
 
+    fn find_file(&self, folder: &str, ending: &str) -> Answer<Option<String>> {
+        self.note(format!("find {ending} in {folder}"));
+        self.answer(self.files.find(ending))
+    }
+
+    fn list_folder(&self, workspace: &str, path: &str) -> Answer<Folder> {
+        self.note(format!("list {path} in {workspace}"));
+        self.files.list(path)
+    }
+
     fn follow_remote(
         &self,
         folder: &str,
@@ -698,6 +714,23 @@ impl Daemon for Asked {
             "type": "text", "mimeType": "text/plain", "text": "We talked", "title": "Our talk",
             "contextKind": "chat_history",
         })))
+    }
+
+    fn reload(&self, agent: &str) -> Answer<History> {
+        self.note(format!("reload {agent}"));
+        match self.is_slow.get() {
+            true => Box::pin(std::future::pending()),
+            false => self.archived(),
+        }
+    }
+
+    fn rename_agent(&self, agent: &str, name: &str) -> Answer<()> {
+        self.note(format!("rename {agent} {name}"));
+        self.answer(())
+    }
+
+    fn resume_command(&self, agent: &AgentSnapshotPayload) -> Result<String, NoCommand> {
+        resume::of_agent(agent, &resume::Settings::default())
     }
 
     fn archive(&self, wish: ArchiveWish) -> Answer<History> {
@@ -2201,6 +2234,8 @@ fn a_box_that_sends_takes_no_files() {
     assert!(app.asked.take().is_empty());
 }
 
+#[path = "screens/agent_tab.rs"]
+mod agent_tab;
 #[path = "screens/request.rs"]
 mod request;
 #[path = "screens/sidebar.rs"]

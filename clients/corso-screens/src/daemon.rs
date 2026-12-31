@@ -9,6 +9,7 @@ use corso_changes::{Comparison, Diff, File as ChangedFile};
 use corso_chat::find::Page;
 use corso_chat::outline::Prompts;
 use corso_client::chat::Place;
+use corso_client::checkouts::branches::{NotSwitched, Stash};
 use corso_client::checkouts::checks::{About, Telling};
 use corso_client::checkouts::{
     Action, ActionKind, Activity, CheckoutStatus, Commits, Fetched, Progress, PullRequestStatus,
@@ -16,10 +17,11 @@ use corso_client::checkouts::{
 use corso_client::creation::{Boundary, NewAgent};
 use corso_client::directory::{ArchiveWish, Choice, Notice};
 use corso_client::files::folders::{Change as FileChange, Folders, Found, Listed, NotChanged};
-use corso_client::files::open::News;
-use corso_client::files::{FileRead, Read, ReadFile};
+use corso_client::files::open::{News, Trouble, Version};
+use corso_client::files::{FileRead, Folder, Read, ReadFile};
 use corso_client::prompts::{Draft, When};
 use corso_client::references::Found as Reference;
+use corso_client::resume::NoCommand;
 use corso_client::subagents::SubagentKey;
 use corso_client::upload::File;
 use corso_client::{Failure, directory, terminals};
@@ -27,10 +29,10 @@ use corso_composer::profiles::roster::Change;
 use corso_composer::{Available, Setup};
 use corso_protocol::{
     ActiveTurnBehavior, AgentAttachment, AgentAttachmentText, AgentPermissionResponse,
-    AgentRewindMode, CheckoutCheckDetails, ListCommandsResponsePayloadCommandsItem,
-    QueuedProviderSwitch, SessionInboundMessage, SubscribeTerminalRequest,
-    SubscribeTerminalResponsePayload, TerminalDefaultColors, TerminalStreamExitPayload,
-    UploadedFileAttachment,
+    AgentRewindMode, AgentSnapshotPayload, CheckoutCheckDetails,
+    ListCommandsResponsePayloadCommandsItem, QueuedProviderSwitch, SessionInboundMessage,
+    SubscribeTerminalRequest, SubscribeTerminalResponsePayload, TerminalDefaultColors,
+    TerminalStreamExitPayload, UploadedFileAttachment,
 };
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
@@ -193,6 +195,11 @@ pub trait Daemon:
     /// `starter` is the subagent whose list they are in, if all that are done there are archived.
     fn archive_subagents(&self, agent: &str, ids: Vec<String>, starter: Option<&str>)
     -> Answer<()>;
+    /// Lets the daemon load an agent again, and gets what is new in its chat.
+    fn reload(&self, agent: &str) -> Answer<History>;
+    fn rename_agent(&self, agent: &str, name: &str) -> Answer<()>;
+    /// The command that goes on with an agent's chat in a terminal, without Paseo.
+    fn resume_command(&self, agent: &AgentSnapshotPayload) -> Result<String, NoCommand>;
     /// Makes an agent that another one started stand for itself.
     fn detach(&self, agent: &str) -> Answer<()>;
     /// Takes back a message that waits. If `at_once`, it is gone from the list before the daemon
@@ -218,6 +225,10 @@ pub trait Daemon:
     ) -> Answer<Vec<ListCommandsResponsePayloadCommandsItem>>;
     /// Files and folders in a folder that fit a text, best first.
     fn search_files(&self, folder: &str, text: &str) -> Answer<Vec<Found>>;
+    /// The path from a folder on of a file in it whose path ends with a text. `None` if there is none.
+    fn find_file(&self, folder: &str, ending: &str) -> Answer<Option<String>>;
+    /// What is in a folder. It fails if the path does not lead to one.
+    fn list_folder(&self, workspace: &str, path: &str) -> Answer<Folder>;
     /// Tells the address that the repository of a folder comes from, now and after each change, until
     /// the task is dropped. `None` if there is none.
     fn follow_remote(&self, folder: &str, hear: Hear<Option<String>>, cx: &mut App) -> Task<()>;
@@ -290,7 +301,12 @@ pub trait Checkout {
     /// Ends when it is done and all that is followed is up to date.
     fn run(&self, action: Action, cx: &mut App) -> Task<Result<(), String>>;
     fn branches(&self, cx: &mut App) -> Task<Result<Vec<String>, String>>;
-    fn switch(&self, branch: &str, cx: &mut App) -> Task<Result<(), String>>;
+    fn switch(&self, branch: &str, cx: &mut App) -> Task<Result<(), NotSwitched>>;
+    /// Puts everything aside that is not committed. `branch` is where it belongs.
+    fn put_aside(&self, branch: Option<&str>, cx: &mut App) -> Task<Result<(), String>>;
+    /// What was put aside on a branch.
+    fn stash_of(&self, branch: &str, cx: &mut App) -> Task<Result<Option<Stash>, String>>;
+    fn bring_back(&self, stash: Stash, cx: &mut App) -> Task<Result<(), String>>;
     /// Whole references that fit a text and can be the base.
     fn bases(&self, text: &str, cx: &mut App) -> Task<Result<Vec<String>, String>>;
     /// Gives a workspace in this folder another base.
@@ -324,6 +340,9 @@ pub trait OpenFile {
     /// Looks again after a failure.
     fn retry(&self);
     fn read(&self, cx: &mut App) -> Task<Result<FileRead, String>>;
+    /// Without `force`, this only goes over the version that was read or written last. A write that
+    /// was asked for is still done after this is dropped.
+    fn write(&self, text: &str, force: bool, cx: &mut App) -> Task<Result<Version, Trouble>>;
 }
 
 /// Gets what comes later.

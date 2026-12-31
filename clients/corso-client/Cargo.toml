@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 flate2 = "1"
+indexmap = { version = "2", features = ["serde"] }
 corso-protocol = { path = "../../crates/corso-protocol" }
 corso-relay = { path = "../../crates/corso-relay" }
 serde = { version = "1", features = ["derive"] }

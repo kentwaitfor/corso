@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use corso_attachments::Part;
+use corso_attachments::{Body, Part};
 use corso_client::checkouts::checks::{About, Telling};
 use corso_pull_request::{Check, ForChat, ForChatKind, Number};
 use corso_pull_request_view::{Jobs, Panel, PanelEvent, Shown, Told};
@@ -252,7 +252,7 @@ fn part(of: &ForChat) -> Part {
         key: format!("{kind}:{}", of.id),
         title: of.title.clone(),
         label: label.into(),
-        text: of.text.clone(),
+        body: Body::Text(of.text.clone()),
     }
 }
 
