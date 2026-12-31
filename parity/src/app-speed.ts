@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { type Browser, chromium, type Page } from "playwright";
 import {
-  createAgent, gapsOf, QUIET_MS, type Sample, summaryOf, typeInPage, usage, WORD_EVERY_MS, WORDS,
+  createAgent, gapsOf, QUIET_MS, type Sample, scrollOf, summaryOf, typeInPage, usage, WORD_EVERY_MS, WORDS,
 } from "./app-speed-parts.ts";
 import { captureFolder, originalDaemon } from "./daemon.ts";
 import { withoutProviders } from "./programs.ts";
@@ -168,6 +168,26 @@ async function streamFrames(app: App, client: DaemonClient, agentId: string): Pr
   };
 }
 
+/** Turns the wheel as the port's app does it itself, in `clients/corso-ui/src/measure.rs`. */
+async function scroll({ page, process }: App): Promise<Sample> {
+  const box = await page.getByTestId("agent-chat-scroll").filter({ visible: true }).first().boundingBox();
+  if (!box) throw new Error("The chat has no place");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await delay(1_000);
+  const before = await usage(process.pid as number);
+  const from = await page.evaluate(() => performance.now());
+  for (let turn = 0; turn < 240; turn++) {
+    const due = delay(16);
+    await page.mouse.wheel(0, Math.floor(turn / 60) % 2 === 0 ? -40 : 40);
+    await due;
+  }
+  const frames = await page.evaluate(
+    (from) => (window as unknown as { speedFrames: number[] }).speedFrames.filter((time) => time >= from),
+    from,
+  );
+  return scrollOf(frames, (await usage(process.pid as number)).cpuMs - before.cpuMs);
+}
+
 async function measure(world: World, client: DaemonClient, workspaceId: string): Promise<Sample> {
   const agentId = await createAgent(client, world, workspaceId);
   const app = await launch(world);
@@ -186,6 +206,7 @@ async function measure(world: World, client: DaemonClient, workspaceId: string):
       idleMemoryMb: idle.memoryMb,
       processes: idle.processes,
       ...(await streamFrames(app, client, agentId)),
+      ...(await scroll(app)),
       ...(await typeInPage(app.page)),
     };
   } finally {

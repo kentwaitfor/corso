@@ -53,23 +53,17 @@ function treeOf(root: number, rows: Row[]): Row[] {
 
 async function usageOnMac(root: number): Promise<{ memoryMb: number; cpuMs: number; processes: number }> {
   const run = promisify(execFile);
-  const [{ stdout: ps }, { stdout: top }] = await Promise.all([
-    run("ps", ["-axo", "pid=,ppid=,time="]),
-    run("top", ["-l", "1", "-stats", "pid,mem"], { maxBuffer: 2 ** 24 }),
-  ]);
+  const { stdout: ps } = await run("ps", ["-axo", "pid=,ppid=,time="]);
   const own = treeOf(root, rowsOf(ps));
-  const pids = new Set(own.map(([pid]) => pid));
-  let memoryMb = 0;
-  let found = 0;
-  for (const [, pid = "", size, unit] of top.matchAll(/^(\d+)\*?\s+(\d+)([KMGB])/gm)) {
-    if (!pids.has(pid)) continue;
-    found += 1;
-    memoryMb += Number(size) * ({ B: 2 ** -20, K: 2 ** -10, M: 1, G: 2 ** 10 }[unit as "B" | "K" | "M" | "G"]);
-  }
-  if (found === 0) throw new Error("The app's memory could not be read");
+  // `top` tells the same, but the sandbox can't start it.
+  const args = ["--noCategories", "--format", "bytes", ...own.map(([pid]) => pid)];
+  const { stdout: footprint } = await run("footprint", args, { maxBuffer: 2 ** 24 });
+  const sizes = [...footprint.matchAll(/\[\d+\]: .*Footprint: (\d+) B/g)].map(([, size]) => Number(size));
+  if (sizes.length !== own.length) throw new Error("The app's memory could not be read");
   const seconds = (time: string) => time.split(":").reduce((all, part) => all * 60 + Number(part), 0);
   const cpuMs = own.reduce((sum, [, , time]) => sum + seconds(time) * 1000, 0);
-  return { memoryMb, cpuMs, processes: found };
+  const memoryMb = sizes.reduce((one, other) => one + other, 0) / 2 ** 20;
+  return { memoryMb, cpuMs, processes: own.length };
 }
 
 export async function createAgent(client: DaemonClient, world: World, workspaceId: string, title = "Speed agent"): Promise<string> {
@@ -94,6 +88,12 @@ export function summaryOf(samples: Sample[]): Summary {
       return [name, { median: round(percentile(all, 0.5)), min: round(Math.min(...all)), max: round(Math.max(...all)) }];
     }),
   );
+}
+
+/** The same for the time in which a person scrolls. */
+export function scrollOf(frames: number[], cpuMs: number): Sample {
+  const { frameP95Ms, frameWorstMs } = gapsOf(frames);
+  return { scrollP95Ms: frameP95Ms as number, scrollWorstMs: frameWorstMs as number, scrollCpuMs: cpuMs };
 }
 
 /** From the moments when frames began. */
@@ -130,7 +130,11 @@ export async function typeInPage(page: Page): Promise<Sample> {
     };
     window.addEventListener("keydown", hear, { capture: true });
   });
-  await page.keyboard.type(TYPED, { delay: 80 });
+  // The port's app waits like that too. Always the same time could meet the screen at its worst or its best moment.
+  for (const [at, letter] of [...TYPED].entries()) {
+    await delay(80 + ((at * 7) % 17));
+    await page.keyboard.type(letter);
+  }
   await delay(500);
   const took = await page.evaluate(() => (window as unknown as { speedLetters: number[] }).speedLetters);
   if (took.length !== TYPED.length) throw new Error(`${took.length} of ${TYPED.length} letters were drawn`);

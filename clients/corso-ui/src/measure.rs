@@ -8,6 +8,7 @@
 //! | `wait <name>` | `{"shown":…}`, when something is drawn whose name begins like that |
 //! | `click <name>` | `{"clicked":…}`, after the same and a click in the middle of it |
 //! | `press <keys>` | `{"pressed":…}`, after keys such as `secondary-k`, which has the command key on a Mac |
+//! | `scroll <name>` | `{"scrolled":…}`, after the same and turning the wheel over it, up and down twice |
 //! | `type <text>` | `{"typed":[…]}`, how long each letter took until it was drawn |
 //! | `frames` | `{"counts":…}`, from when on it counts pictures |
 //! | `stop` | `{"frames":[…]}`, when each picture since then began, or `{"behind":true}` |
@@ -20,14 +21,20 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     App, AsyncWindowContext, Bounds, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, PlatformInput, ScrollHandle, Window,
+    MouseUpEvent, Pixels, PlatformInput, ScrollDelta, ScrollEvent, ScrollHandle, Window, point, px,
 };
 use serde_json::{Value, json};
 
 use crate::names::Name;
 
-/// Between two letters. A fast person needs that long.
-const LETTER_EVERY: Duration = Duration::from_millis(80);
+/// Before a letter. A fast person needs that long. It changes, or each letter would come at the same
+/// moment between two pictures. The original gets its letters like that too.
+fn pause_before(letter: usize) -> Duration {
+    Duration::from_millis(80 + letter as u64 * 7 % 17)
+}
+/// Between two turns of the wheel, and how many there are in one direction. The original gets the same.
+const TURN_EVERY: Duration = Duration::from_millis(16);
+const TURNS: usize = 60;
 /// How often it looks whether something has happened.
 const LOOK_EVERY: Duration = Duration::from_millis(1);
 
@@ -105,6 +112,25 @@ async fn answer(wish: &str, frames: &mut Frames, cx: &mut AsyncWindowContext) ->
             cx.update(press).ok()?;
             json!({ "clicked": now() })
         }
+        "scroll" => {
+            let position = find(more, cx).await?.center();
+            for turn in 0..4 * TURNS {
+                let up = if (turn / TURNS).is_multiple_of(2) {
+                    px(40.)
+                } else {
+                    px(-40.)
+                };
+                let event = PlatformInput::Scroll(ScrollEvent {
+                    position,
+                    delta: ScrollDelta::Pixels(point(px(0.), up)),
+                    ..ScrollEvent::default()
+                });
+                cx.update(|window, cx| window.dispatch_event(event, cx))
+                    .ok()?;
+                cx.background_executor().timer(TURN_EVERY).await;
+            }
+            json!({ "scrolled": now() })
+        }
         "press" => {
             for key in more.split(' ') {
                 let press = |window: &mut Window, cx: &mut App| {
@@ -118,8 +144,8 @@ async fn answer(wish: &str, frames: &mut Frames, cx: &mut AsyncWindowContext) ->
         }
         "type" => {
             let mut took = vec![];
-            for letter in more.chars() {
-                cx.background_executor().timer(LETTER_EVERY).await;
+            for (at, letter) in more.chars().enumerate() {
+                cx.background_executor().timer(pause_before(at)).await;
                 let from = now();
                 let press = |window: &mut Window, cx: &mut App| {
                     window.dispatch_keystroke(key_of(letter), cx)
