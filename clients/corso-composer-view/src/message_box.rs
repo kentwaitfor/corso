@@ -10,11 +10,10 @@ mod linked;
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use corso_attachments::{Basket, Body, Item, Part, Upload, picture_type};
-use corso_attachments_view::{Album, Line, LineEvent, Room};
+use corso_attachments_view::{Album, Large, Line, LineEvent, Room};
 use corso_client::directory::Choice;
 use corso_client::prompts::When;
 use corso_client::references::Found;
@@ -24,7 +23,6 @@ use corso_composer::{Arrow, Button, Context as Held, Queue, Recall, Situation};
 use corso_shortcuts::Action;
 use corso_ui::alert;
 use corso_ui::color::Color;
-use corso_ui::content::Bitmap;
 use corso_ui::control::{Control, Press};
 use corso_ui::font::{self, line_height};
 use corso_ui::leaving;
@@ -190,7 +188,7 @@ pub enum BoxEvent {
 }
 
 /// Somebody wants to see a picture larger.
-pub struct Enlarge(pub Arc<Bitmap>);
+pub struct Enlarge(pub Large);
 
 /// A message on its way.
 struct Sending {
