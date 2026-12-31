@@ -1295,6 +1295,7 @@ dependencies = [
  "corso-protocol",
  "corso-ui",
  "gpui",
+ "image",
  "jiff",
  "serde_json",
 ]
