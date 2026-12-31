@@ -362,7 +362,7 @@ impl Page {
     /// What a script gives. It waits for a promise.
     async fn script(&self, script: &str, cx: &mut AsyncApp) -> Result<Value, Failure> {
         let params = json!({
-            "expression": script, "awaitPromise": true, "returnByValue": true, "userGesture": true,
+            "expression": script, "awaitPromise": true, "returnByValue": true,
         });
         let mut answer = self.call("Runtime.evaluate", params, cx).await?;
         if let Some(thrown) = answer.get("exceptionDetails") {
