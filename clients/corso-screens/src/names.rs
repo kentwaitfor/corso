@@ -5,6 +5,7 @@ use corso_ui::names::Name;
 /// Not in Paseo, where these two have none.
 pub const NEW_WORKSPACE: Name = Name::new("new-workspace");
 pub const NEW_WORKSPACE_IMPORT: Name = Name::new("new-workspace-import-session");
+pub const NEW_AGENT_IMPORT: Name = Name::new("composer-import-agent-pill");
 pub const NEW_WORKSPACE_TITLE: Name = Name::new("new-workspace-title");
 pub const WORKSPACE_LOADING: Name = Name::new("workspace-loading");
 pub const CHAT_LOADING: Name = Name::new("agent-history-overlay");
@@ -49,6 +50,9 @@ pub const WORKSPACE_ARCHIVED: Name = Name::new("workspace-archived-toast");
 pub const UNDO_WORKSPACE_ARCHIVE: Name = Name::new("workspace-archived-toast-undo");
 
 pub const ARCHIVED: Name = Name::new("agent-archived-callout");
+pub const ARCHIVING: Name = Name::new("agent-archiving-overlay");
+/// It has no name in Paseo.
+pub const ARCHIVING_SPINNER: Name = Name::new("agent-archiving-spinner");
 pub const UNARCHIVING: Name = Name::new("agent-unarchiving-callout");
 /// These two have no names in Paseo.
 pub const UNARCHIVE: Name = Name::new("agent-unarchive-button");

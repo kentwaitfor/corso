@@ -1,7 +1,6 @@
 //! The box as large as the area that it is in, for a long message on a phone. It is the same box with
 //! the same field, so the caret stays where it is.
 
-use corso_ui::alert;
 use corso_ui::control::{Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::names::{Name, Named};
@@ -70,8 +69,7 @@ impl MessageBox {
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let shrink = Self::toggle(names::SHRINK, "Exit fullscreen", Icon::Minimize2, sizes, cx);
-        let error = self.error.clone();
-        let error = error.map(|error| alert::error(names::ERROR, error, window, cx));
+        let error = self.draw_error(sizes, window, cx);
         div()
             .named(names::LARGE)
             .key_context(MESSAGE_INPUT)

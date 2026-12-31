@@ -9,14 +9,14 @@ use corso_ui::font::line_height;
 use corso_ui::form;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
-use corso_ui::loader::spinner_of;
+use corso_ui::loader::{SpinnerSize, spinner, spinner_of};
 use corso_ui::names::Named;
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::AgentKey;
 use gpui::prelude::*;
-use gpui::{Context, Div, Window, div, px};
+use gpui::{AnyElement, App, Context, Div, FontWeight, Window, div, px, rgba};
 
 use crate::archiving::DIVERGED;
 use crate::boxes::{SPACE, is_compact};
@@ -25,6 +25,8 @@ use crate::names;
 use crate::screens::Screens;
 
 const SPINNER: gpui::Pixels = px(14.);
+/// It is as dark in a light theme.
+const COVER: u32 = 0x080a_0edb;
 
 /// Why the last try to make an agent active failed, by the agent.
 pub(crate) type Failures = BTreeMap<AgentKey, String>;
@@ -169,5 +171,48 @@ impl Screens {
                     .text_color(colors.signals.status_danger)
                     .child(why)
             }))
+    }
+    /// Covers the chat of an agent while its daemon archives it.
+    pub(crate) fn draw_archiving(
+        &self,
+        agent: &AgentKey,
+        window: &Window,
+        cx: &App,
+    ) -> Option<AnyElement> {
+        if self.standing(agent) != Standing::Leaving {
+            return None;
+        }
+        let colors = &cx.theme().colors;
+        let size = cx.theme().font_sizes.base;
+        let sign = spinner(
+            names::ARCHIVING_SPINNER,
+            SpinnerSize::Large,
+            colors.foreground,
+        );
+        let cover = div()
+            .named(names::ARCHIVING)
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(rgba(COVER))
+            .px_8()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .text_center()
+            .text_size(size)
+            .line_height(line_height(size, window))
+            .text_color(colors.foreground_muted)
+            .child(sign)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.foreground)
+                    .child("Archiving agent..."),
+            )
+            .child("Please wait while we archive this agent.");
+        Some(cover.into_any_element())
     }
 }

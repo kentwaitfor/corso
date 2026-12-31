@@ -1,19 +1,28 @@
 //! Importing a session: the sheet for it, and what it needs of a daemon.
 
+use std::collections::BTreeMap;
+
 use corso_client::providers::Catalog;
-use corso_ui::control::Control;
+use corso_ui::control::{Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
+use corso_ui::pill::{self, pill};
+use corso_ui::shell::Asked;
 use corso_ui::text_button::{Look, TextButton};
+use corso_ui::theme::{ActiveTheme, icon};
+use corso_ui::tight::tight;
 use corso_workspaces::adding::Wish as NewProject;
 use corso_workspaces::importing::{
     self, Found, Goal, Home, Provider, Question, Scope, Target, Wish,
 };
 use corso_workspaces::{HostId, Subject, WorkspaceKey};
-use corso_workspaces_view::{ImportSession, ImportSessionEvent, names};
+use corso_workspaces_view::{HostChooser, HostChosen, ImportSession, ImportSessionEvent, names};
 use gpui::prelude::*;
-use gpui::{AnyView, App, Context, Div, Entity, MouseButton, WeakEntity, Window, div};
+use gpui::{
+    AnyView, App, Context, Div, Entity, MouseButton, SharedString, WeakEntity, Window, div,
+};
 
+use crate::beside::is_compact;
 use crate::boxes::SPACE;
 use crate::daemon::Answer;
 use crate::screens::Screens;
@@ -38,8 +47,8 @@ pub trait ImportsSessions {
 
 #[derive(Default)]
 pub(crate) struct Sessions {
-    /// It stays when it closes, with all that was listed.
-    sheet: Option<Entity<ImportSession>>,
+    /// By whose sessions are in it. It stays when it closes, with all that was listed.
+    sheets: BTreeMap<HostId, Entity<ImportSession>>,
     /// An agent that opens as soon as its workspace is there.
     arriving: Option<(WorkspaceKey, String)>,
 }
@@ -92,27 +101,108 @@ impl Screens {
         div().flex_none().flex().px(SPACE).pt(SPACE).child(button)
     }
 
-    fn import_target(&self) -> Target {
-        let id = self.host().map(|id| id.0).unwrap_or_default();
+    /// Above the box of a new agent in a workspace.
+    pub(crate) fn draw_import_above(window: &Window, cx: &Context<Self>) -> Div {
+        const LABEL: &str = "Import session";
+        let name = crate::names::NEW_AGENT_IMPORT;
+        let group = SharedString::from(name.as_str().to_owned());
+        let colors = &cx.theme().colors;
+        let (muted, bright) = (colors.foreground_muted, colors.foreground);
+        let button = pill((name.clone(), LABEL), false, window, cx)
+            .group(group.clone())
+            .child(
+                Icon::Import
+                    .draw(icon::SM, Sizing::Pointer)
+                    .text_color(muted),
+            )
+            .child(
+                div()
+                    // Without an ID, GPUI doesn't color text for this.
+                    .id("label")
+                    .group_hover(group, move |label| label.text_color(bright))
+                    .child(tight(LABEL)),
+            );
+        let button = Control::new(name, button, Ring::Around(pill::RADIUS)).on_click(Box::new(
+            cx.listener(|screens, _, window, cx| screens.import_here(window, cx)),
+        ));
+        div()
+            .flex_none()
+            .px(SPACE)
+            .py(pill::below(is_compact(window)))
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .w_full()
+                    .max_w(cx.theme().content_width)
+                    .flex()
+                    .child(button),
+            )
+    }
+
+    fn import_target(&self, host: &HostId) -> Target {
+        let told = self.hosts.told(host);
         Target {
-            name: self.told().name.clone().unwrap_or(id),
-            is_connected: self.told().is_connected,
-            can: self.told().sessions,
+            name: told.name.clone().unwrap_or_else(|| host.0.clone()),
+            is_connected: told.is_connected,
+            can: told.sessions,
         }
     }
 
-    /// Opens the sheet.
+    /// Opens the sheet for the only daemon, or asks for one of them first.
+    pub(crate) fn ask_for_session_of_any(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hosts = self.machines();
+        match &hosts[..] {
+            [] => {
+                // Without the shell nobody can add anything.
+                let _ = self
+                    .shell
+                    .update(cx, |_, cx| cx.emit(Asked::DirectConnection));
+            }
+            [only] => {
+                let host = HostId(only.id.clone());
+                self.ask_for_session_of(host, Goal::Open, window, cx);
+            }
+            _ => self.host_chooser.update(cx, |chooser, cx| {
+                chooser.open("Import from host", hosts, window, cx);
+            }),
+        }
+    }
+
+    /// Opens the sheet for the daemon that the user is at.
     pub(crate) fn ask_for_session(
         &mut self,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sheet = self.sessions.sheet.clone().unwrap_or_else(|| {
+        match self.host() {
+            Some(host) => self.ask_for_session_of(host, goal, window, cx),
+            None => self.ask_for_session_of_any(window, cx),
+        }
+    }
+
+    pub(crate) fn ask_for_session_of(
+        &mut self,
+        host: HostId,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sheet = self.sessions.sheets.get(&host).cloned();
+        let sheet = sheet.unwrap_or_else(|| {
             let clock = self.clock.clone();
             let sheet = cx.new(|cx| ImportSession::new(move |cx| clock(cx), window, cx));
-            cx.subscribe_in(&sheet, window, Self::hear_import).detach();
-            self.sessions.sheet = Some(sheet.clone());
+            let own = host.clone();
+            let hear = move |screens: &mut Self,
+                             sheet: &Entity<ImportSession>,
+                             event: &ImportSessionEvent,
+                             window: &mut Window,
+                             cx: &mut Context<Self>| {
+                screens.hear_import(&own, sheet, event, window, cx);
+            };
+            cx.subscribe_in(&sheet, window, hear).detach();
+            self.sessions.sheets.insert(host, sheet.clone());
             sheet
         });
         self.follow_import(window, cx);
@@ -121,6 +211,22 @@ impl Screens {
         let _ = self.shell.update(cx, |shell, cx| {
             shell.open_sheet(names::IMPORTING, sheet, window, cx);
         });
+    }
+
+    pub(crate) fn new_host_chooser(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<HostChooser> {
+        let chooser = cx.new(|cx| HostChooser::new(window, cx));
+        cx.subscribe_in(
+            &chooser,
+            window,
+            |screens, _, chosen: &HostChosen, window, cx| {
+                screens.ask_for_session_of(chosen.0.clone(), Goal::Open, window, cx);
+            },
+        )
+        .detach();
+        chooser
     }
 
     /// Opens the sheet with the sessions of the open workspace.
@@ -135,11 +241,16 @@ impl Screens {
         }
     }
 
-    /// Tells the sheet what is new.
+    /// Tells the sheets what is new, and the list to choose a daemon from.
     pub(crate) fn follow_import(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(sheet) = &self.sessions.sheet {
-            let target = self.import_target();
-            let projects = importing::projects(&self.told().directory.workspaces);
+        self.host_chooser.update(cx, |chooser, cx| {
+            if chooser.is_open() {
+                chooser.follow(&self.machines(), cx);
+            }
+        });
+        for (host, sheet) in &self.sessions.sheets {
+            let target = self.import_target(host);
+            let projects = importing::projects(&self.hosts.told(host).directory.workspaces);
             sheet.update(cx, |sheet, cx| sheet.follow(target, projects, window, cx));
         }
     }
@@ -147,6 +258,7 @@ impl Screens {
     /// Takes over which providers there are for agents in this folder, or in none.
     pub fn follow_session_providers(
         &mut self,
+        host: &HostId,
         folder: Option<String>,
         catalog: &Catalog,
         window: &mut Window,
@@ -158,7 +270,7 @@ impl Screens {
             is_enabled: provider.enabled.unwrap_or(true),
         });
         let providers = providers.collect();
-        if let Some(sheet) = &self.sessions.sheet {
+        if let Some(sheet) = self.sessions.sheets.get(host) {
             sheet.update(cx, |sheet, cx| {
                 sheet.show_providers(folder, providers, window, cx);
             });
@@ -166,14 +278,14 @@ impl Screens {
     }
 
     fn hear_import(
-        &mut self,
+        &self,
+        host: &HostId,
         sheet: &Entity<ImportSession>,
         event: &ImportSessionEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let host = self.host();
-        let Some(daemon) = host.and_then(|host| self.hosts.daemon(&host)) else {
+        let Some(daemon) = self.hosts.daemon(host) else {
             return;
         };
         match event.clone() {
@@ -192,21 +304,22 @@ impl Screens {
                 })
                 .detach();
             }
-            ImportSessionEvent::Import(wish) => self.import(sheet.clone(), wish, window, cx),
+            ImportSessionEvent::Import(wish) => self.import(host, sheet, wish, window, cx),
         }
     }
 
     fn import(
         &self,
-        sheet: Entity<ImportSession>,
+        host: &HostId,
+        sheet: &Entity<ImportSession>,
         wish: Wish,
         window: &Window,
         cx: &Context<Self>,
     ) {
-        let Some(host) = self.host() else { return };
-        let Some(daemon) = self.hosts.daemon(&host).cloned() else {
+        let Some(daemon) = self.hosts.daemon(host).cloned() else {
             return;
         };
+        let host = host.clone();
         let (imported, sheet) = (daemon.import_session(&wish), sheet.downgrade());
         cx.spawn_in(window, async move |screens, cx| {
             let imported = match imported.await {
