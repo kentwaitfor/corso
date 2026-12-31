@@ -28,7 +28,7 @@ impl App {
     }
 
     /// The host that a workspace is made on now.
-    fn made_on(&mut self) -> Option<HostId> {
+    pub(crate) fn made_on(&mut self) -> Option<HostId> {
         self.driver.click(&composer::CREATE);
         self.make("three");
         self.open_host()

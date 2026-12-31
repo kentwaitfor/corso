@@ -575,6 +575,52 @@ fn the_models_are_in_a_list_above_their_button() {
     assert!(!writer.is_there(&names::MODEL_LIST));
 }
 
+/// From a browser test of the original, `model-search-across-providers.spec.ts`.
+#[test]
+fn a_search_leaves_the_list_of_many_models_its_size() {
+    let own = controls();
+    let mut models = own.models.clone();
+    let many = (0..200).map(|at| Model {
+        provider: "bulk".into(),
+        label: format!("Bulk model {at}"),
+        ..model(&format!("bulk-{at}"), false)
+    });
+    models.providers.push(Provider {
+        id: "bulk".into(),
+        label: "Bulk".into(),
+        models: Models::Ready(many.collect()),
+        picked: Vec::new(),
+    });
+    let mut writer = Writer::at_desk(Feed {
+        controls: Some(Controls { models, ..own }),
+        ..feed()
+    });
+    writer.driver.click(&names::MODEL);
+    let before = writer.at(&names::MODEL_LIST);
+    for text in ["bulk model", " 199"] {
+        writer.driver.type_text(text);
+        assert_eq!(writer.at(&names::MODEL_LIST), before, "{text}");
+        assert!(writer.driver.has_focus(&names::MODEL_SEARCH));
+    }
+    assert!(writer.is_there(&names::model("bulk", "bulk-199")));
+    assert!(!writer.is_there(&names::model("bulk", "bulk-19")));
+
+    // The last row is far below, and one step up from the search leads there.
+    writer
+        .driver
+        .press("backspace backspace backspace backspace");
+    assert!(!writer.is_there(&names::model("bulk", "bulk-99")));
+    writer.driver.press("up");
+    writer.driver.wait(Duration::from_millis(16));
+    assert!(writer.is_there(&names::model("bulk", "bulk-99")));
+    writer.driver.press("enter");
+    let picked = BoxEvent::Pick {
+        provider: "bulk".into(),
+        model: "bulk-99".into(),
+    };
+    assert_eq!(writer.heard(), [picked]);
+}
+
 #[test]
 fn another_provider_can_be_chosen_and_cancelled() {
     let own = controls();
