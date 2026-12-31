@@ -20,6 +20,8 @@ import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { bundle as bundleCommand } from "../tools/corso-command/bundle.mjs";
+
 const ROOT = path.dirname(import.meta.dirname);
 /** What the app calls itself. */
 const own = (constant) => {
@@ -166,8 +168,7 @@ function* npmPackages(modules) {
       yield* npmPackages(folder);
       continue;
     }
-    const about = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
-    yield { name: about.name, version: about.version, license: about.license, texts: licenseTexts(folder) };
+    yield npmPackage(folder);
     yield* npmPackages(path.join(folder, "node_modules"));
   }
 }
@@ -193,6 +194,20 @@ async function addHelper(folder) {
 async function addPluginHost(folder) {
   run("node", [path.join(ROOT, "crates/corso-plugins/plugin-host/install.mjs"), "--into", folder]);
   return [...npmPackages(path.join(folder, "node_modules"))];
+}
+
+/** One package of npm, without those inside it. */
+function npmPackage(folder) {
+  const { name, version, license } = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
+  return { name, version, license, texts: licenseTexts(folder) };
+}
+
+/** The command `corso`. Agents look for it under Paseo's name, which only the daemon's own terminals find. */
+async function addCommand(resources) {
+  const packages = await bundleCommand({ into: resources, esbuild: path.join(resources, "plugin-host") });
+  await rm(path.join(resources, "bin/paseo"), { force: true });
+  await symlink(PACKAGE, path.join(resources, "bin/paseo"));
+  return packages.map(npmPackage);
 }
 
 /** Gives Node's program and its license. */
@@ -265,6 +280,7 @@ async function fill({ own = ALL, programs, resources, options, work }) {
     ...Object.entries(own).flatMap(([name, workspace]) => crates(workspace, name)),
     ...(await addHelper(path.join(resources, "claude-helper"))),
     ...(await addPluginHost(path.join(resources, "plugin-host"))),
+    ...(await addCommand(resources)),
     { name: "Node.js", version: options.node ? "chosen by hand" : NODE.version, license: "MIT", texts },
   ];
   const entries = new Set(packages.map(licenseEntry));

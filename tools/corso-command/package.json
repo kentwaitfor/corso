@@ -1,0 +1,11 @@
+{
+  "name": "corso-command",
+  "version": "0.1.0",
+  "description": "Makes the command corso of the packages from Paseo's own command.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@getpaseo/cli": "0.22.4"
+  }
+}

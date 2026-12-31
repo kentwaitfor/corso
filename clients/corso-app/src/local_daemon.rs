@@ -76,6 +76,16 @@ fn program() -> Option<PathBuf> {
     beside.is_file().then_some(beside)
 }
 
+/// The command `corso`, for the agents and terminals of the daemon. A package for a Mac has it in a
+/// folder beside the one with the programs.
+fn command(program: &Path) -> Option<PathBuf> {
+    let folder = program.parent()?;
+    let places = [folder.join("bin"), folder.join("../Resources/bin")];
+    let all = places.map(|place| place.join("corso"));
+    let found = all.into_iter().find(|command| command.is_file())?;
+    found.canonicalize().ok()
+}
+
 /// Somebody who names a daemon wants no other one.
 fn names_another() -> bool {
     std::env::var_os("PASEO_LOCAL_DAEMON").is_some()
@@ -145,7 +155,7 @@ impl Local {
         cx: &mut App,
     ) -> Entity<Self> {
         let folder = home.path().to_owned();
-        let variables = environment(variables, &home, None);
+        let variables = environment(variables, &home, command(&program).as_deref());
         let computer = Computer::new(home, program, variables);
         cx.new(|cx| {
             // Such as from the Dock, or because the last window closed. Then there is nothing left
