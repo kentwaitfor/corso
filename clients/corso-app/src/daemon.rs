@@ -5,6 +5,10 @@ mod finding;
 mod finding_tests;
 mod folder;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod launched;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod links;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod local;
 #[cfg(all(test, unix))]
 mod local_tests;
@@ -96,8 +100,9 @@ use crate::profiles;
 use crate::project_config::{Overheard, Remote, projects};
 use crate::say;
 use crate::setup::Guide;
+use crate::windows::Windows;
 use crate::workspaces::describe;
-use crate::{Kept, Windows, background_work};
+use crate::{Kept, background_work};
 use folder::{ShownCheckout, ShownTree};
 
 /// A page connects to the daemon that it came from.
@@ -116,6 +121,10 @@ pub(crate) fn nearest(_: &Kept) -> Option<Connection> {
 #[cfg(not(target_family = "wasm"))]
 #[cfg_attr(target_os = "ios", expect(unused_variables, reason = "it starts none"))]
 pub(crate) fn nearest(kept: &Kept) -> Option<Connection> {
+    // The one on this machine belongs to the user.
+    if cfg!(test) {
+        return None;
+    }
     #[cfg(not(target_os = "ios"))]
     if kept.local.is_some() {
         return None;
@@ -1132,6 +1141,7 @@ fn open_screens(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) -> Ent
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     screens.update(cx, |screens, cx| {
         screens.use_programs(Rc::new(crate::programs::Installed::default()), cx);
+        screens.offer_windows(true, cx);
     });
     screens
 }
@@ -1322,6 +1332,12 @@ pub(crate) struct Daemons {
     notices: Option<Entity<Notices>>,
     noticed: notices::Noticed,
     windows: Windows,
+    /// A link that waits for the first host to show.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    link: Option<corso_content::links::Place>,
+    /// The folder of a project that waits until it is clear which hosts there are.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    launched: Option<launched::Waiting>,
     /// Whose projects and own settings the settings show, and what follows them.
     pages: Option<(LinkId, [Task<()>; 4])>,
     /// The page of this host opens in the settings as soon as it is connected.
@@ -1475,6 +1491,10 @@ impl Daemons {
             notices: kept.notices.clone(),
             noticed: notices::Noticed::default(),
             windows: kept.windows.clone(),
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            link: None,
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            launched: None,
             pages: None,
             wanted: None,
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -1759,6 +1779,10 @@ impl Daemons {
         self.describe_hosts(window, cx);
         self.follow_waiting(cx);
         self.open_clicked(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_link(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_folder(window, cx);
         self.tell_settings(cx);
     }
 
@@ -2476,8 +2500,8 @@ mod tests {
         let network = tokio::runtime::Runtime::new().unwrap();
         let _guard = network.enter();
         let mut app = gpui::TestAppContext::single();
-        let kept = crate::tests::start(&mut app);
-        let windows = [(); 2].map(|()| crate::tests::open(&kept, &mut app));
+        let kept = crate::windows::tests::start(&mut app);
+        let windows = [(); 2].map(|()| crate::windows::tests::open(&kept, &mut app));
         let reached = |app: &gpui::TestAppContext| {
             windows.each_ref().map(|(_, daemons)| {
                 daemons

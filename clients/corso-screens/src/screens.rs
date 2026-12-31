@@ -57,6 +57,7 @@ use crate::icons::Icons;
 use crate::importing::Sessions;
 use crate::kept_tabs::KeptTabs;
 use crate::keys::Switching;
+use crate::launched::Launched;
 use crate::link_menu::LinkMenu;
 use crate::links::Links;
 use crate::looking::Looking;
@@ -215,6 +216,7 @@ pub struct Screens {
     pub(crate) switcher: Entity<SwitcherView>,
     pub(crate) switching: Switching,
     pub(crate) host_chooser: Entity<HostChooser>,
+    pub(crate) launched: Launched,
     pub(crate) finding: Finding,
     /// What the daemons know of this.
     viewed: BTreeSet<AgentKey>,
@@ -301,6 +303,7 @@ impl Screens {
                 finding: Finding::new(clock.clone(), window, cx),
                 switching: Switching::new(clock.clone(), window, cx),
                 host_chooser: Self::new_host_chooser(window, cx),
+                launched: Launched::default(),
                 web,
                 clock,
                 shell: weak,
@@ -433,6 +436,7 @@ impl Screens {
         let awaited = self.awaited.take();
         self.awaited = awaited.filter(|key| self.hosts.workspace(key).is_none());
         self.follow_import(window, cx);
+        self.follow_launched(window, cx);
         let is_gone = self.is_gone();
         if let Some(key) = self
             .selected

@@ -1123,6 +1123,7 @@ dependencies = [
  "corso-pull-request",
  "corso-relay",
  "corso-screens",
+ "corso-second-start",
  "corso-settings",
  "corso-settings-view",
  "corso-setup",

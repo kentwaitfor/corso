@@ -19,7 +19,7 @@ type Opened = (AnyWindowHandle, WeakEntity<Daemons>);
 
 /// The app knows the daemon `one` at these ports, with a password that is not right.
 fn know(app: &mut TestAppContext, ports: &[u16]) -> Kept {
-    let kept = crate::tests::start(app);
+    let kept = crate::windows::tests::start(app);
     kept.hosts.update(app, |hosts, cx| {
         let keep = |hosts: &mut corso_hosts::Registry, now: &str| {
             for port in ports {
@@ -88,8 +88,8 @@ fn another_password_counts_in_every_window_and_on_every_way() {
     let mut app = TestAppContext::single();
     let kept = know(&mut app, &ways.each_ref().map(|way| way.port));
     let (first, second) = (
-        crate::tests::open(&kept, &mut app),
-        crate::tests::open(&kept, &mut app),
+        crate::windows::tests::open(&kept, &mut app),
+        crate::windows::tests::open(&kept, &mut app),
     );
     until(&mut app, "a refusal in both windows", |app| {
         is_refused(app, &first) && is_refused(app, &second)

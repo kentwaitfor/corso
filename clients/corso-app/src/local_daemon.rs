@@ -519,7 +519,7 @@ pub(crate) mod tests {
     use gpui::TestAppContext;
 
     use super::*;
-    use crate::tests as app_tests;
+    use crate::windows::tests as app_tests;
 
     /// It says where it can be reached, and ends after a signal. Nobody listens at that port.
     pub(crate) const DAEMON: &str = r#"

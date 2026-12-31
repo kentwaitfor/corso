@@ -118,7 +118,7 @@ pub(super) fn at(port: u16) -> Connection {
 
 /// A window that knows the daemon `one` at these ports, and prefers the first.
 fn open(app: &mut TestAppContext, ports: &[u16]) -> WeakEntity<Daemons> {
-    let kept = crate::tests::start(app);
+    let kept = crate::windows::tests::start(app);
     kept.hosts.update(app, |hosts, cx| {
         let keep = |hosts: &mut corso_hosts::Registry, now: &str| {
             for port in ports {
@@ -133,7 +133,7 @@ fn open(app: &mut TestAppContext, ports: &[u16]) -> WeakEntity<Daemons> {
         };
         hosts.change(keep, cx);
     });
-    crate::tests::open(&kept, app).1
+    crate::windows::tests::open(&kept, app).1
 }
 
 /// The connections are real, so it takes real time.

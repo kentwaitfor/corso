@@ -252,7 +252,7 @@ mod tests {
 
     use super::*;
     use crate::notices::tests::desk;
-    use crate::tests::{open, start};
+    use crate::windows::tests::{open, start};
 
     fn found(id: &str, port: u16) -> Reached {
         Reached {

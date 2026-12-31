@@ -116,7 +116,7 @@ pub(crate) mod tests {
     use tokio::sync::mpsc::UnboundedSender;
 
     use super::*;
-    use crate::tests::{open, start as before};
+    use crate::windows::tests::{open, start as before};
 
     #[derive(Default)]
     pub(crate) struct Seen {

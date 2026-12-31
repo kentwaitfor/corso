@@ -6,7 +6,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use std::{ffi::OsString, net::Shutdown, thread};
 
@@ -17,6 +17,8 @@ const SOCKET: &str = "app.sock";
 /// Both sides say it first, so that nobody takes something else for the app.
 const HELLO: &[u8] = b"corso-app 1\n";
 const HEARD: &[u8] = b"corso-app heard\n";
+/// Comes before a link. A folder starts with a slash, so the two can't be mixed up.
+const LINK: &[u8] = b"link ";
 /// How long one side waits for the other's words.
 const ANSWER: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(50);
@@ -31,6 +33,8 @@ pub enum Turn {
     First(First),
     /// The running app knows what to open, and this one ends.
     HandedOver,
+    /// An app has the folder and does not answer. Another one may not use the folder then.
+    Unanswered(io::Error),
 }
 
 /// The app that runs, for as long as this is kept.
@@ -43,7 +47,7 @@ pub struct First {
 /// Finds out in the app's own folder whether the app runs already, and tells it about this start.
 ///
 /// The other app may just be starting or ending, so this goes on trying for as long as `patience`.
-/// An error says that nobody knows. It never ends the other app.
+/// An error says that apps can't meet in this folder. It never ends the other app.
 pub fn start(folder: &Path, launch: &Launch, patience: Duration) -> io::Result<Turn> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -71,7 +75,7 @@ pub fn start(folder: &Path, launch: &Launch, patience: Duration) -> io::Result<T
         }
         match hand_over(&socket, launch) {
             Ok(()) => return Ok(Turn::HandedOver),
-            Err(why) if start.elapsed() >= patience => return Err(why),
+            Err(why) if start.elapsed() >= patience => return Ok(Turn::Unanswered(why)),
             Err(_) => thread::sleep(PAUSE),
         }
     }
@@ -91,7 +95,10 @@ fn listen(socket: &Path) -> io::Result<UnixListener> {
 fn hand_over(socket: &Path, launch: &Launch) -> io::Result<()> {
     let mut other = connected(UnixStream::connect(socket)?)?;
     other.write_all(HELLO)?;
-    if let Some(folder) = launch.folder() {
+    if let Some(link) = launch.link() {
+        other.write_all(LINK)?;
+        other.write_all(link.as_bytes())?;
+    } else if let Some(folder) = launch.folder() {
         other.write_all(folder.as_os_str().as_bytes())?;
     }
     other.shutdown(Shutdown::Write)?;
@@ -127,11 +134,16 @@ fn hear(other: UnixStream) -> io::Result<Launch> {
     let mut other = connected(other)?;
     let mut said = Vec::new();
     (&other).take(LONGEST).read_to_end(&mut said)?;
-    let folder = said
+    let what = said
         .strip_prefix(HELLO)
         .ok_or_else(|| io::Error::other("this is not the app"))?;
-    let folder = Some(folder).filter(|folder| !folder.is_empty());
-    let folder = folder.map(|folder| PathBuf::from(OsString::from_vec(folder.to_vec())));
+    let launch = if let Some(link) = what.strip_prefix(LINK) {
+        let link = std::str::from_utf8(link).map_err(io::Error::other)?;
+        Launch::with_link(link.to_owned())
+    } else {
+        let folder = Some(what).filter(|folder| !folder.is_empty());
+        Launch::with_folder(folder.map(|folder| OsString::from_vec(folder.to_vec()).into()))
+    };
     other.write_all(HEARD)?;
-    Ok(Launch::with_folder(folder))
+    Ok(launch)
 }
