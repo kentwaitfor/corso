@@ -2,7 +2,7 @@
 
 mod finding;
 #[cfg(all(test, not(target_family = "wasm")))]
-mod finding_tests;
+pub(crate) mod finding_tests;
 mod folder;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod launched;
@@ -71,6 +71,8 @@ use corso_screens::{
     Answer, Available, Can, Checkout, Daemon, Delivery, Fetched, FromCheckout, FromTerminal, Hear,
     History, OpenFile, Page, Prompts, Screens, Setup, Switched, Told, Tree, Waited, Web, Withdrawn,
 };
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+use corso_settings_view::LocalHost;
 use corso_settings_view::{
     Choices, Host, HostChange, Known, Notices, Problem, ProjectStore, Projects, Reach,
     SettingsScreen, SetupAgain, Speed, Updates, Way,
@@ -198,6 +200,8 @@ pub(crate) struct Connected {
     tried_again: Cell<bool>,
     /// How it is reached now.
     connection: RefCell<Connection>,
+    /// Whether the app can look at its folders by itself.
+    is_near: Cell<bool>,
     pub(crate) client: Client,
     directory: FollowedDirectory,
     config: FollowedConfig,
@@ -914,17 +918,6 @@ fn from_terminal(event: Result<Event<SubscribeTerminalRequest>, Failure>) -> Opt
     })
 }
 
-/// Whether the app can look at the daemon's folders by itself.
-fn is_near(connection: &Connection) -> bool {
-    let is_desktop = cfg!(not(any(target_family = "wasm", target_os = "ios")));
-    is_desktop
-        && match connection {
-            Connection::Tcp(direct) => direct.endpoint.is_loopback(),
-            Connection::Socket(_) => true,
-            Connection::Relay(_) | Connection::Ssh(_) => false,
-        }
-}
-
 struct Internet;
 
 impl Web for Internet {
@@ -955,12 +948,17 @@ impl Connected {
         &self,
         known: &corso_hosts::Host,
         connection: &Connection,
+        is_near: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
-        if *self.known.borrow() == *known && *self.connection.borrow() == *connection {
+        if *self.known.borrow() == *known
+            && *self.connection.borrow() == *connection
+            && self.is_near.get() == is_near
+        {
             return;
         }
+        self.is_near.set(is_near);
         self.known.replace(known.clone());
         self.connection.replace(connection.clone());
         let told = self.told();
@@ -1003,7 +1001,7 @@ impl Connected {
             self.kind.replace(Some(kind.to_owned()));
         }
         let connection = self.connection.borrow();
-        let is_near = is_near(&connection);
+        let is_near = self.is_near.get();
         let known = self.known.borrow();
         let kind = self.kind.borrow();
         let server = status.server.as_ref();
@@ -1152,6 +1150,7 @@ fn follow_host(
     known: corso_hosts::Host,
     id: LinkId,
     link: &Link,
+    is_near: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Followed {
@@ -1165,6 +1164,7 @@ fn follow_host(
         was_reached: Cell::default(),
         tried_again: Cell::default(),
         connection: RefCell::new(link.connection.clone()),
+        is_near: Cell::new(is_near),
         client: client.clone(),
         directory: client.directory(),
         config: client.daemon_config(),
@@ -1760,7 +1760,9 @@ impl Daemons {
             }
             // The old one ends first, so that it says nothing more.
             shown.hosts.remove(&key);
-            let own = follow_host(&shown.screens, host.clone(), id, link, window, cx);
+            let is_near = self.is_near(host.server_id(), &link.connection, cx);
+            let screens = &shown.screens;
+            let own = follow_host(screens, host.clone(), id, link, is_near, window, cx);
             shown.hosts.insert(key, own);
         }
         let kept: Vec<_> = hosts.iter().map(|host| host_id(host.server_id())).collect();
@@ -1786,6 +1788,26 @@ impl Daemons {
         self.tell_settings(cx);
     }
 
+    /// Whether the app can look at the daemon's folders by itself. As in Paseo, that is only so for
+    /// the app's own daemon, because a port of this machine can lead to another one.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    fn is_near(&self, server: &ServerId, connection: &Connection, cx: &App) -> bool {
+        if let Some(local) = self.local.daemon() {
+            return matches!(local.read(cx).host(), LocalHost::Is(own) if own == server);
+        }
+        // Only an app that is not packaged has none. It uses one that somebody started beside it.
+        match connection {
+            Connection::Tcp(direct) => direct.endpoint.is_loopback(),
+            Connection::Socket(_) => true,
+            Connection::Relay(_) | Connection::Ssh(_) => false,
+        }
+    }
+
+    #[cfg(any(target_family = "wasm", target_os = "ios"))]
+    const fn is_near(&self, _: &ServerId, _: &Connection, _: &App) -> bool {
+        false
+    }
+
     /// Tells the screens what the hosts are called and how they are reached now.
     fn describe_hosts(&self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else {
@@ -1795,7 +1817,11 @@ impl Daemons {
             let known = self.hosts.read(cx).find(&host.0).cloned();
             let link = self.links.get(&followed.link);
             if let Some((known, link)) = known.zip(link) {
-                followed.own.describe(&known, &link.connection, window, cx);
+                let is_near = self.is_near(known.server_id(), &link.connection, cx);
+                let connection = &link.connection;
+                followed
+                    .own
+                    .describe(&known, connection, is_near, window, cx);
             }
         }
     }
@@ -2431,7 +2457,7 @@ fn host(known: &corso_hosts::Host, link: &Link) -> Host {
 
 /// Whether a daemon is of another version of Paseo than the one this app follows. What stands
 /// after it, as in `0.22.4-alpha.1`, only counts the steps of the port.
-fn is_other_version(daemon: &str) -> bool {
+pub(crate) fn is_other_version(daemon: &str) -> bool {
     fn followed(version: &str) -> &str {
         let version = version.trim();
         let version = version.strip_prefix(['v', 'V']).unwrap_or(version);

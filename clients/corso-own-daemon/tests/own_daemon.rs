@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use corso_own_daemon::{
-    Address, Instance, Launcher, Lock, Machine, NotStarted, NotStopped, OwnDaemon, Pid, Ready,
-    Stopped, Unreadable, running,
+    Address, Instance, Launcher, Lock, Machine, NotLeft, NotStarted, NotStopped, OwnDaemon, Pid,
+    Ready, Stopped, Unreadable, running,
 };
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
@@ -31,6 +31,10 @@ struct Computer {
     on_launch: Option<Then>,
     ended: Option<String>,
     killed: Vec<i32>,
+    /// What comes of the wish to keep the terminals.
+    leaves: Result<(), NotLeft>,
+    /// How often the terminals without a daemon were ended.
+    cleaned: usize,
 }
 
 impl Computer {
@@ -46,6 +50,8 @@ impl Computer {
             on_launch: None,
             ended: None,
             killed: Vec::new(),
+            leaves: Ok(()),
+            cleaned: 0,
         }
     }
 
@@ -86,6 +92,18 @@ impl Machine for Computer {
                 computer.running.remove(&pid);
             });
         }
+        Ok(())
+    }
+
+    fn leave_terminals(&mut self) -> Result<(), NotLeft> {
+        self.leaves.clone()?;
+        self.running.remove(&self.lock().instance.pid.number());
+        self.lock = None;
+        Ok(())
+    }
+
+    fn end_terminals(&mut self) -> Result<(), String> {
+        self.cleaned += 1;
         Ok(())
     }
 
@@ -458,4 +476,62 @@ fn a_file_with_a_wrong_part_names_nobody() {
     assert!(!is_read("heartbeat", Some(json!(false))));
     assert!(is_read("listen", Some(Value::Null)) && is_read("serverId", Some(Value::Null)));
     assert!(is_read("heartbeat", None) && is_read("somethingNew", Some(json!(1))));
+}
+
+#[test]
+fn terminals_that_a_daemon_left_end_with_it() {
+    let (mut computer, own) = started();
+    assert_eq!(own.stop(&mut computer), Ok(Stopped::Ended));
+    assert_eq!(computer.cleaned, 1);
+    // Without a daemon the app touches nothing.
+    assert_eq!(own.stop(&mut computer), Ok(Stopped::WasNotRunning));
+    assert_eq!(computer.cleaned, 1);
+
+    let (mut computer, own) = started();
+    computer.after(Duration::from_secs(1), |computer| {
+        computer.start(THEIRS);
+        computer.running.remove(&OURS);
+    });
+    // Another daemon was started right away, and has terminals of its own.
+    assert_eq!(own.stop(&mut computer), Ok(Stopped::Ended));
+    assert_eq!(computer.cleaned, 0);
+}
+
+#[test]
+fn a_daemon_of_another_version_makes_room() {
+    let started = |pid: i32, is_managed: bool| {
+        let mut computer = Computer::new();
+        computer.start(pid);
+        let mut file = file(pid);
+        file["desktopManaged"] = json!(is_managed);
+        computer.lock = Some(file.to_string());
+        computer
+    };
+    let own = OwnDaemon::default();
+    // An earlier start of the app may have started it.
+    let mut computer = started(THEIRS, true);
+    let seen = computer.lock().instance;
+    assert_eq!(own.replace(&seen, &mut computer), Ok(Stopped::Ended));
+    assert_eq!((computer.lock.clone(), computer.cleaned), (None, 0));
+    assert!(computer.signals.is_empty());
+    let gone = own.replace(&seen, &mut computer);
+    assert_eq!(gone, Ok(Stopped::WasNotRunning));
+
+    // An older one can only end with its terminals.
+    let mut computer = started(THEIRS, true);
+    computer.leaves = Err(NotLeft::CannotKeep);
+    assert_eq!(own.replace(&seen, &mut computer), Ok(Stopped::Ended));
+    assert_eq!((computer.signals, computer.cleaned), (vec![THEIRS], 1));
+
+    let mut computer = started(THEIRS, true);
+    computer.leaves = Err(NotLeft::Failed("no".into()));
+    let refused = Err(NotStopped::Refused("no".into()));
+    assert_eq!(own.replace(&seen, &mut computer), refused);
+
+    // Somebody else's, and one that came later, stay.
+    let mut computer = started(THEIRS, false);
+    assert_eq!(own.replace(&seen, &mut computer), Ok(Stopped::NotOurs));
+    let mut computer = started(OURS, true);
+    assert_eq!(own.replace(&seen, &mut computer), Ok(Stopped::NotOurs));
+    assert!(computer.running.contains(&OURS));
 }
