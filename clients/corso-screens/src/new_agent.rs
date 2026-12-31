@@ -21,7 +21,6 @@ use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, Subscription, Window, div};
 use jiff::Timestamp;
 
-use crate::attach::FAILED_TO_PASTE;
 use crate::boxes::{Writes, dock};
 use crate::hosts::Hosts;
 use crate::new_workspace::{Origin, Page};
@@ -326,7 +325,7 @@ impl Screens {
                 Self::choose_attachments(host, own, *wanted, window, cx);
             }
             BoxEvent::AttachPictures(paths) => {
-                Self::attach_pictures(own, paths.clone(), FAILED_TO_PASTE, window, cx);
+                Self::paste_pictures(own, paths.clone(), window, cx);
             }
             BoxEvent::Send { text, items, .. } => {
                 let items = items.clone();

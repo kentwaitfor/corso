@@ -29,7 +29,6 @@ use gpui::prelude::*;
 use gpui::{App, Context, Div, Entity, Pixels, WeakEntity, Window, canvas, div, px};
 
 use crate::archived::Standing;
-use crate::attach::FAILED_TO_PASTE;
 use crate::daemon::{Answer, Delivery, Switched, Waited, Withdrawn};
 use crate::new_workspace::Page;
 use crate::offers::{Known, Whose};
@@ -488,7 +487,7 @@ impl Screens {
             }
             BoxEvent::AttachPictures(paths) => {
                 if let Some(own) = self.boxes.all.get(agent).cloned() {
-                    Self::attach_pictures(own, paths.clone(), FAILED_TO_PASTE, window, cx);
+                    Self::paste_pictures(own, paths.clone(), window, cx);
                 }
             }
             BoxEvent::Send { text, items, when } => {
