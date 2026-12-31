@@ -1872,7 +1872,7 @@ fn a_pasted_picture_becomes_the_path_of_a_file() {
     assert_eq!(sent_files(&app), [sent(1)]);
     assert!(app.is_there(&names::FILE_UPLOADING));
     app.driver.wait(WHILE);
-    assert_eq!(sent_files(&app), [sent(2), typed.clone()]);
+    assert_eq!(sent_files(&app), [typed.clone(), sent(2)]);
     app.driver.wait(WHILE);
     assert_eq!(sent_files(&app), [typed]);
     assert!(!app.is_there(&names::FILE_UPLOADING));
@@ -2066,6 +2066,44 @@ fn the_phone_app_copies_what_is_selected() {
         .update(|_, cx| cx.read_from_clipboard())
         .and_then(|item| item.text());
     assert_eq!(copied.as_deref().map(str::trim_end), Some("word"));
+}
+
+#[test]
+fn a_finger_selects_in_the_phone_app() {
+    let mut app = App::open(PHONE);
+    app.driver.update(|_, cx| cx.set_global(PhoneApp(true)));
+    app.tell(vec![]);
+    app.driver.click(&shell::MENU_BUTTON);
+    app.driver.wait(Duration::from_secs(1));
+    app.driver.click(&row("one"));
+    app.list("one", &["t"]);
+    app.driver.wait(Duration::from_secs(1));
+    app.show("t", granted("t"));
+    app.show("t", FromTerminal::Frame(b"\x01\x07word".as_slice().into()));
+    let corner = app.place(&SURFACE).origin;
+    let word = corner + point(px(12.), px(8.));
+    app.driver.rest_at(word);
+    assert!(app.is_there(&names::TERMINAL_COPY_KEY));
+
+    // While it is selected, no finger pulls the sidebar in.
+    let sidebar = |app: &mut App| {
+        let start = app.place(&SURFACE).center();
+        app.driver
+            .touch(start, &[(20., 0.); 8], Duration::from_millis(50));
+        let is_there = app.is_there(&row("one"));
+        app.driver.lift(true);
+        app.driver.wait(Duration::from_secs(1));
+        is_there
+    };
+    assert!(!sidebar(&mut app));
+    app.driver.click(&names::TERMINAL_COPY_KEY);
+    let copied = app
+        .driver
+        .update(|_, cx| cx.read_from_clipboard())
+        .and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("word"));
+    assert!(!app.is_there(&names::TERMINAL_COPY_KEY));
+    assert!(sidebar(&mut app));
 }
 
 #[test]
@@ -2524,6 +2562,8 @@ fn a_box_that_sends_takes_no_files() {
 
 #[path = "screens/agent_tab.rs"]
 mod agent_tab;
+#[path = "screens/dropped.rs"]
+mod dropped;
 #[path = "screens/files_to_chat.rs"]
 mod files_to_chat;
 #[path = "screens/programs.rs"]
