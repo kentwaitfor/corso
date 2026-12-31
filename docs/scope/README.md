@@ -103,4 +103,5 @@ and 5 to Phase 3.5:
 5. **Tools with which agents use a browser.**
 6. **Usage of accounts**, as the providers' plans count it.
 
-Plugin screens stay open until decision 6 is made. They are in Phase 7 until then.
+Plugin screens in the port's own apps are in Phase 7. The maintainer decided this in
+[Show plugin screens in the GPUI apps](../adr/2026-12-25-show-plugin-screens-in-the-gpui-apps.md).
