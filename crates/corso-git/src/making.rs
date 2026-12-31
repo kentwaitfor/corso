@@ -969,6 +969,49 @@ mod tests {
         assert_eq!(read_note(&newest)["baseRefName"], "main");
     }
 
+    /// `new-workspace.spec.ts`: the main branch of a fork follows the repository that it comes from.
+    #[tokio::test]
+    async fn a_worktree_of_a_fork_starts_where_its_main_branch_follows() {
+        let test = Test::new().await;
+        let (repo, fork) = (test.path("repo"), test.path("fork"));
+        let copy = format!("clone -q {repo} {fork}");
+        let add = format!("clone -q --bare {repo} {}", test.path("upstream"));
+        commands(&repo, &[&copy, &add]).await;
+        commands(&repo, &["commit -q --allow-empty -m upstream"]).await;
+        commands(&repo, &[&format!("push -q {} main", test.path("upstream"))]).await;
+        let follow = [
+            &format!("remote add upstream {}", test.path("upstream")),
+            "fetch -q upstream",
+            "branch -q --set-upstream-to=upstream/main main",
+        ];
+        commands(&fork, &follow).await;
+        let head = async |folder: &str, of: &str| git(folder, &["rev-parse", of]).await.unwrap();
+        let upstream = head(&fork, "upstream/main").await;
+        assert_ne!(upstream, head(&fork, "origin/main").await);
+
+        for (name, base) in [("a", None), ("b", Some("main"))] {
+            let made = test.made("fork", Some(name), new(None, base)).await;
+            assert_eq!(head(&made.root, "HEAD").await, upstream);
+            assert_eq!(made.base, "refs/remotes/upstream/main");
+            let note = read_note(&made);
+            assert_eq!(note["baseRefName"], "main");
+            assert_eq!(note["baseRef"], "refs/remotes/upstream/main");
+        }
+    }
+
+    /// `new-workspace.spec.ts`: commits that are only here do not go along.
+    #[tokio::test]
+    async fn a_worktree_leaves_out_what_was_not_sent_yet() {
+        let test = Test::new().await;
+        let (repo, copy) = (test.path("repo"), test.path("copy"));
+        commands(&repo, &[&format!("clone -q {repo} {copy}")]).await;
+        commands(&copy, &["commit -q --allow-empty -m own"]).await;
+        let made = test.made("copy", Some("a"), new(None, None)).await;
+        let there = git(&copy, &["rev-parse", "origin/main"]).await;
+        assert_eq!(git(&made.root, &["rev-parse", "HEAD"]).await, there);
+        assert_ne!(git(&copy, &["rev-parse", "main"]).await, there);
+    }
+
     #[tokio::test]
     async fn says_why_there_is_no_worktree() {
         let test = Test::new().await;

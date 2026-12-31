@@ -191,6 +191,46 @@ mod tests {
         assert_eq!(error, "Unable to determine current branch for push");
     }
 
+    /// `changes-pane.spec.ts`: the only remote has a name of its own.
+    #[tokio::test]
+    async fn commits_go_both_ways_without_origin() {
+        let (_base, one, two) = copies().await;
+        let named = [
+            "remote rename origin mine",
+            "config pull.rebase false",
+            // A merge needs somebody who made it.
+            "config user.name T",
+            "config user.email t@example.com",
+        ];
+        commands(&one, &named).await;
+        let state = async || git(&one, &["status", "-sb"]).await.unwrap();
+        let commit = |name: &str| format!("commit -q --allow-empty -m {name}");
+
+        commands(&one, &[&commit("own")]).await;
+        assert_eq!(state().await, "## main...mine/main [ahead 1]");
+        send(&one, Path::new("/none")).await.unwrap();
+        assert_eq!(state().await, "## main...mine/main");
+        pull(&two).await.unwrap();
+        assert_eq!(head(&one, "HEAD").await, head(&two, "HEAD").await);
+
+        commands(&two, &[&commit("theirs"), "push -q"]).await;
+        commands(&one, &["fetch -q mine"]).await;
+        assert_eq!(state().await, "## main...mine/main [behind 1]");
+        pull(&one).await.unwrap();
+        assert_eq!(state().await, "## main...mine/main");
+        assert_eq!(head(&one, "HEAD").await, head(&two, "HEAD").await);
+
+        commands(&two, &[&commit("more"), "push -q"]).await;
+        commands(&one, &[&commit("again"), "fetch -q mine"]).await;
+        assert_eq!(state().await, "## main...mine/main [ahead 1, behind 1]");
+        // What the app asks for to pull and push.
+        pull(&one).await.unwrap();
+        send(&one, Path::new("/none")).await.unwrap();
+        assert_eq!(state().await, "## main...mine/main");
+        pull(&two).await.unwrap();
+        assert_eq!(head(&one, "HEAD").await, head(&two, "HEAD").await);
+    }
+
     #[tokio::test]
     async fn a_pull_with_a_conflict_is_taken_back() {
         let (_base, one, two) = copies().await;
