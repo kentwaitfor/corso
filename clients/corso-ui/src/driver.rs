@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, ElementId, ExternalPaths, FileDropEvent, HeadlessAppContext, KeyUpEvent,
-    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    PlatformInput, Point, Render, ScrollDelta, ScrollEvent, Size, TestAppContext, TouchEvent,
-    TouchId, TouchPhase, VisualTestContext, Window, WindowVisibility, point, px,
+    AnyWindowHandle, App, Bounds, Context, ElementId, ExternalPaths, FileDropEvent,
+    HeadlessAppContext, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render, ScrollDelta, ScrollEvent,
+    Size, TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext, Window,
+    WindowVisibility, point, px,
 };
 use serde_json::Value;
 
@@ -66,7 +67,12 @@ impl Driver {
         view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
     ) -> Self {
         let window = app.open_window(size, view);
-        let mut window = VisualTestContext::from_window(window.into(), &app);
+        Self::of(window.into(), &app)
+    }
+
+    /// A window that is open already.
+    pub fn of(window: AnyWindowHandle, app: &TestAppContext) -> Self {
+        let mut window = VisualTestContext::from_window(window, app);
         // Then the window also tells what a screen reader would hear.
         window.simulate_accessibility_activation();
         // Only a window in front is told about its focus.
@@ -333,6 +339,26 @@ impl Driver {
             is_selected: node["aria"]["selected"] == true,
             is_on: text("toggled").map(|state| state == "True"),
         })
+    }
+
+    /// Everything that a screen reader could say about this window, each with the name of its element, in no particular
+    /// order.
+    pub fn everything_heard(&mut self) -> Vec<(String, String)> {
+        let tree = self
+            .window
+            .update(|window, _| window.debug_a11y_tree_json())
+            .expect("the driver turned it on");
+        let tree: Value = serde_json::from_str(&tree).expect("GPUI writes JSON");
+        let nodes = tree["nodes"].as_object().into_iter().flatten();
+        let texts = nodes.flat_map(|(_, node)| {
+            // It is there as `Name("menu-button")`.
+            let name = node["element_id"].as_str().unwrap_or_default();
+            let name = name.strip_prefix("Name(\"").unwrap_or(name);
+            let name = name.strip_suffix("\")").unwrap_or(name);
+            let text = |key: &str| Some((name.to_owned(), node["aria"][key].as_str()?.to_owned()));
+            [text("label"), text("value")]
+        });
+        texts.flatten().collect()
     }
 
     /// Whether keys go to an element.
