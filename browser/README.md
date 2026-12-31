@@ -38,6 +38,17 @@ stays with the graphics chip as a surface. The app opens a port with `clients/co
 `--surfaces-to`. The program sends a few surfaces through it for each page and draws into those that the app does not show.
 The app takes surfaces only from the program that it started. Without `--surfaces-to`, a Mac works like Linux.
 
+## Use it in the app
+
+The Linux app looks for `browser/corso-browser-host` beside its own program. To use one from another place, name it:
+
+```sh
+PASEO_BROWSER_HOST="$PWD/browser/target/corso-browser-host" cargo run --manifest-path clients/Cargo.toml -p corso-app
+```
+
+Without it, the app works as usual, and a web page says that the browser is missing. Cookies and other data of the pages are in the
+folder `browser` of the app's own data.
+
 ## What it holds to
 
 - **The sandbox is always on.** Nothing switches it off. Where the system does not allow one, the program says so to the app

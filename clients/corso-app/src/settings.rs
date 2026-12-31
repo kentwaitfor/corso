@@ -7,6 +7,7 @@ use corso_settings::{self as settings, Device, Settings};
 use corso_settings_view::{AppPage, Choices, HostPage, Leave, Page, SettingsScreen, choose_theme};
 use corso_ui::shell::{Asked, ProviderWanted, SettingsPage, SettingsWanted, Shell};
 use corso_ui::storage::Storage;
+use corso_workspaces::OpensRequest;
 use gpui::prelude::*;
 use gpui::{App, Entity, Window};
 
@@ -58,6 +59,11 @@ fn reading(settings: &Settings) -> Reading {
             chat_files: settings.side_pane.chat_files,
             changed_files: settings.side_pane.diff_files,
             subagents: settings.side_pane.subagents,
+            pull_request: match settings.pull_request_place {
+                settings::PullRequestPlace::Explorer => OpensRequest::Explorer,
+                settings::PullRequestPlace::Main => OpensRequest::Main,
+                settings::PullRequestPlace::Side => OpensRequest::Side,
+            },
         },
     }
 }

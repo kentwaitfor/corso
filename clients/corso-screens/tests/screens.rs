@@ -80,6 +80,8 @@ mod attention;
 mod away;
 #[path = "screens/background_work.rs"]
 mod background_work;
+#[path = "screens/browsing.rs"]
+mod browsing;
 #[path = "screens/center.rs"]
 mod center;
 #[path = "screens/center_entries.rs"]
@@ -96,6 +98,8 @@ mod comments;
 mod content_width;
 #[path = "screens/explorer.rs"]
 mod explorer;
+#[path = "screens/explorer_tabs.rs"]
+mod explorer_tabs;
 #[path = "screens/files.rs"]
 mod files;
 #[path = "screens/filtering_hosts.rs"]
@@ -144,6 +148,8 @@ mod new_workspace_scenarios;
 mod outline;
 #[path = "screens/own_commands.rs"]
 mod own_commands;
+#[path = "screens/pane_commands.rs"]
+mod pane_commands;
 #[path = "screens/panels.rs"]
 mod panels;
 #[path = "screens/panes.rs"]
@@ -2407,6 +2413,8 @@ fn a_box_that_sends_takes_no_files() {
 
 #[path = "screens/agent_tab.rs"]
 mod agent_tab;
+#[path = "screens/files_to_chat.rs"]
+mod files_to_chat;
 #[path = "screens/programs.rs"]
 mod programs;
 #[path = "screens/request.rs"]

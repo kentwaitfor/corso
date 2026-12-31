@@ -26,7 +26,7 @@ use corso_ui::toast::{self, Toast};
 use corso_workspaces::importing::Goal;
 use corso_workspaces::{
     Action as OfWorkspace, Closing, ExplorerView, FileSpot, Folder, FolderKey, HostId, OpensIn,
-    Subject, WorkspaceKey,
+    Subject, Wish, WorkspaceKey,
 };
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Subscription, Task, Window};
@@ -379,7 +379,9 @@ impl Screens {
                     | Subject::Draft(_)
                     | Subject::New(_)
                     | Subject::Changes(_)
+                    | Subject::View(_)
                     | Subject::Setup(_)
+                    | Subject::Browser(_)
                     | Subject::Commit(_) => TabKind::Other,
                 },
                 place,
@@ -396,9 +398,10 @@ impl Screens {
                     && self.can_archive_plain(key),
                 labels: own.as_ref().map_or(vec![], |own| self.label_choices(own)),
                 has_setup: self.can_show_setup(),
+                has_browser: self.browsing.is_possible(cx),
                 tabs: tabs.len(),
                 open,
-                ..Workspace::default()
+                can_split: self.has_panes(),
             }));
         }
         all.retain(|entry| match &entry.task {
@@ -438,6 +441,7 @@ impl Screens {
             }
             Do::Git(_) => self.git(cx).is_some(),
             Do::OpenPanel(_, Opens::Usual) => self.explorer().is_some(),
+            Do::OpenPanel(..) => true,
             Do::Tab(TabDo::CopyPath | TabDo::RevealInFiles) => {
                 matches!(self.shown_tab(), Some(Subject::File(_)))
             }
@@ -531,6 +535,17 @@ impl Screens {
             }
             Do::OpenPanel(panel, Opens::Usual) => {
                 self.open_view(view_of(*panel), window, cx);
+            }
+            Do::OpenPanel(panel, Opens::SidePane) => {
+                let view = Wish::Other(Subject::View(view_of(*panel)));
+                self.open_at_side(&view, None, cx);
+            }
+            Do::OpenPanel(panel, Opens::FocusedPane) => {
+                if let Some(tabs) = self.open_tabs() {
+                    let pane = tabs.paned().panes().focused().clone();
+                    tabs.go_to_in(&pane, &Subject::View(view_of(*panel)));
+                }
+                self.show(window, cx);
             }
             Do::Tab(what) => self.do_with_tab(*what, window, cx),
             // They are not listed.

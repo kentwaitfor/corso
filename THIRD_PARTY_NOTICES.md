@@ -84,6 +84,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-workspaces/tests/original-keyed-tabs.json` | Where Paseo's app moved made-up tabs that somebody dragged with the keyboard, measured in its web app |
 | `clients/corso-workspaces/tests/original-tab-sheets.jsonl` | What a narrow window of Paseo's app had in tabs and in the sheets over them in 80 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-side-pane.jsonl` | In which pane Paseo's app opened files, changes and agents in 80 random stories, recorded from its source |
+| `clients/corso-workspaces/tests/original-explorer-tabs.jsonl` | How Paseo's app moved tabs between its explorer and the panes, and kept them, in 120 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-importing.jsonl` | What Paseo's app showed and asked for in 24 random stories of importing a session, recorded from its source |
 | `clients/corso-workspaces/tests/original-labels.jsonl` | Which labels Paseo's app had and offered in 30 random stories, recorded from its source |
 | `clients/corso-workspaces/tests/original-selecting.jsonl` | Which workspaces were picked in Paseo's app after each press in 60 random stories, recorded from its source |
@@ -121,6 +122,8 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-notifications/src` | Written in Rust after the parts of Paseo's app and its protocol package that decide what the app tells through the system and what a click opens, with their texts |
 | `clients/corso-notifications/tests/original-stories.jsonl` | What Paseo's app showed and opened in 120 random stories with a made-up system, recorded from its source |
 | `clients/corso-system-notifications/src` | Written in Rust after the parts of Paseo's app and desktop app that hand a notification to the system or the browser |
+| `clients/corso-browser/src` | Written in Rust after the parts of Paseo's app that keep web pages, know their addresses and decide what the browser pane does, with their texts and names |
+| `clients/corso-browser-view/src`, `clients/corso-workspaces-view/src/page_icon.rs`, `clients/corso-screens/src/browsing.rs` | Written in Rust after the browser pane of Paseo's app and its tabs, with their texts, sizes and test IDs |
 | `clients/corso-html-preview/src` | Written in Rust after the way Paseo's app shows HTML files, with its rules and texts. `storage.js` there is copied without changes |
 | `clients/corso-html-preview/tests/original-pages.jsonl` | What Paseo's app made of made-up HTML files, recorded from its source |
 | `clients/corso-html-preview/src/page/dialogs.rs` | The words and buttons of a page's own dialogs on phones, after [react-native-webview](https://github.com/react-native-webview/react-native-webview), which Paseo's app uses. Its license is MIT, © 2015-present Facebook, Inc. |

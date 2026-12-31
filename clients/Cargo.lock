@@ -1102,6 +1102,7 @@ version = "0.22.4-alpha.1"
 dependencies = [
  "ashpd 0.13.13",
  "corso-archive",
+ "corso-browser-program",
  "corso-changes",
  "corso-client",
  "corso-command-center-contents",
@@ -1183,11 +1184,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-browser"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-browser-link",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "corso-browser-link"
 version = "0.22.4-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "corso-browser-program"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "async-channel",
+ "corso-browser",
+ "corso-browser-link",
+ "memmap2",
 ]
 
 [[package]]
@@ -1198,6 +1219,20 @@ dependencies = [
  "mach2",
  "objc2-core-foundation",
  "objc2-io-surface",
+]
+
+[[package]]
+name = "corso-browser-view"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "async-channel",
+ "corso-browser",
+ "corso-browser-link",
+ "corso-shortcuts",
+ "corso-ui",
+ "gpui",
+ "gpui_platform",
+ "image",
 ]
 
 [[package]]
@@ -1677,9 +1712,13 @@ dependencies = [
 name = "corso-screens"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "async-channel",
  "corso-archive",
  "corso-attachments",
  "corso-attachments-view",
+ "corso-browser",
+ "corso-browser-link",
+ "corso-browser-view",
  "corso-changes",
  "corso-changes-view",
  "corso-chat",

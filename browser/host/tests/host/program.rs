@@ -84,6 +84,11 @@ impl Picture {
             self.bytes[start],
         ]
     }
+
+    pub fn is_clear(&self, x: u32, y: u32) -> bool {
+        let start = (y * self.width + x) as usize * 4;
+        self.bytes[start..start + 4] == [0; 4]
+    }
 }
 
 impl Program {
@@ -208,6 +213,16 @@ impl Program {
             Tell::Page { page: of, tell } if *of == page => found(tell),
             _ => None,
         })
+    }
+
+    /// Whether such a message has come already.
+    pub fn now(&mut self, page: PageId, is_it: impl Fn(&PageTell) -> bool) -> bool {
+        while let Ok(tell) = self.told.try_recv() {
+            self.take(tell);
+        }
+        self.kept
+            .iter()
+            .any(|tell| matches!(tell, Tell::Page { page: of, tell } if *of == page && is_it(tell)))
     }
 
     /// Read pictures as the app does, and keep the rest.
@@ -381,7 +396,7 @@ impl Program {
             assert!(Instant::now() < end, "program {left} is still there");
             sleep(Duration::from_millis(20));
         }
-        let name = format!("paseo-browser-{}-", self.child.id());
+        let name = format!("corso-browser-{}-", self.child.id());
         let memory = if cfg!(target_os = "linux") {
             "/dev/shm".into()
         } else {
@@ -428,7 +443,8 @@ impl Drop for Program {
 }
 
 /// Serves this page at every path. Gives the port.
-pub fn serve(page: &'static str) -> u16 {
+pub fn serve(page: impl Into<String>) -> u16 {
+    let page = page.into();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     spawn(move || {
@@ -436,6 +452,7 @@ pub fn serve(page: &'static str) -> u16 {
             let Ok(mut connection) = connection else {
                 continue;
             };
+            let page = page.clone();
             spawn(move || {
                 let mut start = [0; 4096];
                 let _ = connection.read(&mut start);

@@ -1,4 +1,4 @@
-//! The tabs of all workspaces and what is beside them for the next start, for all windows of the
+//! The tabs of all workspaces for the next start, for all windows of the
 //! app.
 //!
 //! In Paseo, each window writes over what the others keep. Here all of them go into the same
@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use corso_ui::storage::storage;
-use corso_workspaces::{Explorer, Layouts, Tabs, WorkspaceKey};
+use corso_workspaces::{Layouts, Tabs, WorkspaceKey};
 use gpui::{App, Global};
 
 pub(crate) struct KeptTabs {
@@ -45,30 +45,13 @@ impl KeptTabs {
         tabs
     }
 
-    /// What is beside a workspace as the user left it.
-    pub(crate) fn explorer(&mut self, workspace: &WorkspaceKey) -> Explorer {
-        let explorer = self.shared.borrow().explorer(workspace);
-        self.own.keep_explorer(workspace, &explorer, 0);
-        explorer
-    }
-
     /// Takes over what this window has. `now` is in milliseconds since 1970.
-    pub(crate) fn keep<'a>(
-        &mut self,
-        all: impl Iterator<Item = &'a Tabs>,
-        explorers: impl Iterator<Item = (&'a WorkspaceKey, &'a Explorer)>,
-        now: i64,
-        cx: &App,
-    ) {
+    pub(crate) fn keep<'a>(&mut self, all: impl Iterator<Item = &'a Tabs>, now: i64, cx: &App) {
         let mut shared = self.shared.borrow_mut();
         let mut has_news = false;
         for tabs in all {
             // What another window did since then must stay if nothing happened here.
             has_news |= self.own.keep(tabs, now) && shared.keep(tabs, now);
-        }
-        for (key, explorer) in explorers {
-            has_news |= self.own.keep_explorer(key, explorer, now)
-                && shared.keep_explorer(key, explorer, now);
         }
         if has_news {
             storage(cx).write(Layouts::NAME, &shared.text());

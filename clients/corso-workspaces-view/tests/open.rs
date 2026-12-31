@@ -11,8 +11,10 @@ use corso_ui::names::Name;
 use corso_ui::shell::{Screen, Shell};
 use corso_ui::theme::Preference;
 use corso_ui::window_buttons::WindowButtons;
-use corso_workspaces::{Heading, State, Subject, Tab};
-use corso_workspaces_view::{HeaderOffers, HeaderView, SwitcherView, TabsEvent, TabsView, names};
+use corso_workspaces::{Closing, Heading, Launch, State, Subject, Tab};
+use corso_workspaces_view::{
+    HeaderOffers, HeaderView, NewTab, SwitcherView, TabsEvent, TabsView, names,
+};
 use gpui::prelude::*;
 use gpui::{Bounds, Context, Entity, Pixels, Size, Window, div, point, px, size};
 use jiff::Timestamp;
@@ -113,6 +115,7 @@ fn tab(id: &str, title: Option<&str>, state: State) -> Tab {
         setup: None,
         provider: None,
         last_activity: Some(Time(5 * MINUTE)),
+        address: None,
     }
 }
 
@@ -242,6 +245,7 @@ fn a_terminal_has_a_tab_as_an_agent_does() {
     let terminal = Tab {
         subject: subject.clone(),
         last_activity: None,
+        address: None,
         ..tab("", Some("zsh"), State::Running)
     };
     let (mut driver, views) = opened(WIDE, None, vec![terminal]);
@@ -302,6 +306,68 @@ fn on_a_phone_the_header_opens_a_list_of_the_tabs() {
     assert!(driver.find(&option(0)).is_none());
 }
 
+/// A phone with the list of three tabs open.
+fn listed() -> (Driver, Handle) {
+    let (mut driver, handle) = opened(PHONE, heading("main", None), tabs(3, 1));
+    driver.click(&names::SWITCHER_BUTTON);
+    driver.wait(Duration::from_secs(1));
+    (driver, handle)
+}
+
+#[test]
+fn a_tab_in_the_list_has_a_menu() {
+    let (mut driver, handle) = listed();
+    let item = |at: usize, name: &str| {
+        let menu = names::listed_tab_menu(&agent(&format!("agent-{at}")));
+        Name::of(menu.as_str(), name)
+    };
+    let button = |at: usize| names::listed_tab_menu_button(&agent(&format!("agent-{at}")));
+    assert_eq!(place(&mut driver, &button(0)).size, size(px(28.), px(28.)));
+    let said = driver.heard(&button(0)).and_then(|heard| heard.label);
+    assert_eq!(
+        said.as_deref(),
+        Some("Open menu for A title of some length")
+    );
+
+    for (name, closing) in [
+        ("close-above", Closing::Left),
+        ("close-below", Closing::Right),
+    ] {
+        driver.click(&button(1));
+        driver.wait(Duration::from_secs(1));
+        driver.click(&item(1, name));
+        driver.wait(Duration::from_secs(1));
+        let events = std::mem::take(&mut handle.borrow_mut().events);
+        assert_eq!(events, [TabsEvent::Close(closing, agent("agent-1"))]);
+        // The list is still there.
+        assert!(driver.find(&item(1, name)).is_none());
+        assert!(driver.find(&button(1)).is_some());
+    }
+
+    // There is none above the first.
+    driver.click(&button(0));
+    driver.wait(Duration::from_secs(1));
+    driver.click(&item(0, "close-above"));
+    assert!(handle.borrow().events.is_empty());
+}
+
+#[test]
+fn the_list_of_the_tabs_ends_with_buttons_for_new_ones() {
+    for (button, launch) in [
+        (names::SWITCHER_NEW_AGENT, Launch::Agent),
+        (names::SWITCHER_NEW_TERMINAL, Launch::Terminal),
+    ] {
+        let (mut driver, handle) = listed();
+        driver.click(&button);
+        driver.wait(Duration::from_secs(1));
+        assert_eq!(
+            handle.borrow().events,
+            [TabsEvent::New(NewTab::Launch(launch))]
+        );
+        assert!(driver.find(&button).is_none());
+    }
+}
+
 #[test]
 fn a_wide_window_has_no_list_of_the_tabs() {
     let (mut driver, _) = opened(WIDE, heading("main", None), tabs(3, 1));
@@ -321,11 +387,9 @@ fn a_tab_looks_hovered_while_its_menu_is_open() {
     driver.right_click(&chip);
     driver.wait(Duration::ZERO);
     assert!(driver.find(&cross).is_some());
-    // As in the original, it stays so until the mouse has been on it again.
+    // As in the original, it stays so until the mouse moves elsewhere.
     driver.press("escape");
-    driver.hover(&names::tab(&agent("a")));
     assert!(driver.find(&cross).is_some());
-    driver.hover(&chip);
     driver.hover(&names::tab(&agent("a")));
     assert!(driver.find(&cross).is_none());
 }
