@@ -14,7 +14,7 @@ const ASKED: ScriptId = ScriptId(900);
 
 const PAGE: &str = "<!doctype html><title>quiet</title><body style='margin:0;height:3000px;background:#fff'>
 <form id='f' class='wide  deep last'><p>a</p>
-<button onclick='document.title = \"pressed\"' style='position:absolute;left:100px;top:1100px;width:80px;height:40px;color:red'>Save it</button>
+<button type='button' onclick='document.title = \"pressed\"' style='position:absolute;left:100px;top:1100px;width:80px;height:40px;color:red'>Save it</button>
 </form>";
 
 const AT: Point = Point { x: 120., y: 110. };
