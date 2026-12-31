@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corso_attachments::Entry;
-use corso_attachments_view::Album;
+use corso_attachments_view::{Album, Large};
 use corso_chat::find::Run;
 use corso_chat::{
     Approval, Around, Asks, Display, Footer, Item, LiveTurn, Older, Placed, Reach, Seen, Shown,
@@ -19,7 +19,7 @@ use corso_client::time::Moment;
 use corso_content::links::{Address, FileTarget, Lead, Lines, Search as FileSearch};
 use corso_content::markdown::prepare::Growth;
 use corso_protocol::{AgentMessageSender, AgentPermissionResponse, AgentRewindMode};
-use corso_ui::content::{Bitmap, Followed, Press, selectable};
+use corso_ui::content::{Followed, Press, selectable};
 use corso_ui::control::{self, Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::layout::{Sizing, Viewport};
@@ -123,7 +123,7 @@ pub enum ChatEvent {
     /// The agent that wrote a message to this one.
     OpenAgent(AgentMessageSender),
     /// A picture, larger than it is in the chat.
-    Enlarge(Arc<Bitmap>),
+    Enlarge(Large),
     /// The user answered an approval. Tell the result with [`ChatView::answered`].
     Answer {
         request: String,
@@ -430,7 +430,7 @@ impl ChatView {
                 let (url, at) = (followed.url.clone(), *at);
                 cx.emit(ChatEvent::LinkMenu { lead, url, at });
             }
-            TextsEvent::Enlarge(picture) => cx.emit(ChatEvent::Enlarge(picture.clone())),
+            TextsEvent::Enlarge(picture) => cx.emit(ChatEvent::Enlarge(picture.clone().into())),
         }
     }
 

@@ -237,7 +237,7 @@ struct Asked {
     is_broken: Cell<bool>,
     /// What a provider says about the next choice.
     notice: Cell<Option<Notice>>,
-    /// Messages are on their way for as long as this is there.
+    /// Messages and pictures are on their way for as long as this is there.
     holds: Rc<RefCell<Option<Waker>>>,
     /// What the last new profile is made of.
     profile: RefCell<Option<AgentProfile>>,
@@ -409,6 +409,17 @@ impl Asked {
             answer
         })
     }
+}
+
+async fn released(holds: &RefCell<Option<Waker>>) {
+    poll_fn(|cx| match &mut *holds.borrow_mut() {
+        Some(waker) => {
+            *waker = cx.waker().clone();
+            Poll::Pending
+        }
+        None => Poll::Ready(()),
+    })
+    .await;
 }
 
 /// These, or that there are none.
@@ -597,14 +608,7 @@ impl Daemon for Asked {
         let answer = self.answer(());
         let holds = self.holds.clone();
         Box::pin(async move {
-            poll_fn(|cx| match &mut *holds.borrow_mut() {
-                Some(waker) => {
-                    *waker = cx.waker().clone();
-                    Poll::Pending
-                }
-                None => Poll::Ready(()),
-            })
-            .await;
+            released(&holds).await;
             let result = answer.await;
             let switched = match switch.filter(|_| result.is_ok()) {
                 None => Switched::No,
@@ -721,7 +725,12 @@ impl Daemon for Asked {
             return self.answer(Read::Same(about));
         }
         let bytes = Arc::from(PICTURE);
-        self.answer(Read::File(FileRead { about, bytes }))
+        let answer = self.answer(Read::File(FileRead { about, bytes }));
+        let holds = self.holds.clone();
+        Box::pin(async move {
+            released(&holds).await;
+            answer.await
+        })
     }
 
     fn keep_files(&self, files: Vec<File>) -> Answer<Vec<UploadedFileAttachment>> {
