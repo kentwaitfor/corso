@@ -136,7 +136,7 @@ const FIELD: &str = "<!doctype html><title>Field</title><body style='margin:0'>
     const heard = [];
     for (const kind of ['mousemove', 'mousedown', 'click', 'dblclick', 'keydown', 'keypress', 'keyup', 'wheel']) {
         addEventListener(kind, (event) => heard.push(
-            [kind, event.key ?? event.deltaY ?? event.button, event.isTrusted, event.ctrlKey].join(' ')));
+            [kind, event.key ?? event.deltaY ?? event.button, event.isTrusted, event.shiftKey].join(' ')));
     }
 </script>";
 
@@ -151,11 +151,11 @@ fn a_page_is_pressed_and_written_in_without_a_person() {
     call(&mut program, 1, "Emulation.setFocusEmulationEnabled", on).unwrap();
     let at = |kind: &str| {
         json!({
-            "type": kind, "x": 20, "y": 20, "button": "left", "clickCount": 1, "modifiers": 2,
+            "type": kind, "x": 20, "y": 20, "button": "left", "clickCount": 1, "modifiers": 8,
             "buttons": if kind == "mousePressed" { 1 } else { 0 },
         })
     };
-    let moved = json!({ "type": "mouseMoved", "x": 20, "y": 20, "button": "none", "modifiers": 2 });
+    let moved = json!({ "type": "mouseMoved", "x": 20, "y": 20, "button": "none", "modifiers": 8 });
     call(&mut program, 2, mouse, moved).unwrap();
     call(&mut program, 3, mouse, at("mousePressed")).unwrap();
     call(&mut program, 4, mouse, at("mouseReleased")).unwrap();
