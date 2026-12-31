@@ -24,7 +24,6 @@ use corso_ui::storage::storage;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::toast::{self, Notice, Toast};
 use corso_workspaces::Shown;
-use corso_workspaces::importing::Goal;
 use corso_workspaces::new_workspace::{Candidate, HostChoice};
 use corso_workspaces::subagents::Parent;
 use corso_workspaces::{
@@ -33,8 +32,8 @@ use corso_workspaces::{
     WorkspaceKey, list,
 };
 use corso_workspaces_view::{
-    Display, Extent, HeaderEvent, HeaderOffers, HeaderView, ListEvent, ListView, PanesEvent,
-    SwitcherView, TabsEvent, names as of_view, subtitle,
+    Display, Extent, HeaderEvent, HeaderOffers, HeaderView, HostChooser, ListEvent, ListView,
+    PanesEvent, SwitcherView, TabsEvent, names as of_view, subtitle,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -209,6 +208,7 @@ pub struct Screens {
     pub(crate) wants_focus_mode: bool,
     pub(crate) switcher: Entity<SwitcherView>,
     pub(crate) switching: Switching,
+    pub(crate) host_chooser: Entity<HostChooser>,
     pub(crate) finding: Finding,
     /// What the daemons know of this.
     viewed: BTreeSet<AgentKey>,
@@ -217,7 +217,7 @@ pub struct Screens {
     pub(crate) whereabouts: Whereabouts,
     /// What each chat waits for that is to see.
     pub(crate) notices: BTreeMap<AgentKey, Entity<Notice>>,
-    _subscriptions: [Subscription; 15],
+    _subscriptions: [Subscription; 16],
 }
 
 impl Screens {
@@ -257,6 +257,7 @@ impl Screens {
                     }),
                     cx.subscribe_in(&unsent, window, Self::follow_unsent),
                     cx.subscribe_in(&header, window, Self::hear_header),
+                    cx.subscribe_in(&header, window, Self::hear_phone_menu),
                     cx.subscribe_in(&header, window, |screens, _, event, window, cx| {
                         screens.hear_archived(event, window, cx);
                     }),
@@ -293,6 +294,7 @@ impl Screens {
                 hosts: Hosts::default(),
                 finding: Finding::new(clock.clone(), window, cx),
                 switching: Switching::new(clock.clone(), window, cx),
+                host_chooser: Self::new_host_chooser(window, cx),
                 web,
                 clock,
                 shell: weak,
@@ -378,6 +380,7 @@ impl Screens {
         shortcuts::answer(&screens, window, cx);
         shell.cover_with(screens.read(cx).sheets.view(), cx);
         shell.cover_with(screens.read(cx).finding.view.clone().into(), cx);
+        shell.cover_with(screens.read(cx).host_chooser.clone().into(), cx);
         shell.cover_with(screens.read(cx).switching.view.clone().into(), cx);
         let own = screens.read(cx);
         let (list, header) = (own.list.clone(), own.header.clone());
@@ -1360,7 +1363,7 @@ impl Screens {
                 self.new_workspace_in(project.as_ref(), window, cx);
                 return;
             }
-            ListEvent::ImportSession => self.ask_for_session(Goal::Open, window, cx),
+            ListEvent::ImportSession => self.ask_for_session_of_any(window, cx),
             ListEvent::Arrange(choice) => {
                 self.arrangement.apply(choice);
                 self.keep_arrangement(cx);
@@ -1387,6 +1390,13 @@ impl Screens {
             HeaderEvent::CopyBranch(branch) => (branch, "Branch name"),
             HeaderEvent::ShowSetup => return self.show_setup(cx),
             HeaderEvent::ImportSession => return self.import_here(window, cx),
+            HeaderEvent::ToggleMaximized => return self.toggle_maximized(cx),
+            HeaderEvent::Archive => {
+                if let Some(key) = self.selected.clone() {
+                    self.archive_soon(key, cx);
+                }
+                return;
+            }
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
         toast::show(Toast::copied(Some(what)), cx);
@@ -1427,7 +1437,12 @@ impl Screens {
     }
 
     /// Of the row and of the list in the header.
-    fn hear_tabs(&mut self, event: &TabsEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn hear_tabs(
+        &mut self,
+        event: &TabsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
             TabsEvent::Select(tab) => self.go_to_tab(tab, window, cx),
             TabsEvent::New(new) => {
@@ -1669,7 +1684,8 @@ impl Screens {
                 .map(|whole| match in_sheet {
                     true => whole.children(self.way_to_starter(&agent, window, cx)),
                     false => whole.children(self.draw_box(&agent, window, cx)),
-                });
+                })
+                .children(self.draw_archiving(&agent, window, cx));
             let own = self
                 .boxes
                 .of(&agent)

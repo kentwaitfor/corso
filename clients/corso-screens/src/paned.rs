@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use corso_ui::theme::ActiveTheme;
 use corso_workspaces::{PaneId, Panes, WorkspaceKey};
-use corso_workspaces_view::{Extent, PanesEvent, PanesView, TabsEvent, TabsView};
+use corso_workspaces_view::{Extent, PaneOffers, PanesEvent, PanesView, TabsEvent, TabsView};
 use gpui::prelude::*;
 use gpui::{AnyView, App, Context, Entity, Subscription, WeakEntity, Window, div};
 
@@ -110,6 +110,15 @@ impl Paned {
             hear_tabs,
             _heard,
         }
+    }
+
+    pub(crate) fn offers_of(&self, pane: &PaneId, cx: &App) -> Option<PaneOffers> {
+        self.view.read(cx).offers_of(pane)
+    }
+
+    pub(crate) fn toggle_maximized(&self, pane: &PaneId, cx: &mut Context<Screens>) {
+        self.view
+            .update(cx, |view, cx| view.toggle_maximized(pane, cx));
     }
 
     pub(crate) fn view(&self) -> AnyView {
