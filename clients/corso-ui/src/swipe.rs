@@ -67,6 +67,10 @@ impl Swipe {
         self.over
     }
 
+    pub(crate) const fn is_opening(&self) -> bool {
+        self.opening
+    }
+
     /// The explorer comes from the other side, and all the rest is the same.
     const fn inwards(&self, by: f32) -> f32 {
         match self.over {

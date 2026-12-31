@@ -4,6 +4,7 @@
 //! not know the rest of the interface, nor which engine reads the output of a terminal.
 
 pub mod font;
+pub mod handles;
 mod input;
 pub mod picture;
 pub mod view;

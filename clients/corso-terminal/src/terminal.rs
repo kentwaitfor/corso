@@ -602,6 +602,11 @@ impl<E: Engine> Terminal<E> {
         self.touching.range().is_some()
     }
 
+    /// Whether a finger moves an end of it now.
+    pub fn has_finger(&self) -> bool {
+        self.touching.has_finger()
+    }
+
     /// For the ends of what a finger selected.
     pub fn handles(&self) -> Vec<Handle> {
         self.touching.handles(&self.touched_view())

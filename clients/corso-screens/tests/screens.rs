@@ -2069,6 +2069,44 @@ fn the_phone_app_copies_what_is_selected() {
 }
 
 #[test]
+fn a_finger_selects_in_the_phone_app() {
+    let mut app = App::open(PHONE);
+    app.driver.update(|_, cx| cx.set_global(PhoneApp(true)));
+    app.tell(vec![]);
+    app.driver.click(&shell::MENU_BUTTON);
+    app.driver.wait(Duration::from_secs(1));
+    app.driver.click(&row("one"));
+    app.list("one", &["t"]);
+    app.driver.wait(Duration::from_secs(1));
+    app.show("t", granted("t"));
+    app.show("t", FromTerminal::Frame(b"\x01\x07word".as_slice().into()));
+    let corner = app.place(&SURFACE).origin;
+    let word = corner + point(px(12.), px(8.));
+    app.driver.rest_at(word);
+    assert!(app.is_there(&names::TERMINAL_COPY_KEY));
+
+    // While it is selected, no finger pulls the sidebar in.
+    let sidebar = |app: &mut App| {
+        let start = app.place(&SURFACE).center();
+        app.driver
+            .touch(start, &[(20., 0.); 8], Duration::from_millis(50));
+        let is_there = app.is_there(&row("one"));
+        app.driver.lift(true);
+        app.driver.wait(Duration::from_secs(1));
+        is_there
+    };
+    assert!(!sidebar(&mut app));
+    app.driver.click(&names::TERMINAL_COPY_KEY);
+    let copied = app
+        .driver
+        .update(|_, cx| cx.read_from_clipboard())
+        .and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("word"));
+    assert!(!app.is_there(&names::TERMINAL_COPY_KEY));
+    assert!(sidebar(&mut app));
+}
+
+#[test]
 fn a_button_gives_the_keyboard_to_the_terminal_and_takes_it() {
     let mut app = with_keys();
     let label = |app: &mut App| app.driver.heard(&names::TERMINAL_KEYBOARD).unwrap().label;

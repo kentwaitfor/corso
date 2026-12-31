@@ -154,6 +154,11 @@ impl Touching {
         self.range
     }
 
+    /// Whether a finger moves an end.
+    pub fn has_finger(&self) -> bool {
+        self.finger.is_some()
+    }
+
     /// The first rows are gone.
     pub fn forget(&mut self, rows: usize) {
         let Some((first, last)) = self.range.filter(|_| rows > 0) else {

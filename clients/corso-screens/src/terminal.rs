@@ -24,6 +24,7 @@ use corso_terminal::shared::SharedEngine;
 use corso_terminal::size::Size;
 use corso_terminal::stream::Event;
 use corso_terminal_view::font::TerminalFont;
+use corso_terminal_view::handles::TOUCHED;
 use corso_terminal_view::view::{TerminalEvent, TerminalView};
 use corso_ui::color::Color;
 use corso_ui::device::PhoneApp;
@@ -33,6 +34,7 @@ use corso_ui::layout::Viewport;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::menu::{Entry, Item, Menu, MenuEvent, Opens};
 use corso_ui::names::Named;
+use corso_ui::scroller;
 use corso_ui::theme::{self, ActiveTheme, Terminal as Theme};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::Dock;
@@ -171,14 +173,14 @@ impl TerminalPane {
 
     fn draw_anew(window: &mut Window, cx: &mut Context<Self>) -> (Entity<View>, [Subscription; 2]) {
         let theme = cx.theme();
-        let palette = palette(&theme.colors.terminal);
+        let palette = palette(&theme.colors.terminal, PhoneApp::is_here(cx));
         let font = TerminalFont::new(None, Some(theme.font_sizes.code.into()), cx);
         let engine = SharedEngine::new(SIZE, HISTORY as usize);
         let is_app = PhoneApp::is_here(cx);
         let view = cx.new(|cx| {
             let view = TerminalView::new(engine, palette, font, window, cx);
             match is_app {
-                true => view.with_text_for_phones(),
+                true => view.for_phone_app(),
                 false => view,
             }
         });
@@ -525,7 +527,7 @@ impl TerminalPane {
     /// The user chose another theme, or the system did.
     fn follow_theme(&mut self, cx: &mut Context<Self>) {
         let theme = &cx.theme().colors.terminal;
-        let (colors, palette) = (default_colors(theme), palette(theme));
+        let (colors, palette) = (default_colors(theme), palette(theme, PhoneApp::is_here(cx)));
         self.change_view(cx, |view, cx| view.set_palette(palette, cx));
         let orders = self.session.set_colors(colors);
         self.obey(orders, cx);
@@ -603,6 +605,8 @@ impl Render for TerminalPane {
             .children(self.search.as_ref().and_then(Search::draw))
             .children(loading)
             .children(selected.then(|| key_bar::copy_button(window, cx)));
+        // Only what is selected moves then.
+        let keeps_sidebars_out = selected && is_compact && self.place.focused;
         let own = cx.weak_entity();
         let takes_files = DropZone::new("terminal-drop", output, move |paths, window, cx| {
             // The terminal may be closing.
@@ -621,6 +625,7 @@ impl Render for TerminalPane {
                     .min_h_0()
                     .bg(colors.background)
                     .child(takes_files)
+                    .children(keeps_sidebars_out.then(scroller::keep_sidebars_out))
                     .children(self.menu.as_ref().map(|(menu, _)| menu.clone())),
             )
             .children(problem)
@@ -643,7 +648,8 @@ pub(crate) fn default_colors(theme: &Theme) -> TerminalDefaultColors {
     }
 }
 
-fn palette(theme: &Theme) -> Palette {
+/// Paseo's app for phones has its own color for what is selected, in every theme.
+fn palette(theme: &Theme, is_app: bool) -> Palette {
     let rgb = |color: Color| {
         let ([red, green, blue], _) = color.parts();
         Rgb(red, green, blue)
@@ -674,12 +680,16 @@ fn palette(theme: &Theme) -> Palette {
     ];
     let [foreground, background] = [theme.foreground, theme.background].map(rgb);
     let [cursor, under_cursor] = [theme.cursor, theme.cursor_accent].map(rgb);
-    Palette::new(
+    let palette = Palette::new(
         foreground,
         background,
         cursor,
         under_cursor,
         selection,
         named.map(rgb),
-    )
+    );
+    match is_app {
+        true => palette.with_selection_over(TOUCHED, 0x47),
+        false => palette,
+    }
 }

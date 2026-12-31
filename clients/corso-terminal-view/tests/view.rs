@@ -15,8 +15,8 @@ use corso_terminal_view::font::TerminalFont;
 use corso_terminal_view::view::{TerminalEvent, TerminalView};
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, Image, ImageFormat, Modifiers, MouseButton,
-    MouseDownEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
-    Window, point, px, size,
+    MouseDownEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchEvent, TouchId,
+    TouchPhase, VisualTestContext, Window, point, px, size,
 };
 
 /// Knows lines and nothing else.
@@ -132,7 +132,22 @@ struct Used<'a> {
 
 impl<'a> Used<'a> {
     fn open(cx: &'a mut TestAppContext, output: &str) -> Self {
-        let (view, cx) = cx.add_window_view(terminal);
+        Self::open_as(cx, output, terminal)
+    }
+
+    /// In the app for phones.
+    fn open_phone(cx: &'a mut TestAppContext, output: &str) -> Self {
+        Self::open_as(cx, output, |window, cx| {
+            terminal(window, cx).for_phone_app()
+        })
+    }
+
+    fn open_as(
+        cx: &'a mut TestAppContext,
+        output: &str,
+        build: impl FnOnce(&mut Window, &mut Context<TerminalView<Lines>>) -> TerminalView<Lines>,
+    ) -> Self {
+        let (view, cx) = cx.add_window_view(build);
         let told = hear(&view, cx);
         cx.simulate_resize(size(px(200.), px(100.)));
         cx.update(|window, _| window.activate_window());
@@ -185,6 +200,22 @@ impl<'a> Used<'a> {
     fn drag(&mut self, at: Point<Pixels>) {
         self.cx
             .simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+    }
+
+    fn finger(&mut self, phase: TouchPhase, position: Point<Pixels>) {
+        self.cx.simulate_event(TouchEvent {
+            id: TouchId(1),
+            phase,
+            position,
+            ..TouchEvent::default()
+        });
+        self.cx.run_until_parked();
+    }
+
+    /// Leaves a finger on it for longer than a tap takes.
+    fn rest(&mut self, at: Point<Pixels>) {
+        self.finger(TouchPhase::Started, at);
+        self.wait(501);
     }
 
     fn selected(&mut self) -> String {
@@ -311,7 +342,7 @@ fn the_keyboard_of_a_phone_finds_a_space_before_the_cursor(cx: &mut TestAppConte
         assert_eq!(view.text_length_utf16(window, cx), None, "elsewhere");
     });
     let window = &mut *used.cx;
-    let view = window.update(|window, cx| cx.new(|cx| terminal(window, cx).with_text_for_phones()));
+    let view = window.update(|window, cx| cx.new(|cx| terminal(window, cx).for_phone_app()));
     let told = hear(&view, window);
     view.update_in(window, |view, window, cx| {
         assert_eq!(view.text_length_utf16(window, cx), Some(1));
@@ -363,6 +394,105 @@ fn text_is_selected_and_copied(cx: &mut TestAppContext) {
     assert_eq!(used.sent(), "");
     let copied = used.cx.read_from_clipboard().unwrap().text();
     assert_eq!(copied.as_deref(), Some("two\nthree"));
+}
+
+#[gpui::test]
+fn a_finger_selects_a_word_and_goes_on(cx: &mut TestAppContext) {
+    let mut used = Used::open_phone(cx, TEXT);
+    let (word, further) = (used.cell(0, 5), used.cell(1, 2));
+    used.rest(word);
+    assert_eq!(used.selected(), "two");
+    used.finger(TouchPhase::Moved, further);
+    assert_eq!(used.selected(), "two\nthr");
+    used.finger(TouchPhase::Ended, further);
+    assert_eq!(used.selected(), "two\nthr");
+    // Lifting it is no tap, so nobody wants the keyboard.
+    assert!(used.told().is_empty());
+}
+
+#[gpui::test]
+fn a_finger_moves_a_handle(cx: &mut TestAppContext) {
+    let mut used = Used::open_phone(cx, TEXT);
+    let word = used.cell(0, 5);
+    used.rest(word);
+    used.finger(TouchPhase::Ended, word);
+    let handles = used
+        .view
+        .read_with(used.cx, |view, _| view.terminal().handles());
+    let grip = handles[1].grip;
+    let grip = point(px(grip.x as f32), px(grip.y as f32));
+    let row = used.cell(1, 0).y - used.cell(0, 0).y;
+    used.finger(TouchPhase::Started, grip);
+    used.finger(TouchPhase::Moved, grip + point(px(0.), row));
+    used.finger(TouchPhase::Ended, grip + point(px(0.), row));
+    assert_eq!(used.selected(), "two\nthree f");
+    // A handle that is only touched changes nothing.
+    let grip = grip + point(px(0.), row);
+    used.finger(TouchPhase::Started, grip);
+    used.finger(TouchPhase::Ended, grip);
+    assert_eq!(used.selected(), "two\nthree f");
+    assert!(used.told().is_empty());
+}
+
+#[gpui::test]
+fn a_tap_only_ends_the_selection_and_takes_the_keyboard(cx: &mut TestAppContext) {
+    let mut used = Used::open_phone(cx, "one two\r\n♥");
+    let word = used.cell(0, 5);
+    used.rest(word);
+    used.finger(TouchPhase::Ended, word);
+    assert_eq!(used.selected(), "two");
+    let elsewhere = used.cell(4, 15);
+    for _ in 0..2 {
+        // The program would hear a mouse, and two clicks would select a word.
+        used.finger(TouchPhase::Started, elsewhere);
+        used.finger(TouchPhase::Ended, elsewhere);
+        assert_eq!(used.selected(), "");
+        assert!(matches!(used.told()[..], [TerminalEvent::Pressed]));
+    }
+    let focus = used
+        .cx
+        .update(|window, cx| gpui::Focusable::focus_handle(&used.view, cx).is_focused(window));
+    assert!(focus);
+}
+
+#[gpui::test]
+fn a_finger_at_the_edge_scrolls(cx: &mut TestAppContext) {
+    let mut used = Used::open_phone(cx, &many_lines());
+    let first = used.first_row();
+    let (word, top) = (used.cell(2, 1), used.cell(0, 1));
+    used.rest(word);
+    used.wait(300);
+    assert_eq!(used.first_row(), first);
+    used.finger(TouchPhase::Moved, top);
+    for _ in 0..3 {
+        used.wait(100);
+    }
+    assert_eq!(used.first_row(), first - 3);
+    // The system may take it away.
+    used.finger(TouchPhase::Cancelled, top);
+    used.wait(300);
+    assert_eq!(used.first_row(), first - 3);
+    assert!(!used.selected().is_empty());
+}
+
+#[gpui::test]
+fn what_a_finger_selected_is_copied_once(cx: &mut TestAppContext) {
+    let mut used = Used::open_phone(cx, TEXT);
+    let word = used.cell(0, 5);
+    used.rest(word);
+    used.finger(TouchPhase::Ended, word);
+    used.view.update(used.cx, |view, cx| view.copy(cx));
+    let copied = used.cx.read_from_clipboard().unwrap().text();
+    assert_eq!(copied.as_deref(), Some("two"));
+    assert_eq!(used.selected(), "");
+}
+
+#[gpui::test]
+fn fingers_select_nothing_on_a_page(cx: &mut TestAppContext) {
+    let mut used = Used::open(cx, TEXT);
+    let word = used.cell(0, 5);
+    used.rest(word);
+    assert_eq!(used.selected(), "");
 }
 
 #[cfg(target_os = "linux")]
