@@ -961,6 +961,8 @@ paseo packages/react-native-enriched-markdown/lib/
 paseo packages/react-native-enriched-markdown/ratex-version.json
 paseo packages/react-native-enriched-markdown/src/
 paseo packages/react-native-enriched-markdown/vendor-*
+ours  clients/corso-mermaid-web/
+ours  clients/corso-mermaid/
 ours  clients/corso-content/
 ours  clients/corso-ui/examples/markdown*
 ours  clients/corso-ui/src/content/

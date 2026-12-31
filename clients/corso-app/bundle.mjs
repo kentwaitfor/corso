@@ -41,6 +41,11 @@ mkdirSync(bundle, { recursive: true });
 if (web) {
   const program = path.join(built, "corso-app.wasm");
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", "corso", "--out-dir", bundle, program]);
+  // Diagrams are a program of their own, so that the app starts without them.
+  const small = values.release ? ["--profile", "small"] : [];
+  run("cargo", ["build", "--locked", "-p", "corso-mermaid-web", "--target", target, "--target-dir", targets, ...small]);
+  const diagrams = path.join(targets, target, values.release ? "small" : "debug", "corso_mermaid_web.wasm");
+  run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", "mermaid", "--out-dir", bundle, diagrams]);
   copyFileSync(path.join(here, "web/index.html"), path.join(bundle, "index.html"));
   for (const icon of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
     copyFileSync(path.join(icons, "web", icon), path.join(bundle, icon));
