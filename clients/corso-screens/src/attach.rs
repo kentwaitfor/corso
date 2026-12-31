@@ -2,50 +2,53 @@
 //! and all others go to the daemon at once.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use corso_attachments::{Item, picture_type};
+use corso_attachments::{Item, picture_type_of};
 use corso_client::upload::File;
 use corso_composer_view::{MessageBox, Wanted};
 use corso_ui::drop_zone::DropZone;
+use corso_ui::file_chooser::{ChosenFile, Kind, choose};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::HostId;
-use gpui::{Context, Entity, IntoElement, PathPromptOptions, Window};
+use gpui::{AsyncApp, Context, Entity, IntoElement, Window};
 
 use crate::screens::Screens;
 
 /// Paseo says this only on a phone, and nothing elsewhere.
 const FAILED_TO_SELECT: &str = "Failed to select image";
-pub(crate) const FAILED_TO_PASTE: &str = "Failed to paste image";
+const FAILED_TO_PASTE: &str = "Failed to paste image";
 const UNKNOWN_TYPE: &str = "application/octet-stream";
 
-fn name_of(path: &Path) -> String {
-    let name = path.file_name().unwrap_or(path.as_os_str());
-    name.to_string_lossy().into_owned()
+fn picture_type(file: &ChosenFile) -> Option<&'static str> {
+    picture_type_of(file.mime.as_deref(), &file.name)
 }
 
-fn type_of(path: &Path) -> Option<&'static str> {
-    picture_type(&name_of(path))
+async fn read_pictures(files: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<Item>> {
+    let mut pictures = Vec::with_capacity(files.len());
+    for file in files {
+        let mime = picture_type(&file).ok_or(io::ErrorKind::InvalidData)?;
+        let name = file.name.clone();
+        let bytes = cx.update(|cx| file.read(cx)).await?;
+        pictures.push(Item::picture(name, mime, bytes));
+    }
+    Ok(pictures)
 }
 
-fn read_pictures(paths: &[PathBuf]) -> io::Result<Vec<Item>> {
-    let pictures = paths.iter().map(|path| {
-        let mime = type_of(path).ok_or(io::ErrorKind::InvalidData)?;
-        let bytes = std::fs::read(path)?;
-        Ok(Item::picture(name_of(path), mime, bytes))
-    });
-    pictures.collect()
+async fn read_files(chosen: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<File>> {
+    let mut files = Vec::with_capacity(chosen.len());
+    for file in chosen {
+        let own = file.mime.clone().filter(|mime| !mime.is_empty());
+        let mime = own.unwrap_or_else(|| picture_type(&file).unwrap_or(UNKNOWN_TYPE).into());
+        let name = file.name.clone();
+        let bytes = cx.update(|cx| file.read(cx)).await?.into();
+        files.push(File { name, mime, bytes });
+    }
+    Ok(files)
 }
 
-fn read_files(paths: &[PathBuf]) -> io::Result<Vec<File>> {
-    let files = paths.iter().map(|path| {
-        Ok(File {
-            name: name_of(path),
-            mime: type_of(path).unwrap_or(UNKNOWN_TYPE).into(),
-            bytes: std::fs::read(path)?.into(),
-        })
-    });
-    files.collect()
+fn at(paths: Vec<PathBuf>) -> Vec<ChosenFile> {
+    paths.into_iter().map(ChosenFile::at).collect()
 }
 
 impl Screens {
@@ -57,28 +60,27 @@ impl Screens {
         window: &Window,
         cx: &Context<Self>,
     ) {
-        // GPUI's dialog can't offer pictures only, so others are refused later.
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
+        let kind = match wanted {
+            Wanted::Files => Kind::Files,
+            _ => Kind::Pictures,
+        };
+        let chosen = choose(kind, cx);
         cx.spawn_in(window, async move |screens, cx| {
-            // The app is closing if there is no answer.
-            let Ok(chosen) = chosen.await else { return };
-            let _ = screens.update_in(cx, |screens, window, cx| match (chosen, wanted) {
+            let chosen = chosen.await;
+            // The app is closing if there is no window.
+            let _ = screens.update_in(cx, |screens, window, cx| match (chosen, kind) {
                 (Ok(None), _) => {}
-                (Ok(Some(paths)), Wanted::Files) => {
-                    screens.attach_files(host.as_ref(), own, paths, window, cx);
+                (Ok(Some(files)), Kind::Files) => {
+                    screens.attach_files(host.as_ref(), own, files, window, cx);
                 }
-                (Ok(Some(paths)), _) => {
-                    Self::attach_pictures(own, paths, FAILED_TO_SELECT, window, cx);
+                // Those that are no pictures are refused.
+                (Ok(Some(files)), Kind::Pictures) => {
+                    Self::attach_pictures(own, files, FAILED_TO_SELECT, window, cx);
                 }
-                (Err(_), wanted) => {
-                    let why = match wanted {
-                        Wanted::Files => "Failed to upload file",
-                        _ => FAILED_TO_SELECT,
+                (Err(_), kind) => {
+                    let why = match kind {
+                        Kind::Files => "Failed to upload file",
+                        Kind::Pictures => FAILED_TO_SELECT,
                     };
                     toast::show(Toast::error(why), cx);
                 }
@@ -88,17 +90,25 @@ impl Screens {
     }
 
     /// Says `failed` if one of them can't be read.
-    pub(crate) fn attach_pictures(
+    pub(crate) fn paste_pictures(
         own: Entity<MessageBox>,
         paths: Vec<PathBuf>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) {
+        Self::attach_pictures(own, at(paths), FAILED_TO_PASTE, window, cx);
+    }
+
+    /// Says `failed` if one of them can't be read.
+    fn attach_pictures(
+        own: Entity<MessageBox>,
+        files: Vec<ChosenFile>,
         failed: &'static str,
         window: &Window,
         cx: &Context<Self>,
     ) {
-        let executor = cx.background_executor();
-        let read = executor.spawn(async move { read_pictures(&paths) });
         cx.spawn_in(window, async move |_, cx| {
-            let pictures = read.await;
+            let pictures = read_pictures(files, cx).await;
             own.update(cx, |own, cx| match pictures {
                 Ok(pictures) => own.add(pictures, cx),
                 Err(_) => {
@@ -114,20 +124,17 @@ impl Screens {
         &self,
         host: Option<&HostId>,
         own: Entity<MessageBox>,
-        paths: Vec<PathBuf>,
+        chosen: Vec<ChosenFile>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
         let Some(daemon) = host.and_then(|host| self.hosts.daemon(host)).cloned() else {
             return;
         };
-        let names = paths.iter().map(|path| name_of(path)).collect();
+        let names = chosen.iter().map(|file| file.name.clone()).collect();
         let upload = own.update(cx, |own, cx| own.uploads(names, cx));
-        let executor = cx.background_executor();
-        let read = executor.spawn(async move { read_files(&paths) });
-
         cx.spawn_in(window, async move |_, cx| {
-            let kept = match read.await {
+            let kept = match read_files(chosen, cx).await {
                 Ok(files) => {
                     let kept = daemon.keep_files(files).await;
                     kept.map_err(|why| why.to_string())
@@ -165,7 +172,7 @@ impl Screens {
             let Some(own) = own.clone() else { return };
             // The app is closing if they are gone.
             let _ = screens.update(cx, |screens, cx| {
-                screens.take_drop(host.as_ref(), own, paths, window, cx);
+                screens.take_drop(host.as_ref(), own, at(paths), window, cx);
             });
         });
         let zone = zone.takes_file(move |file, window, cx| {
@@ -181,12 +188,13 @@ impl Screens {
         &self,
         host: Option<&HostId>,
         own: Entity<MessageBox>,
-        paths: Vec<PathBuf>,
+        dropped: Vec<ChosenFile>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (pictures, files): (Vec<_>, Vec<_>) =
-            paths.into_iter().partition(|path| type_of(path).is_some());
+        let (pictures, files): (Vec<_>, Vec<_>) = dropped
+            .into_iter()
+            .partition(|file| picture_type(file).is_some());
         if !pictures.is_empty() {
             Self::take_dropped_pictures(own.clone(), pictures, window, cx);
         }
@@ -205,14 +213,14 @@ impl Screens {
     /// As in Paseo, nothing is said about those that can't be read.
     fn take_dropped_pictures(
         own: Entity<MessageBox>,
-        paths: Vec<PathBuf>,
+        files: Vec<ChosenFile>,
         window: &Window,
         cx: &Context<Self>,
     ) {
-        let executor = cx.background_executor();
-        let read = executor.spawn(async move { read_pictures(&paths) });
         cx.spawn_in(window, async move |_, cx| {
-            let Ok(pictures) = read.await else { return };
+            let Ok(pictures) = read_pictures(files, cx).await else {
+                return;
+            };
             // The app is closing if there is no window.
             let _ = own.update_in(cx, |own, window, cx| {
                 own.add(pictures, cx);

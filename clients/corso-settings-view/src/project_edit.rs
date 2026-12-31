@@ -1,10 +1,9 @@
 //! The sheet that changes the name of a project and its icon, and saves both at once.
 
-use std::path::Path;
-
 use corso_settings::project_icon::{IconDraft, NewIcon, Picked};
 use corso_ui::card::line;
 use corso_ui::content::Picture;
+use corso_ui::file_chooser::{Kind as FileKind, choose};
 use corso_ui::form::{State, field, hint, labeled};
 use corso_ui::layout::Sizing;
 use corso_ui::names::Name;
@@ -15,8 +14,7 @@ use corso_ui::text_field::{Kind, TextField, TextFieldEvent};
 use corso_ui::theme::ActiveTheme;
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, EventEmitter, FontWeight, PathPromptOptions, Pixels, SharedString,
-    Subscription, Window, div, px,
+    Context, Entity, EventEmitter, FontWeight, Pixels, SharedString, Subscription, Window, div, px,
 };
 
 use crate::names;
@@ -164,22 +162,22 @@ impl ProjectEdit {
 
     fn choose_picture(window: &Window, cx: &Context<Self>) {
         // As in Paseo, one can choose several files, and the first one counts.
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
+        let chosen = choose(FileKind::Files, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else {
+            let Ok(Some(files)) = chosen.await else {
                 return;
             };
-            let Some(path) = paths.into_iter().next() else {
+            let Some(file) = files.into_iter().next() else {
                 return;
             };
-            let read = cx.background_spawn(async move { read(&path) });
+            let name = file.name.clone();
+            let Ok(read) = cx.update(|_, cx| file.read(cx)) else {
+                return;
+            };
             // Paseo says nothing about a file that can't be read either.
-            let Ok(picked) = read.await else { return };
+            let Ok(bytes) = read.await else { return };
+            let bytes = bytes.into();
+            let picked = Picked { name, bytes };
             let _ = this.update(cx, |this, cx| this.pick(picked, cx));
         })
         .detach();
@@ -290,14 +288,6 @@ impl ProjectEdit {
         let (of, why) = self.problem.as_ref()?;
         (*of == part).then(|| (names::field_problem(name), why.clone()))
     }
-}
-
-fn read(path: &Path) -> std::io::Result<Picked> {
-    let name = path.file_name().unwrap_or(path.as_os_str());
-    Ok(Picked {
-        name: name.to_string_lossy().into_owned(),
-        bytes: std::fs::read(path)?.into(),
-    })
 }
 
 impl Filling for ProjectEdit {

@@ -24,6 +24,31 @@ pub fn picture_type(name: &str) -> Option<&'static str> {
     })
 }
 
+const PICTURE_TYPES: [&str; 9] = [
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/bmp",
+    "image/heic",
+    "image/heif",
+    "image/avif",
+    "image/tiff",
+];
+
+/// The same if the device may have told a media type. Then the name does not count.
+pub fn picture_type_of(told: Option<&str>, name: &str) -> Option<&'static str> {
+    let Some(told) = told.map(str::trim).filter(|told| !told.is_empty()) else {
+        return picture_type(name);
+    };
+    let told = told.split(';').next().unwrap_or_default().trim();
+    let told = match &*told.to_lowercase() {
+        "image/jpg" => "image/jpeg".to_owned(),
+        told => told.to_owned(),
+    };
+    PICTURE_TYPES.into_iter().find(|known| *known == told)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +66,15 @@ mod tests {
         assert_eq!(picture_type("Shot.JPG"), Some("image/jpeg"));
         assert_eq!(picture_type("logo.svg"), None);
         assert_eq!(picture_type("png"), None);
+    }
+
+    #[test]
+    fn what_the_device_tells_goes_before_the_name() {
+        assert_eq!(picture_type_of(None, "a.png"), Some("image/png"));
+        assert_eq!(picture_type_of(Some(" "), "a.png"), Some("image/png"));
+        let told = "Image/JPG; q=1";
+        assert_eq!(picture_type_of(Some(told), "a.png"), Some("image/jpeg"));
+        assert_eq!(picture_type_of(Some("image/svg+xml"), "a.png"), None);
+        assert_eq!(picture_type_of(Some("text/plain"), "a.png"), None);
     }
 }

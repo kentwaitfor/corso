@@ -8,6 +8,8 @@ mod browser;
 mod changing;
 mod daemon;
 mod download;
+#[cfg(target_family = "wasm")]
+mod file_input;
 mod help;
 mod host_config;
 mod host_lifecycle;
@@ -115,6 +117,8 @@ fn start(storage: Rc<dyn Storage>, cx: &mut App) {
     corso_screens::init(cx);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     browser::offer(cx);
+    #[cfg(target_family = "wasm")]
+    corso_ui::file_chooser::use_chooser(file_input::FileInput, cx);
     settings::tell_screens(&choices, cx);
     #[cfg(target_os = "macos")]
     menus::init(cx);

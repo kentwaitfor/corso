@@ -88,6 +88,8 @@ mod center;
 mod center_entries;
 #[path = "screens/changing.rs"]
 mod changing;
+#[path = "screens/choosing_files.rs"]
+mod choosing_files;
 #[path = "screens/choosing_host.rs"]
 mod choosing_host;
 #[path = "screens/commands.rs"]
