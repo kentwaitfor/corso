@@ -18,6 +18,7 @@ use crate::curve::{ease, ease_out};
 use crate::icon::Icon;
 use crate::layout::Sizing;
 use crate::names::{self, Name, Named};
+use crate::overlay::Covered;
 use crate::overlay::Overlay;
 use crate::pointer::sizing;
 use crate::popup::{focus_beside, is_compact};
@@ -56,6 +57,9 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     const IS_BARE: bool = false;
     /// Whether it stays, behind another sheet that opens. Otherwise the other one takes its place.
     const STAYS_BEHIND: bool = false;
+    /// Whether it belongs to a workspace. It goes when something like the settings fills the window,
+    /// and is not there afterwards.
+    const GOES_WITH_PAGE: bool = false;
     /// Whether the field to search in has the keyboard from the start.
     const STARTS_IN_SEARCH: bool = false;
     /// Whether the body scrolls by itself, inside the usual room around it. The dialog is as high as
@@ -85,6 +89,17 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     /// A field to search in, below the title.
     fn search(&self) -> Option<Entity<TextField>> {
         None
+    }
+
+    /// The field that has the keyboard from the start, also on a phone.
+    fn first_field(&self) -> Option<Entity<TextField>> {
+        self.search().filter(|_| Self::STARTS_IN_SEARCH)
+    }
+
+    /// Whether what had the keyboard is gone, which this says once. In a dialog, its first button
+    /// gets it then.
+    fn lost_keyboard(&mut self) -> bool {
+        false
     }
 
     /// Whether the dialog is as high as it can be now, and the body fills it and scrolls by itself.
@@ -199,13 +214,20 @@ impl<F: Filling> Form<F> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        if F::GOES_WITH_PAGE {
+            let go = cx.observe_global_in::<Covered>(window, |sheet, window, cx| {
+                // What had the keyboard before is covered as well.
+                sheet.focus_before = None;
+                sheet.leave(window, cx);
+            });
+            go.detach();
+        }
         let opened = cx.background_executor().now();
         let focus_before = window.focused(cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let search = filling.read(cx).search();
-        if let Some(search) = search.filter(|_| F::STARTS_IN_SEARCH) {
-            window.focus(&search.focus_handle(cx), cx);
+        if let Some(field) = filling.read(cx).first_field() {
+            window.focus(&field.focus_handle(cx), cx);
         }
         let [low, high] = F::COVERS;
         let panel = cx.new(|cx| Panel::new(Stops::Two(low, high), cx).comes_back());
@@ -316,6 +338,16 @@ impl<F: Filling> Form<F> {
         )
         .absolute()
         .size_0()
+    }
+
+    fn follow_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .filling
+            .update(cx, |filling, _| filling.lost_keyboard())
+        {
+            window.focus(&self.focus, cx);
+            self.is_new = true;
+        }
     }
 
     /// A dialog puts the keyboard on its first button. On a phone it stays where it was.
@@ -522,6 +554,7 @@ impl<F: Filling> Form<F> {
 
 impl<F: Filling> Render for Form<F> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_keyboard(window, cx);
         let shape = self.move_on(window, cx);
         let content = match shape {
             Shape::Sheet => self.sheet(cx),
