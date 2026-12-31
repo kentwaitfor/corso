@@ -11,8 +11,10 @@ gpui = { version = "=0.3.0", default-features = false }
 # Shaders are compiled when it starts, because compiling them ahead needs a download for Xcode.
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 jiff = { version = "0.2.46", features = ["js"] }
+corso-archive = { path = "../corso-archive" }
 corso-changes = { path = "../corso-changes" }
 corso-client = { path = "../corso-client" }
+corso-command-center-contents = { path = "../corso-command-center-contents" }
 corso-content = { path = "../corso-content" }
 corso-composer = { path = "../corso-composer" }
 corso-diagnostics = { path = "../corso-diagnostics" }
@@ -28,6 +30,7 @@ corso-settings = { path = "../corso-settings" }
 corso-settings-view = { path = "../corso-settings-view" }
 corso-setup = { path = "../corso-setup" }
 corso-setup-view = { path = "../corso-setup-view" }
+corso-shortcuts = { path = "../corso-shortcuts" }
 corso-terminal = { path = "../corso-terminal" }
 corso-ui = { path = "../corso-ui" }
 corso-workspaces = { path = "../corso-workspaces" }

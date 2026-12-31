@@ -6,10 +6,10 @@ use corso_shortcuts::Action;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::theme::{Theme, icon, radius};
-use corso_workspaces::WorkspaceKey;
-use corso_workspaces_view::Picture;
+use corso_workspaces::{LabelColor, WorkspaceKey};
+use corso_workspaces_view::{Picture, label_ink};
 use gpui::prelude::*;
-use gpui::{AnyElement, Pixels, SharedString, div, rgb};
+use gpui::{AnyElement, Pixels, SharedString, div, px, rgb};
 
 /// An app whose command center can be drawn.
 pub trait Looks: App<Key = WorkspaceKey, Icon = Glyph> + 'static {
@@ -27,6 +27,8 @@ pub enum Glyph {
     Colored(Icon, u32),
     /// A dot in this color, such as `0xffffff`.
     Swatch(u32),
+    /// The dot of a label.
+    Label(LabelColor),
 }
 
 /// Everything that the command center knows of the app, for what is typed and open at the moment.
@@ -92,6 +94,13 @@ impl Glyph {
             }
             Self::Bold(icon) => icon.draw_with(2.2, size),
             Self::Bolder(icon) => icon.draw_with(2.4, size),
+            Self::Label(color) => {
+                return div()
+                    .size(px(10.))
+                    .rounded(radius::FULL)
+                    .bg(label_ink(color, theme))
+                    .into_any_element();
+            }
             Self::Swatch(color) => {
                 let dot = div().size_full().rounded(radius::FULL).bg(rgb(color));
                 // The color would show around a border.

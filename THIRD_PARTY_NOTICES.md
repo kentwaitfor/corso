@@ -146,7 +146,7 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-ui/assets/lockup.svg` | The name of the app in the shapes of Inter Medium. See [Inter](#inter) |
 | `clients/corso-ui/tests/original-themes.json` | The colors and sizes that Paseo's app computes, recorded from its source |
 | `clients/corso-ui/tests/original-layouts.jsonl` | How Paseo's app divides 300 windows, recorded from its source |
-| `clients/corso-terminal/src` | Written in Rust after the terminals of Paseo's app and the part of its protocol package about their input, with their texts |
+| `clients/corso-terminal/src` | Written in Rust after the terminals of Paseo's app and the part of its protocol package about their input and profiles, with their texts |
 | `clients/corso-terminal/tests/original-paths.jsonl` | Which paths Paseo's app finds in random output of terminals, recorded from its source |
 | `crates/corso-code-hosts/src/github/finding.rs` | The question about merging, and the order of the others, from Paseo's daemon |
 | `crates/corso-code-hosts/src/github/batch.rs` | The questions about many pull requests at once, from Paseo's daemon |

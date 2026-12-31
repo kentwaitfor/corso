@@ -16,6 +16,7 @@ use corso_ui::pointer::Pointer;
 use corso_ui::scroller::sideways;
 use corso_ui::segments::{Pill, pills, pills_in_line};
 use corso_ui::shell::{FocusNext, FocusPrevious};
+use corso_ui::shortcuts::COMMAND_CENTER;
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::tight::tight;
 use gpui::prelude::*;
@@ -436,6 +437,7 @@ impl<T: Looks> CenterView<T> {
             .role(Role::Dialog)
             .aria_label("Command center")
             .track_focus(&self.focus)
+            .key_context(COMMAND_CENTER)
             .on_key_down(cx.listener(Self::hear_key))
             .on_action(cx.listener(|view, _: &FocusNext, window, cx| {
                 view.tab_key(false, window, cx);

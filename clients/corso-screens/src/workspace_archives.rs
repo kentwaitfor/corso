@@ -7,10 +7,10 @@ use corso_client::Failure;
 use corso_client::workspaces::Archived;
 use corso_git_actions::Archiving;
 use corso_protocol::{CreationSnapshotWorkspace, WorkspaceArchiveWarning};
+use corso_shortcuts::Action;
 use corso_ui::question::{self, Question};
-use corso_ui::shortcut::Shortcut;
 use corso_ui::toast::{self, Button, Gone, Toast};
-use corso_workspaces::{WorkspaceKey, deeper_first, question_before_archiving};
+use corso_workspaces::{Kind, WorkspaceKey, deeper_first, question_before_archiving};
 use gpui::{Context, Task, Window};
 
 use crate::daemon::Answer;
@@ -173,6 +173,19 @@ impl Screens {
         let is_here = self.told.host.as_deref() == Some(&*key.host.0);
         let own = self.told.directory.workspaces.get(&key.id);
         own.filter(|_| is_here)
+    }
+
+    /// Whether it can be archived as one without Git, unless that goes on already.
+    pub(crate) fn can_archive_plain(&self, key: &WorkspaceKey) -> bool {
+        let Some(said) = self.listed(key).filter(|said| !is_archiving(said)) else {
+            return false;
+        };
+        // What would be lost with a worktree has to be known.
+        let is_known = Kind::from(said.workspace_kind) != Kind::Worktree || {
+            let git = said.git_runtime.as_ref().and_then(Option::as_ref);
+            git.is_some_and(|git| git.is_dirty.is_some() && git.ahead_of_origin.is_some())
+        };
+        is_known && self.told.workspaces.archives && !self.archives.attempts.contains_key(key)
     }
 
     /// Whether the open workspace can be archived now.
@@ -427,7 +440,7 @@ impl Screens {
         });
         let screens = cx.weak_entity();
         let toast = Toast::new(text)
-            .button(undo.shortcut(Shortcut::same("Z")))
+            .button(undo.shortcut(Action::UndoArchiveWorkspace))
             .named(names::WORKSPACE_ARCHIVED)
             .stays(UNDO_STAYS)
             .when_gone(move |gone, cx| {
@@ -590,6 +603,10 @@ impl Screens {
                 self.lists.remove(&own.key);
             }
         }
+    }
+
+    pub(crate) fn offers_undo(&self) -> bool {
+        self.archives.chances.iter().any(|own| own.offer.is_some())
     }
 
     pub(crate) fn undo_last_archive(&mut self, cx: &mut Context<Self>) {

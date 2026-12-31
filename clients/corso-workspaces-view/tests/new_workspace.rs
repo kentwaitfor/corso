@@ -19,7 +19,7 @@ use corso_workspaces::new_workspace::{
     Action, Base, BaseId, Bases, Candidate, Choice, Isolation, Kind, Place,
 };
 use corso_workspaces_view::new_workspace::{
-    BaseField, Daemon, Fields, FieldsEvent, FieldsView, Link, Way, names,
+    BaseField, Daemon, Fields, FieldsEvent, FieldsView, Launches, Link, Way, names,
 };
 use gpui::prelude::*;
 use gpui::{App, Bounds, Context, Entity, Pixels, Size, Window, div, px, size};
@@ -115,6 +115,7 @@ fn fields() -> Fields {
             worktree("newer", "2026-01-01T23:55:00Z", false),
         ],
         base: None,
+        launch: Launches::default(),
         is_locked: false,
     }
 }

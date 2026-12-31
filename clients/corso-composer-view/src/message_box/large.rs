@@ -5,6 +5,7 @@ use corso_ui::alert;
 use corso_ui::control::{Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::names::{Name, Named};
+use corso_ui::shortcuts::MESSAGE_INPUT;
 use corso_ui::text_field::Kind;
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use gpui::prelude::*;
@@ -73,6 +74,7 @@ impl MessageBox {
         let error = error.map(|error| alert::error(names::ERROR, error, window, cx));
         div()
             .named(names::LARGE)
+            .key_context(MESSAGE_INPUT)
             .size_full()
             .p_4()
             .flex()
@@ -100,7 +102,12 @@ impl MessageBox {
                     .flex_col()
                     .gap_3()
                     .children(error)
-                    .child(div().flex().justify_end().child(self.draw_disc(sizes, cx))),
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .child(self.draw_disc(sizes, window, cx)),
+                    ),
             )
     }
 

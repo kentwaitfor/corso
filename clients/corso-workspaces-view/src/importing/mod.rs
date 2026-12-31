@@ -15,7 +15,7 @@ use corso_ui::picker::Picker;
 use corso_ui::sheet::{Action, Done, Filling};
 use corso_ui::text_field::{Help, Kind, TextField, TextFieldEvent};
 use corso_workspaces::importing::{
-    Attempt, Found, Importing, Page, Project, Provider, Question, Scope, SessionKey, Target, Wish,
+    Attempt, Found, Goal, Importing, Page, Project, Provider, Question, SessionKey, Target, Wish,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -111,10 +111,9 @@ impl ImportSession {
         }
     }
 
-    /// Call this before it opens as a sheet. Without a scope, each session goes to the workspace of
-    /// its own folder.
-    pub fn open(&mut self, scope: Option<Scope>, window: &mut Window, cx: &mut Context<Self>) {
-        self.importing.open(scope);
+    /// Call this before it opens as a sheet.
+    pub fn open(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        self.importing.open(goal);
         self.list.scroll_to(ListOffset::default());
         self.changed(window, cx);
     }
