@@ -80,7 +80,7 @@ use crate::sheets::Sheets;
 use crate::sidebar_order;
 use crate::sidebar_view;
 use crate::subagents::Subagents;
-use crate::terminal::TerminalPane;
+use crate::terminal::{OpenPage, TerminalPane};
 use crate::terminals::{Making, copy, copy_id};
 use crate::unsent::Unsent;
 use crate::web::Web;
@@ -428,6 +428,10 @@ impl Screens {
             return;
         };
         own.follow(told);
+        self.follow_page_way(host, cx);
+        let Some(own) = self.hosts.at(host) else {
+            return;
+        };
         let is_connected = own.told.is_connected;
         let editor = self.profile_editor.as_ref();
         if let Some(editor) = editor.filter(|editor| editor.host == *host && !is_connected) {
@@ -936,17 +940,25 @@ impl Screens {
             };
             let told = &host.told;
             let abilities = told.is_connected.then_some(told.terminals);
-            let pane = self.terminals.entry(id).or_insert_with_key(|key| {
-                let daemon = host.daemon.clone();
-                let pane = cx.new(|cx| TerminalPane::new(key.id().as_str(), daemon, cx));
-                cx.subscribe(&pane, Self::hear_terminal).detach();
-                let key = key.clone();
-                cx.subscribe(&pane, move |screens, _, _: &TookKeyboard, _| {
-                    screens.hear_keyboard(key.clone());
-                })
-                .detach();
-                pane
-            });
+            let pane =
+                self.terminals.entry(id).or_insert_with_key(|key| {
+                    let daemon = host.daemon.clone();
+                    let pane = cx.new(|cx| TerminalPane::new(key.id().as_str(), daemon, cx));
+                    cx.subscribe(&pane, Self::hear_terminal).detach();
+                    cx.subscribe_in(&pane, window, |screens, _, OpenPage(url), window, cx| {
+                        match screens.is_over_there(url, cx) {
+                            true => screens.new_browser(Some(url), window, cx),
+                            false => cx.open_url(url),
+                        }
+                    })
+                    .detach();
+                    let key = key.clone();
+                    cx.subscribe(&pane, move |screens, _, _: &TookKeyboard, _| {
+                        screens.hear_keyboard(key.clone());
+                    })
+                    .detach();
+                    pane
+                });
             let place = Place {
                 open: is_open,
                 shown: is_shown && window.is_window_active(),
@@ -1259,7 +1271,7 @@ impl Screens {
                 let picture = picture.clone();
                 self.enlarge(picture, window, cx);
             }
-            ChatEvent::OpenPage(url) => self.follow_link(url, window, cx),
+            ChatEvent::OpenPage(url) => self.open_address(url, window, cx),
             ChatEvent::WriteCommand(command) => {
                 if let Some(own) = self.boxes.of(agent).cloned() {
                     own.update(cx, |own, cx| own.write_command(command, window, cx));
