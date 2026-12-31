@@ -8,13 +8,14 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use corso_client::chat::{Content, Place, Row, ToolStatus};
-use corso_client::chats::{Load, OpenChat, Status};
+use corso_client::chats::{Activity, Load, OpenChat, Status};
 use corso_client::directory::Turn;
 use corso_client::frames::Frame;
 use corso_client::prompts::Draft;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::choices;
 use crate::support::{Disk, Pong, Requests, Rig, ms, settings};
 
 #[derive(Deserialize)]
@@ -334,6 +335,90 @@ fn a_prompt_is_on_its_way_until_the_daemon_has_it() {
     assert_eq!(sending(&rig), ["mine-3"]);
     let rows = &rig.chats.get(agent).unwrap().chat.rows;
     assert_eq!(rows.settled.len() + rows.live.len(), 2);
+}
+
+/// `agent-consecutive-turns.spec.ts`: what the daemon tells of a new turn comes in any order.
+#[test]
+fn an_agent_works_from_the_prompt_to_the_end_of_its_turn() {
+    #[derive(Debug, Clone, Copy)]
+    enum Told {
+        Agent,
+        Prompt,
+        Turn,
+    }
+
+    let turn = json!({ "turnId": "t", "startedAt": "2026-01-01T00:00:09.000Z" });
+    for order in [
+        [Told::Turn, Told::Prompt, Told::Agent],
+        [Told::Prompt, Told::Turn, Told::Agent],
+        [Told::Prompt, Told::Agent, Told::Turn],
+        [Told::Agent, Told::Prompt, Told::Turn],
+    ] {
+        let mut rig = Rig::connected();
+        let is = |rig: &mut Rig, more: Value| {
+            let said = serde_json::from_value(choices::agent(&more)).unwrap();
+            rig.does_with_directory(|directory, _, _| directory.accept_agent(said));
+        };
+        let is_working = |rig: &Rig| {
+            let agent = rig.directory.shown().agents.get("a");
+            Activity::of(agent, rig.chats.get("a").map(|open| &**open)).is_working
+        };
+        is(&mut rig, json!({ "activeTurn": null }));
+        rig.does_with_chats(|chats, around| {
+            chats.show(around, "left", ["a".to_owned()]);
+        });
+        let request = rig.sent.iter().map(|(_, message)| &message["message"]);
+        let mut request =
+            request.filter(|one| one["type"] == "agent.timeline.set_subscription.request");
+        let request = request.next().expect("a request")["requestId"].clone();
+        rig.say(
+            0,
+            &json!({
+                "type": "agent.timeline.set_subscription.response",
+                "payload": { "requestId": request, "subscriptionId": "chats", "agentIds": ["a"] },
+            }),
+        );
+        let tell = |rig: &mut Rig, event: Value| {
+            rig.say(
+                0,
+                &json!({
+                    "type": "agent_stream",
+                    "payload": {
+                        "subscriptionId": "chats", "agentId": "a", "epoch": "e", "seq": 1,
+                        "timestamp": "2026-01-01T00:00:09.250Z", "event": event,
+                    },
+                }),
+            );
+        };
+        assert!(!is_working(&rig));
+
+        let hi = Draft {
+            text: "hi".into(),
+            ..Draft::default()
+        };
+        rig.does_with_chats(|chats, around| chats.send(around, "a", "mine", &hi));
+        assert!(is_working(&rig), "{order:?}");
+        for told in order {
+            match told {
+                Told::Agent => is(&mut rig, json!({ "status": "running", "activeTurn": turn })),
+                Told::Prompt => tell(
+                    &mut rig,
+                    json!({
+                        "type": "timeline", "provider": "mock", "turnId": "t",
+                        "item": { "type": "user_message", "text": "hi", "clientMessageId": "mine" },
+                    }),
+                ),
+                Told::Turn => tell(
+                    &mut rig,
+                    json!({ "type": "turn_started", "provider": "mock", "turnId": "t" }),
+                ),
+            }
+            assert!(is_working(&rig), "{told:?} of {order:?}");
+        }
+        let end = json!({ "type": "turn_completed", "provider": "mock", "turnId": "t" });
+        tell(&mut rig, end);
+        assert!(!is_working(&rig), "{order:?}");
+    }
 }
 
 /// The daemon answers with an empty page and the reason.
