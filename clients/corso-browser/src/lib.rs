@@ -4,6 +4,7 @@
 //! tab. It starts nothing and draws nothing: [`Engine`] is the program, and whoever draws a tab gives its answers here.
 
 mod address;
+mod agents;
 mod browser;
 mod browsers;
 mod documents;
@@ -20,6 +21,7 @@ mod windows;
 mod wish;
 
 pub use address::{Address, Refused};
+pub use agents::{AgentAddress, Dialog, DialogKind, Dialogs, Failure, FailureKind, SeenTab};
 pub use browser::{Browser, BrowserId, Routing};
 pub use browsers::Browsers;
 pub use engine::{Engine, Picture, Pictures, Told};

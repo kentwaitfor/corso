@@ -10,6 +10,7 @@
 //! pane.update(cx, |pane, _| pane.set_active(true));
 //! ```
 
+mod agents;
 mod bar;
 mod clipboard;
 mod document;
@@ -29,6 +30,7 @@ mod window;
 mod wishes;
 mod writing;
 
+pub use agents::{Done, Shot, Turn};
 pub use document::draw_documents;
 pub use hosts::{Gates, HostLook};
 pub use pane::BrowserPane;

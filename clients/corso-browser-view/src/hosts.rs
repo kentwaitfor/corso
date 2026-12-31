@@ -75,9 +75,7 @@ impl BrowserTabs {
     }
 
     fn take_best(&mut self, host: &HostName, is_new: bool, cx: &mut Context<Self>) {
-        let ways = self.hosts.ways.get(host);
-        let best = ways.and_then(|ways| ways.values().min().copied());
-        let best = best.unwrap_or(Way::Away);
+        let best = self.way(host);
         let has_changed = self.pages.follow_host(host.clone(), best);
         if has_changed && self.pages.need(host) {
             self.ask_gates(|gates, cx| gates.open(host, cx), cx);
@@ -104,8 +102,13 @@ impl BrowserTabs {
 
     /// Whether links to this computer are better opened in a tab, because they mean the other one.
     pub fn leads_through(&self, host: &HostName) -> bool {
+        self.way(host) == Way::Open
+    }
+
+    pub(crate) fn way(&self, host: &HostName) -> Way {
         let ways = self.hosts.ways.get(host);
-        ways.is_some_and(|ways| ways.values().min() == Some(&Way::Open))
+        let best = ways.and_then(|ways| ways.values().min().copied());
+        best.unwrap_or(Way::Away)
     }
 
     pub(crate) fn label(&self, host: &HostName) -> SharedString {
@@ -123,6 +126,10 @@ impl BrowserTabs {
         if let Some(host) = self.pages.needs(id) {
             self.ask_gates(|gates, cx| gates.open(&host, cx), cx);
         }
+    }
+
+    pub(crate) fn ask_gate(&self, host: &HostName, cx: &mut Context<Self>) {
+        self.ask_gates(|gates, cx| gates.open(host, cx), cx);
     }
 
     pub(crate) fn open_gate_anew(&self, host: &HostName, cx: &mut Context<Self>) {

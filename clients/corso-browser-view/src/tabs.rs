@@ -9,11 +9,12 @@ use corso_browser::{
     Address, Browser, BrowserId, Browsers, Drawing, Engine, Heard, Icons, Pages, ProfileColor,
     ProfileProblem, ProfileSlug, Profiles, Route, Routing, Running, Selection, Told, Trouble, Wish,
 };
-use corso_browser_link::{Ask, CaptureId, Copied, PageAsk, Place, ScriptId, View};
+use corso_browser_link::{Ask, CallId, CaptureId, Copied, PageAsk, Place, ScriptId, View};
 use corso_ui::storage::storage;
 use gpui::{App, Context, EntityId, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
 
+use crate::agents::Agents;
 use crate::clipboard;
 use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
@@ -51,14 +52,14 @@ pub enum BrowserEvent {
 }
 
 /// Those who wait for something that a page was asked for. They hear nothing if the page goes before it answers.
-struct Waiting<Id, T>(BTreeMap<Id, (BrowserId, Sender<T>)>);
+pub(crate) struct Waiting<Id, T>(BTreeMap<Id, (BrowserId, Sender<T>)>);
 
 impl<Id: Ord, T> Waiting<Id, T> {
     const fn new() -> Self {
         Self(BTreeMap::new())
     }
 
-    fn wait(&mut self, id: Id, page: &BrowserId) -> Receiver<T> {
+    pub(crate) fn wait(&mut self, id: Id, page: &BrowserId) -> Receiver<T> {
         let (sender, receiver) = bounded(1);
         self.0.insert(id, (page.clone(), sender));
         receiver
@@ -76,7 +77,7 @@ impl<Id: Ord, T> Waiting<Id, T> {
     }
 }
 
-type Ran = Result<Value, String>;
+pub(crate) type Ran = Result<Value, String>;
 
 pub struct BrowserTabs {
     pub(crate) pages: Pages,
@@ -95,6 +96,8 @@ pub struct BrowserTabs {
     asked: u32,
     scripts: Waiting<ScriptId, Ran>,
     captures: Waiting<CaptureId, Option<String>>,
+    pub(crate) calls: Waiting<CallId, Ran>,
+    pub(crate) agents: Agents,
     _hearing: Task<()>,
 }
 
@@ -121,6 +124,8 @@ impl BrowserTabs {
             asked: 0,
             scripts: Waiting::new(),
             captures: Waiting::new(),
+            calls: Waiting::new(),
+            agents: Agents::default(),
             _hearing: Task::ready(()),
         }
     }
@@ -198,6 +203,18 @@ impl BrowserTabs {
                 .with_routing(from.routing_mode);
         }
         self.add(browser, cx);
+    }
+
+    /// As [`Self::open`], for one that an agent asked for. `routing` is how its pages come.
+    pub fn open_for_agent(
+        &mut self,
+        id: BrowserId,
+        address: Option<&str>,
+        routing: Option<Routing>,
+        at: i64,
+        cx: &mut Context<Self>,
+    ) {
+        self.add(Browser::new(id, address, at).with_routing(routing), cx);
     }
 
     fn add(&mut self, browser: Browser, cx: &mut Context<Self>) {
@@ -308,10 +325,14 @@ impl BrowserTabs {
         self.pages.ask(id, ask);
     }
 
+    pub(crate) fn next_number(&mut self) -> u32 {
+        self.asked += 1;
+        self.asked
+    }
+
     /// Runs a script in the page. Its answer comes, or the end.
     pub(crate) fn run(&mut self, id: &BrowserId, script: String) -> Receiver<Ran> {
-        self.asked += 1;
-        let asked = ScriptId(self.asked);
+        let asked = ScriptId(self.next_number());
         let answer = self.scripts.wait(asked, id);
         self.ask(id, PageAsk::Run { id: asked, script });
         self.forget_answers();
@@ -320,8 +341,7 @@ impl BrowserTabs {
 
     /// A picture of the element, as a PNG in base64.
     pub(crate) fn capture(&mut self, id: &BrowserId, of: &Selection) -> Receiver<Option<String>> {
-        self.asked += 1;
-        let asked = CaptureId(self.asked);
+        let asked = CaptureId(self.next_number());
         let picture = self.captures.wait(asked, id);
         if !self.pages.capture(id, asked, of) {
             self.captures.gets(&asked, None);
@@ -330,10 +350,12 @@ impl BrowserTabs {
     }
 
     /// Pages that are gone do not answer any more.
-    fn forget_answers(&mut self) {
+    pub(crate) fn forget_answers(&mut self) {
         let is_there = |id: &BrowserId| self.pages.is_shown(id);
         self.scripts.forget(is_there);
         self.captures.forget(is_there);
+        // One that failed to load can still go somewhere else.
+        self.calls.forget(|id| self.pages.is_there(id));
     }
 
     /// Somebody uses this pane now, so what its page asks is for it.
@@ -444,6 +466,11 @@ impl BrowserTabs {
                 None => self.close(&id, cx),
             },
             Heard::ToFront(id) => cx.emit(BrowserEvent::ToFront(id)),
+            Heard::Wants(id, Wish::Message { question, message })
+                if let Some(yes) = self.answers_for_agent(&id, &message) =>
+            {
+                self.ask(&id, PageAsk::Answer { question, yes });
+            }
             Heard::Wants(id, wish) => match (self.pane(&id), wish) {
                 (Some(pane), wish) => cx.emit(BrowserEvent::Wants { pane, wish }),
                 // The page waits for these.
@@ -459,6 +486,8 @@ impl BrowserTabs {
             },
             Heard::Ran(id, answer) => self.scripts.gets(&id, answer),
             Heard::Captured(id, png) => self.captures.gets(&id, png),
+            Heard::Answered(id, answer) => self.calls.gets(&id, answer),
+            Heard::Skipped(id, skipped) => self.note_skipped(&id, &skipped),
             Heard::Copied(copied) => {
                 clipboard::write(&copied, cx);
                 self.shared = Some(copied);

@@ -76,6 +76,7 @@ fn cases() -> Vec<Case> {
     let failed = PageTell::LoadFailed {
         address: address.into(),
         reason: "ERR_NAME_NOT_RESOLVED".into(),
+        number: -105,
     };
     vec![
         plain("plain"),

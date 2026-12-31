@@ -238,6 +238,7 @@ fn a_page_has_its_address_until_it_has_left() {
     tab.told(PageTell::LoadFailed {
         address: "https://example.org/file".into(),
         reason: "ERR_ABORTED".into(),
+        number: -3,
     });
     tab.loading(false);
     assert_eq!(tab.now().address.as_str(), "https://example.com/a");
@@ -259,6 +260,7 @@ fn a_page_that_failed_has_the_address_that_failed() {
     tab.told(PageTell::LoadFailed {
         address: "https://example.org/b".into(),
         reason: "ERR_CONNECTION_REFUSED".into(),
+        number: -102,
     });
     assert_eq!(tab.now().address.as_str(), "https://example.org/b");
     assert!(tab.error().is_some());
@@ -271,6 +273,7 @@ fn a_page_that_failed_says_so_until_it_loads_again() {
     let failed = |reason: &str| PageTell::LoadFailed {
         address: "http://a/".into(),
         reason: reason.into(),
+        number: -2,
     };
     tab.told(failed("ERR_ABORTED"));
     assert_eq!(tab.error(), None);
@@ -314,6 +317,7 @@ fn a_page_that_was_lost_is_opened_again() {
     tab.told(PageTell::LoadFailed {
         address: String::new(),
         reason: "Unable to open browser profile".into(),
+        number: -2,
     });
     tab.told(PageTell::Closed);
     assert_eq!(tab.error(), Some("Unable to open browser profile"));
