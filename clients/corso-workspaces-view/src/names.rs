@@ -1,6 +1,7 @@
 //! The names of what is drawn here. They are Paseo's test IDs.
 
 use corso_client::subagents::SubagentKey;
+use corso_ui::identity::swatch_name;
 use corso_ui::names::Name;
 use corso_workspaces::importing::SessionKey;
 use corso_workspaces::worktree_setup::Number;
@@ -8,6 +9,8 @@ use corso_workspaces::{
     ExplorerView, GroupId, GroupKey, HostId, LabelColor, LabelName, Launch, PaneId, ProjectKey,
     State, Subject, WorkspaceKey,
 };
+
+use crate::labels::identity;
 
 /// Not Paseo's. There, the grouping decides what it is called.
 pub const LIST: Name = Name::new("sidebar-workspace-list-scroll");
@@ -378,7 +381,7 @@ pub const NEW_LABEL_COLORS: Name = Name::new("workspace-label-picker-create-colo
 pub const SUBMIT_LABEL: Name = Name::new("workspace-label-picker-create-submit");
 
 pub fn label_swatch(color: LabelColor) -> Name {
-    Name::of("workspace-label-swatch", color.label().to_lowercase())
+    swatch_name(identity(color))
 }
 
 /// Not in Paseo, where the menu behind the three dots has no name.

@@ -2,16 +2,17 @@
 
 use std::rc::Rc;
 
-use corso_ui::layout::Sizing;
+use corso_ui::identity::{Choose, swatches};
+use corso_ui::menu::field_frame;
 use corso_ui::pointer::sizing;
 use corso_ui::text_field::{Kind, TextField, TextFieldEvent};
-use corso_ui::theme::{ActiveTheme, radius};
+use corso_ui::theme::ActiveTheme;
 use corso_workspaces::{Assignment, Label, NewLabel, Outcome};
 use gpui::prelude::*;
 use gpui::{App, Window, px};
-use gpui::{Context, Entity, EventEmitter, Focusable, Keystroke, MouseButton, Subscription, div};
+use gpui::{Context, Entity, EventEmitter, Keystroke, Subscription, div};
 
-use super::swatches::{Choose, swatches};
+use super::{color_of, identity};
 use crate::names;
 
 /// The last row of the menu is not a part of this. It has to be drawn again after each event.
@@ -114,47 +115,18 @@ impl NewLabelForm {
 impl Render for NewLabelForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let sizing = sizing(window, cx);
-        let theme = cx.theme();
-        let is_focused = self.field.focus_handle(cx).is_focused(window);
-        let own = self.field.clone();
-        let field = div()
-            .min_h(match sizing {
-                Sizing::Pointer => px(28.),
-                Sizing::Touch => px(44.),
-            })
-            .mx_1()
-            .px_2()
-            .py_1()
-            .flex()
-            .items_center()
-            .rounded(radius::MD)
-            .border_1()
-            .border_color(match is_focused {
-                true => theme.colors.border_focus,
-                false => theme.colors.border_accent,
-            })
-            .bg(theme.colors.surface2)
-            .text_size(theme.font_sizes.sm)
-            .line_height(px(18.))
-            .text_color(theme.colors.foreground)
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                // The field itself puts the caret where the mouse is.
-                if !own.focus_handle(cx).is_focused(window) {
-                    own.focus_handle(cx).focus(window, cx);
-                }
-            })
-            .child(div().flex_1().min_w_0().child(self.field.clone()));
+        let field = field_frame(&self.field, sizing, window, cx);
         let form = cx.weak_entity();
-        let choose: Choose = Rc::new(move |color, _, cx| {
+        let choose: Choose = Rc::new(move |identity, _, cx| {
             // It is there, because somebody pressed something in it.
             let _ = form.update(cx, |form, cx| {
-                form.new.color = color;
+                form.new.color = color_of(identity);
                 cx.notify();
             });
         });
         let colors = swatches(
             names::NEW_LABEL_COLORS,
-            self.new.color,
+            identity(self.new.color),
             self.is_disabled(),
             &choose,
             sizing,

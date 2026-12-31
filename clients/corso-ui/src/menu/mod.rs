@@ -12,6 +12,7 @@
 //! ```
 
 mod entries;
+mod field;
 mod opening;
 mod row;
 
@@ -27,6 +28,7 @@ use gpui::{
 
 use self::entries::{Does, Front, Mark, Path, Status};
 pub use self::entries::{Entry, Fact, Item};
+pub use self::field::field_frame;
 pub use self::opening::AsksForMenu;
 pub(crate) use self::opening::on_long_press;
 pub use self::row::{Draw, Row};
@@ -39,6 +41,7 @@ use crate::font::{self, lines};
 use crate::given_icon::given_icon;
 use crate::host_icon::host_icon;
 use crate::icon::Icon;
+use crate::identity::badge;
 use crate::layout::Sizing;
 use crate::loader::spinner_of;
 use crate::names::{Name, Named};
@@ -663,6 +666,9 @@ impl<A: Clone + PartialEq + 'static> Menu<A> {
                     let dot = reach.corner_dot(colors.surface1, theme);
                     let icon = host_icon(machine, dot, icon::SM, sizing, theme);
                     Some(icon.into_any_element())
+                }
+                Some(Front::Badge(icon, identity)) => {
+                    Some(badge(icon, identity, sizing, theme).into_any_element())
                 }
                 None => item.has_room_for_icon.then(|| div().into_any_element()),
             },

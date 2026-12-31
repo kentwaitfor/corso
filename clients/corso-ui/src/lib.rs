@@ -36,6 +36,7 @@ pub mod host_badge;
 pub mod host_icon;
 pub mod hover_card;
 pub mod icon;
+pub mod identity;
 pub mod layout;
 pub mod leaving;
 pub mod lightbox;

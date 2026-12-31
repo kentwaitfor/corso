@@ -21,8 +21,9 @@ use gpui::{
 };
 
 use super::ink;
-use super::swatches::{Choose, swatches};
+use super::{color_of, identity};
 use crate::names;
+use corso_ui::identity::{Choose, swatches};
 
 /// What the user wants. Tell [`ManageLabels::settle`] what came of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,16 +310,16 @@ impl ManageLabels {
         let name = names::MANAGER_NAME_FIELD;
         let name = form::field(name, &self.name, state, sizing, window, cx);
         let sheet = cx.weak_entity();
-        let choose: Choose = Rc::new(move |color, _, cx| {
+        let choose: Choose = Rc::new(move |identity, _, cx| {
             // It is there, because somebody pressed something in it.
             let _ = sheet.update(cx, |sheet, cx| {
-                sheet.managing.choose_color(color);
+                sheet.managing.choose_color(color_of(identity));
                 cx.notify();
             });
         });
         let colors = swatches(
             names::MANAGER_COLORS,
-            draft.color,
+            identity(draft.color),
             is_disabled,
             &choose,
             sizing,
