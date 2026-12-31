@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use corso_client::labels::{key, normalized};
 use corso_protocol::{WorkspaceLabelColor, WorkspaceLabelDefinition};
 
-use crate::collation::by_letters;
+use corso_collation::by_letters;
 
 /// It has no spaces around it and is not empty.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -29,6 +29,16 @@ struct Reading {
     hides_svg: bool,
 }
 
+/// What becomes of the lines of a paragraph.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Lines {
+    /// They stay as they were written, as in a chat.
+    #[default]
+    Kept,
+    /// They go on in one line, as Markdown is meant.
+    Joined,
+}
+
 impl From<Options<'_>> for Reading {
     fn from(options: Options) -> Self {
         Self {
@@ -66,6 +76,7 @@ pub(crate) struct Document {
     source: String,
     growth: Growth,
     reading: Reading,
+    lines: Lines,
     splitting: Parts,
     parts: Vec<Part>,
     pictures: Pictures,
@@ -85,6 +96,7 @@ impl Document {
             source: source.to_owned(),
             growth: Growth::Complete,
             reading: options.into(),
+            lines: Lines::default(),
             splitting: Parts::default(),
             parts: Vec::new(),
             pictures: Pictures::new(),
@@ -96,6 +108,13 @@ impl Document {
         };
         document.read(false);
         document
+    }
+
+    pub fn set_lines(&mut self, lines: Lines) {
+        if self.lines != lines {
+            self.lines = lines;
+            self.read(false);
+        }
     }
 
     pub fn source(&self) -> &str {
@@ -137,7 +156,7 @@ impl Document {
         self.node.children.truncate(blocks);
         for part in parts.into_iter().skip(same) {
             let prepared = prepare(&part, self.reading.options());
-            let node = read(&prepared, &self.pictures);
+            let node = read(&prepared, &self.pictures, self.lines);
             self.parts.push(Part {
                 source: part.into_owned(),
                 prepared,
@@ -186,7 +205,7 @@ impl Document {
         self.pictures.insert(source, picture);
         self.node.children.clear();
         for part in &mut self.parts {
-            let node = read(&part.prepared, &self.pictures);
+            let node = read(&part.prepared, &self.pictures, self.lines);
             part.blocks = node.children.len();
             self.node.children.extend(node.children);
         }
@@ -269,7 +288,7 @@ impl Document {
 /// What stands for a picture that is there while its text is read. Its own address may be one that can't be written.
 const READY: &str = "paseo-picture:";
 
-fn read(prepared: &Prepared, pictures: &Pictures) -> Node {
+fn read(prepared: &Prepared, pictures: &Pictures, lines: Lines) -> Node {
     let names: HashMap<&str, String> = prepared
         .images
         .iter()
@@ -281,7 +300,11 @@ fn read(prepared: &Prepared, pictures: &Pictures) -> Node {
         Some(Picture::Ready(_)) => ImageState::Ready(names.get(source).map(String::as_str)),
         Some(Picture::Unavailable) => ImageState::Unavailable,
     });
-    let mut node = parse(&shown, Breaks::Hard);
+    let breaks = match lines {
+        Lines::Kept => Breaks::Hard,
+        Lines::Joined => Breaks::Soft,
+    };
+    let mut node = parse(&shown, breaks);
     name(&mut node, &prepared.images);
     prepared.links.apply(&mut node);
     node

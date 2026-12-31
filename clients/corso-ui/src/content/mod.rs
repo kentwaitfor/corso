@@ -23,6 +23,7 @@ mod stops;
 mod style;
 
 pub use diffs::{Diffs, DiffsEvent, DrawNote, Notes};
+pub use document::Lines;
 pub use listing::Listing;
 pub use markdown::{Enlarged, Followed, Hovered, KnownPlace, Markdown, Press, Reached, Reshaped};
 pub use picture::{Bitmap, Picture, thumbnail};

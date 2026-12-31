@@ -48,6 +48,7 @@ use gpui::{
 use crate::attach::{self, Wanted};
 use crate::completion::{Completion, CompletionEvent, Offers};
 use crate::controls::{ProfileAct, Row, RowEvent};
+use crate::meter::DrawUsage;
 use crate::references::{References, Repository};
 use crate::sizes::{Sizes, is_compact, is_narrow};
 use crate::waiting::{self, Tell};
@@ -80,7 +81,7 @@ pub enum Purpose {
 }
 
 /// All that the box shows of an agent.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Feed {
     pub purpose: Purpose,
     /// `None` as long as the agent is not known.
@@ -98,6 +99,7 @@ pub struct Feed {
     pub context: Option<Held>,
     /// What the provider tells about the whole session.
     pub session: Rc<[Metric]>,
+    pub usage: Option<DrawUsage>,
     pub queue: Queue,
     /// That the agent goes on with another provider from the next message on.
     pub switch: Option<String>,
@@ -863,10 +865,16 @@ impl MessageBox {
                     .flex()
                     .items_center()
                     .gap(sizes.gap)
-                    .children(
-                        feed.context
-                            .map(|context| meter::draw(context, &feed.session, sizes, window, cx)),
-                    )
+                    .children(feed.context.map(|context| {
+                        meter::draw(
+                            context,
+                            &feed.session,
+                            feed.usage.as_ref(),
+                            sizes,
+                            window,
+                            cx,
+                        )
+                    }))
                     .child(button),
             )
     }

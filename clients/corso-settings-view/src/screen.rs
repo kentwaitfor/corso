@@ -215,7 +215,8 @@ impl SettingsScreen {
                 .update(cx, |tools, cx| tools.set_online(is_online, has_skills, cx));
             self.terminals
                 .update(cx, |page, cx| page.set_online(is_online, cx));
-            self.tell_providers(cx, |page, cx| page.set_online(is_online, cx));
+            let knows = host.as_ref().is_some_and(|host| host.knows_programs);
+            self.tell_providers(cx, |page, cx| page.set_online(is_online, knows, cx));
             let reach = match &host {
                 Some(host) if is_online && host.keeps_profiles => ProfilesReach::Ready,
                 Some(_) if is_online => ProfilesReach::Unsupported,

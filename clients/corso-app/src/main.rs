@@ -11,6 +11,7 @@ mod diagrams;
 mod download;
 #[cfg(target_os = "macos")]
 mod end;
+mod favorites;
 #[cfg(target_family = "wasm")]
 mod file_input;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -40,6 +41,7 @@ mod profiles;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod programs;
 mod project_config;
+mod provider_programs;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod second_start;
 mod settings;

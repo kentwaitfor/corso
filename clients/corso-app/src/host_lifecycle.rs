@@ -63,8 +63,9 @@ async fn worker(client: &Client) -> Result<Worker, Failure> {
 
 /// Waits for another process than `before`.
 async fn next_worker(client: &Client, before: &Worker, cx: &AsyncApp) -> Result<Worker, String> {
-    let looks = PATIENCE.as_millis() / BETWEEN_LOOKS.as_millis();
-    for _ in 0..looks {
+    let clock = cx.background_executor();
+    let ends = clock.now() + PATIENCE;
+    while clock.now() < ends {
         match worker(client).await {
             Ok(now) if now.server_id != before.server_id => {
                 return Err("Daemon identity changed".into());
@@ -74,7 +75,7 @@ async fn next_worker(client: &Client, before: &Worker, cx: &AsyncApp) -> Result<
             Err(failure) if may_come_back(&failure) => {}
             Err(failure) => return Err(why(failure)),
         }
-        cx.background_executor().timer(BETWEEN_LOOKS).await;
+        clock.timer(BETWEEN_LOOKS).await;
     }
     Err("Replacement worker could not be confirmed. Check daemon status and logs.".into())
 }
@@ -163,28 +164,316 @@ pub(crate) fn update(client: Client, tell: Tell, cx: &App) -> Task<Result<String
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    use corso_client::hello::{ClientId, Introduction};
+    use corso_hosts::Connection;
+    use corso_protocol::WSClientType;
+    use futures_util::{SinkExt, StreamExt};
+    use gpui::TestAppContext;
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+    use tokio::runtime::Runtime;
+    use tokio_tungstenite::accept_async;
 
     use super::*;
 
-    #[test]
-    fn what_may_still_run_is_named() {
-        let told = json!({
-            "requestId": "a", "serverId": "srv", "version": "0.22.4", "pid": 7, "nodePath": "",
-            "listen": null, "providers": [], "terminalCleanupUnconfirmed": [
-                { "pid": 12, "role": "shell", "reason": "alive", "detail": "did not end" },
-            ],
+    /// What a made-up daemon does when it is to restart or update itself.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Then {
+        Answers,
+        /// The connection is gone before the answer.
+        IsLost,
+        Refuses,
+    }
+
+    struct Host {
+        /// What answers now, and after a restart.
+        now: Value,
+        next: Value,
+        then: Then,
+        /// The answer to an update, without the ID.
+        updated: Value,
+        /// Looks that still find the old process after the restart.
+        lingers: usize,
+        /// Whether it tells nothing about itself, now and after the restart.
+        hides: [bool; 2],
+        has_restarted: bool,
+        /// The requests to restart or update.
+        asked: Vec<Value>,
+    }
+
+    fn status(pid: u32, version: &str) -> Value {
+        json!({
+            "serverId": "daemon", "version": version, "pid": pid, "nodePath": "", "listen": null,
+            "providers": [],
+        })
+    }
+
+    impl Host {
+        fn new(next: Value) -> Self {
+            Self {
+                now: status(10, "1.0.0"),
+                next,
+                then: Then::Answers,
+                updated: json!({}),
+                lingers: 0,
+                hides: [false; 2],
+                has_restarted: false,
+                asked: Vec::new(),
+            }
+        }
+
+        /// `None` if the connection is lost.
+        fn answer(&mut self, asked: &Value) -> Option<Vec<Value>> {
+            let id = &asked["requestId"];
+            let with_id = |mut payload: Value| {
+                payload["requestId"] = id.clone();
+                payload
+            };
+            let kind = asked["type"].as_str().unwrap_or_default();
+            let refusal = |why: &str| {
+                let payload = json!({ "requestType": kind, "error": why, "code": "denied" });
+                json!({ "type": "rpc_error", "payload": with_id(payload) })
+            };
+            let said = |kind: &str, payload| json!({ "type": kind, "payload": with_id(payload) });
+            Some(match kind {
+                "daemon.get_status.request" => {
+                    if self.hides[usize::from(self.has_restarted)] {
+                        return Some(vec![refusal("Connection policy denied by plugin")]);
+                    }
+                    let is_next = self.has_restarted && self.lingers == 0;
+                    if self.has_restarted {
+                        self.lingers = self.lingers.saturating_sub(1);
+                    }
+                    let now = if is_next { &self.next } else { &self.now };
+                    vec![said("daemon.get_status.response", now.clone())]
+                }
+                "restart_server_request" | "daemon.update.request" => {
+                    self.asked.push(asked.clone());
+                    if self.then == Then::Refuses {
+                        return Some(vec![refusal("Not now")]);
+                    }
+                    self.has_restarted = true;
+                    if self.then == Then::IsLost {
+                        return None;
+                    }
+                    if kind == "restart_server_request" {
+                        vec![said("status", json!({ "status": "restart_requested" }))]
+                    } else {
+                        let phase = json!({ "phase": "downloading" });
+                        vec![
+                            said("daemon.update.progress", phase),
+                            said("daemon.update.response", self.updated.clone()),
+                        ]
+                    }
+                }
+                _ => Vec::new(),
+            })
+        }
+    }
+
+    async fn serve(listener: TcpListener, host: Arc<Mutex<Host>>) {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(stream).await.unwrap();
+            socket.next().await.unwrap().unwrap();
+            let say = |message: Value| json!({ "type": "session", "message": message }).to_string();
+            let info = json!({ "status": "server_info", "serverId": "daemon", "features": {} });
+            let info = say(json!({ "type": "status", "payload": info }));
+            socket.send(info.into()).await.unwrap();
+            while let Some(Ok(said)) = socket.next().await {
+                let said: Value = serde_json::from_slice(&said.into_data()).unwrap_or_default();
+                let answers = host.lock().unwrap().answer(&said["message"]);
+                let Some(answers) = answers else { break };
+                for answer in answers {
+                    socket.send(say(answer).into()).await.unwrap();
+                }
+            }
+        }
+    }
+
+    /// What came of it, how much of the app's time that took, and what the daemon was asked.
+    struct Outcome<T> {
+        result: Result<T, String>,
+        took: Duration,
+        asked: Vec<Value>,
+    }
+
+    fn run<T: 'static>(
+        host: Host,
+        start: impl FnOnce(Client, &App) -> Task<Result<T, String>>,
+    ) -> Outcome<T> {
+        let network = Runtime::new().unwrap();
+        let _guard = network.enter();
+        let listener = network.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let host = Arc::new(Mutex::new(host));
+        network.spawn(serve(listener, host.clone()));
+        let introduction = Introduction::new(ClientId::new("test").unwrap(), WSClientType::Cli);
+        let at = Connection::from_listen(&format!("127.0.0.1:{port}")).unwrap();
+        let client = Client::start(crate::daemon::address(&at, None).unwrap(), introduction);
+        network.block_on(client.connect()).unwrap();
+
+        let app = TestAppContext::single();
+        app.executor().allow_parking();
+        let began = app.executor().now();
+        let result = Rc::new(RefCell::new(None));
+        let task = app.update(|cx| start(client, cx));
+        let told = result.clone();
+        let _task = app.spawn(async move |_| *told.borrow_mut() = Some(task.await));
+        let real = Instant::now();
+        loop {
+            app.run_until_parked();
+            if let Some(result) = result.take() {
+                let took = app.executor().now() - began;
+                let asked = std::mem::take(&mut host.lock().unwrap().asked);
+                return Outcome {
+                    result,
+                    took,
+                    asked,
+                };
+            }
+            assert!(real.elapsed() < Duration::from_secs(50), "it never ends");
+            std::thread::sleep(Duration::from_micros(500));
+            app.executor().advance_clock(BETWEEN_LOOKS / 5);
+        }
+    }
+
+    fn restarted(host: Host, closes_terminals: bool) -> Outcome<()> {
+        run(host, |client, cx| restart(client, closes_terminals, cx))
+    }
+
+    fn updated(next: Value, updated: Value) -> (Result<String, String>, Vec<Phase>) {
+        let host = Host {
+            updated,
+            ..Host::new(next)
+        };
+        let phases = Rc::new(RefCell::new(Vec::new()));
+        let heard = phases.clone();
+        let outcome = run(host, |client, cx| {
+            let tell: Tell = Rc::new(move |phase, _| heard.borrow_mut().push(phase));
+            update(client, tell, cx)
         });
-        let told: DaemonGetStatusResponsePayload = serde_json::from_value(told).expect("a status");
-        let worker = Worker::from(&told);
-        assert_eq!(
-            (worker.pid, worker.version.as_deref()),
-            (7., Some("0.22.4"))
-        );
-        let text = left_running(&worker.left);
+        (outcome.result, phases.take())
+    }
+
+    #[test]
+    fn a_restart_is_done_once_another_process_answers() {
+        let host = Host {
+            lingers: 3,
+            ..Host::new(status(11, "1.0.0"))
+        };
+        let outcome = restarted(host, false);
+        assert_eq!(outcome.result, Ok(()));
+        assert!(outcome.took >= BETWEEN_LOOKS * 3, "{:?}", outcome.took);
+        let [asked] = &outcome.asked[..] else {
+            panic!("{:?}", outcome.asked)
+        };
+        assert_eq!(asked["reason"], "settings_daemon_restart_daemon");
+        assert_eq!(asked.get("killTerminals"), None);
+    }
+
+    #[test]
+    fn a_connection_that_is_lost_before_the_answer_does_not_matter() {
+        let host = Host {
+            then: Then::IsLost,
+            ..Host::new(status(11, "1.0.0"))
+        };
+        assert_eq!(restarted(host, false).result, Ok(()));
+    }
+
+    #[test]
+    fn terminals_that_may_still_run_matter_only_if_they_were_to_close() {
+        let mut next = status(11, "1.0.0");
+        next["terminalCleanupUnconfirmed"] = json!([]);
+        let outcome = restarted(Host::new(next.clone()), true);
+        assert_eq!(outcome.result, Ok(()));
+        assert_eq!(outcome.asked[0]["killTerminals"], true);
+
+        next["terminalCleanupUnconfirmed"] = json!([{
+            "pid": 4242, "role": "terminal program", "reason": "still alive",
+            "detail": "survived SIGKILL",
+        }]);
+        let why = restarted(Host::new(next.clone()), true).result.unwrap_err();
+        let left = "\npid 4242 (terminal program): still alive (survived SIGKILL)\n";
+        assert!(why.contains(left), "{why}");
+        assert_eq!(restarted(Host::new(next), false).result, Ok(()));
+    }
+
+    #[test]
+    fn another_daemon_that_answers_ends_it_at_once() {
+        let mut other = status(10, "1.0.0");
+        other["serverId"] = "other".into();
+        let outcome = restarted(Host::new(other), false);
+        let why = "Restart acknowledged: true. Error: Daemon identity changed";
+        assert_eq!(outcome.result, Err(why.into()));
+        assert!(outcome.took < PATIENCE / 10, "{:?}", outcome.took);
+    }
+
+    #[test]
+    fn a_process_that_stays_is_given_up_after_ten_minutes() {
+        let outcome = restarted(Host::new(status(10, "1.0.0")), false);
+        let why = "Restart acknowledged: true. Error: Replacement worker could not be confirmed. \
+            Check daemon status and logs.";
+        assert_eq!(outcome.result, Err(why.into()));
+        let range = PATIENCE..PATIENCE + BETWEEN_LOOKS * 2;
+        assert!(range.contains(&outcome.took), "{:?}", outcome.took);
+    }
+
+    #[test]
+    fn who_may_not_see_the_status_restarts_nothing() {
+        let host = Host {
+            hides: [true, true],
+            ..Host::new(status(11, "1.0.0"))
+        };
+        let outcome = restarted(host, false);
+        let why = outcome.result.unwrap_err();
+        assert!(why.contains("denied by plugin"), "{why}");
+        assert_eq!(outcome.asked, [] as [Value; 0]);
+    }
+
+    #[test]
+    fn a_refusal_is_told_and_nothing_is_waited_for() {
+        let host = Host {
+            then: Then::Refuses,
+            ..Host::new(status(11, "1.0.0"))
+        };
+        let why = restarted(host, false).result.unwrap_err();
         assert!(
-            text.contains("\npid 12 (shell): alive (did not end)\n"),
-            "{text}"
+            why.contains("Not now") && !why.contains("acknowledged"),
+            "{why}"
         );
+        let host = Host {
+            hides: [false, true],
+            ..Host::new(status(11, "1.0.0"))
+        };
+        let why = restarted(host, false).result.unwrap_err();
+        assert!(why.starts_with("Restart acknowledged: true."), "{why}");
+        assert!(why.contains("denied by plugin"), "{why}");
+    }
+
+    #[test]
+    fn an_update_is_done_once_the_new_version_answers() {
+        let installed = json!({
+            "success": true, "error": null, "previousVersion": "1.0.0", "newVersion": "2.0.0",
+        });
+        let (result, phases) = updated(status(11, "2.0.0"), installed.clone());
+        assert_eq!(result.as_deref(), Ok("2.0.0"));
+        assert_eq!(phases, [Phase::Downloading]);
+
+        let (result, _) = updated(status(11, "1.0.0"), installed);
+        let why = "Package installed; replacement worker version was not confirmed. Error: \
+            Expected installed version 2.0.0; observed worker 1.0.0.";
+        assert_eq!(result, Err(why.into()));
+
+        let failed = json!({
+            "success": false, "error": null, "previousVersion": "1.0.0", "newVersion": null,
+        });
+        let (result, _) = updated(status(11, "2.0.0"), failed);
+        assert_eq!(result, Err("Package installation failed".into()));
     }
 }

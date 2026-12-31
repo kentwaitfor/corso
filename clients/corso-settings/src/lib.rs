@@ -8,6 +8,7 @@ mod choice;
 mod desktop;
 mod font;
 pub mod host;
+pub mod installation;
 mod kept;
 mod notifications;
 mod number;
