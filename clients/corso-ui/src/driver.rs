@@ -72,6 +72,8 @@ impl Driver {
 
     /// A window that is open already.
     pub fn of(window: AnyWindowHandle, app: &TestAppContext) -> Self {
+        // Whoever opened it may not have done this, and a test must not open the system's dialogs.
+        app.update(question::draw_in_window);
         let mut window = VisualTestContext::from_window(window, app);
         // Then the window also tells what a screen reader would hear.
         window.simulate_accessibility_activation();

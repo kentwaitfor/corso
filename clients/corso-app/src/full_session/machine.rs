@@ -10,8 +10,10 @@ use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
-/// What agents and code hosts would use with somebody's account. As in the list of the comparison tool.
-const HIDDEN: [&str; 18] = [
+/// What agents and code hosts would use with somebody's account, as in the list of the comparison tool, and what could
+/// open a tunnel. The two plugins for tunnels are a part of the daemon and can't be turned off, but do nothing without
+/// their programs.
+const HIDDEN: [&str; 20] = [
     "claude",
     "codex",
     "opencode",
@@ -30,6 +32,8 @@ const HIDDEN: [&str; 18] = [
     "gh",
     "glab",
     "tea",
+    "cloudflared",
+    "tailscale",
 ];
 
 /// All providers of Paseo that start a program. The one that answers without an AI service stays.
@@ -86,12 +90,14 @@ impl Machine {
         machine.link_programs();
         let off = PROVIDERS.map(|id| (id.to_owned(), json!({ "enabled": false })));
         let off = serde_json::Map::from_iter(off);
-        // The commands leave out what variables say about these, and would take the usual port and the hosted relay.
+        // `start` leaves out what variables say about the address, and would take the usual port. The relay is off anyway
+        // unless something turns it on.
         let settings = json!({
             "version": 1,
             "daemon": { "listen": format!("127.0.0.1:{port}"), "relay": { "enabled": false } },
             "features": { "dictation": { "enabled": false }, "voiceMode": { "enabled": false } },
             "agents": { "providers": off },
+            "pluginsEnabled": false,
         });
         fs::write(machine.data().join("config.json"), settings.to_string()).unwrap();
         let who =
