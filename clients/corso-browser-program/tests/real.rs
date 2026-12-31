@@ -81,6 +81,13 @@ impl Tab {
 
 impl Drop for Tab {
     fn drop(&mut self) {
+        // It writes there until its end.
+        self.pages.runs(Running::NotYet);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !self.told.is_closed() && Instant::now() < end {
+            let _ = self.told.try_recv();
+            sleep(Duration::from_millis(5));
+        }
         let _ = std::fs::remove_dir_all(&self.data);
     }
 }
