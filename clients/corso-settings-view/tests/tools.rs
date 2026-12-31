@@ -3,14 +3,18 @@
 #[allow(dead_code, reason = "the other tests use the rest")]
 mod sample;
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use corso_settings::host::{Change, HostSettings, ToolGroup, Tools};
 use corso_settings::skills::{State, Work};
 use corso_settings_view::{HostPage, Page, Reach, names};
 use corso_ui::driver::Driver;
+use corso_ui::layout::Sizing;
 use corso_ui::names::Name;
 use corso_ui::question::{NO, YES};
+use corso_ui::shell::Shell;
 use corso_ui::theme::Preference;
 use gpui::{Pixels, Size, px, size};
 use sample::{App, host, shell};
@@ -165,6 +169,54 @@ fn older_skills_are_updated() {
     person.click(&names::UPDATE_SKILLS);
     person.click(&YES);
     assert!(!person.has(&names::UPDATE_SKILLS));
+}
+
+/// The first setup shows the row. It fills the window here.
+#[test]
+fn the_setup_brings_the_skills_in_line_with_its_switch_only_at_its_end() {
+    let mut person = Person::new(|app| {
+        app.settings.skills.borrow_mut().state = State::NotInstalled;
+    });
+    let state = |person: &Person| person.app.settings.skills.borrow().state;
+    let screen = person.app.screen.clone();
+    let skills = person.driver.update(|window, cx| {
+        let skills = screen.read(cx).skills_for_setup();
+        assert!(skills.are_offered(cx));
+        skills.begin(cx);
+        let row = skills.row(Sizing::Pointer, cx);
+        let shell = window.root::<Shell>().flatten().expect("the shell");
+        shell.update(cx, |shell, cx| shell.show_in_front(row, window, cx));
+        skills
+    });
+    let apply = |person: &mut Person, answer: Option<&Name>| {
+        let worked = Rc::new(Cell::new(None));
+        let told = worked.clone();
+        person.driver.update(|window, cx| {
+            let applied = skills.apply(window, cx);
+            cx.spawn(async move |_| told.set(Some(applied.await)))
+                .detach();
+        });
+        person.driver.wait(Duration::from_millis(400));
+        if let Some(answer) = answer {
+            assert_eq!(worked.get(), None);
+            person.click(answer);
+        }
+        worked.get()
+    };
+    person.driver.wait(Duration::from_millis(400));
+    // It is on at first.
+    person.click(&names::SKILLS_SWITCH);
+    assert_eq!(apply(&mut person, None), Some(true));
+    assert_eq!(state(&person), State::NotInstalled);
+    person.click(&names::SKILLS_SWITCH);
+    assert_eq!(state(&person), State::NotInstalled);
+    assert_eq!(apply(&mut person, None), Some(true));
+    assert_eq!(state(&person), State::UpToDate);
+    person.click(&names::SKILLS_SWITCH);
+    assert_eq!(apply(&mut person, Some(&NO)), Some(false));
+    assert_eq!(state(&person), State::UpToDate);
+    assert_eq!(apply(&mut person, Some(&YES)), Some(true));
+    assert_eq!(state(&person), State::NotInstalled);
 }
 
 #[test]
