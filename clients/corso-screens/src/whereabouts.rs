@@ -33,7 +33,7 @@ impl Screens {
     }
 
     /// As in Paseo, the tab counts also while a sheet lies over it.
-    fn in_front(&self) -> Option<TabKey> {
+    pub(crate) fn in_front(&self) -> Option<TabKey> {
         self.shown_key().filter(|_| !self.whereabouts.is_behind)
     }
 
