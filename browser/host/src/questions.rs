@@ -121,7 +121,7 @@ wrap_jsdialog_handler! {
         fn on_before_unload_dialog(
             &self,
             _browser: Option<&mut Browser>,
-            message_text: Option<&CefString>,
+            _message_text: Option<&CefString>,
             _is_reload: c_int,
             callback: Option<&mut JsdialogCallback>,
         ) -> c_int {
@@ -129,7 +129,7 @@ wrap_jsdialog_handler! {
             if let Some(callback) = callback {
                 callback.cont(0, None);
             }
-            self.page.tell(PageTell::Skipped { skipped: Skipped::Leaving { text: text(message_text) } });
+            self.page.tell(PageTell::Skipped { skipped: Skipped::Leaving });
             1
         }
 

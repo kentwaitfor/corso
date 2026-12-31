@@ -117,7 +117,7 @@ pub fn popup_failed(opener: PageId, popup_id: c_int) {
 /// The place for it cannot be used. The app shows these words of Paseo.
 pub fn has_no_place(page: PageId) {
     let (address, reason) = (String::new(), "Unable to open browser profile".into());
-    tell_of(page, PageTell::LoadFailed { address, reason });
+    tell_of(page, PageTell::LoadFailed { address, reason, number: -2 });
     closed(page);
 }
 

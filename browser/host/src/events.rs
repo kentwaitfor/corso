@@ -488,12 +488,12 @@ wrap_load_handler! {
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _error_code: Errorcode,
+            error_code: Errorcode,
             error_text: Option<&CefString>,
             failed_url: Option<&CefString>,
         ) {
             if frame.is_some_and(|frame| frame.is_main() == 1) {
-                self.page.tell(PageTell::LoadFailed { address: text(failed_url), reason: text(error_text) });
+                self.page.tell(PageTell::LoadFailed { address: text(failed_url), reason: text(error_text), number: *error_code.as_ref() as i32 });
             }
         }
     }

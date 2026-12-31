@@ -211,8 +211,7 @@ fn a_page_that_wants_to_stay_does_so() {
         matches!(tell, PageTell::Leaves { .. }).then_some(())
     });
     assert_eq!(program.run(ONE, "told.textContent"), Ok("here".into()));
-    let has_said = skipped(&mut program);
-    assert!(matches!(has_said, Skipped::Leaving { .. }), "{has_said:?}");
+    assert_eq!(skipped(&mut program), Skipped::Leaving);
 }
 
 #[test]

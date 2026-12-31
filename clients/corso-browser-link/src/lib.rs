@@ -267,7 +267,7 @@ pub enum Skipped {
     /// It asked for a text, and got none. `given` is what it offered.
     Prompt { text: String, given: String },
     /// It had something against being left, and stays.
-    Leaving { text: String },
+    Leaving,
 }
 
 /// Which files a page wants.
@@ -389,6 +389,8 @@ pub enum PageTell {
     LoadFailed {
         address: String,
         reason: String,
+        /// Chromium's own number for the reason.
+        number: i32,
     },
     /// Where the letters of the text are that an input method changes.
     Composition {
