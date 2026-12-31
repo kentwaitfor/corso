@@ -17,7 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
-  createAgent, gapsOf, QUIET_MS, type Sample, type Summary, summaryOf, TYPED, typingOf, usage, WORD_EVERY_MS, WORDS,
+  createAgent, gapsOf, QUIET_MS, type Sample, scrollOf, type Summary, summaryOf, TYPED, typingOf, usage, WORD_EVERY_MS, WORDS,
 } from "./app-speed-parts.ts";
 import { captureFolder, originalDaemon } from "./daemon.ts";
 import { withoutProviders } from "./programs.ts";
@@ -114,6 +114,12 @@ async function measure(world: World, client: DaemonClient, workspaceId: string, 
     const frames = await app.ask<number[]>("stop", "frames");
     const after = await app.usage();
     await app.ask("wait assistant-message", "shown");
+    await delay(1_000);
+    const still = await app.usage();
+    await app.ask("frames", "counts");
+    await app.ask("scroll agent-chat-scroll", "scrolled");
+    const scrolled = await app.ask<number[]>("stop", "frames");
+    const scrollCpuMs = (await app.usage()).cpuMs - still.cpuMs;
     const typed = await app.ask<number[]>(`type ${TYPED}`, "typed");
     return {
       firstPaintMs: paintedAt - app.startedAt,
@@ -123,6 +129,7 @@ async function measure(world: World, client: DaemonClient, workspaceId: string, 
       ...gapsOf(frames),
       streamCpuMs: after.cpuMs - before.cpuMs,
       memoryAfterStreamMb: after.memoryMb,
+      ...scrollOf(scrolled, scrollCpuMs),
       ...typingOf(typed),
     };
   } finally {
