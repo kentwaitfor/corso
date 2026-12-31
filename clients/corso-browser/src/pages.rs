@@ -565,7 +565,8 @@ impl Pages {
             PageTell::Closed => {
                 page.state = State::Lost;
                 browser.is_loading = false;
-                browser.error = Some(FAILED.into());
+                // It may have said more already.
+                browser.error.get_or_insert_with(|| FAILED.into());
             }
         }
         Heard::Tab(id)

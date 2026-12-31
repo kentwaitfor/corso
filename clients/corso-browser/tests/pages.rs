@@ -310,6 +310,13 @@ fn a_page_that_was_lost_is_opened_again() {
     tab.asked();
     tab.told(PageTell::Closed);
     assert_eq!(tab.error(), Some("Failed to load page"));
+    // Unless it is known why.
+    tab.told(PageTell::LoadFailed {
+        address: String::new(),
+        reason: "Unable to open browser profile".into(),
+    });
+    tab.told(PageTell::Closed);
+    assert_eq!(tab.error(), Some("Unable to open browser profile"));
     // Only when somebody asks for it, or it could go on without end.
     tab.pages.show(&id, VIEW);
     assert_eq!(tab.asked(), []);

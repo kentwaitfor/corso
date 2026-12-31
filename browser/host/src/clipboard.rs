@@ -1,8 +1,8 @@
 //! What pages copy, and what the person copied elsewhere.
 //!
 //! Chromium has no window here, so its clipboard is not the one of the system. The app knows that one. A page that nobody
-//! sees reads and writes Chromium's, because only pages can. On a Mac, Chromium uses the clipboard of the system itself.
-//! There the same page is empty, and only holds what [`refused`] needs a page for.
+//! sees reads and writes Chromium's, because only pages can. On a Mac, Chromium uses the clipboard of the system itself,
+//! so there is no such page.
 
 use std::cell::{Cell, RefCell};
 use std::os::raw::c_int;
@@ -11,16 +11,12 @@ use cef::*;
 use corso_browser_link::{Ask, Copied, PageAsk, PageId, Tell};
 use serde_json::{Value, json};
 
+use crate::pages;
 use crate::tell::tell;
-use crate::unseen::{self, Unseen};
-use crate::{pages, refused};
+use crate::unseen::{self, FromHere, Unseen};
 
 /// Only a page with an address that counts as safe may read the clipboard. No request for it leaves this program.
-const ADDRESS: &str = if cfg!(target_os = "linux") {
-    "https://clipboard.invalid/"
-} else {
-    "about:blank"
-};
+const ADDRESS: &str = "https://clipboard.invalid/";
 const PAGE: &str = include_str!("clipboard.html");
 
 /// The number of the message that puts something there. The page has nothing else to answer.
@@ -49,9 +45,10 @@ enum State {
 
 /// Opens the page for it. Until then, what the app puts there waits.
 pub fn open() {
-    if cfg!(target_os = "linux")
-        && let Some(profile) = request_context_get_global_context()
-    {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    if let Some(profile) = request_context_get_global_context() {
         let (kind, answer) = (
             ContentSettingTypes::CLIPBOARD_READ_WRITE,
             ContentSettingValues::ALLOW,
@@ -144,7 +141,7 @@ wrap_client! {
         }
 
         fn request_handler(&self) -> Option<RequestHandler> {
-            Some(Requests::new())
+            Some(FromHere::new(PAGE))
         }
     }
 }
@@ -164,7 +161,6 @@ wrap_life_span_handler! {
                 let message = json!({ "id": id, "method": method, "params": params });
                 host.send_dev_tools_message(Some(message.to_string().as_bytes()));
             }
-            refused::refuse_rest(&host);
             // Pages hear of the clipboard only while they have the keyboard. Each page here has one of its own.
             host.set_focus(1);
             STATE.with_borrow_mut(|state| {
@@ -235,89 +231,6 @@ wrap_dev_tools_message_observer! {
             if let Some(copied) = copied {
                 tell(&Tell::Copied { copied });
             }
-        }
-    }
-}
-
-wrap_request_handler! {
-    struct Requests {}
-
-    impl RequestHandler {
-        fn resource_request_handler(
-            &self,
-            _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
-            _request: Option<&mut Request>,
-            _is_navigation: c_int,
-            _is_download: c_int,
-            _request_initiator: Option<&CefString>,
-            _disable_default_handling: Option<&mut c_int>,
-        ) -> Option<ResourceRequestHandler> {
-            Some(FromHere::new())
-        }
-    }
-}
-
-wrap_resource_request_handler! {
-    struct FromHere {}
-
-    impl ResourceRequestHandler {
-        fn on_before_resource_load(
-            &self,
-            _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
-            _request: Option<&mut Request>,
-            _callback: Option<&mut Callback>,
-        ) -> ReturnValue {
-            ReturnValue::CONTINUE
-        }
-
-        fn resource_handler(
-            &self,
-            _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
-            _request: Option<&mut Request>,
-        ) -> Option<ResourceHandler> {
-            Some(Text::new(Cell::new(0)))
-        }
-    }
-}
-
-wrap_resource_handler! {
-    struct Text {
-        read: Cell<usize>,
-    }
-
-    impl ResourceHandler {
-        fn open(&self, _request: Option<&mut Request>, handle_request: Option<&mut c_int>, _callback: Option<&mut Callback>) -> c_int {
-            if let Some(now) = handle_request {
-                *now = 1;
-            }
-            1
-        }
-
-        fn response_headers(&self, response: Option<&mut Response>, response_length: Option<&mut i64>, _redirect_url: Option<&mut CefString>) {
-            if let Some(response) = response {
-                response.set_status(200);
-                response.set_mime_type(Some(&"text/html".into()));
-            }
-            if let Some(length) = response_length {
-                *length = PAGE.len() as i64;
-            }
-        }
-
-        fn read(&self, data_out: *mut u8, bytes_to_read: c_int, bytes_read: Option<&mut c_int>, _callback: Option<&mut ResourceReadCallback>) -> c_int {
-            let left = &PAGE.as_bytes()[self.read.get()..];
-            let count = left.len().min(bytes_to_read.max(0) as usize);
-            if count > 0 {
-                // SAFETY: CEF has room for as many bytes as it asks for.
-                unsafe { std::ptr::copy_nonoverlapping(left.as_ptr(), data_out, count) };
-                self.read.set(self.read.get() + count);
-            }
-            if let Some(read) = bytes_read {
-                *read = count as c_int;
-            }
-            (count > 0).into()
         }
     }
 }

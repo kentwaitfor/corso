@@ -23,7 +23,7 @@ fn nothing_switches_the_sandbox_off() {
         "--remote-debugging-port=0",
     ] {
         let ended = Command::new(path())
-            .arg(folder())
+            .arg(&*folder())
             .arg(switch)
             .stdin(Stdio::null())
             .output()
@@ -149,13 +149,14 @@ fn look_at_the_programs(program: &Program, first: u32, kinds: &mut BTreeSet<Stri
 #[cfg(target_os = "macos")]
 #[test]
 fn it_says_so_where_there_is_no_sandbox() {
+    let folder = folder();
     let mut ended = Command::new("/usr/bin/sandbox-exec")
         .args([
             "-p",
             "(version 1)(allow default)(deny file-write* (subpath \"/usr\"))",
         ])
         .arg(path())
-        .arg(folder())
+        .arg(&*folder)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
@@ -186,7 +187,6 @@ fn it_says_so_where_there_is_no_sandbox() {
             (*tell == Tell::NoSandbox).then_some(())
         });
         assert_eq!(program.child.wait().unwrap().code(), Some(3));
-        fs::remove_dir_all(elsewhere).unwrap();
     } else {
         eprintln!("This system allows it to every program, so there is nothing to see.");
     }
@@ -194,7 +194,8 @@ fn it_says_so_where_there_is_no_sandbox() {
 
 #[test]
 fn it_contacts_nobody_by_itself() {
-    let log = folder().join("net.json");
+    let folder = folder();
+    let log = folder.join("net.json");
     let mut program = Program::start(&["--net-log", log.to_str().unwrap()]);
     let port = serve(PAGE);
     program.open_fully(ONE, &format!("http://127.0.0.1:{port}/"));

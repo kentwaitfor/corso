@@ -28,9 +28,8 @@ pub fn perform(ask: Ask) {
             address,
             view,
             partition,
-        } => open(page, view, Kind::Web, |page| match &partition {
-            Some(partition) => partitions::open(partition, page, &address),
-            None => page.open(&address),
+        } => open(page, view, Kind::Web, |page| {
+            partitions::open(partition, page, &address)
         }),
         Ask::OpenDocument {
             page,
@@ -113,6 +112,13 @@ pub fn popup_failed(opener: PageId, popup_id: c_int) {
     if let Some(page) = page {
         closed(page);
     }
+}
+
+/// The place for it cannot be used. The app shows these words of Paseo.
+pub fn has_no_place(page: PageId) {
+    let (address, reason) = (String::new(), "Unable to open browser profile".into());
+    tell_of(page, PageTell::LoadFailed { address, reason });
+    closed(page);
 }
 
 pub fn closed(page: PageId) {

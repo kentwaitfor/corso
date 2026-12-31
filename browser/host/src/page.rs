@@ -119,11 +119,6 @@ impl Page {
         }
     }
 
-    /// Opens it where all pages are that need no other place.
-    pub fn open(self: &Rc<Self>, address: &str) -> bool {
-        self.open_in(address, None)
-    }
-
     /// Shows this document.
     pub fn open_document(self: &Rc<Self>, address: &str) -> bool {
         self.document.replace(address.into());
@@ -158,7 +153,7 @@ impl Page {
             let tools = pages::tools(self);
             let hears = host.add_dev_tools_message_observer(Some(&mut ToTools::new(tools.clone())));
             self.tools.replace(Some((tools.clone(), hears)));
-            if !tools.open("about:blank") {
+            if !tools.open_in("about:blank", None) {
                 pages::closed(tools.id);
             }
             tools
@@ -229,6 +224,8 @@ impl Page {
         }
         self.questions.close();
         self.state.replace(State::Closed);
+        // Chromium may still hold the page when the program ends.
+        self.pictures.take();
     }
 
     /// The key with this number that went down, and what was held then. Those before it were used.
@@ -439,6 +436,9 @@ impl Page {
     }
 
     pub fn paint(&self, picture: &[u8], width: u32, height: u32, changed: PixelArea) {
+        if matches!(*self.state.borrow(), State::Closed) {
+            return;
+        }
         let mut pictures = self.pictures.borrow_mut();
         if !pictures
             .as_ref()

@@ -1,37 +1,57 @@
-//! Where web pages keep their cookies and data, for those that do not share the usual place.
+//! Where web pages keep their cookies and data.
 //!
-//! Each partition is a profile of Chromium in a folder of its own beside the usual one. An empty page that nobody sees
-//! is open in it as long as the program runs, because what pages may not do is refused only that long: see
-//! [`refused::refuse_rest_in`].
+//! Most share the usual place. Each [`Partition`] is a profile of Chromium in a folder of its own beside that. A page that
+//! nobody sees, the keeper, is open in each place as long as the program runs, because what pages may not do is refused
+//! only that long: see [`refused::refuse_rest`].
+//!
+//! No other page opens in a place before its keeper has seen that all of it is refused. Chromium may open a profile that
+//! only is in memory where it cannot open the right one, and allows more there.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io;
+use std::os::raw::c_int;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use cef::*;
 use corso_browser_link::Partition;
+use serde_json::{Value, json};
 
 use crate::page::Page;
-use crate::unseen::{self, Unseen};
+use crate::unseen::{self, FromHere, Unseen};
 use crate::{pages, quiet, refused};
+
+/// `None` is the usual place.
+type Place = Option<Partition>;
+
+/// Only a page with an address that counts as safe is told what it may do. No request for it leaves this program.
+const ADDRESS: &str = "https://keeper.invalid/";
+const PAGE: &str = "<!doctype html>";
+
+/// The number of the message that asks what pages may do.
+const QUESTION: c_int = 1;
 
 thread_local! {
     static FOLDER: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
-    static KNOWN: RefCell<BTreeMap<Partition, State>> = const { RefCell::new(BTreeMap::new()) };
+    static KNOWN: RefCell<BTreeMap<Place, State>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 enum State {
-    /// Chromium still reads what is in the folder, or opens the empty page. Pages would be allowed too much before it is done.
+    /// Chromium still reads what is in the folder, or the keeper looks around.
     Opening {
         waiting: Vec<(Rc<Page>, String)>,
         /// So that it stays.
         kept: Option<RequestContext>,
+        keeper: Option<(Browser, Option<Registration>)>,
     },
     Ready {
         context: RequestContext,
         keeper: Browser,
     },
+    /// Its keeper closes. After that, it can be tried again.
+    Unusable,
 }
 
 /// All of them are in this folder. Call it before the first page opens.
@@ -39,134 +59,235 @@ pub fn are_in(folder: PathBuf) {
     FOLDER.set(folder);
 }
 
+fn name(place: &Place) -> &str {
+    place.as_ref().map_or(refused::USUAL, Partition::as_str)
+}
+
 wrap_request_context_handler! {
     struct Prepared {
-        partition: Partition,
+        place: Place,
     }
 
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-            let Some(profile) = request_context else { return };
-            quiet::set_profile(profile);
-            refused::refuse(profile);
-            let opened = browser_host_create_browser(
-                Some(&unseen::window()),
-                Some(&mut Keeper::new(self.partition.clone())),
-                Some(&"about:blank".into()),
-                Some(&unseen::settings()),
-                None,
-                Some(profile),
-            );
-            if opened != 1 {
-                fails(&self.partition);
+            match request_context {
+                Some(profile) => {
+                    quiet::set_profile(profile);
+                    refused::refuse(profile);
+                    open_keeper(&self.place, Some(profile));
+                }
+                None => fails(&self.place, "it has no profile"),
             }
         }
     }
 }
 
+fn open_keeper(place: &Place, profile: Option<&mut RequestContext>) {
+    let opened = browser_host_create_browser(
+        Some(&unseen::window()),
+        Some(&mut Keeper::new(place.clone())),
+        Some(&ADDRESS.into()),
+        Some(&unseen::settings()),
+        None,
+        profile,
+    );
+    if opened != 1 {
+        fails(place, "it has no page");
+    }
+}
+
 wrap_client! {
     struct Keeper {
-        partition: Partition,
+        place: Place,
     }
 
     impl Client {
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-            Some(Life::new(self.partition.clone()))
+            Some(Life::new(self.place.clone()))
+        }
+
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(Loading::new(self.place.clone()))
         }
 
         fn render_handler(&self) -> Option<RenderHandler> {
             Some(Unseen::new())
+        }
+
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(FromHere::new(PAGE))
         }
     }
 }
 
 wrap_life_span_handler! {
     struct Life {
-        partition: Partition,
+        place: Place,
     }
 
     impl LifeSpanHandler {
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             let Some(browser) = browser else { return };
-            if let Some(host) = browser.host() {
-                refused::refuse_rest_in(&host, self.partition.as_str());
-            }
-            is_ready(&self.partition, browser);
+            let answers = browser.host().and_then(|host| {
+                refused::refuse_rest(&host, name(&self.place));
+                host.add_dev_tools_message_observer(Some(&mut Answers::new(self.place.clone())))
+            });
+            KNOWN.with_borrow_mut(|known| {
+                if let Some(State::Opening { keeper, .. }) = known.get_mut(&self.place) {
+                    *keeper = Some((browser.clone(), answers));
+                }
+            });
             pages::leave_soon_if_asked();
         }
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
-            KNOWN.with_borrow_mut(|known| known.remove(&self.partition));
+            fails(&self.place, "its page closed");
+            KNOWN.with_borrow_mut(|known| known.remove(&self.place));
             pages::leave_if_empty();
         }
     }
 }
 
+wrap_load_handler! {
+    struct Loading {
+        place: Place,
+    }
+
+    impl LoadHandler {
+        fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: c_int, _can_go_back: c_int, _can_go_forward: c_int) {
+            let Some(browser) = browser.filter(|_| is_loading == 0) else { return };
+            let message = json!({
+                "id": QUESTION,
+                "method": "Runtime.evaluate",
+                "params": { "expression": refused::question(), "awaitPromise": true, "returnByValue": true },
+            });
+            let sent = browser.host().is_some_and(|host| {
+                host.send_dev_tools_message(Some(message.to_string().as_bytes())) == 1
+            });
+            if !sent {
+                fails(&self.place, "its page cannot be asked");
+            }
+        }
+    }
+}
+
+wrap_dev_tools_message_observer! {
+    struct Answers {
+        place: Place,
+    }
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: c_int,
+            _success: c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != QUESTION {
+                return;
+            }
+            let answer: Value = serde_json::from_slice(result.unwrap_or_default()).unwrap_or_default();
+            // Nothing else counts as a yes.
+            if answer["result"] == json!({ "type": "object", "subtype": "null", "value": null }) {
+                is_ready(&self.place);
+            } else {
+                fails(&self.place, &format!("pages may do too much there: {answer}"));
+            }
+        }
+    }
+}
+
+/// Makes the usual place ready before somebody needs it.
+pub fn prepare_usual() {
+    if KNOWN.with_borrow(|known| known.contains_key(&None)) {
+        return;
+    }
+    KNOWN.with_borrow_mut(|known| known.insert(None, opening()));
+    open_keeper(&None, None);
+}
+
+const fn opening() -> State {
+    State::Opening {
+        waiting: Vec::new(),
+        kept: None,
+        keeper: None,
+    }
+}
+
 /// Opens the page there, now or once the place is ready. Gives whether it may work.
-pub fn open(partition: &Partition, page: &Rc<Page>, address: &str) -> bool {
-    let ready = KNOWN.with_borrow_mut(|known| match known.get_mut(partition) {
-        Some(State::Ready { context, .. }) => Some(context.clone()),
+pub fn open(place: Place, page: &Rc<Page>, address: &str) -> bool {
+    let is_new = KNOWN.with_borrow(|known| !known.contains_key(&place));
+    if is_new {
+        KNOWN.with_borrow_mut(|known| known.insert(place.clone(), opening()));
+    }
+    let ready = KNOWN.with_borrow_mut(|known| match known.get_mut(&place) {
+        Some(State::Ready { context, .. }) => Some(Some(context.clone())),
         Some(State::Opening { waiting, .. }) => {
             waiting.push((page.clone(), address.into()));
             None
         }
-        None => {
-            let opening = State::Opening {
-                waiting: vec![(page.clone(), address.into())],
-                kept: None,
-            };
-            known.insert(partition.clone(), opening);
-            None
-        }
+        Some(State::Unusable) | None => Some(None),
     });
     match ready {
-        Some(context) => page.open_in(address, Some(context)),
-        None => prepare(partition),
+        Some(Some(context)) => return page.open_in(address, Some(context)),
+        Some(None) => pages::has_no_place(page.id),
+        None => {}
     }
+    if is_new {
+        match &place {
+            Some(partition) => prepare(partition),
+            None => open_keeper(&None, None),
+        }
+    }
+    true
 }
 
-/// Does nothing if Chromium is at it already.
-fn prepare(partition: &Partition) -> bool {
-    let is_new = KNOWN.with_borrow(|known| {
-        matches!(
-            known.get(partition),
-            Some(State::Opening { kept: None, .. })
-        )
-    });
-    if !is_new {
-        return true;
-    }
+fn prepare(partition: &Partition) {
+    let place = Some(partition.clone());
     let folder = FOLDER.with_borrow(|folder| folder.join(partition.as_str()));
+    if let Err(error) = can_keep(&folder) {
+        return fails(&place, &format!("its folder cannot be used: {error}"));
+    }
     let settings = RequestContextSettings {
         cache_path: folder.to_string_lossy().as_ref().into(),
         ..Default::default()
     };
     // Chromium may call back at once, so what is known may not be held.
-    let created = request_context_create_context(
-        Some(&settings),
-        Some(&mut Prepared::new(partition.clone())),
-    );
-    let is_there = created.is_some();
+    let created =
+        request_context_create_context(Some(&settings), Some(&mut Prepared::new(place.clone())));
+    if created.is_none() {
+        return fails(&place, "there is no profile");
+    }
     KNOWN.with_borrow_mut(|known| {
-        if !is_there {
-            eprintln!("Chromium does not open {}.", partition.as_str());
-            known.remove(partition);
-        } else if let Some(State::Opening { kept, .. }) = known.get_mut(partition) {
+        if let Some(State::Opening { kept, .. }) = known.get_mut(&place) {
             *kept = created;
         }
     });
-    is_there
 }
 
-fn is_ready(partition: &Partition, keeper: &Browser) {
+/// Fails if nothing can be written in the folder. Chromium goes on then, and forgets everything at the end.
+fn can_keep(folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let trial = folder.join("corso-trial");
+    File::create(&trial)?;
+    fs::remove_file(trial)
+}
+
+fn is_ready(place: &Place) {
+    let keeper = KNOWN.with_borrow(|known| match known.get(place) {
+        Some(State::Opening { keeper, .. }) => keeper.as_ref().map(|(keeper, _)| keeper.clone()),
+        _ => None,
+    });
+    let Some(keeper) = keeper else { return };
     let Some(context) = keeper.host().and_then(|host| host.request_context()) else {
-        return fails(partition);
+        return fails(place, "its page has no profile");
     };
     let ready = State::Ready {
         context: context.clone(),
-        keeper: keeper.clone(),
+        keeper,
     };
-    let before = KNOWN.with_borrow_mut(|known| known.insert(partition.clone(), ready));
+    let before = KNOWN.with_borrow_mut(|known| known.insert(place.clone(), ready));
     if let Some(State::Opening { waiting, .. }) = before {
         for (page, address) in waiting {
             if !page.open_in(&address, Some(context.clone())) {
@@ -174,25 +295,41 @@ fn is_ready(partition: &Partition, keeper: &Browser) {
             }
         }
     }
+    pages::leave_soon_if_asked();
 }
 
-fn fails(partition: &Partition) {
-    eprintln!("Chromium does not open {}.", partition.as_str());
-    let before = KNOWN.with_borrow_mut(|known| known.remove(partition));
-    if let Some(State::Opening { waiting, .. }) = before {
-        for (page, _) in waiting {
-            pages::closed(page.id);
-        }
+/// Closes the pages that wait for the place, and its keeper. Does nothing if it was ready.
+fn fails(place: &Place, why: &str) {
+    let before = KNOWN.with_borrow_mut(|known| match known.get(place) {
+        Some(State::Opening { .. }) => known.insert(place.clone(), State::Unusable),
+        _ => None,
+    });
+    let Some(State::Opening {
+        waiting, keeper, ..
+    }) = before
+    else {
+        return;
+    };
+    eprintln!("No page opens in {}: {why}.", name(place));
+    match keeper.and_then(|(keeper, _)| keeper.host()) {
+        // Chromium is still busy with it.
+        Some(keeper) => unseen::close_soon(&keeper),
+        None => KNOWN.with_borrow_mut(|known| drop(known.remove(place))),
     }
+    for (page, _) in waiting {
+        pages::has_no_place(page.id);
+    }
+    pages::leave_soon_if_asked();
 }
 
-/// Closes the empty pages. Gives whether there was one. Those that still open close later.
+/// Closes the keepers. Gives whether there was one. Those that still open close later.
 pub fn close() -> bool {
     // Chromium may close them at once, and calls back then.
     let known: Vec<_> = KNOWN.with_borrow(|known| {
         let keeper = |state: &State| match state {
-            State::Opening { .. } => None,
+            State::Opening { keeper, .. } => keeper.as_ref().map(|(keeper, _)| keeper.clone()),
             State::Ready { keeper, .. } => Some(keeper.clone()),
+            State::Unusable => None,
         };
         known.values().map(keeper).collect()
     });
