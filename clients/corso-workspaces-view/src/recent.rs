@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use corso_client::chat::Time;
+use corso_shortcuts::{Digit, Press};
 use corso_ui::color::Color;
 use corso_ui::font::lines;
 use corso_ui::icon::Icon;
@@ -11,6 +12,7 @@ use corso_ui::names::Named;
 use corso_ui::overlay::Overlay;
 use corso_ui::pointer::Pointer;
 use corso_ui::shell::{FocusNext, FocusPrevious};
+use corso_ui::shortcuts::pressed;
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::tight::tight;
 use corso_workspaces::switcher::{Candidate, DELAY, Direction, Stays, Switcher};
@@ -89,6 +91,10 @@ impl RecentView {
     /// Also before it is shown.
     pub const fn is_open(&self) -> bool {
         self.switcher.open().is_some()
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.switcher.open().is_some_and(|open| open.is_shown)
     }
 
     /// Its keys were pressed. Without `held`, it stays until something is chosen. False if there is
@@ -197,32 +203,45 @@ impl RecentView {
     }
 
     fn hear_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        match &*event.keystroke.key {
-            "escape" => self.cancel(window, cx),
-            "enter" => {
+        let press = pressed(&event.keystroke, window.modifiers());
+        if press.is_some_and(|press| self.press(&press, window, cx)) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// The keys that always do the same. False if this is none of them.
+    pub fn press(&mut self, press: &Press, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let is_shown = self.is_shown();
+        // Before it is shown, only this one is for it.
+        if !is_shown && !(self.is_open() && press.key == "Escape") {
+            return false;
+        }
+        match &*press.key {
+            "Escape" => self.cancel(window, cx),
+            "Enter" => {
                 // Without any workspace, it only closes.
                 match self.switcher.choose_selected() {
                     None => self.follow(window, cx),
                     chosen => self.finish(chosen, window, cx),
                 }
             }
-            "down" => self.step(Direction::Next, window, cx),
-            "up" => self.step(Direction::Previous, window, cx),
+            "ArrowDown" => self.step(Direction::Next, window, cx),
+            "ArrowUp" => self.step(Direction::Previous, window, cx),
             // With a modifier that is held. Without one, it is an action.
-            "tab" if event.keystroke.modifiers.shift => {
+            "Tab" if press.shift => {
                 self.step(Direction::Previous, window, cx);
             }
-            "tab" => self.step(Direction::Next, window, cx),
-            key => {
-                let number = key.parse().ok().filter(|number| (1..=5).contains(number));
-                let Some(number): Option<usize> = number else {
-                    return;
+            "Tab" => self.step(Direction::Next, window, cx),
+            _ => {
+                let number = press.digit().map(Digit::get);
+                let Some(number) = number.filter(|number| *number <= 5) else {
+                    return false;
                 };
                 let chosen = self.switcher.choose(number - 1);
                 self.finish(chosen, window, cx);
             }
         }
-        cx.stop_propagation();
+        true
     }
 
     fn follow_time(&mut self, now: &Zoned, cx: &Context<Self>) {

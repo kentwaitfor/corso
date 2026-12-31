@@ -19,6 +19,7 @@ use corso_composer::controls::{
     thinking_fits,
 };
 use corso_composer::models::Offer;
+use corso_shortcuts::Action;
 use corso_ui::control::Press;
 use corso_ui::icon::Icon;
 use corso_ui::names::{Name, Named};
@@ -27,7 +28,6 @@ use corso_ui::pointer::Pointer;
 use corso_ui::popover::{Popover, PopoverEvent};
 use corso_ui::sheet::Done;
 use corso_ui::shell::Shell;
-use corso_ui::shortcut::Shortcut;
 use corso_ui::theme::ActiveTheme;
 use gpui::prelude::*;
 use gpui::{
@@ -39,16 +39,12 @@ pub(crate) use self::button::tooltip;
 pub use self::button::{mode_icon, option_icon};
 use self::gathered::Gathered;
 pub use self::model_picker::{ModelPicked, ModelPicker};
-pub(crate) use self::models::is_toggle;
 use self::models::{ModelList, size_for};
 pub use self::profiles::ProfileAct;
 use self::sheet::Sheet;
 use crate::names;
 use crate::sizes::Sizes;
 
-const MODELS: Shortcut = Shortcut::same("/");
-const MODE: Shortcut = Shortcut::alone("Tab").shifted();
-const LEVEL: Shortcut = Shortcut::same("/").shifted();
 /// With more levels than this there is a search.
 const FEW_LEVELS: usize = 6;
 
@@ -217,6 +213,17 @@ impl Row {
     pub(crate) fn is_folded(&self) -> bool {
         let is_there = self.is_connected && self.controls.is_some();
         is_there && self.density.presentation().folds
+    }
+
+    /// Whether the list of models is to see, or the sheet that has it too.
+    pub(crate) fn has_open_models(&self, cx: &App) -> bool {
+        self.sheet.is_some() || self.models.read(cx).is_open()
+    }
+
+    /// The list of models. The sheet has it instead if all is folded.
+    pub(crate) fn models_outside_sheet(&self) -> Option<Entity<Popover>> {
+        let is_in_sheet = self.is_folded() || self.sheet.is_some();
+        (!is_in_sheet).then(|| self.models.clone())
     }
 
     /// Opens or closes the sheet with all controls.
@@ -585,7 +592,7 @@ fn model(controls: &Controls, shown: Presentation, has_level: bool) -> Button {
     Button {
         name: names::MODEL,
         label: format!("Select model ({})", controls.model).into(),
-        tooltip: Some(tooltip("Change model").shortcut(MODELS)),
+        tooltip: Some(tooltip("Change model").shortcut(Action::ToggleModels)),
         icon: controls
             .has_provider
             .then(|| Icon::of_provider(&controls.models.provider)),
@@ -605,7 +612,7 @@ fn thinking(controls: &Controls, shown: Presentation) -> Option<Button> {
         name: names::THINKING,
         label: format!("Select thinking option ({level})").into(),
         tooltip: Some(match controls.next_level() {
-            Some(_) => hint.shortcut(LEVEL),
+            Some(_) => hint.shortcut(Action::NextEffort),
             None => hint,
         }),
         icon: Some(Icon::Brain),
@@ -626,7 +633,7 @@ fn mode(controls: &Controls, shown: Presentation) -> Option<Button> {
         name: names::MODE,
         label: format!("Select agent mode ({label})").into(),
         tooltip: Some(match controls.next_mode() {
-            Some(_) => hint.shortcut(MODE),
+            Some(_) => hint.shortcut(Action::NextMode),
             None => hint,
         }),
         icon: Some(mode_icon(mode.sign)),

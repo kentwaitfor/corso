@@ -12,6 +12,7 @@ jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 corso-client = { path = "../corso-client" }
 corso-content = { path = "../corso-content" }
 corso-protocol = { path = "../../crates/corso-protocol" }
+corso-shortcuts = { path = "../corso-shortcuts" }
 corso-ui = { path = "../corso-ui" }
 corso-workspaces = { path = "../corso-workspaces" }
 

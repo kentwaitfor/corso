@@ -24,7 +24,7 @@ use corso_client::files::open::{News as FileEvent, Shown as ShownFile, Trouble};
 use corso_client::files::{FileKind, Read, ReadFile};
 use corso_client::hello::{ClientId, Introduction, Password};
 use corso_client::prompts::Draft;
-use corso_client::sessions::{Import, Wanted as WantedSessions};
+use corso_client::sessions::{Home, Import, Wanted as WantedSessions};
 use corso_client::synced::{Shown, Status, WorkspaceArchive};
 use corso_client::terminals::{List, Place};
 use corso_client::upload::File;
@@ -1896,6 +1896,7 @@ async fn a_workspace_is_made_once_with_its_agent() {
         draft: "draft_1".into(),
         source: source(json!({ "kind": "directory", "path": path, "projectId": project })),
         agent: None,
+        about: String::new(),
     });
     let empty = empty.await;
     assert_eq!(empty.agent, None);
@@ -1916,6 +1917,7 @@ async fn a_workspace_is_made_once_with_its_agent() {
             prompt: draft("one"),
             ..NewAgent::default()
         }),
+        about: String::new(),
     };
     let branched = make(new("off", "branch-off", "refs/heads/main")).await;
     assert!(line.is_broken());
@@ -1979,7 +1981,7 @@ async fn a_session_becomes_an_agent() {
         provider: session.provider_id.clone(),
         handle: session.provider_handle_id.clone(),
         folder: session.cwd.clone(),
-        workspace: None,
+        home: Home::OfFolder,
     };
     let unknown = Import {
         provider: "nobody".into(),

@@ -1,10 +1,10 @@
 //! What can be done with a workspace: a menu behind three dots in its row, or a right click.
 
+use corso_shortcuts as shortcuts;
 use corso_ui::control::{Control, Press, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::menu::{Entry, Item, Menu};
 use corso_ui::names::Named;
-use corso_ui::shortcut::Shortcut;
 use corso_ui::theme::{Theme, icon, radius};
 use corso_workspaces::{Action, Catalog, Choice, Group, ProjectKey, Workspace, WorkspaceKey};
 use gpui::prelude::*;
@@ -16,7 +16,6 @@ use crate::mark::Backdrop;
 use crate::names;
 use crate::sizes::{Sizes, TITLE_LINE};
 
-const ARCHIVE_KEYS: Shortcut = Shortcut::same("⌫").shifted();
 pub(crate) const PROJECT_WIDTH: Pixels = px(220.);
 const OPEN_FOLDER: &str = "Open in file manager";
 pub(crate) const TITLE: &str = "Workspace actions";
@@ -68,7 +67,7 @@ pub(crate) fn entries(
         );
         let item = item.icon_of(drawing, icon::SM);
         match action == Action::Archive && is_open {
-            true => item.shortcut(ARCHIVE_KEYS).into(),
+            true => item.shortcut(shortcuts::Action::ArchiveWorkspace).into(),
             false => item.into(),
         }
     };

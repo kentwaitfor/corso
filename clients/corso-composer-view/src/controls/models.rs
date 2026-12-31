@@ -13,7 +13,6 @@ use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::names::{Name, Named};
-use corso_ui::shortcut::Keyboard;
 use corso_ui::text_field::{Kind, TextField, TextFieldEvent};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use gpui::prelude::*;
@@ -55,16 +54,6 @@ const fn hint(offer_has_profiles: bool) -> &'static str {
 pub(super) fn size_for(offer: &Offer) -> Size<Pixels> {
     let width = if offer.has_rail() { WIDE } else { NARROW };
     size(width, px(offer.height().into()))
-}
-
-/// Whether the key opens and closes the list.
-pub(crate) fn is_toggle(key: &Keystroke, cx: &App) -> bool {
-    let keys = &key.modifiers;
-    let is_command = match Keyboard::of(cx) {
-        Keyboard::Mac => keys.platform,
-        Keyboard::Other => keys.control,
-    };
-    is_command && keys.number_of_modifiers() == 1 && key.key == "/"
 }
 
 /// It is there for as long as the list is open.
@@ -167,10 +156,6 @@ impl ModelList {
 
     /// True if the key was for the list.
     fn hear_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if is_toggle(key, cx) {
-            self.close(window, cx);
-            return true;
-        }
         let keys = &key.modifiers;
         if keys.control || keys.platform || keys.alt {
             return false;

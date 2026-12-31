@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use corso_content::links::{full_path, relative_path};
+use corso_shortcuts::Action;
 use corso_ui::button::{Place, icon_button};
 use corso_ui::color::Color;
 use corso_ui::control::{Control, Details, Press, Ring, Tooltip};
@@ -20,7 +21,6 @@ use corso_ui::menu::{Entry, Item, Menu, MenuEvent, Opens};
 use corso_ui::names::{Name, Named};
 use corso_ui::pointer::Pointer;
 use corso_ui::shell::header_in;
-use corso_ui::shortcut::Shortcut;
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_workspaces::{Closing, Subject, Tab, row_scrolls, tab_widths};
 use gpui::prelude::*;
@@ -54,13 +54,6 @@ const FOR_UNSAVED: f32 = 8. + 4.;
 const DELAY: Duration = Duration::from_millis(400);
 /// Of what a tab tells while a mouse rests on it.
 const DETAILS: Pixels = px(720.);
-const NEW_AGENT: Shortcut = Shortcut::same("A").shifted();
-const NEW_TERMINAL: Shortcut = Shortcut::control("⇧`", "Shift+`");
-/// Brings the tab back that closed last. A browser keeps the usual keys for its own tabs.
-pub const REOPEN_CLOSED: Shortcut = match cfg!(target_family = "wasm") {
-    true => Shortcut::alt("T").shifted(),
-    false => Shortcut::same("T").shifted(),
-};
 
 /// What the user wants.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,7 +125,7 @@ fn new_tabs(can_reopen: bool, new: &NewTabs) -> Vec<Entry<TabsEvent>> {
         Item::new(name, label, event).icon_of(icon, icon::SM)
     };
     let agent = TabsEvent::New(NewTab::Agent);
-    let agent = item(names::NEW_AGENT, "Agent", Icon::SquarePen, agent).shortcut(NEW_AGENT);
+    let agent = item(names::NEW_AGENT, "Agent", Icon::SquarePen, agent).shortcut(Action::NewAgent);
     let terminal = TabsEvent::New(NewTab::Terminal);
     let terminal = item(
         names::NEW_TERMINAL,
@@ -140,14 +133,17 @@ fn new_tabs(can_reopen: bool, new: &NewTabs) -> Vec<Entry<TabsEvent>> {
         Icon::SquareTerminal,
         terminal,
     );
-    let terminal = terminal.shortcut(NEW_TERMINAL);
+    let terminal = terminal.shortcut(Action::NewTerminal);
     let (label, event) = ("Reopen closed tab", TabsEvent::Reopen);
     let reopen = item(names::REOPEN_CLOSED, label, Icon::RotateCcw, event);
     let mut entries = vec![
         agent.into(),
         terminal.disabled(new.is_making_terminal).into(),
         Entry::Separator,
-        reopen.shortcut(REOPEN_CLOSED).disabled(!can_reopen).into(),
+        reopen
+            .shortcut(Action::ReopenTab)
+            .disabled(!can_reopen)
+            .into(),
     ];
     if !new.profiles.is_empty() {
         entries.extend([Entry::Separator, Entry::Label("Terminal profiles".into())]);

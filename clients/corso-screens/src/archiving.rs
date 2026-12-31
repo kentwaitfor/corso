@@ -6,9 +6,9 @@ use corso_client::Failure;
 use corso_client::directory::{Agent, ArchiveWish, Wanted};
 use corso_completion::Own;
 use corso_composer::new_draft;
+use corso_shortcuts::Action;
 use corso_ui::toast::{self, Button, Toast};
 use corso_workspaces::{ClosedTab, DraftSetup, Loss, Subject, WorkspaceKey};
-use corso_workspaces_view::REOPEN_CLOSED;
 use gpui::{Context, Window};
 use jiff::Timestamp;
 
@@ -140,7 +140,7 @@ impl Screens {
             });
         });
         let (text, undo) = match count {
-            1 => ("Agent archived".into(), undo.shortcut(REOPEN_CLOSED)),
+            1 => ("Agent archived".into(), undo.shortcut(Action::ReopenTab)),
             _ => (format!("{count} agents archived"), undo),
         };
         let toast = Toast::new(text).named(names::AGENT_ARCHIVED);

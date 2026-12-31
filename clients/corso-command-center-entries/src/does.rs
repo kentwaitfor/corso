@@ -2,7 +2,7 @@ use corso_client::directory::Choice;
 use corso_protocol::AgentRewindMode;
 use corso_settings::ThemeChoice;
 use corso_shortcuts::Action;
-use corso_workspaces::Grouping;
+use corso_workspaces::{Assignment, Grouping};
 
 /// What choosing an entry does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +24,8 @@ pub enum Do {
     /// Only of a workspace without Git. One with it has [`Self::Git`] for this.
     ArchiveWorkspace,
     RenameWorkspace,
+    /// Gives the workspace a label, or takes it away.
+    Label(Assignment),
     CopyPath,
     CopyBranch,
     ShowSetup,
