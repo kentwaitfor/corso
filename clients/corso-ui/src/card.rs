@@ -8,7 +8,7 @@ use gpui::{
 
 use crate::color::Color;
 use crate::control::{Control, Press, Ring};
-use crate::font::line_height;
+use crate::font::{is_as_measured, line_height};
 use crate::icon::Icon;
 use crate::layout::Sizing;
 use crate::loader::{pulsing, spinner_of};
@@ -24,10 +24,11 @@ pub fn text_name(what: &str) -> Name {
     Name::of("settings-text", what)
 }
 
-/// The height of a line that asks for none, measured in a browser on a Mac.
+/// The height of a line that asks for none.
 pub fn line(size: Pixels, window: &Window) -> Pixels {
     let measured = [(12., 15.), (14., 17.), (16., 18.), (26., 30.)];
     let known = measured.iter().find(|(known, _)| px(*known) == size);
+    let known = known.filter(|_| is_as_measured(window));
     known.map_or_else(|| line_height(size, window), |(_, line)| px(*line))
 }
 
