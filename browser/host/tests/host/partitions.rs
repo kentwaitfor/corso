@@ -40,6 +40,22 @@ fn each_has_its_own_cookies_and_data() {
 }
 
 #[test]
+fn they_are_kept_when_the_program_starts_again() {
+    let mut program = Program::start(&[]);
+    let at = format!(
+        "http://127.0.0.1:{}/",
+        serve("<!doctype html><title>Who</title>")
+    );
+    open(&mut program, WORK, ONE, &at);
+    program.run(ONE, KEEP).unwrap();
+    let mut program = program.start_again();
+    open(&mut program, WORK, ONE, &at);
+    assert_eq!(program.run(ONE, KEPT), Ok(json!(["who=work", "work"])));
+    open(&mut program, None, TWO, &at);
+    assert_eq!(program.run(TWO, KEPT), Ok(json!(["", null])));
+}
+
+#[test]
 fn a_window_of_a_page_shares_its_place() {
     let mut program = Program::start(&[]);
     let at = format!(

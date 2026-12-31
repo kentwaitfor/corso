@@ -93,32 +93,58 @@ impl Picture {
 
 impl Program {
     pub fn start(options: &[&str]) -> Self {
-        let mut program = Self::start_from(&path(), options);
-        program.wait("Ready", |tell| {
+        Self::start_from(&path(), options).ready()
+    }
+
+    fn ready(mut self) -> Self {
+        self.wait("Ready", |tell| {
             matches!(tell, Tell::Ready { .. }).then_some(())
         });
-        program
+        self
+    }
+
+    /// Ends it as the app does, and starts it again with the data that it kept.
+    pub fn start_again(mut self) -> Self {
+        let programs = self.programs();
+        self.ask(&Ask::Quit);
+        assert_eq!(self.is_gone(&programs).to_string(), "exit status: 0");
+        let data = std::mem::take(&mut self.data);
+        Self::start_in(data, &path(), &[]).ready()
+    }
+
+    pub fn start_from(path: &Path, options: &[&str]) -> Self {
+        Self::start_in(folder(), path, options)
     }
 
     /// On a Mac it gives surfaces, as in the app.
     #[cfg(target_os = "macos")]
-    pub fn start_from(path: &Path, options: &[&str]) -> Self {
+    fn start_in(data: PathBuf, path: &Path, options: &[&str]) -> Self {
         let inbox = corso_browser_surfaces::Inbox::open().unwrap();
         let name = inbox.name().to_owned();
-        Self::start_plain(path, &[&["--surfaces-to", &name], options].concat(), inbox)
+        let options = [&["--surfaces-to", &name], options].concat();
+        Self::start_plain_in(data, path, &options, inbox)
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn start_from(path: &Path, options: &[&str]) -> Self {
-        Self::start_plain(path, options)
+    fn start_in(data: PathBuf, path: &Path, options: &[&str]) -> Self {
+        Self::start_plain_in(data, path, options)
     }
 
+    #[cfg(target_os = "macos")]
     pub fn start_plain(
+        path: &Path,
+        options: &[&str],
+        inbox: corso_browser_surfaces::Inbox,
+    ) -> Self {
+        Self::start_plain_in(folder(), path, options, inbox)
+    }
+
+    fn start_plain_in(
+        data: PathBuf,
         path: &Path,
         options: &[&str],
         #[cfg(target_os = "macos")] inbox: corso_browser_surfaces::Inbox,
     ) -> Self {
-        let data = folder();
         let log = File::create(data.join("log")).unwrap();
         let mut child = Command::new(path)
             .arg(data.join("data"))
