@@ -40,6 +40,8 @@ mod http;
 mod indexed;
 #[cfg(not(target_family = "wasm"))]
 mod native;
+#[cfg(not(target_family = "wasm"))]
+mod network_tunnels;
 #[cfg(target_family = "wasm")]
 mod pictures;
 
@@ -55,6 +57,8 @@ pub use download::{Announced, Download};
 pub use files::{FileNews, OpenFile, WritesHeld};
 pub use folders::WorkspaceFolders;
 pub use labels::{LookAgain, WorkspaceLabels};
+#[cfg(not(target_family = "wasm"))]
+pub use network_tunnels::{NetworkTunnel, NetworkTunnels, Turn};
 #[cfg(target_family = "wasm")]
 pub use pictures::Pictures;
 pub use prompts::{Delivered, Missed, Queue, Shows, Undelivered};

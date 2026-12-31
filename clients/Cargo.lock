@@ -1603,6 +1603,7 @@ dependencies = [
 name = "corso-network"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "corso-browser-proxy",
  "corso-changes",
  "corso-client",
  "corso-protocol",

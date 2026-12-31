@@ -12,7 +12,7 @@ use corso_client::hello::{ClientId, Introduction};
 use corso_client::presence::Focus;
 use corso_client::prompts::Draft;
 use corso_client::{Failure, Settings};
-use corso_network::{Client, FollowedSubagents, News};
+use corso_network::{Client, FollowedSubagents, News, Turn};
 use corso_protocol::{CreationSnapshotWorkspace, WSClientType};
 use corso_usage::list::Wanted;
 use futures_util::{SinkExt, StreamExt};
@@ -957,4 +957,102 @@ async fn a_daemon_without_usage_is_not_asked() {
         listed.unwrap_err().to_string(),
         "Update the host to see usage."
     );
+}
+
+/// Lets the client in, and gives it a ticket.
+async fn with_ticket(listener: &TcpListener) -> WebSocketStream<TcpStream> {
+    let mut socket = welcome_with(listener, json!({ "networkTunnel": true })).await;
+    let asked = loop {
+        let message = socket.next().await.unwrap().unwrap();
+        let message: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        if message["message"]["type"] == "network.tunnel.create_ticket.request" {
+            break message["message"]["requestId"].clone();
+        }
+    };
+    let payload = json!({ "requestId": asked, "ticket": "made-up", "expiresAtMs": 1 });
+    let answer = json!({ "type": "network.tunnel.create_ticket.response", "payload": payload });
+    let answer = json!({ "type": "session", "message": answer });
+    let answer = Message::text(answer.to_string());
+    socket.send(answer).await.unwrap();
+    socket
+}
+
+fn tunnel_ready() -> Message {
+    let ready = json!({
+        "type": "tunnel_ready", "maxFramePayloadBytes": 1, "initialStreamWindowBytes": 2,
+        "initialConnectionWindowBytes": 3,
+    });
+    Message::text(ready.to_string())
+}
+
+#[tokio::test]
+async fn a_network_tunnel_has_a_connection_of_its_own() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let mut tunnels = client.network_tunnels();
+    let away = tunnels.open().await.unwrap_err();
+    assert_eq!(away, "Host is not connected");
+    let daemon = async {
+        let usual = with_ticket(&listener).await;
+        let mut socket = accept(&listener).await;
+        let hello = socket.next().await.unwrap().unwrap();
+        let expected = json!({ "type": "tunnel_hello", "ticket": "made-up" });
+        let hello: Value = serde_json::from_str(hello.to_text().unwrap()).unwrap();
+        assert_eq!(hello, expected);
+        socket.send(tunnel_ready()).await.unwrap();
+        (usual, socket)
+    };
+    let opening = async {
+        client.connect().await.unwrap();
+        assert_eq!(tunnels.turn().await, Some(Turn::Back));
+        tunnels.open().await
+    };
+    let (opened, (usual, mut socket)) = tokio::join!(opening, daemon);
+    let mut tunnel = opened.unwrap();
+    assert_eq!(tunnel.ready.initial_stream_window_bytes, 2);
+    tunnel.to.send(vec![1, 2]).unwrap();
+    let sent = socket.next().await.unwrap().unwrap();
+    assert_eq!(sent.into_data(), vec![1, 2]);
+    // Text says nothing here.
+    socket.send(Message::text("{}")).await.unwrap();
+    socket.send(Message::binary(vec![3])).await.unwrap();
+    assert_eq!(tunnel.from.recv().await, Some(vec![3]));
+    drop(tunnel.to);
+    assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));
+    assert_eq!(tunnel.from.recv().await, None);
+    // It does not keep the client connected.
+    drop(client);
+    assert_eq!(tunnels.turn().await, None);
+    drop(usual);
+}
+
+#[tokio::test]
+async fn a_network_tunnel_that_does_not_open_says_why() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let daemon = async {
+        let usual = with_ticket(&listener).await;
+        let mut socket = accept(&listener).await;
+        socket.next().await.unwrap().unwrap();
+        let error = json!({ "type": "tunnel_error", "code": "invalid_ticket", "message": "No" });
+        let error = Message::text(error.to_string());
+        socket.send(error).await.unwrap();
+        (usual, socket)
+    };
+    let opening = async {
+        client.connect().await.unwrap();
+        client.network_tunnels().open().await
+    };
+    let (opened, _open) = tokio::join!(opening, daemon);
+    assert_eq!(opened.unwrap_err(), "No");
+}
+
+#[tokio::test]
+async fn an_older_daemon_has_no_network_tunnel() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let (connected, _socket) = tokio::join!(client.connect(), welcome(&listener));
+    connected.unwrap();
+    let refused = client.network_tunnels().open().await.unwrap_err();
+    assert_eq!(refused, "Update the daemon to use the network tunnel");
 }

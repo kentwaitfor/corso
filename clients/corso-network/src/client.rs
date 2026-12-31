@@ -18,8 +18,9 @@ use corso_client::daemon_config::{self, DaemonConfig};
 use corso_client::directory::{self, Directory, Intent, IntentId, StopId, WishId, WishNews};
 use corso_client::files::open::OpenFiles;
 use corso_client::files::{self, Folder, Read, ReadFile};
-use corso_client::hello::Rejection;
-use corso_client::hello::{Introduction, ServerInfo};
+#[cfg(not(target_family = "wasm"))]
+use corso_client::hello::Password;
+use corso_client::hello::{Introduction, Rejection, ServerInfo};
 use corso_client::presence::{Focus, Presence};
 use corso_client::prompts::{Draft, check_size};
 use corso_client::subagents::{self, Subagents};
@@ -56,9 +57,11 @@ const ROOM_AGAIN: Duration = Duration::from_millis(10);
 /// A connection to one daemon. Copies share it, and it closes when the last one is gone.
 #[derive(Clone)]
 pub struct Client {
-    address: watch::Receiver<Address>,
+    pub(crate) address: watch::Receiver<Address>,
     pub(crate) orders: UnboundedSender<Order>,
-    status: watch::Receiver<Status>,
+    pub(crate) status: watch::Receiver<Status>,
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) password: Option<Password>,
     directory: watch::Receiver<directory::Shown>,
     chats: watch::Receiver<chats::Shown>,
     pub(crate) held: Arc<Held>,
@@ -1056,6 +1059,8 @@ impl<N: Network> Driver<N> {
             watch::channel(background_work::Shown::default());
         let (shown_config, config) = watch::channel(daemon_config::Shown::default());
         let (shown_address, address) = watch::channel(settings.address.clone());
+        #[cfg(not(target_family = "wasm"))]
+        let password = settings.introduction.password.clone();
         let (answers, answered) = unbounded_channel();
         let started = Instant::now();
         let mut driver = Self {
@@ -1111,6 +1116,8 @@ impl<N: Network> Driver<N> {
             address,
             orders: sender,
             status: watched,
+            #[cfg(not(target_family = "wasm"))]
+            password,
             directory,
             chats,
             held: Arc::default(),
