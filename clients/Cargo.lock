@@ -1220,6 +1220,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-browser-proxy"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-tunnel-frames",
+ "futures-util",
+ "rustix",
+ "tokio",
+]
+
+[[package]]
 name = "corso-browser-surfaces"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -1925,6 +1935,13 @@ version = "0.22.4-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "corso-tunnel-frames"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "thiserror 2.0.24",
 ]
 
 [[package]]
