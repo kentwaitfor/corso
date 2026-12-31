@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::address::Address;
 use crate::agents::elements::{SeenElement, SeenElements};
 use crate::agents::logs::{Console, Logged};
+use crate::agents::{AgentTab, AgentWindow};
 use crate::browser::{Browser, BrowserId, Routing};
 use crate::browsers::Browsers;
 use crate::documents::Documents;
@@ -99,10 +100,10 @@ struct Page {
     state: State,
     /// Why it did not load, and Chromium's number for that.
     failure: Option<(String, i32)>,
-    /// What an agent can name on it.
-    seen: SeenElements,
-    /// What it wrote since an agent used it first.
-    console: Option<Console>,
+    /// What agents can name on it, for each window that they use.
+    seen: BTreeMap<AgentWindow, SeenElements>,
+    /// What it wrote since an agent used it first through a window.
+    consoles: BTreeMap<AgentWindow, Console>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -275,40 +276,54 @@ impl Pages {
         failure.map(|(reason, number)| (reason.as_str(), *number))
     }
 
-    /// What its page writes to its console is kept from now on, for agents.
-    pub fn hear_console(&mut self, id: &BrowserId) {
-        let page = self.pages.get_mut(id);
-        if let Some(page) = page.filter(|page| page.console.is_none()) {
-            page.console = Some(Console::default());
+    /// What its page writes to its console is kept from now on, for the agents that use this window.
+    pub fn hear_console(&mut self, AgentTab { id, window }: &AgentTab) {
+        let Some(page) = self.pages.get_mut(id) else {
+            return;
+        };
+        let is_first = page.consoles.is_empty();
+        page.consoles.entry(*window).or_default();
+        if is_first {
             self.ask(id, PageAsk::HearConsole);
         }
     }
 
-    pub fn log(&mut self, id: &BrowserId, line: Logged) {
-        let page = self.pages.get_mut(id);
-        if let Some(console) = page.and_then(|page| page.console.as_mut()) {
-            console.add(line);
+    pub fn log(&mut self, id: &BrowserId, line: &Logged) {
+        let page = self.pages.get_mut(id).into_iter();
+        for console in page.flat_map(|page| page.consoles.values_mut()) {
+            console.add(line.clone());
         }
     }
 
-    pub fn console(&self, id: &BrowserId) -> Option<&Console> {
-        self.pages.get(id)?.console.as_ref()
+    pub fn console(&self, AgentTab { id, window }: &AgentTab) -> Option<&Console> {
+        self.pages.get(id)?.consoles.get(window)
     }
 
     /// An agent can name these elements of its page now, and no others.
-    pub fn remember(&mut self, id: &BrowserId, seen: SeenElements) {
+    pub fn remember(&mut self, AgentTab { id, window }: &AgentTab, seen: SeenElements) {
         if let Some(page) = self.pages.get_mut(id) {
-            page.seen = seen;
+            page.seen.insert(*window, seen);
         }
     }
 
     /// Its page goes somewhere else.
     pub fn forget_elements(&mut self, id: &BrowserId) {
-        self.remember(id, SeenElements::default());
+        if let Some(page) = self.pages.get_mut(id) {
+            page.seen.clear();
+        }
     }
 
-    pub fn element(&self, id: &BrowserId, name: &str) -> Option<SeenElement> {
-        self.pages.get(id)?.seen.get(name)
+    pub fn element(&self, AgentTab { id, window }: &AgentTab, name: &str) -> Option<SeenElement> {
+        let seen = self.pages.get(id)?.seen.get(window)?;
+        seen.get(name, *window)
+    }
+
+    /// The window is gone, and with it what agents have learned through it.
+    pub fn leave_window(&mut self, window: AgentWindow) {
+        for page in self.pages.values_mut() {
+            page.seen.remove(&window);
+            page.consoles.remove(&window);
+        }
     }
 
     /// Gives its page this size, and keeps the scale of the screen that it is on. Gives whether there is one.
@@ -404,8 +419,8 @@ impl Pages {
                 partition,
                 state,
                 failure: None,
-                seen: SeenElements::default(),
-                console: None,
+                seen: BTreeMap::new(),
+                consoles: BTreeMap::new(),
             },
         );
     }
@@ -644,8 +659,8 @@ impl Pages {
             partition: opener.partition.clone(),
             state: State::Shown,
             failure: None,
-            seen: SeenElements::default(),
-            console: None,
+            seen: BTreeMap::new(),
+            consoles: BTreeMap::new(),
         };
         let id = BrowserId(format!("window-{}", page.0));
         self.windows.add(id.clone(), from.clone());

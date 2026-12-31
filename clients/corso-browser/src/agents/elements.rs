@@ -5,7 +5,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::AgentWindow;
 use super::text::{first, length};
+
+/// Where a page keeps its elements for a window. In Paseo, each window has a page of its own.
+fn elements_of(AgentWindow(window): AgentWindow) -> String {
+    format!("__PASEO_BROWSER_AUTOMATION_{window}__")
+}
 
 const MARKER: &str = "__PASEO_ARIA_SNAPSHOT__";
 
@@ -29,6 +35,7 @@ struct Marks {
 /// An element that an agent has seen. Only what it has read of the page gives one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeenElement {
+    window: AgentWindow,
     name: String,
     marks: Marks,
 }
@@ -38,10 +45,15 @@ pub struct SeenElement {
 pub struct SeenElements(BTreeMap<String, Marks>);
 
 impl SeenElements {
-    pub fn get(&self, name: &str) -> Option<SeenElement> {
+    /// `window` is the one that they were seen through.
+    pub fn get(&self, name: &str, window: AgentWindow) -> Option<SeenElement> {
         let marks = self.0.get(name)?.clone();
         let name = name.into();
-        Some(SeenElement { name, marks })
+        Some(SeenElement {
+            window,
+            name,
+            marks,
+        })
     }
 }
 
@@ -82,9 +94,8 @@ impl SeenElement {
     /// JavaScript that finds it, with why not.
     fn finds(&self) -> String {
         let (name, marks) = (json!(self.name), json!(self.marks));
-        format!(
-            "window.__PASEO_BROWSER_AUTOMATION__?.resolve({name}, {marks}) ?? {{ ok: false, reason: 'stale_ref' }}"
-        )
+        let all = elements_of(self.window);
+        format!("window.{all}?.resolve({name}, {marks}) ?? {{ ok: false, reason: 'stale_ref' }}")
     }
 
     /// JavaScript that gives it, or `null`.
@@ -340,9 +351,9 @@ mod tests {
         ];
         assert_eq!(snapshot.text, wanted.join("\n"));
         assert_eq!((snapshot.length, snapshot.is_cut), (119, false));
-        let element = seen.get("@e1").expect("the button");
+        let element = seen.get("@e1", AgentWindow(1)).expect("the button");
         assert!(element.expression().contains(r#""name":"Save changes""#));
-        assert_eq!(seen.get("@e2"), None);
+        assert_eq!(seen.get("@e2", AgentWindow(1)), None);
     }
 
     #[test]

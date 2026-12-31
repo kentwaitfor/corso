@@ -489,7 +489,7 @@ impl BrowserTabs {
             Heard::Captured(id, png) => self.captures.gets(&id, png),
             Heard::Answered(id, answer) => self.calls.gets(&id, answer),
             Heard::Skipped(id, skipped) => self.note_skipped(&id, &skipped),
-            Heard::Logged(id, line) => self.pages.log(&id, logged(line)),
+            Heard::Logged(id, line) => self.pages.log(&id, &logged(line)),
             Heard::Copied(copied) => {
                 clipboard::write(&copied, cx);
                 self.shared = Some(copied);

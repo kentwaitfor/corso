@@ -3,7 +3,7 @@
 use std::fs::{canonicalize, metadata};
 use std::path::{Path, PathBuf};
 
-use corso_browser::{BrowserId, Failure};
+use corso_browser::{AgentTab, Failure};
 use gpui::{Context, Task};
 use serde_json::{Value, json};
 
@@ -48,12 +48,12 @@ impl BrowserTabs {
     /// Puts files into a field for them. Gives where they really are.
     pub fn upload_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         name: String,
         files: Files,
         cx: &mut Context<Self>,
     ) -> Task<Done<Vec<String>>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let Some(root) = files.root.clone() else {
                 let says = "browser_upload is only supported for local workspaces.";
                 return Err(Failure::unsupported(says));

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use corso_browser::logs::NETWORK;
 use corso_browser::{
-    BrowserId, Click, Evaluated, Failure, Focused, Function, Loaded, Logged, NotEvaluated,
+    AgentTab, Click, Evaluated, Failure, Focused, Function, Loaded, Logged, NotEvaluated,
     SeenElement, Spot, Used, input,
 };
 use gpui::{App, AsyncApp, Context, Task};
@@ -54,22 +54,22 @@ impl BrowserTabs {
     /// Waits until the page shows this or is there.
     pub fn wait_for(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         awaited: Awaited,
         cx: &mut Context<Self>,
     ) -> Task<Done<Came>> {
-        self.for_agent(id, cx, async move |page, cx| page.awaits(awaited, cx).await)
+        self.for_agent(at, cx, async move |page, cx| page.awaits(awaited, cx).await)
     }
 
     /// Writes this into an element, or into what has the keyboard on the page. Gives where the element is.
     pub fn write_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: Option<String>,
         text: String,
         cx: &mut Context<Self>,
     ) -> Task<Done<Option<Spot>>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let mut spot = None;
             if let Some(name) = element {
                 let (found, focused) = page.takes_keyboard(&name, true, cx).await?;
@@ -86,12 +86,12 @@ impl BrowserTabs {
     /// Presses a key there. An element that does not take the keyboard is no reason not to.
     pub fn press_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: Option<String>,
         key: String,
         cx: &mut Context<Self>,
     ) -> Task<Done<Option<Spot>>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let spot = match element {
                 Some(name) => Some(page.takes_keyboard(&name, false, cx).await?.0),
                 None => None,
@@ -104,12 +104,12 @@ impl BrowserTabs {
     /// Turns the wheel over an element, or over the middle of what is in view. Gives where.
     pub fn scroll_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: Option<String>,
         (across, down): (f64, f64),
         cx: &mut Context<Self>,
     ) -> Task<Done<Spot>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let spot = match element {
                 Some(name) => page.finds(&name, cx).await?,
                 None => Spot::read(&page.script(CENTER, cx).await?).unwrap_or_default(),
@@ -122,12 +122,12 @@ impl BrowserTabs {
     /// Runs a function of the agent in the page, with an element if it names one.
     pub fn evaluate(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         function: Function,
         element: Option<String>,
         cx: &mut Context<Self>,
     ) -> Task<Done<Evaluated>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let name = element.unwrap_or_default();
             let element = match name.is_empty() {
                 true => None,
@@ -152,15 +152,10 @@ impl BrowserTabs {
     }
 
     /// No more than `most` of each.
-    pub fn logs(
-        &mut self,
-        id: &BrowserId,
-        most: usize,
-        cx: &mut Context<Self>,
-    ) -> Task<Done<Logs>> {
-        self.for_agent(id, cx, async move |page, cx| {
-            let console = page.update(cx, |tabs, id| {
-                let console = tabs.pages.console(id);
+    pub fn logs(&mut self, at: &AgentTab, most: usize, cx: &mut Context<Self>) -> Task<Done<Logs>> {
+        self.for_agent(at, cx, async move |page, cx| {
+            let console = page.update(cx, |tabs, _| {
+                let console = tabs.pages.console(&page.at);
                 console
                     .map(|console| console.last(most))
                     .unwrap_or_default()
@@ -173,13 +168,13 @@ impl BrowserTabs {
 
     pub fn click_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: String,
         click: Click,
         writes: Writes,
         cx: &mut Context<Self>,
     ) -> Task<Done<Spot>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let spot = page.finds(&element, cx).await?;
             page.presses(click.at(spot), &writes, cx).await?;
             Ok(spot)
@@ -188,11 +183,11 @@ impl BrowserTabs {
 
     pub fn hover_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: String,
         cx: &mut Context<Self>,
     ) -> Task<Done<Spot>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let spot = page.finds(&element, cx).await?;
             page.inputs(input::hover(spot), cx).await?;
             Ok(spot)
@@ -202,15 +197,15 @@ impl BrowserTabs {
     /// Drags one element to another. Gives where both are.
     pub fn drag_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         (source, target): (String, String),
         writes: Writes,
         cx: &mut Context<Self>,
     ) -> Task<Done<(Spot, Spot)>> {
-        self.for_agent(id, cx, async move |page, cx| {
-            let both = page.update(cx, |tabs, id| {
-                let source = tabs.pages.element(id, &source);
-                source.zip(tabs.pages.element(id, &target))
+        self.for_agent(at, cx, async move |page, cx| {
+            let both = page.update(cx, |tabs, _| {
+                let source = tabs.pages.element(&page.at, &source);
+                source.zip(tabs.pages.element(&page.at, &target))
             })?;
             let both = both.ok_or_else(|| Failure::stale(&format!("{source}/{target}")))?;
             let from = page.ready(&source, &both.0, false, cx).await?;
@@ -223,35 +218,35 @@ impl BrowserTabs {
     /// Puts a text into a field, in the place of the one there.
     pub fn fill_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: String,
         text: String,
         cx: &mut Context<Self>,
     ) -> Task<Done<()>> {
         let script = move |element: &SeenElement| element.fill(&text);
-        self.change_for_agent(id, element, script, cx)
+        self.change_for_agent(at, element, script, cx)
     }
 
     /// Chooses what has this value in a list.
     pub fn select_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         element: String,
         value: String,
         cx: &mut Context<Self>,
     ) -> Task<Done<()>> {
         let script = move |element: &SeenElement| element.select(&value);
-        self.change_for_agent(id, element, script, cx)
+        self.change_for_agent(at, element, script, cx)
     }
 
     fn change_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         name: String,
         script: impl FnOnce(&SeenElement) -> String + 'static,
         cx: &mut Context<Self>,
     ) -> Task<Done<()>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let element = page.element(&name, cx)?;
             let told = page.script(&script(&element), cx).await?;
             match SeenElement::changed(&told) {
@@ -303,7 +298,7 @@ impl Page {
 
     /// An element that the agent has seen since the page went somewhere.
     pub(super) fn element(&self, name: &str, cx: &mut AsyncApp) -> Result<SeenElement, Failure> {
-        let element = self.update(cx, |tabs, id| tabs.pages.element(id, name))?;
+        let element = self.update(cx, |tabs, _| tabs.pages.element(&self.at, name))?;
         element.ok_or_else(|| Failure::stale(name))
     }
 

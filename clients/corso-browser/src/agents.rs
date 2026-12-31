@@ -176,6 +176,17 @@ impl AgentAddress {
     }
 }
 
+/// A window of the app, as agents use it. What one has learned of a page through it counts in no other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AgentWindow(pub u64);
+
+/// A tab for the agents that use a window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentTab {
+    pub id: BrowserId,
+    pub window: AgentWindow,
+}
+
 /// A tab in the list for an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeenTab {

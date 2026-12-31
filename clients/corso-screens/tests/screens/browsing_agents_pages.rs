@@ -290,3 +290,23 @@ fn an_agent_hears_the_console_only_from_its_first_use() {
     assert_eq!(told["console"].as_array().map(Vec::len), Some(1));
     assert_eq!(told["console"][0]["message"], "two");
 }
+
+/// In the original, each window has a page of its own.
+#[test]
+fn an_agent_hears_the_console_only_from_the_first_use_of_its_window() {
+    let (mut app, program, id) = with_tab();
+    let mut other = app.beside();
+    let logs = of(&id, "logs", &json!({}));
+    let texts = |app: &mut App| {
+        let (told, _) = app.agent_uses(&program, &logs, nothing);
+        let console = told["console"].as_array().expect("lines").clone();
+        let text = |line: Value| line["message"].as_str().expect("a text").to_owned();
+        console.into_iter().map(text).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&mut app), [""; 0]);
+    logged(&mut app, &program, "one");
+    assert_eq!(texts(&mut other), [""; 0]);
+    logged(&mut app, &program, "two");
+    assert_eq!(texts(&mut app), ["one", "two"]);
+    assert_eq!(texts(&mut other), ["two"]);
+}

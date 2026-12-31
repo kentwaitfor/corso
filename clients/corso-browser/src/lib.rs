@@ -25,7 +25,9 @@ pub use agents::elements::{Focused, SeenElement, SeenElements, Snapshot, Spot, U
 pub use agents::evaluating::{Evaluated, Function, NotEvaluated};
 pub use agents::input::{self, Click, HeldKeys, MouseButton};
 pub use agents::logs::{self, Console, Loaded, Logged};
-pub use agents::{AgentAddress, Dialog, DialogKind, Dialogs, Failure, FailureKind, SeenTab};
+pub use agents::{
+    AgentAddress, AgentTab, AgentWindow, Dialog, DialogKind, Dialogs, Failure, FailureKind, SeenTab,
+};
 pub use browser::{Browser, BrowserId, Routing};
 pub use browsers::Browsers;
 pub use engine::{Engine, Picture, Pictures, Told};

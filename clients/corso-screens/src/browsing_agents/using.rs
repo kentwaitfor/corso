@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use corso_browser::{
-    BrowserId, Click, Failure, Function, HeldKeys, Loaded, Logged, MouseButton, Spot, logs,
+    AgentTab, Click, Failure, Function, HeldKeys, Loaded, Logged, MouseButton, Spot, logs,
 };
 use corso_browser_view::{Awaited, Came, Files, Logs, Writes};
 use corso_protocol::{
@@ -108,11 +108,11 @@ impl Screens {
         &mut self,
         command: Command,
         (place, from): (&WorkspaceKey, Option<PathBuf>),
-        id: &BrowserId,
+        at: &AgentTab,
         cx: &mut Context<Self>,
     ) -> Coming {
         let tabs = self.browsing.tabs.clone();
-        let browser_id = id.0.clone();
+        let browser_id = at.id.0.clone();
         match command {
             Command::Wait(own) => {
                 let awaited = Awaited {
@@ -121,7 +121,7 @@ impl Screens {
                     patience: (own.args.timeout_ms)
                         .map(|most| Duration::from_millis(most.unsigned_abs())),
                 };
-                let came = tabs.update(cx, |tabs, cx| tabs.wait_for(id, awaited, cx));
+                let came = tabs.update(cx, |tabs, cx| tabs.wait_for(at, awaited, cx));
                 let tell = |came| {
                     Outcome::Wait(Box::new(BrowserAutomationWaitResult {
                         command: Default::default(),
@@ -137,7 +137,7 @@ impl Screens {
             Command::Type(own) => {
                 let element = own.args.r#ref;
                 let (name, text) = (element.clone(), own.args.text);
-                let wrote = tabs.update(cx, |tabs, cx| tabs.write_for_agent(id, name, text, cx));
+                let wrote = tabs.update(cx, |tabs, cx| tabs.write_for_agent(at, name, text, cx));
                 let tell = |spot| {
                     let (x, y) = sides(spot);
                     Outcome::Type(Box::new(BrowserAutomationTypeResult {
@@ -153,7 +153,7 @@ impl Screens {
             Command::Keypress(own) => {
                 let (element, key) = (own.args.r#ref, own.args.key);
                 let (name, asked) = (element.clone(), key.clone());
-                let pressed = tabs.update(cx, |tabs, cx| tabs.press_for_agent(id, name, asked, cx));
+                let pressed = tabs.update(cx, |tabs, cx| tabs.press_for_agent(at, name, asked, cx));
                 let tell = |spot| {
                     let (x, y) = sides(spot);
                     Outcome::Keypress(Box::new(BrowserAutomationKeypressResult {
@@ -170,7 +170,7 @@ impl Screens {
             Command::Scroll(own) => {
                 let (element, across, down) = (own.args.r#ref, own.args.delta_x, own.args.delta_y);
                 let (name, way) = (element.clone(), (across.0, down.0));
-                let scrolled = tabs.update(cx, |tabs, cx| tabs.scroll_for_agent(id, name, way, cx));
+                let scrolled = tabs.update(cx, |tabs, cx| tabs.scroll_for_agent(at, name, way, cx));
                 let tell = move |spot| {
                     let (x, y) = both(spot);
                     Outcome::Scroll(Box::new(BrowserAutomationScrollResult {
@@ -187,7 +187,7 @@ impl Screens {
             }
             Command::Evaluate(own) => {
                 let (function, name) = (Function::new(own.args.function), own.args.r#ref);
-                let gave = tabs.update(cx, |tabs, cx| tabs.evaluate(id, function, name, cx));
+                let gave = tabs.update(cx, |tabs, cx| tabs.evaluate(at, function, name, cx));
                 let tell = |gave: corso_browser::Evaluated| {
                     Outcome::Evaluate(Box::new(BrowserAutomationEvaluateResult {
                         command: Default::default(),
@@ -200,7 +200,7 @@ impl Screens {
             }
             Command::Logs(own) => {
                 let most = count(own.args.max_entries.unwrap_or(LINES));
-                let logs = tabs.update(cx, |tabs, cx| tabs.logs(id, most, cx));
+                let logs = tabs.update(cx, |tabs, cx| tabs.logs(at, most, cx));
                 let tell = |logs: Logs| {
                     Outcome::Logs(Box::new(BrowserAutomationLogsResult {
                         command: Default::default(),
@@ -219,7 +219,7 @@ impl Screens {
                 };
                 let r#ref = own.args.r#ref;
                 let name = r#ref.clone();
-                let gave = tabs.update(cx, |tabs, cx| tabs.upload_for_agent(id, name, files, cx));
+                let gave = tabs.update(cx, |tabs, cx| tabs.upload_for_agent(at, name, files, cx));
                 let tell = |file_paths| {
                     Outcome::Upload(Box::new(BrowserAutomationUploadResult {
                         command: Default::default(),
@@ -230,20 +230,20 @@ impl Screens {
                 };
                 told(gave, tell, cx)
             }
-            command => self.use_element(command, id, cx),
+            command => self.use_element(command, at, cx),
         }
     }
 
     /// What an agent does with an element that it has seen.
-    fn use_element(&mut self, command: Command, id: &BrowserId, cx: &mut Context<Self>) -> Coming {
+    fn use_element(&mut self, command: Command, at: &AgentTab, cx: &mut Context<Self>) -> Coming {
         let tabs = self.browsing.tabs.clone();
-        let browser_id = id.0.clone();
+        let browser_id = at.id.0.clone();
         match command {
             Command::Click(own) => {
                 let (click, r#ref, writes) = (click(&own.args), own.args.r#ref, self.writes(cx));
                 let name = r#ref.clone();
                 let clicked = tabs.update(cx, |tabs, cx| {
-                    tabs.click_for_agent(id, name, click, writes, cx)
+                    tabs.click_for_agent(at, name, click, writes, cx)
                 });
                 let tell = |spot| {
                     let (x, y) = both(spot);
@@ -260,7 +260,7 @@ impl Screens {
             Command::Fill(own) => {
                 let (r#ref, value) = (own.args.r#ref, own.args.value);
                 let name = r#ref.clone();
-                let filled = tabs.update(cx, |tabs, cx| tabs.fill_for_agent(id, name, value, cx));
+                let filled = tabs.update(cx, |tabs, cx| tabs.fill_for_agent(at, name, value, cx));
                 let tell = |()| {
                     Outcome::Fill(Box::new(BrowserAutomationFillResult {
                         command: Default::default(),
@@ -273,7 +273,7 @@ impl Screens {
             Command::Select(own) => {
                 let (r#ref, value) = (own.args.r#ref, own.args.value);
                 let (name, asked) = (r#ref.clone(), value.clone());
-                let chosen = tabs.update(cx, |tabs, cx| tabs.select_for_agent(id, name, asked, cx));
+                let chosen = tabs.update(cx, |tabs, cx| tabs.select_for_agent(at, name, asked, cx));
                 let tell = |()| {
                     Outcome::Select(Box::new(BrowserAutomationSelectResult {
                         command: Default::default(),
@@ -287,7 +287,7 @@ impl Screens {
             Command::Hover(own) => {
                 let r#ref = own.args.r#ref;
                 let name = r#ref.clone();
-                let hovered = tabs.update(cx, |tabs, cx| tabs.hover_for_agent(id, name, cx));
+                let hovered = tabs.update(cx, |tabs, cx| tabs.hover_for_agent(at, name, cx));
                 let tell = |spot| {
                     let (x, y) = both(spot);
                     Outcome::Hover(Box::new(BrowserAutomationHoverResult {
@@ -304,7 +304,7 @@ impl Screens {
                 let (source_ref, target_ref) = (own.args.source_ref, own.args.target_ref);
                 let (names, writes) = ((source_ref.clone(), target_ref.clone()), self.writes(cx));
                 let dragged =
-                    tabs.update(cx, |tabs, cx| tabs.drag_for_agent(id, names, writes, cx));
+                    tabs.update(cx, |tabs, cx| tabs.drag_for_agent(at, names, writes, cx));
                 let tell = |(source, target)| {
                     let ((source_x, source_y), (target_x, target_y)) = (both(source), both(target));
                     Outcome::Drag(Box::new(BrowserAutomationDragResult {
