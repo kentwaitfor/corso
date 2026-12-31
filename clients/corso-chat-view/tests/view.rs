@@ -1,5 +1,7 @@
 //! The chat, used without a window.
 
+#[path = "view/arriving.rs"]
+mod arriving;
 #[path = "view/commands.rs"]
 mod commands;
 #[path = "view/groups.rs"]
