@@ -140,6 +140,8 @@ mod keys;
 mod labels;
 #[path = "screens/large_box.rs"]
 mod large_box;
+#[path = "screens/launched.rs"]
+mod launched;
 #[path = "screens/launching.rs"]
 mod launching;
 #[path = "screens/link_menu.rs"]

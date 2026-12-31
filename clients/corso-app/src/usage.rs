@@ -356,7 +356,7 @@ mod tests {
     use tokio_tungstenite::accept_async;
 
     use super::*;
-    use crate::tests::{open, start};
+    use crate::windows::tests::{open, start};
 
     /// A made-up daemon that lets the app in once, and is gone when it is asked for its settings.
     async fn come_and_go(listener: TcpListener) {

@@ -58,7 +58,7 @@ impl Try {
             });
         }
         local.update(&mut app, Local::start_if_wanted);
-        let (window, daemons) = crate::tests::open(&kept, &mut app);
+        let (window, daemons) = crate::windows::tests::open(&kept, &mut app);
         Self {
             app,
             folder,

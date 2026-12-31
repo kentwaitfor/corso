@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Global, Pixels, Role, SharedString,
-    Stateful, Task, Window, div, px, relative,
+    AnyElement, AnyWindowHandle, App, Context, Div, Entity, FontWeight, Global, Pixels, Role,
+    SharedString, Stateful, Task, Window, div, px, relative,
 };
 
 use crate::font::line_height;
@@ -18,7 +18,8 @@ use crate::loader::{SpinnerSize, spinner};
 use crate::names::{Name, Named};
 use crate::system_view::covers;
 use crate::theme::{ActiveTheme, Theme, radius};
-use crate::toast::{shadow, sizing};
+
+use crate::toast::{is_of_another, shadow, sizing};
 
 /// None of these are in Paseo, where they have no names.
 pub const DOWNLOAD: Name = Name::new("download-toast");
@@ -92,6 +93,8 @@ struct Download {
     id: Id,
     name: SharedString,
     state: State,
+    /// That shows it, as long as it is open.
+    window: Option<AnyWindowHandle>,
 }
 
 /// Tells that a file is on its way.
@@ -101,7 +104,13 @@ pub fn begin(name: impl Into<SharedString>, cx: &mut App) -> Id {
         downloads.count += 1;
         let id = Id(downloads.count);
         let state = State::Running(None);
-        downloads.all.push(Download { id, name, state });
+        let window = cx.active_window();
+        downloads.all.push(Download {
+            id,
+            name,
+            state,
+            window,
+        });
         downloads.changed(cx);
         id
     })
@@ -195,7 +204,9 @@ impl Downloads {
 
 impl Render for Downloads {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().children(self.all.last().map(|download| card(download, window, cx)))
+        let here = |download: &&Download| !is_of_another(download.window, window, cx);
+        let last = self.all.iter().rev().find(here);
+        div().children(last.map(|download| card(download, window, cx)))
     }
 }
 

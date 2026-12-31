@@ -38,6 +38,7 @@ mod key_bar;
 mod keys;
 mod labels;
 mod last;
+mod launched;
 mod launching;
 mod link_menu;
 mod links;

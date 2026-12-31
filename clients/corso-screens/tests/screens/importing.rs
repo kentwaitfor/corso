@@ -65,7 +65,7 @@ impl App {
         });
     }
 
-    fn ask_to_import(&mut self) {
+    pub(crate) fn ask_to_import(&mut self) {
         self.driver.click(&list::IMPORT_SESSION);
     }
 
@@ -85,7 +85,7 @@ impl App {
     }
 }
 
-fn without_workspaces() -> Shown {
+pub(crate) fn without_workspaces() -> Shown {
     Shown {
         workspaces: Workspaces::default(),
         ..directory(vec![])
@@ -93,7 +93,7 @@ fn without_workspaces() -> Shown {
 }
 
 /// Neither has a workspace. The second one talks from now on.
-fn with_two_hosts() -> App {
+pub(crate) fn with_two_hosts() -> App {
     let mut app = App::open(WIDE);
     app.tell(vec![]);
     app.show_directory(without_workspaces());

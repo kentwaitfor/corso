@@ -32,7 +32,7 @@ impl Home {
     fn first(&self) -> First {
         match self.start(&Launch::default()) {
             Turn::First(first) => first,
-            Turn::HandedOver => panic!("there is no other one"),
+            other => panic!("there is no other one: {other:?}"),
         }
     }
 }
@@ -119,7 +119,7 @@ fn an_app_that_does_not_answer_is_left_alone() {
     let socket = home.0.join("app.sock");
     fs::remove_file(&socket).expect("a socket");
     let other = start(&home.0, &Launch::default(), SHORT);
-    assert!(other.is_err());
+    assert!(matches!(other, Ok(Turn::Unanswered(_))));
 
     // Something else listens there.
     let listener = UnixListener::bind(&socket).expect("a socket");
@@ -128,7 +128,32 @@ fn an_app_that_does_not_answer_is_left_alone() {
             let _ = stream.and_then(|mut stream| stream.write_all(b"hello\n"));
         }
     });
+    let other = start(&home.0, &Launch::default(), SHORT);
+    assert!(matches!(other, Ok(Turn::Unanswered(_))));
+}
+
+#[test]
+fn a_folder_where_apps_cannot_meet_is_an_error() {
+    let home = Home::new("file");
+    fs::write(&home.0, "").expect("a file");
     assert!(start(&home.0, &Launch::default(), SHORT).is_err());
+    fs::remove_file(&home.0).expect("it is there");
+}
+
+#[test]
+fn a_link_is_handed_over_too() {
+    let home = Home::new("link");
+    let first = home.first();
+    let launch = Launch::with_link("app://settings".into());
+    thread::scope(|scope| {
+        let heard = scope.spawn(|| first.next().expect("a start"));
+        assert!(matches!(home.start(&launch), Turn::HandedOver));
+        let heard = heard.join().expect("no panic");
+        assert_eq!(
+            (heard.link(), heard.folder()),
+            (Some("app://settings"), None)
+        );
+    });
 }
 
 #[test]

@@ -338,7 +338,10 @@ impl Shell {
                 }),
                 // No finger is left half way, also not in the picture of the app that iOS keeps.
                 cx.observe_window_activation(window, |shell, window, cx| {
-                    if !window.is_window_active() {
+                    if window.is_window_active() {
+                        // It tells where the messages go.
+                        cx.notify();
+                    } else {
                         keys::lose_keys(cx);
                     }
                     if !window.is_window_active() && !shell.swipes.is_empty() {
@@ -1412,7 +1415,10 @@ impl Render for Shell {
         let has_sidebar = matches!(self.stage, Stage::Started)
             && self.is_sidebar_open(window)
             && layout.sidebar.region.placement != Placement::Hidden;
-        cx.defer(move |cx| toast::follow_sidebar(has_sidebar, cx));
+        // The messages are for the window in front.
+        if window.is_window_active() || cx.windows().len() < 2 {
+            cx.defer(move |cx| toast::follow_sidebar(has_sidebar, cx));
+        }
         let buttons = self.window_buttons(window);
         let drawn = buttons == WindowButtons::Drawn;
         // A window that fills the screen has no edge to grab.
