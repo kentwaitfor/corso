@@ -96,6 +96,10 @@ impl NetworkTunnels {
         Ok(NetworkTunnel { ready, to, from })
     }
 
+    pub fn is_online(&self) -> bool {
+        is_online(&self.status.borrow())
+    }
+
     /// Waits until open tunnels are of no use any more. `None` once the client is gone.
     pub async fn turn(&mut self) -> Option<Turn> {
         loop {

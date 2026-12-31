@@ -2343,15 +2343,14 @@ impl Way for ThroughDaemon {
     }
 }
 
-/// Asks the proxy for a port of the daemon's computer, and gives back what it answers.
-async fn go(proxy: &Proxy, port: u16) -> (TcpStream, u8) {
+const NEAR: [u8; 4] = [127, 0, 0, 1];
+
+/// Asks the proxy for an address that the daemon's computer reaches, and gives back what it answers.
+async fn go(proxy: &Proxy, host: [u8; 4], port: u16) -> (TcpStream, u8) {
     let mut page = TcpStream::connect(("127.0.0.1", proxy.port().get()))
         .await
         .unwrap();
-    let wish = [
-        &[5, 1, 0, 5, 1, 0, 1, 127, 0, 0, 1][..],
-        &port.to_be_bytes(),
-    ];
+    let wish = [&[5, 1, 0, 5, 1, 0, 1][..], &host, &port.to_be_bytes()];
     page.write_all(&wish.concat()).await.unwrap();
     let mut answer = [0; 12];
     page.read_exact(&mut answer).await.unwrap();
@@ -2368,7 +2367,7 @@ async fn pages_go_through_the_daemon() {
     let proxy = Proxy::start(way, SameUser).await.unwrap();
     let website = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = website.local_addr().unwrap().port();
-    let ((mut page, answer), website) = tokio::join!(go(&proxy, port), website.accept());
+    let ((mut page, answer), website) = tokio::join!(go(&proxy, NEAR, port), website.accept());
     assert_eq!(answer, 0);
     let mut website = website.unwrap().0;
     // More than any window, so both sides have to ask for more.
@@ -2393,7 +2392,10 @@ async fn pages_go_through_the_daemon() {
     page.read_to_end(&mut rest).await.unwrap();
     assert!(rest.is_empty());
     // Nobody listens at this port.
-    assert_eq!(go(&proxy, 1).await.1, 5);
+    assert_eq!(go(&proxy, NEAR, 1).await.1, 5);
+    // The daemon lets nobody in there, and there is no other way.
+    let secrets = [169, 254, 169, 254];
+    assert_eq!(go(&proxy, secrets, 80).await.1, 2);
     drop(proxy);
     daemon.end().await;
 }

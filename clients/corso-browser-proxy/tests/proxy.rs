@@ -1,7 +1,7 @@
 //! A browser, the proxy, and a stand-in for the daemon at the other end of the tunnel.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -373,6 +373,34 @@ async fn nobody_else_gets_in() {
     let _ = soon(browser.read_to_end(&mut all)).await;
     assert_eq!(all, []);
     assert!(daemons.try_recv().is_err());
+}
+
+/// An address of this computer that others reach, if it has one.
+fn outside() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    // Nothing is sent. The system only chooses the way.
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(own) if !own.is_loopback() => Some(own),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn no_other_computer_reaches_it() {
+    let (proxy, _daemons) = start(LIMITS, &[]).await;
+    let port = proxy.port().get();
+    // Linux also answers at all other addresses that start like this one.
+    let near = cfg!(target_os = "linux").then_some(Ipv4Addr::new(127, 0, 0, 2));
+    let all: Vec<_> = outside().into_iter().chain(near).collect();
+    assert!(!all.is_empty(), "this computer has no network");
+    for address in all {
+        let came = soon(TcpStream::connect((address, port))).await;
+        assert!(came.is_err(), "{address}");
+    }
+    soon(TcpStream::connect((Ipv4Addr::LOCALHOST, port)))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
