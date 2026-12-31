@@ -1115,12 +1115,12 @@ impl Screens {
         });
         self._enlarging = large.album().cloned().map(|album| {
             let mut large = large;
-            cx.observe(&album, move |screens, _, cx| {
+            cx.observe_in(&album, window, move |screens, _, window, cx| {
                 if large.look(cx) {
                     let picture = large.picture.clone();
                     screens
                         .lightbox
-                        .update(cx, |lightbox, cx| lightbox.show(picture, cx));
+                        .update(cx, |lightbox, cx| lightbox.show(picture, window, cx));
                     screens._enlarging = None;
                 }
             })

@@ -7,6 +7,7 @@ mod background_work;
 mod browser;
 mod changing;
 mod daemon;
+mod diagrams;
 mod download;
 #[cfg(target_family = "wasm")]
 mod file_input;
@@ -119,6 +120,7 @@ fn start(storage: Rc<dyn Storage>, cx: &mut App) {
     browser::offer(cx);
     #[cfg(target_family = "wasm")]
     corso_ui::file_chooser::use_chooser(file_input::FileInput, cx);
+    diagrams::init(cx);
     settings::tell_screens(&choices, cx);
     #[cfg(target_os = "macos")]
     menus::init(cx);
@@ -226,6 +228,7 @@ fn application() -> gpui::Application {
             CanvasFontFallback::EmojiAndCjk,
         ),
     ))
+    .with_assets(corso_ui::font::PageFonts)
 }
 
 #[cfg(not(target_family = "wasm"))]
