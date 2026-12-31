@@ -1157,6 +1157,7 @@ impl Screens {
     pub(crate) fn show_chats(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_picture_of_others(window, cx);
         self.hide_others(cx);
+        self.forget_greeted();
         let open: BTreeSet<_> = self.open_agents().collect();
         self.chats.retain(|agent, _| open.contains(agent));
         self.boxes.keep(&open);

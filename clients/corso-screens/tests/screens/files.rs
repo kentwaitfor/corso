@@ -455,7 +455,10 @@ fn a_file_that_is_as_it_was_leaves_what_is_typed() {
     assert!(!app.is_there(&file::FILE_CONFLICT));
     app.driver.wait(Duration::from_secs(2));
     let told = of_files(&app);
-    assert!(told.contains(&"write \"one two\" to a.txt".into()), "{told:?}");
+    assert!(
+        told.contains(&"write \"one two\" to a.txt".into()),
+        "{told:?}"
+    );
     assert!(!app.is_there(&file::FILE_CONFLICT));
 }
 
@@ -493,7 +496,9 @@ fn a_deleted_file_stays_open_until_there_is_a_new_one() {
     assert_eq!(app.label(&file::FILE_LINES).as_deref(), Some("1 lines"));
     assert!(!app.is_there(&file::FILE_RELOAD) && !app.is_there(&file::FILE_OVERWRITE));
 
-    texts.borrow_mut().insert("a.txt".into(), "two\nlines".into());
+    texts
+        .borrow_mut()
+        .insert("a.txt".into(), "two\nlines".into());
     app.tell_file("a.txt", News::Changed);
     app.driver.wait(Duration::from_millis(200));
     assert_eq!(app.label(&file::FILE_LINES).as_deref(), Some("2 lines"));
@@ -507,13 +512,18 @@ fn a_text_of_somebody_else_can_take_the_place_of_the_own_one() {
     let mut app = with_editor("one");
     app.driver.type_text(" two");
     let texts = app.asked.files.texts.clone();
-    texts.borrow_mut().insert("a.txt".into(), "their\nlines".into());
+    texts
+        .borrow_mut()
+        .insert("a.txt".into(), "their\nlines".into());
     app.tell_file("a.txt", News::Changed);
     app.driver.wait(Duration::from_secs(2));
     assert!(app.is_there(&file::FILE_CONFLICT));
     assert!(app.is_there(&file::FILE_OVERWRITE));
     let told = of_files(&app);
-    assert!(!told.iter().any(|told| told.starts_with("write")), "{told:?}");
+    assert!(
+        !told.iter().any(|told| told.starts_with("write")),
+        "{told:?}"
+    );
     app.driver.click(&file::FILE_RELOAD);
     app.driver.click(&YES);
     app.driver.wait(Duration::from_secs(2));
@@ -526,9 +536,7 @@ fn a_text_of_somebody_else_can_take_the_place_of_the_own_one() {
 /// `pane-find.spec.ts`: targets the focused source in split panes and refocuses an open query.
 #[test]
 fn a_text_is_looked_for_in_the_pane_with_the_keyboard() {
-    let of = |path: &str| {
-        json!({ "tabId": path, "target": { "kind": "file", "path": path }, "createdAt": 0 })
-    };
+    let of = |path: &str| json!({ "tabId": path, "target": { "kind": "file", "path": path }, "createdAt": 0 });
     let kept = super::panes::kept(&[of("left.txt")], &[of("right.txt")]);
     let mut app = App::open_again(WIDE, &kept);
     app.tell_files(vec![], true);

@@ -204,6 +204,8 @@ mod subagents;
 mod syncing;
 #[path = "screens/tasks.rs"]
 mod tasks;
+#[path = "screens/terminal_keys.rs"]
+mod terminal_keys;
 #[path = "screens/two_windows.rs"]
 mod two_windows;
 #[path = "screens/unreachable.rs"]

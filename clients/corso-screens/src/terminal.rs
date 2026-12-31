@@ -133,6 +133,7 @@ impl TerminalPane {
             self.view = None;
             self.menu = None;
             self.search = None;
+            self.has_focused = None;
             if self.files.cancel(cx) {
                 files::say_failed("Host is not connected", cx);
             }
