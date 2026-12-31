@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use corso_ui::system_view::{Place, SystemView, system_view};
 use gpui::prelude::*;
-use gpui::{AnyElement, Bounds, Pixels};
+use gpui::{AnyElement, App, Bounds, Pixels};
 use web_sys::wasm_bindgen::JsCast as _;
 use web_sys::{Element, HtmlElement};
 
@@ -128,7 +128,7 @@ impl SystemView for Frame {
 impl Page for Frame {
     /// Each document gets a new frame. Chromium can leave one empty that goes to another address
     /// while it is hidden.
-    fn load(&self, document: &Document) {
+    fn load(&self, document: &Document, _: &mut App) {
         let style = "position:absolute;border:none;background-color:white";
         let Some(frame) = element("iframe", style) else {
             return;

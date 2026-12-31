@@ -232,6 +232,10 @@ impl BrowserPane {
             self.ask(PageAsk::Edit { edit }, cx);
             return;
         }
+        if self.tabs.read(cx).is_document(&self.id) {
+            // As in Paseo, the app hears no keys from within it.
+            return;
+        }
         if self.tabs.read(cx).is_window(&self.id) {
             let anew = match PageKey::of(name, key.held, is_mac) {
                 Some(PageKey::Reload) => false,

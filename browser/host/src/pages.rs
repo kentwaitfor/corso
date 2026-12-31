@@ -26,17 +26,12 @@ pub fn perform(ask: Ask) {
             page,
             address,
             view,
-        } => {
-            if LEAVING.get() || PAGES.with_borrow(|pages| pages.contains_key(&page)) {
-                eprintln!("Page {} is not opened.", page.0);
-                return;
-            }
-            let opened = Rc::new(Page::new(page, view, Kind::Web));
-            PAGES.with_borrow_mut(|pages| pages.insert(page, opened.clone()));
-            if !opened.open(&address) {
-                closed(page);
-            }
-        }
+        } => open(page, view, Kind::Web, &address),
+        Ask::OpenDocument {
+            page,
+            address,
+            view,
+        } => open(page, view, Kind::Document, &address),
         Ask::Clipboard { copied } => clipboard::put(copied),
         Ask::Page { page, ask } => {
             let Some(ask) = clipboard::holds(page, ask) else {
@@ -55,6 +50,18 @@ pub fn perform(ask: Ask) {
                 page.perform(PageAsk::Close);
             }
         }
+    }
+}
+
+fn open(page: PageId, view: View, kind: Kind, address: &str) {
+    if LEAVING.get() || PAGES.with_borrow(|pages| pages.contains_key(&page)) {
+        eprintln!("Page {} is not opened.", page.0);
+        return;
+    }
+    let opened = Rc::new(Page::new(page, view, kind));
+    PAGES.with_borrow_mut(|pages| pages.insert(page, opened.clone()));
+    if !opened.open(address) {
+        closed(page);
     }
 }
 

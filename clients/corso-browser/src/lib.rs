@@ -6,6 +6,7 @@
 mod address;
 mod browser;
 mod browsers;
+mod documents;
 mod engine;
 mod icons;
 mod keys;

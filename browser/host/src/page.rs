@@ -12,6 +12,7 @@ use corso_browser_link::{
 };
 use serde_json::json;
 
+use crate::document;
 use crate::events::{Events, hears};
 use crate::input;
 use crate::keys;
@@ -28,6 +29,8 @@ use crate::tools::{self, ToTools};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Web,
+    /// Only shows a document that nobody trusts.
+    Document,
     /// The tools for developers, for the page with this number.
     Tools(PageId),
 }
@@ -62,6 +65,8 @@ pub struct Page {
     #[cfg(target_os = "macos")]
     pub writes: Cell<bool>,
     pub kind: Kind,
+    /// What a page for a document shows, once it can.
+    document: RefCell<String>,
     /// The page with the tools for this one.
     tools: RefCell<Option<(Rc<Page>, Option<Registration>)>>,
     #[cfg(target_os = "macos")]
@@ -104,6 +109,7 @@ impl Page {
             #[cfg(target_os = "macos")]
             writes: Cell::default(),
             kind,
+            document: RefCell::default(),
             tools: RefCell::default(),
             #[cfg(target_os = "macos")]
             surfaces: RefCell::default(),
@@ -115,14 +121,32 @@ impl Page {
 
     pub fn open(self: &Rc<Self>, address: &str) -> bool {
         let mut client = Events::new(self.clone());
+        let (address, mut memory) = match self.kind {
+            Kind::Document => {
+                self.document.replace(address.into());
+                let Some(memory) = document::memory() else {
+                    return false;
+                };
+                ("about:blank", Some(memory))
+            }
+            Kind::Web | Kind::Tools(_) => (address, None),
+        };
         browser_host_create_browser(
             Some(&window_of_pages()),
             Some(&mut client),
             Some(&address.into()),
             Some(&settings_of_pages()),
             None,
-            None,
+            memory.as_mut(),
         ) == 1
+    }
+
+    /// Does nothing unless the page is for a document. Before the empty page around it is there, this is lost.
+    pub fn show_document(&self, frame: &Frame) {
+        if self.kind == Kind::Document {
+            let script = document::script(&self.document.borrow());
+            frame.execute_java_script(Some(&script.as_str().into()), None, 0);
+        }
     }
 
     fn open_tools(&self, host: &BrowserHost) {
@@ -245,7 +269,13 @@ impl Page {
                 host.was_resized();
             }
             PageAsk::Load { address } => {
-                if let Some(frame) = browser.main_frame() {
+                let Some(frame) = browser.main_frame() else {
+                    return;
+                };
+                if self.kind == Kind::Document {
+                    self.document.replace(address);
+                    self.show_document(&frame);
+                } else {
                     frame.load_url(Some(&address.as_str().into()));
                 }
             }

@@ -13,6 +13,6 @@ mod view;
 
 pub use document::Document;
 pub use navigation::{Goes, Guard};
-pub use page::Page;
+pub use page::{Draw, Page, draw_with};
 pub use source::HtmlSource;
 pub use view::{HtmlPreview, PREVIEW};

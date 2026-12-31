@@ -7,7 +7,7 @@ use std::os::raw::c_int;
 
 use cef::{
     BrowserHost, ContentSettingTypes as Setting, ContentSettingValues, ImplBrowserHost,
-    ImplRequestContext, request_context_get_global_context,
+    ImplRequestContext, RequestContext,
 };
 use serde_json::json;
 
@@ -62,10 +62,7 @@ pub const MISSING: &str = "FileSystemAccessLocal";
 /// The messages of [`refuse_rest`] have numbers from here on.
 const NUMBER: c_int = 100;
 
-pub fn refuse() {
-    let Some(profile) = request_context_get_global_context() else {
-        return;
-    };
+pub fn refuse(profile: &RequestContext) {
     for setting in REFUSED {
         // Without an address, it is for all pages.
         profile.set_content_setting(None, None, *setting, ContentSettingValues::BLOCK);

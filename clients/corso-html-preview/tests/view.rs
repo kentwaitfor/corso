@@ -11,7 +11,7 @@ use corso_ui::names::Name;
 use corso_ui::system_view::{Place, SystemView, system_view};
 use corso_ui::theme::Preference;
 use gpui::prelude::*;
-use gpui::{AnyElement, Bounds, Context, Entity, Window, div, point, px, size};
+use gpui::{AnyElement, App, Bounds, Context, Entity, Window, div, point, px, size};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Told {
@@ -34,7 +34,7 @@ impl SystemView for Sheet {
 }
 
 impl Page for Sheet {
-    fn load(&self, document: &Document) {
+    fn load(&self, document: &Document, _: &mut App) {
         self.0.borrow_mut().push(Told::Load(document.clone()));
     }
 
@@ -75,7 +75,7 @@ impl Person {
         let area = size(px(800.), px(600.));
         let driver = Driver::open(area, Preference::Auto, move |_, cx| {
             out.replace(Some(cx.entity()));
-            let preview = cx.new(|_| HtmlPreview::on(own, html));
+            let preview = cx.new(|cx| HtmlPreview::on(own, html, cx));
             let menu = cx.new(|cx| {
                 let mut menu = Menu::new(MENU, Opens::Below, cx);
                 let item = |name| Entry::from(Item::new(Name::new(name), "Item", ()));

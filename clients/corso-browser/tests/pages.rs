@@ -367,3 +367,66 @@ fn the_picture_of_a_page_is_kept_as_long_as_a_tab_has_it() {
     tab.pages.remove(&id);
     assert_eq!(tab.pages.icons().text(), "{}");
 }
+
+/// All of it is in the address.
+fn document(page: u32, address: &str) -> Ask {
+    Ask::OpenDocument {
+        page: PageId(page),
+        address: address.into(),
+        view: VIEW,
+    }
+}
+
+#[test]
+fn a_document_has_a_page_and_no_tab() {
+    let mut tab = Tab::at(None);
+    let kept = tab.pages.browsers().text();
+    let id = tab.pages.add_document();
+    tab.pages.show_document(&id, "data:one".into());
+    tab.asked();
+    assert!(tab.pages.is_document(&id) && !tab.pages.is_document(&tab.id));
+
+    tab.pages.show(&id, VIEW);
+    assert_eq!(tab.asked(), [document(2, "data:one")]);
+    tab.pages.show_document(&id, "data:two".into());
+    let of_second = |ask| Ask::Page {
+        page: PageId(2),
+        ask,
+    };
+    let address = address("data:two");
+    assert_eq!(tab.asked(), [of_second(PageAsk::Load { address })]);
+    assert_eq!(tab.pages.browsers().text(), kept);
+
+    tab.pages.remove(&id);
+    assert_eq!(tab.asked(), [of_second(PageAsk::Close)]);
+    assert!(tab.pages.get(&id).is_none());
+}
+
+#[test]
+fn a_document_comes_back_with_the_program_and_after_a_crash() {
+    let mut tab = Tab::at(None);
+    let id = tab.pages.add_document();
+    tab.pages.show_document(&id, "data:one".into());
+    tab.pages.show(&id, VIEW);
+    tab.pages.ends();
+    assert!(!tab.pages.is_shown(&id));
+    tab.pages.runs(Running::Yes(Box::new(tab.asked.clone())));
+    tab.asked();
+    tab.pages.show(&id, VIEW);
+    assert_eq!(tab.asked(), [document(3, "data:one")]);
+
+    tab.pages.hear(Told::Said(Tell::Page {
+        page: PageId(3),
+        tell: PageTell::PageCrashed {
+            reason: "a reason".into(),
+        },
+    }));
+    assert!(!tab.pages.is_shown(&id));
+    tab.pages.show_document(&id, "data:two".into());
+    let close = Ask::Page {
+        page: PageId(3),
+        ask: PageAsk::Close,
+    };
+    assert_eq!(tab.asked(), [close, document(4, "data:two")]);
+    assert!(tab.pages.is_shown(&id));
+}

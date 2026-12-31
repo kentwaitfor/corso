@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use corso_attachments::{Area, Element, MadeBy, cut, written_out};
 use corso_browser::{Address, BrowserId, Mark, Marks, Selection};
-use corso_browser_view::{BrowserEvent, BrowserPane, BrowserTabs, Picked, Start};
+use corso_browser_view::{BrowserEvent, BrowserPane, BrowserTabs, Picked, Start, draw_documents};
 use corso_ui::content::Picture;
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{State, Subject, Tab, WorkspaceKey};
@@ -28,6 +28,7 @@ impl Global for Shared {}
 /// opens. Without it, nothing offers them.
 pub fn browse_with(start: Start, cx: &mut App) {
     let tabs = cx.new(|cx| BrowserTabs::new(Some(start), cx));
+    draw_documents(&tabs, cx);
     cx.set_global(Shared(tabs));
 }
 

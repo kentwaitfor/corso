@@ -4,6 +4,7 @@
 //! itself. The sandbox is always on, and nothing here can switch it off.
 
 mod clipboard;
+mod document;
 mod events;
 mod input;
 mod keys;
@@ -86,8 +87,13 @@ wrap_browser_process_handler! {
 
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
-            quiet::set_profile();
-            refused::refuse();
+            match request_context_get_global_context() {
+                Some(profile) => {
+                    quiet::set_profile(&profile);
+                    refused::refuse(&profile);
+                }
+                None => eprintln!("There is no profile."),
+            }
             clipboard::open();
             tell(&Tell::Ready { version: version() });
             std::thread::spawn(|| {
@@ -228,5 +234,6 @@ fn main() {
     }
     run_message_loop();
     pages::forget();
+    document::forget();
     shutdown();
 }

@@ -16,6 +16,8 @@ use corso_ui::theme::Preference;
 use gpui::prelude::*;
 use gpui::{Context, Entity, MouseButton, Pixels, Window, div, point, px, size};
 
+#[path = "pane/document.rs"]
+mod document;
 #[path = "pane/picking.rs"]
 mod picking;
 #[path = "pane/wishes.rs"]
