@@ -7,14 +7,15 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
-use corso_client::chat::{Content, Place, Row, ToolStatus};
-use corso_client::chats::{Load, OpenChat, Status};
+use corso_client::chat::{Content, Picture, Place, Row, ToolStatus};
+use corso_client::chats::{Activity, Load, OpenChat, Status};
 use corso_client::directory::Turn;
 use corso_client::frames::Frame;
 use corso_client::prompts::Draft;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::choices;
 use crate::support::{Disk, Pong, Requests, Rig, ms, settings};
 
 #[derive(Deserialize)]
@@ -336,7 +337,163 @@ fn a_prompt_is_on_its_way_until_the_daemon_has_it() {
     assert_eq!(rows.settled.len() + rows.live.len(), 2);
 }
 
+/// `agent-consecutive-turns.spec.ts`: what the daemon tells of a new turn comes in any order.
+#[test]
+fn an_agent_works_from_the_prompt_to_the_end_of_its_turn() {
+    #[derive(Debug, Clone, Copy)]
+    enum Told {
+        Agent,
+        Prompt,
+        Turn,
+    }
+
+    let turn = json!({ "turnId": "t", "startedAt": "2026-01-01T00:00:09.000Z" });
+    for order in [
+        [Told::Turn, Told::Prompt, Told::Agent],
+        [Told::Prompt, Told::Turn, Told::Agent],
+        [Told::Prompt, Told::Agent, Told::Turn],
+        [Told::Agent, Told::Prompt, Told::Turn],
+    ] {
+        let mut rig = Rig::connected();
+        let is = |rig: &mut Rig, more: Value| {
+            let said = serde_json::from_value(choices::agent(&more)).unwrap();
+            rig.does_with_directory(|directory, _, _| directory.accept_agent(said));
+        };
+        let is_working = |rig: &Rig| {
+            let agent = rig.directory.shown().agents.get("a");
+            Activity::of(agent, rig.chats.get("a").map(|open| &**open)).is_working
+        };
+        is(&mut rig, json!({ "activeTurn": null }));
+        rig.does_with_chats(|chats, around| {
+            chats.show(around, "left", ["a".to_owned()]);
+        });
+        let request = rig.sent.iter().map(|(_, message)| &message["message"]);
+        let mut request =
+            request.filter(|one| one["type"] == "agent.timeline.set_subscription.request");
+        let request = request.next().expect("a request")["requestId"].clone();
+        rig.say(
+            0,
+            &json!({
+                "type": "agent.timeline.set_subscription.response",
+                "payload": { "requestId": request, "subscriptionId": "chats", "agentIds": ["a"] },
+            }),
+        );
+        let tell = |rig: &mut Rig, event: Value| {
+            rig.say(
+                0,
+                &json!({
+                    "type": "agent_stream",
+                    "payload": {
+                        "subscriptionId": "chats", "agentId": "a", "epoch": "e", "seq": 1,
+                        "timestamp": "2026-01-01T00:00:09.250Z", "event": event,
+                    },
+                }),
+            );
+        };
+        assert!(!is_working(&rig));
+
+        let hi = Draft {
+            text: "hi".into(),
+            ..Draft::default()
+        };
+        rig.does_with_chats(|chats, around| chats.send(around, "a", "mine", &hi));
+        assert!(is_working(&rig), "{order:?}");
+        for told in order {
+            match told {
+                Told::Agent => is(&mut rig, json!({ "status": "running", "activeTurn": turn })),
+                Told::Prompt => tell(
+                    &mut rig,
+                    json!({
+                        "type": "timeline", "provider": "mock", "turnId": "t",
+                        "item": { "type": "user_message", "text": "hi", "clientMessageId": "mine" },
+                    }),
+                ),
+                Told::Turn => tell(
+                    &mut rig,
+                    json!({ "type": "turn_started", "provider": "mock", "turnId": "t" }),
+                ),
+            }
+            assert!(is_working(&rig), "{told:?} of {order:?}");
+        }
+        let end = json!({ "type": "turn_completed", "provider": "mock", "turnId": "t" });
+        tell(&mut rig, end);
+        assert!(!is_working(&rig), "{order:?}");
+    }
+}
+
 /// The daemon answers with an empty page and the reason.
+/// `agent-message-submission.spec.ts`: the app never heard that the agent worked.
+#[test]
+fn a_lone_picture_is_no_longer_on_its_way_once_the_history_has_it() {
+    let agent = "a";
+    let mut rig = Rig::connected();
+    let said = serde_json::from_value(choices::agent(&json!({ "activeTurn": null }))).unwrap();
+    rig.does_with_directory(|directory, _, _| directory.accept_agent(said));
+    let lone = Draft {
+        pictures: vec![Picture {
+            id: "p".into(),
+            name: None,
+            mime: "image/png".into(),
+            bytes: [1, 2, 3].into(),
+        }],
+        ..Draft::default()
+    };
+    rig.does_with_chats(|chats, around| {
+        chats.show(around, "left", [agent.to_owned()]);
+        chats.send(around, agent, "mine", &lone);
+        chats.return_to_end(around, agent);
+    });
+    let is_working = |rig: &Rig| {
+        let known = rig.directory.shown().agents.get(agent);
+        Activity::of(known, rig.chats.get(agent).map(|open| &**open)).is_working
+    };
+    assert!(is_working(&rig));
+
+    let mut asked = rig.sent.iter().map(|(_, message)| &message["message"]);
+    let request = asked.find(|one| one["type"] == "fetch_agent_timeline_request");
+    let request = request.expect("a request")["requestId"].clone();
+    let picture = json!({
+        "id": "p", "fileName": "p.png", "mimeType": "image/png", "size": 3, "path": "/p.png",
+    });
+    let items = [
+        json!({
+            "type": "user_message", "text": "", "clientMessageId": "mine", "images": [picture],
+        }),
+        json!({ "type": "assistant_message", "text": "Nice", "messageId": "r" }),
+    ];
+    let entry = |(at, item): (usize, &Value)| {
+        json!({
+            "provider": "mock", "item": item, "timestamp": "2026-01-01T00:00:09.250Z",
+            "seqStart": at + 1, "seqEnd": at + 1, "turnId": "t", "collapsed": [],
+            "sourceSeqRanges": [{ "startSeq": at + 1, "endSeq": at + 1 }],
+        })
+    };
+    let entries: Vec<_> = items.iter().enumerate().map(entry).collect();
+    rig.say(
+        0,
+        &json!({
+            "type": "fetch_agent_timeline_response",
+            "payload": {
+                "requestId": request, "agentId": agent, "agent": null, "direction": "tail",
+                "projection": "projected", "epoch": "e", "reset": false, "staleCursor": false,
+                "gap": false, "window": { "minSeq": 1, "maxSeq": 2, "nextSeq": 3 },
+                "startCursor": { "epoch": "e", "seq": 1 }, "endCursor": { "epoch": "e", "seq": 2 },
+                "hasOlder": false, "hasNewer": false, "entries": entries, "error": null,
+            },
+        }),
+    );
+    assert!(!is_working(&rig));
+    let open = rig.chats.get(agent).unwrap();
+    assert!(open.sending.is_empty());
+    let rows = &open.chat.rows;
+    let rows: Vec<_> = rows.settled.iter().chain(rows.live.iter()).collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let Content::Prompt(prompt) = &rows[0].content else {
+        panic!("{:?}", rows[0]);
+    };
+    assert_eq!(prompt.images.len(), 1);
+}
+
 #[test]
 fn a_chat_that_can_t_be_read_is_not_an_empty_one() {
     let agent = "a0";

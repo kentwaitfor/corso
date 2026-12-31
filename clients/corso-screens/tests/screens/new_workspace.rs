@@ -267,6 +267,37 @@ fn a_workspace_can_begin_without_a_message() {
     assert!(app.is_there(&list::HEADER_TITLE));
 }
 
+/// `workspace-model-restart.spec.ts`: all of them are in one folder.
+#[test]
+fn an_agent_has_its_tab_only_in_its_own_workspace() {
+    let mut app = open_page(WIDE);
+    let ended = || vec![agent("a", "one", &json!({ "status": "closed" }))];
+    let with = |ids: &[&str]| Told {
+        directory: directory_with(ended(), ids),
+        ..told()
+    };
+    app.follow(with(&["one", "two"]));
+    let runs = |app: &mut App| app.is_there(&list::status(State::Running));
+    app.driver.click(&composer::CREATE);
+    assert_eq!(app.source()["path"], "/");
+    app.make("three");
+    app.finish_order(Ok(None));
+    app.follow(with(&["one", "two", "three"]));
+    assert!(!app.is_there(&names::NEW_WORKSPACE));
+    assert!(!app.is_there(&agent_tab("a")));
+    assert!(!runs(&mut app));
+    for (workspace, has_it) in [
+        ("one", true),
+        ("two", false),
+        ("three", false),
+        ("one", true),
+    ] {
+        app.driver.click(&row(workspace));
+        assert_eq!(app.is_there(&agent_tab("a")), has_it, "{workspace}");
+        assert!(!runs(&mut app), "{workspace}");
+    }
+}
+
 #[test]
 fn the_first_agent_goes_into_the_new_workspace() {
     let mut app = open_page(WIDE);

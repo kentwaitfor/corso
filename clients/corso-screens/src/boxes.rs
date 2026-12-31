@@ -406,20 +406,8 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_shown = match &writes {
-            Writes::To(agent) => self.shown_agent().as_ref() == Some(agent),
-            Writes::First(draft) => self.shown_draft() == Some(draft),
-        };
-        let is_beside = || {
-            self.explorer_key().is_some_and(|tab| match &writes {
-                Writes::To(agent) => tab.agent().as_ref() == Some(agent),
-                Writes::First(draft) => tab.subject == Subject::Draft(draft.clone()),
-            })
-        };
-        let dock = match is_shown {
-            true => Dock::Main,
-            false if is_beside() => Dock::Explorer,
-            false => return,
+        let Some(dock) = self.place_of(&writes) else {
+            return;
         };
         if self.boxes.greeted.get(&dock) == Some(&writes) {
             return;
@@ -428,6 +416,30 @@ impl Screens {
         if !is_compact(window) && !Pointer::of(cx).is_finger() {
             own.update(cx, |own, cx| own.focus(window, cx));
         }
+    }
+
+    /// Where the user is with this box, if they are with it.
+    fn place_of(&self, writes: &Writes) -> Option<Dock> {
+        let is_shown = match writes {
+            Writes::To(agent) => self.shown_agent().as_ref() == Some(agent),
+            Writes::First(draft) => self.shown_draft() == Some(draft),
+        };
+        if is_shown {
+            return Some(Dock::Main);
+        }
+        let tab = self.explorer_key()?;
+        let is_beside = match writes {
+            Writes::To(agent) => tab.agent().as_ref() == Some(agent),
+            Writes::First(draft) => tab.subject == Subject::Draft(draft.clone()),
+        };
+        is_beside.then_some(Dock::Explorer)
+    }
+
+    /// Who left a box for something else, such as a terminal, gets the caret there again after it.
+    pub(crate) fn forget_greeted(&mut self) {
+        let mut greeted = std::mem::take(&mut self.boxes.greeted);
+        greeted.retain(|dock, writes| self.place_of(writes) == Some(*dock));
+        self.boxes.greeted = greeted;
     }
 
     pub(crate) fn greet_again(&mut self, writes: &Writes) {

@@ -1,5 +1,6 @@
 //! A made-up chat, for the tests and the pictures.
 
+use std::io::Cursor;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use corso_client::directory::OpenTurn;
 use corso_client::files::{AboutFile, FileKind, FileRead, Read};
 use corso_protocol::AgentAttachment;
 use gpui::{App, AppContext, Entity};
+use image::{ImageFormat, Rgba, RgbaImage};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use serde_json::{Value, from_value, json};
@@ -55,7 +57,28 @@ pub fn prompt(at: i64, turn: i64, text: &str) -> Row {
 
 const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#3b82f6"/><circle cx="20" cy="10" r="8" fill="#fde047"/></svg>"##;
 
-/// It gets the same picture for every path, and for the addresses of one site.
+/// Where the album has a photo of nearly 10 MiB.
+pub const LARGE: &str = "/work/large.png";
+
+/// As large as the original's own test makes it. Its pixels are random, so that it can't be packed.
+fn large_picture() -> Arc<[u8]> {
+    let mut state = 0x9e37_79b9_u32;
+    let photo = RgbaImage::from_fn(2048, 1280, |_, _| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        Rgba(state.to_le_bytes())
+    });
+    let mut file = Cursor::new(Vec::new());
+    photo
+        .write_to(&mut file, ImageFormat::Png)
+        .expect("a photo");
+    let bytes = file.into_inner();
+    assert!(bytes.len() > 9 * 1024 * 1024, "{}", bytes.len());
+    bytes.into()
+}
+
+/// It gets the same picture for every path but one, and for the addresses of one site.
 pub fn album(cx: &mut App) -> Entity<Album> {
     let picture = || Arc::<[u8]>::from(PICTURE);
     let web = move |address: String| -> Fetched {
@@ -63,15 +86,18 @@ pub fn album(cx: &mut App) -> Entity<Album> {
         Box::pin(async move { found.then(picture) })
     };
     let daemon = move |file: There, _| -> Answered {
+        let (mime, bytes) = match &*file.path {
+            LARGE => ("image/png", large_picture()),
+            _ => ("image/svg+xml", picture()),
+        };
         let about = AboutFile {
             path: file.path,
             kind: FileKind::Image,
-            mime: "image/svg+xml".into(),
-            size: PICTURE.len() as u64,
+            mime: mime.into(),
+            size: bytes.len() as u64,
             modified_at: String::new(),
             revision: None,
         };
-        let bytes = picture();
         Box::pin(async move { Some(Read::File(FileRead { about, bytes })) })
     };
     cx.new(|_| Album::new(Rc::new(daemon), Rc::new(web)))

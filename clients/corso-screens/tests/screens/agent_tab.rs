@@ -101,3 +101,31 @@ fn a_menu_that_came_from_the_cross_leads_back_to_it() {
     app.driver.wait(Duration::from_millis(200));
     assert!(app.driver.has_focus(&agent_tab("a")));
 }
+
+/// `workspace-tab-switcher-rename.spec.ts`: the list of the tabs on a phone renames an agent, and
+/// leads back to its chat.
+#[test]
+fn an_agent_gets_another_name_in_the_list_of_a_phone() {
+    let mut app = with_agents(vec![runs("a", None), runs("b", None)]);
+    app.driver.resize(PHONE);
+    app.settle();
+    app.driver.click(&list::SWITCHER_BUTTON);
+    app.settle();
+    let own = Subject::Agent("a".into());
+    app.driver.click(&list::listed_tab_menu_button(&own));
+    app.settle();
+    let menu = list::listed_tab_menu(&own);
+    app.driver.click(&Name::of(menu.as_str(), "rename"));
+    app.settle();
+    assert!(app.is_there(&names::rename_agent("a")));
+    app.asked.take();
+    app.driver.type_text("Plan");
+    app.driver.press("enter");
+    app.settle();
+    assert_eq!(app.asked.take(), ["rename a Plan"]);
+    assert!(!app.is_there(&names::rename_agent("a")));
+    assert!(app.is_there(&list::SWITCHER_NEW_AGENT), "the list stays");
+    app.driver.press("escape");
+    app.settle();
+    assert!(!app.is_there(&list::SWITCHER_NEW_AGENT));
+}

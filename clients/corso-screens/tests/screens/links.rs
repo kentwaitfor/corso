@@ -242,6 +242,46 @@ fn a_path_in_a_terminal_opens_a_file() {
     assert!(app.place(&right()).contains(&tab));
 }
 
+/// `terminal-path-links.spec.ts`: terminal links distinguish an outside folder from an outside file.
+#[test]
+fn a_terminal_leads_to_files_elsewhere_but_not_to_folders() {
+    let mut app = App::open(WIDE);
+    app.tell_files(vec![], true);
+    app.driver.click(&row("one"));
+    app.list("one", &["t"]);
+    app.driver.wait(Duration::from_millis(150));
+    app.show("t", granted("t"));
+    app.look_away();
+    let folders = [
+        ("tmp/out", "/tmp/out"),
+        ("tmp/out/note.txt", "/tmp/out/note.txt"),
+    ];
+    let places = folders.map(|(ending, place)| (ending.into(), place.into()));
+    app.asked.files.places.borrow_mut().extend(places);
+    app.asked
+        .files
+        .folders
+        .borrow_mut()
+        .insert("/tmp/out".into());
+    let output = b"\x01\x07/tmp/out\r\n/tmp/out/note.txt";
+    app.show("t", FromTerminal::Frame(output.as_slice().into()));
+    settle(&mut app);
+    let surface = app.driver.find(&SURFACE).expect("the terminal");
+    let follow = |app: &mut App, down: f32| {
+        let at = surface.origin + point(px(30.), px(down));
+        app.driver.move_mouse(at);
+        settle(app);
+        app.driver.click_at(at);
+        settle(app);
+    };
+    follow(&mut app, 12.);
+    let told = message(&mut app);
+    assert_eq!(told.as_deref(), Some("/tmp/out is outside this workspace"));
+    assert!(!app.is_there(&file_tab("/tmp/out")));
+    follow(&mut app, 30.);
+    assert!(app.is_there(&file_tab("/tmp/out/note.txt")));
+}
+
 #[test]
 fn a_link_in_a_chat_opens_at_the_side_if_the_user_chose_that() {
     let mut app = said("[there](/repo/src/a.rs:70)");

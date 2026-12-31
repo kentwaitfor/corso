@@ -80,14 +80,20 @@ mod attention;
 mod away;
 #[path = "screens/background_work.rs"]
 mod background_work;
+#[path = "screens/boxes.rs"]
+mod boxes;
 #[path = "screens/browsing.rs"]
 mod browsing;
 #[path = "screens/center.rs"]
 mod center;
 #[path = "screens/center_entries.rs"]
 mod center_entries;
+#[path = "screens/changes_open.rs"]
+mod changes_open;
 #[path = "screens/changing.rs"]
 mod changing;
+#[path = "screens/chats_open.rs"]
+mod chats_open;
 #[path = "screens/choosing_files.rs"]
 mod choosing_files;
 #[path = "screens/choosing_host.rs"]
@@ -200,6 +206,8 @@ mod subagents;
 mod syncing;
 #[path = "screens/tasks.rs"]
 mod tasks;
+#[path = "screens/terminal_keys.rs"]
+mod terminal_keys;
 #[path = "screens/two_windows.rs"]
 mod two_windows;
 #[path = "screens/unreachable.rs"]
