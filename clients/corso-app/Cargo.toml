@@ -73,6 +73,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+corso-browser-program = { path = "../corso-browser-program" }
 corso-editor-launcher = { path = "../corso-editor-launcher" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -82,7 +83,6 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-corso-browser-program = { path = "../corso-browser-program" }
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "settings"] }
 
 [dev-dependencies]

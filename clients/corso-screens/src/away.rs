@@ -14,7 +14,7 @@ use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::Named;
 use corso_ui::overlay;
-use corso_ui::shortcuts::{Answers, MESSAGE_INPUT, TERMINAL, TEXT_FIELD, unless_held};
+use corso_ui::shortcuts::{Answers, MESSAGE_INPUT, TERMINAL, TEXT_FIELD, WEB_PAGE, unless_held};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::ActiveTheme;
 use corso_workspaces::{AgentKey, Subject, WorkspaceKey};
@@ -271,7 +271,7 @@ impl Screens {
             return false;
         }
         let writes = |context: &KeyContext| {
-            [TEXT_FIELD, MESSAGE_INPUT, TERMINAL]
+            [TEXT_FIELD, MESSAGE_INPUT, TERMINAL, WEB_PAGE]
                 .iter()
                 .any(|own| context.contains(own))
         };

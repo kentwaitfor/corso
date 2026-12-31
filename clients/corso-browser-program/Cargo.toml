@@ -11,3 +11,6 @@ async-channel = "2"
 memmap2 = "0.9"
 corso-browser = { path = "../corso-browser" }
 corso-browser-link = { path = "../corso-browser-link" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+corso-browser-surfaces = { path = "../corso-browser-surfaces" }
