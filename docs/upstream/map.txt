@@ -1482,6 +1482,7 @@ paseo packages/server/src/server/session/daemon/
 ### Automation of the browser pane
 paseo packages/app/src/desktop/browser/automation/
 paseo packages/desktop/src/features/browser-automation/
+ours  clients/corso-screens/src/browsing_agents*
 
 ### Usage of accounts
 note The meters that read saved sign-ins of Anthropic and OpenAI are left out for good.

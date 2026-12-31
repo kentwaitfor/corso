@@ -85,6 +85,7 @@ corso-browser-program = { path = "../corso-browser-program" }
 corso-browser-proxy = { path = "../corso-browser-proxy" }
 corso-browser-view = { path = "../corso-browser-view" }
 corso-editor-launcher = { path = "../corso-editor-launcher" }
+rustix = { version = "1.1.7", features = ["system"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", default-features = false }

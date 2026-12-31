@@ -24,6 +24,13 @@ pub(crate) fn offer(cx: &mut App) {
         let (engine, told) = Program::start(&place()?, &data)?;
         Ok((Box::new(engine) as _, told))
     };
+    corso_screens::call_computer(
+        rustix::system::uname()
+            .nodename()
+            .to_string_lossy()
+            .as_ref(),
+        cx,
+    );
     corso_screens::browse_with(Box::new(start), Some(Box::new(Opener)), cx);
 }
 
