@@ -219,10 +219,15 @@ impl BrowserPane {
         cx.notify();
     }
 
-    /// While there is a card, these keys are for it, wherever the keyboard is.
-    pub(crate) fn hear_for_card(&mut self, press: &Press, cx: &mut Context<Self>) -> bool {
+    /// While there is a card, these keys are for it, wherever the keyboard is. Only a page keeps its own.
+    pub(crate) fn hear_for_card(
+        &mut self,
+        press: &Press,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         match press.key.as_str() {
-            _ if self.card.is_none() => return false,
+            _ if self.card.is_none() || self.focus.is_focused(window) => return false,
             "Escape" => self.leave_card(cx),
             "Enter" if press.ctrl || press.meta => self.attach(cx),
             _ => return false,

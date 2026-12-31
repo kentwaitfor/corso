@@ -148,6 +148,23 @@ fn keys_end_the_card_wherever_the_keyboard_is() {
 }
 
 #[test]
+fn a_page_keeps_its_keys_beside_the_card() {
+    let mut person = loaded_page();
+    let heard = person.hears_picked();
+    let id = person.starts(&names::PICK);
+    person.answers(id, Ok(chosen()));
+    person.driver.click_at(at(100., BAR + 50.));
+    person.asked();
+    for key in ["escape", "ctrl-enter"] {
+        person.driver.press(key);
+        let is_key = |ask: &PageAsk| matches!(ask, PageAsk::KeyDown { .. });
+        assert!(person.asked_of_page().iter().any(is_key), "{key}");
+    }
+    assert!(person.driver.find(&names::CARD).is_some());
+    assert!(heard.take().is_empty());
+}
+
+#[test]
 fn a_press_on_the_card_is_not_for_the_page() {
     let mut person = loaded_page();
     let id = person.starts(&names::PICK);

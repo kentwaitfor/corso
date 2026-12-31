@@ -384,7 +384,7 @@ impl Answers for BrowserPane {
     }
 
     fn hear_first(&mut self, press: &Press, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.hear_for_card(press, cx) {
+        if self.hear_for_card(press, window, cx) {
             return true;
         }
         if !self.is_active || !self.tabs.read(cx).is_possible() {

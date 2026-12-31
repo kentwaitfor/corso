@@ -92,11 +92,11 @@ fn open() -> (App, Program) {
 
 /// The numbers that the page was asked to draw last.
 fn numbers(program: &Program) -> Option<String> {
-    let scripts = program.asks().into_iter().filter_map(|ask| match ask {
+    let mut scripts = program.asks().into_iter().filter_map(|ask| match ask {
         PageAsk::Run { script, .. } => Some(script),
         _ => None,
     });
-    let script = scripts.last()?;
+    let script = scripts.next_back()?;
     let from = script.rfind("([").map_or(0, |from| from + 1);
     Some(script[from..].to_owned())
 }
