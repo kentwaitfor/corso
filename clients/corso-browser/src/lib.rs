@@ -21,6 +21,10 @@ mod windows;
 mod wish;
 
 pub use address::{Address, Refused};
+pub use agents::elements::{Focused, SeenElement, SeenElements, Snapshot, Spot, Used};
+pub use agents::evaluating::{Evaluated, Function, NotEvaluated};
+pub use agents::input::{self, Click, HeldKeys, MouseButton};
+pub use agents::logs::{self, Console, Loaded, Logged};
 pub use agents::{AgentAddress, Dialog, DialogKind, Dialogs, Failure, FailureKind, SeenTab};
 pub use browser::{Browser, BrowserId, Routing};
 pub use browsers::Browsers;

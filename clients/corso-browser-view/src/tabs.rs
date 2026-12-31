@@ -15,6 +15,7 @@ use gpui::{App, Context, EntityId, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
 
 use crate::agents::Agents;
+use crate::agents::using::logged;
 use crate::clipboard;
 use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
@@ -488,6 +489,7 @@ impl BrowserTabs {
             Heard::Captured(id, png) => self.captures.gets(&id, png),
             Heard::Answered(id, answer) => self.calls.gets(&id, answer),
             Heard::Skipped(id, skipped) => self.note_skipped(&id, &skipped),
+            Heard::Logged(id, line) => self.pages.log(&id, logged(line)),
             Heard::Copied(copied) => {
                 clipboard::write(&copied, cx);
                 self.shared = Some(copied);

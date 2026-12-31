@@ -168,8 +168,9 @@ fn an_agent_goes_only_where_the_page_has_been() {
         )
     };
     let refused = |says: &str| (Err(says.into()), vec![]);
-    let back = turns(&mut person, Turn::Back);
-    assert_eq!(back, refused("There is nothing to go back to."));
+    let (back, asked) = turns(&mut person, Turn::Back);
+    assert_eq!(asked, [PageAsk::HearConsole]);
+    assert_eq!((back, vec![]), refused("There is nothing to go back to."));
     let forward = turns(&mut person, Turn::Forward);
     assert_eq!(forward, refused("There is nothing to go forward to."));
     // It does not wait for any of these.

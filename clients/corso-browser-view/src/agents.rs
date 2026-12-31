@@ -19,6 +19,9 @@ use serde_json::{Value, json};
 
 use crate::tabs::BrowserTabs;
 
+pub(crate) mod upload;
+pub(crate) mod using;
+
 /// How long an agent waits for a page to be there, to have its new size, or to be drawn.
 const PATIENCE: Duration = Duration::from_secs(5);
 /// Between two looks at something that may have changed.
@@ -134,10 +137,11 @@ impl BrowserTabs {
         self.pages.is_there(id)
     }
 
-    /// A tab for the list of an agent, if it has a page.
-    pub fn seen(&self, id: &BrowserId) -> Option<SeenTab> {
-        let browser = self.get(id).filter(|_| self.is_there(id))?;
-        Some(browser.into())
+    /// A tab for the list of an agent, if it has a page. From then on, the agent can read its console.
+    pub fn seen(&mut self, id: &BrowserId) -> Option<SeenTab> {
+        let seen = self.get(id).filter(|_| self.is_there(id))?.into();
+        self.pages.hear_console(id);
+        Some(seen)
     }
 
     /// The page says this in a window over it. Gives the answer for it if an agent is busy with the page. Then no
@@ -288,6 +292,7 @@ impl BrowserTabs {
                     Turn::Forward => PageAsk::Forward,
                     Turn::Reload => PageAsk::Reload { anew: false },
                 };
+                tabs.pages.forget_elements(id);
                 tabs.ask(id, ask);
                 Ok(())
             })?
@@ -318,6 +323,7 @@ impl BrowserTabs {
         cx: &mut Context<Self>,
         does: impl AsyncFnOnce(&Page, &mut AsyncApp) -> Result<T, Failure> + 'static,
     ) -> Task<Done<T>> {
+        self.pages.hear_console(id);
         let dialogs = self.agents.watch(id);
         let id = id.clone();
         cx.spawn(async move |tabs, cx| {
@@ -356,23 +362,7 @@ impl Page {
     async fn call(&self, method: &str, params: Value, cx: &mut AsyncApp) -> Result<Value, Failure> {
         let answer = self.update(cx, |tabs, id| tabs.call(id, method, params))?;
         let answer = answer.recv().await.map_err(|_| self.closed())?;
-        answer.map_err(Failure::other)
-    }
-
-    /// What a script gives. It waits for a promise.
-    async fn script(&self, script: &str, cx: &mut AsyncApp) -> Result<Value, Failure> {
-        let params = json!({
-            "expression": script, "awaitPromise": true, "returnByValue": true,
-        });
-        let mut answer = self.call("Runtime.evaluate", params, cx).await?;
-        if let Some(thrown) = answer.get("exceptionDetails") {
-            let says = thrown.pointer("/exception/description");
-            let says = says.or_else(|| thrown.get("text"));
-            let says = says.and_then(Value::as_str).unwrap_or_default();
-            return Err(Failure::other(says));
-        }
-        let value = answer.pointer_mut("/result/value");
-        Ok(value.map(Value::take).unwrap_or_default())
+        answer.map_err(|says| Failure::remote(&format!("Error: {says}")))
     }
 
     async fn gets_size(&self, width: u32, height: u32, cx: &mut AsyncApp) -> Result<(), Failure> {
@@ -385,6 +375,7 @@ impl Page {
 
     async fn go(&self, address: &AgentAddress, cx: &mut AsyncApp) -> Result<(), Failure> {
         let url = address.as_str();
+        self.update(cx, |tabs, id| tabs.pages.forget_elements(id))?;
         let went = self
             .call("Page.navigate", json!({ "url": url }), cx)
             .await?;

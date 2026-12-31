@@ -195,6 +195,14 @@ impl TerminalPane {
         (view, [events, keyboard])
     }
 
+    /// Whether the person is in the middle of writing here with an input method.
+    pub(crate) fn is_composing(&self, window: &Window, cx: &App) -> bool {
+        self.view.as_ref().is_some_and(|(view, _)| {
+            let view = view.read(cx);
+            view.is_composing() && view.focus_handle(cx).is_focused(window)
+        })
+    }
+
     fn hear_view(
         &mut self,
         _: &Entity<View>,

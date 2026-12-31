@@ -3,12 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CallId, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Partition,
-    Place, ScriptId, Skipped, Tell, View,
+    Area, Ask, Buffer, CallId, CaptureId, ConsoleLine, Copied, Cursor, PageAsk, PageId, PageTell,
+    Partition, Place, ScriptId, Skipped, Tell, View,
 };
 use serde_json::Value;
 
 use crate::address::Address;
+use crate::agents::elements::{SeenElement, SeenElements};
+use crate::agents::logs::{Console, Logged};
 use crate::browser::{Browser, BrowserId, Routing};
 use crate::browsers::Browsers;
 use crate::documents::Documents;
@@ -72,6 +74,8 @@ pub enum Heard {
     Answered(CallId, Result<Value, String>),
     /// A page wanted to show this, and went on without.
     Skipped(BrowserId, Skipped),
+    /// A page wrote this to its console.
+    Logged(BrowserId, ConsoleLine),
     /// A page put this on the clipboard.
     Copied(Copied),
 }
@@ -95,6 +99,10 @@ struct Page {
     state: State,
     /// Why it did not load, and Chromium's number for that.
     failure: Option<(String, i32)>,
+    /// What an agent can name on it.
+    seen: SeenElements,
+    /// What it wrote since an agent used it first.
+    console: Option<Console>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -267,6 +275,42 @@ impl Pages {
         failure.map(|(reason, number)| (reason.as_str(), *number))
     }
 
+    /// What its page writes to its console is kept from now on, for agents.
+    pub fn hear_console(&mut self, id: &BrowserId) {
+        let page = self.pages.get_mut(id);
+        if let Some(page) = page.filter(|page| page.console.is_none()) {
+            page.console = Some(Console::default());
+            self.ask(id, PageAsk::HearConsole);
+        }
+    }
+
+    pub fn log(&mut self, id: &BrowserId, line: Logged) {
+        let page = self.pages.get_mut(id);
+        if let Some(console) = page.and_then(|page| page.console.as_mut()) {
+            console.add(line);
+        }
+    }
+
+    pub fn console(&self, id: &BrowserId) -> Option<&Console> {
+        self.pages.get(id)?.console.as_ref()
+    }
+
+    /// An agent can name these elements of its page now, and no others.
+    pub fn remember(&mut self, id: &BrowserId, seen: SeenElements) {
+        if let Some(page) = self.pages.get_mut(id) {
+            page.seen = seen;
+        }
+    }
+
+    /// Its page goes somewhere else.
+    pub fn forget_elements(&mut self, id: &BrowserId) {
+        self.remember(id, SeenElements::default());
+    }
+
+    pub fn element(&self, id: &BrowserId, name: &str) -> Option<SeenElement> {
+        self.pages.get(id)?.seen.get(name)
+    }
+
     /// Gives its page this size, and keeps the scale of the screen that it is on. Gives whether there is one.
     pub fn stretch(&mut self, id: &BrowserId, width: u32, height: u32) -> bool {
         let page = self.pages.get(id).filter(|_| self.is_there(id));
@@ -360,6 +404,8 @@ impl Pages {
                 partition,
                 state,
                 failure: None,
+                seen: SeenElements::default(),
+                console: None,
             },
         );
     }
@@ -598,6 +644,8 @@ impl Pages {
             partition: opener.partition.clone(),
             state: State::Shown,
             failure: None,
+            seen: SeenElements::default(),
+            console: None,
         };
         let id = BrowserId(format!("window-{}", page.0));
         self.windows.add(id.clone(), from.clone());
@@ -634,6 +682,7 @@ impl Pages {
             PageTell::Result { id, result } => return Heard::Ran(id, result),
             PageTell::Captured { id, png } => return Heard::Captured(id, png),
             PageTell::Answered { id, result } => return Heard::Answered(id, result),
+            PageTell::Console { line } => return Heard::Logged(id, line),
             PageTell::Skipped { skipped } => return Heard::Skipped(id, skipped),
             // Answers to what a page does not ask any more are lost on the way.
             PageTell::SaysNoMore => return Heard::Nothing,
