@@ -5,9 +5,14 @@ mod finding;
 mod finding_tests;
 mod folder;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod launched;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod links;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod local;
 #[cfg(all(test, unix))]
 mod local_tests;
+mod notices;
 mod refused;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod refused_tests;
@@ -67,8 +72,8 @@ use corso_screens::{
     History, OpenFile, Page, Prompts, Screens, Setup, Switched, Told, Tree, Waited, Web, Withdrawn,
 };
 use corso_settings_view::{
-    Host, HostChange, Known, Problem, ProjectStore, Projects, Reach, SettingsScreen, SetupAgain,
-    Speed, Updates, Way,
+    Choices, Host, HostChange, Known, Notices, Problem, ProjectStore, Projects, Reach,
+    SettingsScreen, SetupAgain, Speed, Updates, Way,
 };
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
@@ -95,6 +100,7 @@ use crate::profiles;
 use crate::project_config::{Overheard, Remote, projects};
 use crate::say;
 use crate::setup::Guide;
+use crate::windows::Windows;
 use crate::workspaces::describe;
 use crate::{Kept, background_work};
 use folder::{ShownCheckout, ShownTree};
@@ -115,6 +121,10 @@ pub(crate) fn nearest(_: &Kept) -> Option<Connection> {
 #[cfg(not(target_family = "wasm"))]
 #[cfg_attr(target_os = "ios", expect(unused_variables, reason = "it starts none"))]
 pub(crate) fn nearest(kept: &Kept) -> Option<Connection> {
+    // The one on this machine belongs to the user.
+    if cfg!(test) {
+        return None;
+    }
     #[cfg(not(target_os = "ios"))]
     if kept.local.is_some() {
         return None;
@@ -1131,6 +1141,7 @@ fn open_screens(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) -> Ent
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     screens.update(cx, |screens, cx| {
         screens.use_programs(Rc::new(crate::programs::Installed::default()), cx);
+        screens.offer_windows(true, cx);
     });
     screens
 }
@@ -1317,6 +1328,16 @@ pub(crate) struct Daemons {
     refused: Option<refused::Sheet>,
     /// The host whose settings the user asked for, in place of that of the open workspace.
     settings_of: Option<HostId>,
+    choices: Entity<Choices>,
+    notices: Option<Entity<Notices>>,
+    noticed: notices::Noticed,
+    windows: Windows,
+    /// A link that waits for the first host to show.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    link: Option<corso_content::links::Place>,
+    /// The folder of a project that waits until it is clear which hosts there are.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    launched: Option<launched::Waiting>,
     /// Whose projects and own settings the settings show, and what follows them.
     pages: Option<(LinkId, [Task<()>; 4])>,
     /// The page of this host opens in the settings as soon as it is connected.
@@ -1466,6 +1487,14 @@ impl Daemons {
             refusals: Refusals::default(),
             refused: None,
             settings_of: None,
+            choices: kept.choices.clone(),
+            notices: kept.notices.clone(),
+            noticed: notices::Noticed::default(),
+            windows: kept.windows.clone(),
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            link: None,
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            launched: None,
             pages: None,
             wanted: None,
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -1576,6 +1605,11 @@ impl Daemons {
                     News::Unreadable(what) => {
                         say("The daemon sent something that can't be read.");
                         crate::say_aside(&what);
+                    }
+                    News::Message(message) if notices::may_tell(&message) => {
+                        let _ = daemons.update_in(cx, |daemons, window, cx| {
+                            daemons.tell(id, &message, window, cx);
+                        });
                     }
                     News::Message(_) | News::Bytes(_) => {}
                 }
@@ -1704,6 +1738,7 @@ impl Daemons {
             if self.shown.take().is_some() {
                 let _ = self.shell.update(cx, |shell, cx| shell.forget(cx));
             }
+            self.follow_waiting(cx);
             self.tell_settings(cx);
             return;
         }
@@ -1742,6 +1777,12 @@ impl Daemons {
             .update(cx, |screens, cx| screens.forget_gone_hosts(cx));
         self.shown = Some(shown);
         self.describe_hosts(window, cx);
+        self.follow_waiting(cx);
+        self.open_clicked(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_link(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_folder(window, cx);
         self.tell_settings(cx);
     }
 
@@ -2459,8 +2500,8 @@ mod tests {
         let network = tokio::runtime::Runtime::new().unwrap();
         let _guard = network.enter();
         let mut app = gpui::TestAppContext::single();
-        let kept = crate::tests::start(&mut app);
-        let windows = [(); 2].map(|()| crate::tests::open(&kept, &mut app));
+        let kept = crate::windows::tests::start(&mut app);
+        let windows = [(); 2].map(|()| crate::windows::tests::open(&kept, &mut app));
         let reached = |app: &gpui::TestAppContext| {
             windows.each_ref().map(|(_, daemons)| {
                 daemons

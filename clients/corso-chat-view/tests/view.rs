@@ -1,7 +1,11 @@
 //! The chat, used without a window.
 
+#[path = "view/arriving.rs"]
+mod arriving;
 #[path = "view/commands.rs"]
 mod commands;
+#[path = "view/diagrams.rs"]
+mod diagrams;
 #[path = "view/groups.rs"]
 mod groups;
 #[path = "view/paging.rs"]
@@ -38,8 +42,8 @@ use gpui::{
     PlatformInput, Point, ScrollDelta, ScrollEvent, Size, point, px, size,
 };
 use sample::{
-    album, at, attached, call, change, feed, file, notes, own_picture, prompt, read, reply, shell,
-    thought, turns, working,
+    LARGE, album, at, attached, call, change, feed, file, notes, own_picture, prompt, read, reply,
+    shell, thought, turns, working,
 };
 use serde_json::json;
 
@@ -1174,4 +1178,27 @@ fn a_picture_in_a_reply_comes_from_the_daemon() {
     chat.driver
         .click_at(place.origin + point(px(10.), place.size.height - px(10.)));
     assert_eq!(*chat.files.borrow(), ["a picture"]);
+}
+
+/// `agent-tab-image-stability.spec.ts`.
+#[test]
+fn a_chat_goes_on_below_a_picture_of_nearly_ten_mebibytes() {
+    let text = format!("![A large photo]({LARGE})");
+    let mut rows = vec![prompt(1, 1, "Draw"), reply(2, 1, &text)];
+    let mut chat = Chat::open(DESKTOP, feed(rows.clone()));
+    chat.settle();
+    let place = chat.place(&names::reply("row-2"));
+    // It is wider than the square that waits for it.
+    let far = point(place.size.height * 1.4, place.size.height / 2.);
+    chat.driver.click_at(place.origin + far);
+    assert_eq!(*chat.files.borrow(), ["a picture"]);
+
+    rows.extend([prompt(3, 3, "Are you there?"), reply(4, 3, "I am")]);
+    chat.show(feed(rows));
+    chat.settle();
+    let photo = chat.place(&names::reply("row-2"));
+    let answer = chat.place(&names::reply("row-4"));
+    assert_eq!(photo.size, place.size);
+    assert!(answer.top() >= photo.bottom());
+    assert!(answer.bottom() <= DESKTOP.height, "{answer:?}");
 }

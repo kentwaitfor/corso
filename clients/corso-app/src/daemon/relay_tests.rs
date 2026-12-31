@@ -88,8 +88,8 @@ struct App {
 impl App {
     fn open() -> Self {
         let mut app = TestAppContext::single();
-        let kept = crate::tests::start(&mut app);
-        let (window, daemons) = crate::tests::open(&kept, &mut app);
+        let kept = crate::windows::tests::start(&mut app);
+        let (window, daemons) = crate::windows::tests::open(&kept, &mut app);
         app.update_window(window, |_, window, cx| {
             window.activate_window();
             daemons

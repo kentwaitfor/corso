@@ -38,13 +38,17 @@ async fn read_pictures(files: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<
 async fn read_files(chosen: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<File>> {
     let mut files = Vec::with_capacity(chosen.len());
     for file in chosen {
-        let own = file.mime.clone().filter(|mime| !mime.is_empty());
-        let mime = own.unwrap_or_else(|| picture_type(&file).unwrap_or(UNKNOWN_TYPE).into());
-        let name = file.name.clone();
-        let bytes = cx.update(|cx| file.read(cx)).await?.into();
-        files.push(File { name, mime, bytes });
+        files.push(read_file(file, cx).await?);
     }
     Ok(files)
+}
+
+pub(crate) async fn read_file(file: ChosenFile, cx: &AsyncApp) -> io::Result<File> {
+    let own = file.mime.clone().filter(|mime| !mime.is_empty());
+    let mime = own.unwrap_or_else(|| picture_type(&file).unwrap_or(UNKNOWN_TYPE).into());
+    let name = file.name.clone();
+    let bytes = cx.update(|cx| file.read(cx)).await?.into();
+    Ok(File { name, mime, bytes })
 }
 
 fn at(paths: Vec<PathBuf>) -> Vec<ChosenFile> {

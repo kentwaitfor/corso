@@ -540,3 +540,38 @@ fn typing_marks_the_first_row_again_and_goes_up_to_it() {
     let place = this.driver.find(&marked[0]).expect("it is in view");
     assert!(place.top() - list.top() < px(60.), "it is the first");
 }
+
+/// `command-center-search-jank.spec.ts` and `command-center-file-search.spec.ts`: what is found
+/// later comes at the end and moves nothing, also where a person scrolled meanwhile.
+#[test]
+fn what_is_found_later_moves_nothing() {
+    for down in [0., 60.] {
+        let mut this = Try::like("all");
+        let waits = |is_waiting: bool, this: &mut Try| {
+            let app = this.app.clone();
+            this.driver.update(|window, cx| {
+                app.update(cx, |app, cx| {
+                    app.change(|contents| contents.waits.archive = is_waiting, window, cx);
+                });
+            });
+        };
+        waits(true, &mut this);
+        this.driver.press("a l p h a");
+        wheel(&mut this, down);
+        assert!(this.driver.find(&names::SEARCHING).is_some());
+        assert_eq!(this.driver.find(&names::EMPTY), None);
+        let all: Vec<_> = (1..20).map(|at| row(&format!("w{at}"))).collect();
+        let places =
+            |this: &mut Try| -> Vec<_> { all.iter().map(|name| this.driver.find(name)).collect() };
+        let before = places(&mut this);
+        assert!(before.iter().flatten().count() >= 3);
+        waits(false, &mut this);
+        assert_eq!(places(&mut this), before, "scrolled by {down}");
+        assert_eq!(this.driver.find(&names::SEARCHING), None);
+        let has_come = (0..20).any(|_| {
+            wheel(&mut this, 60.);
+            this.driver.find(&row("a1")).is_some()
+        });
+        assert!(has_come, "it is further down");
+    }
+}

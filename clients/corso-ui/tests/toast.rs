@@ -363,3 +363,22 @@ fn a_bar_stays_below_the_messages_in_the_sidebar() {
     assert!(driver.find(&BAR).is_none());
     assert_eq!(room(&mut driver), px(0.));
 }
+
+#[test]
+fn only_the_window_in_front_shows_it() {
+    let mut first = open(DESKTOP, false);
+    let mut second = first.open_beside(DESKTOP, |window, cx| {
+        let mut shell = Shell::new(window, cx);
+        shell.start(cx);
+        shell
+    });
+    show(&mut second, Toast::new("Here").stays_on());
+    assert_eq!(text(&mut second).as_deref(), Some("Here"));
+    assert_eq!(text(&mut first), None);
+
+    // Otherwise nobody would see it any more.
+    second.update(|window, _| window.remove_window());
+    first.update(|window, _| window.refresh());
+    settle(&mut first);
+    assert_eq!(text(&mut first).as_deref(), Some("Here"));
+}

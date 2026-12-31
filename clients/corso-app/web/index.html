@@ -24,6 +24,20 @@
     </style>
     <script type="module">
       import start from "./corso.js";
+      // Only the first Mermaid diagram loads this.
+      let mermaid;
+      window.corsoDrawDiagram = async (...given) => {
+        mermaid ??= import("./mermaid.js").then(async (program) => (await program.default(), program));
+        let program;
+        try {
+          program = await mermaid;
+        } catch (error) {
+          // The next diagram tries again.
+          mermaid = undefined;
+          throw error;
+        }
+        return program.draw(...given);
+      };
       await start();
     </script>
   </head>

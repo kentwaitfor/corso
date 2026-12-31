@@ -446,3 +446,66 @@ fn what_the_list_hides_can_still_be_copied_and_renamed() {
     assert_eq!(app.copied().as_deref(), Some("/"));
     assert!(app.is_there(&list::rename_sheet(&key("one"))));
 }
+
+/// `workspace-switcher.spec.ts`: a quick press and release goes back and forth between the two that
+/// were open last.
+#[test]
+fn a_quick_press_goes_back_and_forth() {
+    let mut app = App::with_agents();
+    app.driver.click(&row("one"));
+    app.driver.click(&row("two"));
+    app.asked.take();
+    for agent in ["a", "c", "a"] {
+        app.hold(CONTROL);
+        app.driver.press("ctrl-tab");
+        app.hold(NONE);
+        app.settle();
+        assert_eq!(app.viewed().as_deref(), Some(agent));
+        assert!(!app.is_there(&list::recent_row(&key("one"))));
+    }
+}
+
+/// `workspace-switcher.spec.ts`: pressing a 1-5 key jumps directly to that row.
+#[test]
+fn a_number_goes_to_its_row_of_the_list() {
+    let mut app = App::with_agents();
+    app.driver.click(&row("one"));
+    app.driver.click(&row("two"));
+    app.asked.take();
+    app.hold(CONTROL);
+    app.driver.press("ctrl-tab");
+    app.driver.wait(Duration::from_millis(150));
+    app.driver.press("ctrl-tab");
+    // The one that is open is the first, and the other one is marked before the number.
+    app.driver.press("ctrl-2");
+    app.settle();
+    assert!(!app.is_there(&list::recent_row(&key("one"))));
+    app.hold(NONE);
+    app.settle();
+    assert_eq!(app.viewed().as_deref(), Some("a"));
+}
+
+/// `command-center-workspace-management.spec.ts`: keeps Rename workspace ahead of Rename agent
+/// across renam and rename.
+#[test]
+fn the_workspace_is_renamed_before_its_agent() {
+    let mut app = App::with_agents();
+    app.driver.click(&row("one"));
+    app.settle();
+    let entry = |id: &str| Name::of("command-center-entry", id);
+    let workspace = entry("workspace:workspace:rename");
+    let agent = entry("workspace:tab:rename-current");
+    app.with("k");
+    for more in ["renam", "e"] {
+        app.driver.type_text(more);
+        app.settle();
+        let (first, second) = (app.driver.find(&workspace), app.driver.find(&agent));
+        let (first, second) = (first.expect("a row"), second.expect("a row"));
+        assert!(first.bottom() <= second.top());
+        let marked = app.driver.heard(&workspace).expect("a row");
+        assert!(marked.is_selected);
+    }
+    app.driver.press("enter");
+    app.settle();
+    assert!(app.is_there(&list::rename_sheet(&key("one"))));
+}

@@ -25,6 +25,7 @@ use gpui::{
 use crate::beside::is_compact;
 use crate::boxes::SPACE;
 use crate::daemon::Answer;
+use crate::launched::Launched;
 use crate::screens::Screens;
 
 /// The agent that goes on with a session.
@@ -163,9 +164,15 @@ impl Screens {
                 let host = HostId(only.id.clone());
                 self.ask_for_session_of(host, Goal::Open, window, cx);
             }
-            _ => self.host_chooser.update(cx, |chooser, cx| {
-                chooser.open("Import from host", hosts, window, cx);
-            }),
+            _ => {
+                // The other question is over, if there was one.
+                if matches!(self.launched, Launched::Choosing(_)) {
+                    self.launched = Launched::Nothing;
+                }
+                self.host_chooser.update(cx, |chooser, cx| {
+                    chooser.open("Import from host", hosts, window, cx);
+                });
+            }
         }
     }
 
@@ -222,7 +229,9 @@ impl Screens {
             &chooser,
             window,
             |screens, _, chosen: &HostChosen, window, cx| {
-                screens.ask_for_session_of(chosen.0.clone(), Goal::Open, window, cx);
+                if !screens.launch_on(&chosen.0, window, cx) {
+                    screens.ask_for_session_of(chosen.0.clone(), Goal::Open, window, cx);
+                }
             },
         )
         .detach();

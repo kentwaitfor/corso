@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 
 use corso_archive::{Restorable, Verdict};
+use corso_client::Failure;
 use corso_command_center_contents::Can;
 use corso_screens::{Answer, KnowsArchived, Told, names as own};
 use corso_ui::names::{self as shell, Name};
-use corso_workspaces::Subject;
+use corso_workspaces::{GroupKey, ProjectKey, Subject};
 use corso_workspaces_view::names as list;
 use corso_workspaces_view::new_workspace::names as fields;
+use serde_json::json;
 
 use super::center::with;
 use crate::changing::key;
@@ -24,6 +26,10 @@ pub(crate) struct Archive {
 impl KnowsArchived for Asked {
     fn look_up_archived(&self, workspace: &str) -> Answer<Option<i64>> {
         self.note(format!("look up {workspace}"));
+        if self.failures.borrow().contains(workspace) {
+            let why = Failure::TimedOut("It took too long".into());
+            return Box::pin(std::future::ready(Err(why)));
+        }
         self.answer(self.archive.borrow().times.get(workspace).copied())
     }
 
@@ -225,4 +231,42 @@ fn the_page_stays_until_the_chat_is_there() {
     let mut app = bring_back();
     app.driver.wait(std::time::Duration::from_secs(3));
     assert!(!app.is_there(&own::AWAY));
+}
+
+/// `sidebar-archived-group.spec.ts`: a workspace without chats still opens when the host fails the
+/// archive lookup.
+#[test]
+fn one_comes_back_although_nobody_knows_when_it_was_archived() {
+    let mut app = App::with_archive();
+    app.keep("two", restorable(None));
+    app.asked.failures.borrow_mut().insert("two".into());
+    app.driver.click(&row("two"));
+    app.list_only(&["one"]);
+    app.settle();
+    assert!(app.is_there(&own::AWAY_NAME));
+    app.asked.take();
+    app.driver.click(&own::UNARCHIVE_WORKSPACE);
+    app.settle();
+    assert_eq!(app.told_of("restore"), ["restore two"]);
+}
+
+/// `empty-project-persists.spec.ts`: archiving the only workspace keeps the project row with
+/// creation still reachable.
+#[test]
+fn a_project_stays_without_its_last_workspace() {
+    let project = ProjectKey(json!(["host", "repo"]).to_string());
+    let first = list::first_workspace(&project);
+    let header = list::group_header(&GroupKey::Project(project));
+    let mut app = App::with_archive();
+    app.list_only(&["one"]);
+    app.driver.click(&row("one"));
+    app.settle();
+    assert!(app.is_there(&header) && !app.is_there(&first));
+    app.list_only(&[]);
+    app.settle();
+    assert!(!app.is_there(&row("one")));
+    assert!(app.is_there(&header) && app.is_there(&first));
+    app.driver.click(&first);
+    app.settle();
+    assert!(app.is_there(&fields::PROJECT));
 }

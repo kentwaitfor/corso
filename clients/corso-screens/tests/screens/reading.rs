@@ -190,3 +190,65 @@ fn another_height_of_the_window_does_not_end_the_following() {
         .bottom();
     assert_eq!(last, end);
 }
+
+/// The mouse is let go outside of the chat, and the window changed its height meanwhile.
+#[test]
+fn a_press_that_trembles_does_not_end_the_following() {
+    let mut app = open_long(PHONE);
+    let last = |app: &mut App, at| app.driver.find(&reply(at)).expect("the last").bottom();
+    let end = last(&mut app, 19);
+    let from = app.driver.find(&chat::CHAT).expect("the chat").center();
+    let near = from - point(px(0.), px(3.));
+    app.driver.carry(from, near);
+    app.driver.resize(size(px(390.), px(1124.)));
+    settle(&mut app);
+    app.driver.resize(PHONE);
+    settle(&mut app);
+    app.driver.let_go(point(px(410.), near.y));
+    settle(&mut app);
+    app.follow_open("a", Status::Ready, long(30));
+    settle(&mut app);
+    assert_eq!(last(&mut app, 29), end);
+}
+
+#[test]
+fn a_hidden_chat_follows_also_if_the_window_changes_meanwhile() {
+    let mut app = open_long(WIDE);
+    let end = app.driver.find(&reply(19)).expect("the last").bottom();
+    app.driver.click(&agent_tab("b"));
+    settle(&mut app);
+    app.driver.resize(size(px(1000.), px(500.)));
+    settle(&mut app);
+    app.follow_open("a", Status::Ready, long(30));
+    app.driver.resize(WIDE);
+    settle(&mut app);
+    app.driver.click(&agent_tab("a"));
+    settle(&mut app);
+    let last = app.driver.find(&reply(29)).expect("the last").bottom();
+    assert_eq!(last, end);
+}
+
+/// From `agent-timeline-resume.spec.ts`. The daemon sends only the last page.
+#[test]
+fn after_a_long_break_a_chat_goes_to_its_newest_page_at_once() {
+    let mut app = open_long(WIDE);
+    let end = app.driver.find(&reply(19)).expect("the last").bottom();
+    app.follow_open("a", Status::Pending, long(20));
+    settle(&mut app);
+    let mut page = long(80);
+    page.chat.rows.settled = page.chat.rows.settled.iter().skip(60).cloned().collect();
+    if let Some(coverage) = &mut page.chat.coverage {
+        coverage.start = 60;
+    }
+    page.has_older = true;
+    app.follow_open("a", Status::Ready, page);
+    settle(&mut app);
+    let last = app.driver.find(&reply(79)).expect("the last").bottom();
+    assert_eq!(last, end);
+    assert!((0..60).all(|at| !app.is_there(&reply(at))));
+    app.asked.take();
+    for _ in 0..20 {
+        scroll(&mut app, 2000.);
+    }
+    assert_eq!(app.asked.take(), ["older a"]);
+}

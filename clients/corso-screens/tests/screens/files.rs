@@ -443,3 +443,136 @@ fn an_open_file_follows_the_choice_of_vims_keys() {
     app.driver.wait(Duration::from_millis(200));
     assert!(app.is_there(&file::FILE_VIM_MODE));
 }
+
+/// `file-change-conflicts.spec.ts`: a temporary write gap and an identical rewrite never render a
+/// disk-change callout.
+#[test]
+fn a_file_that_is_as_it_was_leaves_what_is_typed() {
+    let mut app = with_editor("one");
+    // It was away for a moment, and is written again with the same in it.
+    app.driver.type_text(" two");
+    app.find_file("a.txt", "one");
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+    app.driver.wait(Duration::from_secs(2));
+    let told = of_files(&app);
+    assert!(
+        told.contains(&"write \"one two\" to a.txt".into()),
+        "{told:?}"
+    );
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+}
+
+/// `file-change-conflicts.spec.ts`: a save watcher refresh never replays the pre-save buffer.
+#[test]
+fn what_was_saved_stays_when_the_daemon_tells_of_it() {
+    let mut app = with_editor("one");
+    app.driver.type_text(" two");
+    app.driver.wait(Duration::from_secs(2));
+    app.driver.type_text("!");
+    app.find_file("a.txt", "one two");
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+    app.driver.wait(Duration::from_secs(2));
+    app.find_file("a.txt", "one two!");
+    app.driver.wait(Duration::from_secs(2));
+    let mut told = of_files(&app);
+    told.retain(|told| told.starts_with("write"));
+    let wanted = ["write \"one two\" to a.txt", "write \"one two!\" to a.txt"];
+    assert_eq!(told, wanted, "once each");
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+}
+
+/// `file-change-conflicts.spec.ts`: a deleted file keeps the open copy with one notice, and one
+/// that is written back shows the new file.
+#[test]
+fn a_deleted_file_stays_open_until_there_is_a_new_one() {
+    let mut app = with_editor("one");
+    let texts = app.asked.files.texts.clone();
+    texts.borrow_mut().remove("a.txt");
+    app.tell_file("a.txt", News::Deleted);
+    app.driver.wait(Duration::from_millis(200));
+    let notice = app.label(&file::FILE_CONFLICT);
+    assert_eq!(notice.as_deref(), Some("File deleted on disk"));
+    assert!(app.is_there(&file::EDITOR));
+    assert_eq!(app.label(&file::FILE_LINES).as_deref(), Some("1 lines"));
+    assert!(!app.is_there(&file::FILE_RELOAD) && !app.is_there(&file::FILE_OVERWRITE));
+
+    texts
+        .borrow_mut()
+        .insert("a.txt".into(), "two\nlines".into());
+    app.tell_file("a.txt", News::Changed);
+    app.driver.wait(Duration::from_millis(200));
+    assert_eq!(app.label(&file::FILE_LINES).as_deref(), Some("2 lines"));
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+}
+
+/// `file-change-conflicts.spec.ts`: a changed file with local edits offers overwrite and a working
+/// reload.
+#[test]
+fn a_text_of_somebody_else_can_take_the_place_of_the_own_one() {
+    let mut app = with_editor("one");
+    app.driver.type_text(" two");
+    let texts = app.asked.files.texts.clone();
+    texts
+        .borrow_mut()
+        .insert("a.txt".into(), "their\nlines".into());
+    app.tell_file("a.txt", News::Changed);
+    app.driver.wait(Duration::from_secs(2));
+    assert!(app.is_there(&file::FILE_CONFLICT));
+    assert!(app.is_there(&file::FILE_OVERWRITE));
+    let told = of_files(&app);
+    assert!(
+        !told.iter().any(|told| told.starts_with("write")),
+        "{told:?}"
+    );
+    app.driver.click(&file::FILE_RELOAD);
+    app.driver.click(&YES);
+    app.driver.wait(Duration::from_secs(2));
+    assert!(!app.is_there(&file::FILE_CONFLICT));
+    assert_eq!(app.label(&file::FILE_LINES).as_deref(), Some("2 lines"));
+    let dot = list::tab_unsaved(&Subject::File("a.txt".into()));
+    assert!(!app.is_there(&dot));
+}
+
+/// `pane-find.spec.ts`: targets the focused source in split panes and refocuses an open query.
+#[test]
+fn a_text_is_looked_for_in_the_pane_with_the_keyboard() {
+    let of = |path: &str| json!({ "tabId": path, "target": { "kind": "file", "path": path }, "createdAt": 0 });
+    let kept = super::panes::kept(&[of("left.txt")], &[of("right.txt")]);
+    let mut app = App::open_again(WIDE, &kept);
+    app.tell_files(vec![], true);
+    app.driver.click(&row("one"));
+    app.look_away();
+    app.find_file("left.txt", "left needle");
+    app.find_file("right.txt", "right needle\nright needle");
+    let found = |app: &mut App| {
+        app.driver.wait(Duration::from_millis(200));
+        let found = app.driver.heard(&Names::found(&file::FILE_FIND));
+        found.and_then(|found| found.value)
+    };
+    let looks_in = |app: &mut App, pane: &Name| {
+        let place = app.within(pane);
+        app.driver.click_at(place);
+        super::find::find(app);
+        app.driver.type_text("needle");
+        let found = found(app);
+        let bar = app.place(&file::FILE_FIND);
+        assert!(app.place(pane).contains(&bar.center()));
+        found
+    };
+    let (left, right) = (super::panes::left(), super::panes::right());
+    assert_eq!(looks_in(&mut app, &left).as_deref(), Some("1 of 1"));
+    app.driver.press("escape");
+    assert_eq!(looks_in(&mut app, &right).as_deref(), Some("1 of 2"));
+
+    // The key goes back to the text in the bar, and the next letter takes its place.
+    let place = app.within(&right);
+    app.driver.click_at(place);
+    super::find::find(&mut app);
+    let field = Names::field(&file::FILE_FIND);
+    assert!(app.driver.has_focus(&field));
+    let text = app.driver.heard(&field).and_then(|field| field.value);
+    assert_eq!(text.as_deref(), Some("needle"));
+    app.driver.type_text("r");
+    let text = app.driver.heard(&field).and_then(|field| field.value);
+    assert_eq!(text.as_deref(), Some("r"));
+}

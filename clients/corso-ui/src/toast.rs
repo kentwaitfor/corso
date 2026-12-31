@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AnyView, App, Context, Div, Entity, Global, Pixels, Role, SharedString, Stateful,
-    Subscription, Task, Window, canvas, div, point, px, relative,
+    AnyElement, AnyView, AnyWindowHandle, App, Context, Div, Entity, Global, Pixels, Role,
+    SharedString, Stateful, Subscription, Task, Window, canvas, div, point, px, relative,
 };
 
 use self::bar::Kept;
@@ -401,6 +401,8 @@ type Later = Box<dyn FnOnce(&mut App)>;
 /// The place of the messages, which the shell draws.
 pub(crate) struct Toasts {
     place: Place,
+    /// The window that shows them. As long as it is open, the others leave it to that one.
+    window: Option<AnyWindowHandle>,
     current: Option<Shown>,
     fade: Fade,
     kept: Kept,
@@ -484,6 +486,7 @@ impl Toasts {
         let opened = cx.background_executor().now();
         Self {
             place,
+            window: None,
             current: None,
             fade: Fade::HIDDEN,
             kept: Kept::NONE,
@@ -570,6 +573,7 @@ impl Toasts {
             Some(time) => self.until(id, time, cx),
             None => Stay::On,
         };
+        self.window = cx.active_window();
         let before = self.current.replace(Shown { id, toast, stay });
         self.cover((self.clock)(cx));
         cx.notify();
@@ -806,6 +810,7 @@ impl Render for Toasts {
                 .child(boundary.flex().justify_center().child(card))
         };
         let shown = self.current.as_ref();
+        let shown = shown.filter(|_| !is_of_another(self.window, window, cx));
         let shown = shown.map(|shown| slot(self.card(shown, window, cx), self.fade));
         let bar = self.kept.bar.as_ref();
         let bar = bar.map(|bar| {
@@ -849,6 +854,11 @@ pub(crate) fn over_list(end: f32, cx: &App) -> Div {
 
 /// Where messages are: below the header, and below the tabs if there are any, in the middle of what
 /// is beside the sidebars then.
+/// Whether another window that is still open has it.
+pub(crate) fn is_of_another(own: Option<AnyWindowHandle>, here: &Window, cx: &App) -> bool {
+    own.is_some_and(|own| own != here.window_handle() && cx.windows().contains(&own))
+}
+
 pub(crate) fn place(viewport: &Viewport, layout: &Layout, has_tabs: bool) -> Div {
     let has_tabs = has_tabs && layout.center.header == Header::Full;
     let below = viewport.below_header();
