@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-pub use partition::Partition;
+pub use partition::{Partition, PartitionName};
 pub use shapes::{Area, PixelArea, Point, View};
 
 /// The app gives each page a number, and never the same one twice.

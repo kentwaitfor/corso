@@ -14,5 +14,6 @@ mod partitions;
 mod permissions;
 mod picking;
 mod program;
+mod proxies;
 mod safety;
 mod window;

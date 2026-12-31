@@ -494,7 +494,11 @@ mod tests {
     #[test]
     fn a_name_that_fits_in_no_frame_is_not_written() {
         let (stream, port) = (id(1), NonZeroU16::new(80).unwrap());
-        for (host, fits) in [("", false), (&*"a".repeat(1024), true), (&*"a".repeat(1025), false)] {
+        for (host, fits) in [
+            ("", false),
+            (&*"a".repeat(1024), true),
+            (&*"a".repeat(1025), false),
+        ] {
             let written = Frame::Open { stream, host, port }.write();
             assert_eq!(written.is_some(), fits, "{}", host.len());
         }

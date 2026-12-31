@@ -391,6 +391,6 @@ mod tests {
     fn each_has_a_place_of_its_own() {
         assert_eq!(ProfileSlug::default().partition(), None);
         let slug = ProfileSlug::read("work-2").unwrap();
-        assert_eq!(slug.partition().unwrap().as_str(), "profile-work-2");
+        assert_eq!(slug.partition().unwrap().name().as_str(), "profile-work-2");
     }
 }

@@ -4,6 +4,8 @@
 //! nobody sees, the keeper, is open in each place as long as the program runs, because what pages may not do is refused
 //! only that long: see [`refused::refuse_rest`].
 //!
+//! The places of other hosts reach the network only through a [`proxy`].
+//!
 //! No other page opens in a place before its keeper has seen that all of it is refused. Chromium may open a profile that
 //! only is in memory where it cannot open the right one, and allows more there.
 
@@ -11,20 +13,21 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
+use std::num::NonZeroU16;
 use std::os::raw::c_int;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use cef::*;
-use corso_browser_link::Partition;
+use corso_browser_link::{Partition, PartitionName};
 use serde_json::{Value, json};
 
 use crate::page::Page;
 use crate::unseen::{self, FromHere, Unseen};
-use crate::{pages, quiet, refused};
+use crate::{pages, proxy, quiet, refused};
 
 /// `None` is the usual place.
-type Place = Option<Partition>;
+type Place = Option<PartitionName>;
 
 /// Only a page with an address that counts as safe is told what it may do. No request for it leaves this program.
 const ADDRESS: &str = "https://keeper.invalid/";
@@ -42,6 +45,8 @@ enum State {
     /// Chromium still reads what is in the folder, or the keeper looks around.
     Opening {
         waiting: Vec<(Rc<Page>, String)>,
+        /// What the last page asked for.
+        proxy: Option<NonZeroU16>,
         /// So that it stays.
         kept: Option<RequestContext>,
         keeper: Option<(Browser, Option<Registration>)>,
@@ -49,6 +54,7 @@ enum State {
     Ready {
         context: RequestContext,
         keeper: Browser,
+        proxy: Option<NonZeroU16>,
     },
     /// Its keeper closes. After that, it can be tried again.
     Unusable,
@@ -60,7 +66,7 @@ pub fn are_in(folder: PathBuf) {
 }
 
 fn name(place: &Place) -> &str {
-    place.as_ref().map_or(refused::USUAL, Partition::as_str)
+    place.as_ref().map_or(refused::USUAL, PartitionName::as_str)
 }
 
 wrap_request_context_handler! {
@@ -74,7 +80,12 @@ wrap_request_context_handler! {
                 Some(profile) => {
                     quiet::set_profile(profile);
                     refused::refuse(profile);
-                    open_keeper(&self.place, Some(profile));
+                    match opening_proxy(&self.place) {
+                        Some(port) if !proxy::set(profile, port) => {
+                            fails(&self.place, "it takes no proxy");
+                        }
+                        _ => open_keeper(&self.place, Some(profile)),
+                    }
                 }
                 None => fails(&self.place, "it has no profile"),
             }
@@ -203,27 +214,45 @@ pub fn prepare_usual() {
     if KNOWN.with_borrow(|known| known.contains_key(&None)) {
         return;
     }
-    KNOWN.with_borrow_mut(|known| known.insert(None, opening()));
+    KNOWN.with_borrow_mut(|known| known.insert(None, opening(None)));
     open_keeper(&None, None);
 }
 
-const fn opening() -> State {
+const fn opening(proxy: Option<NonZeroU16>) -> State {
     State::Opening {
         waiting: Vec::new(),
+        proxy,
         kept: None,
         keeper: None,
     }
 }
 
+fn opening_proxy(place: &Place) -> Option<NonZeroU16> {
+    KNOWN.with_borrow(|known| match known.get(place) {
+        Some(State::Opening { proxy, .. }) => *proxy,
+        _ => None,
+    })
+}
+
 /// Opens the page there, now or once the place is ready. Gives whether it may work.
-pub fn open(place: Place, page: &Rc<Page>, address: &str) -> bool {
+pub fn open(partition: Option<Partition>, page: &Rc<Page>, address: &str) -> bool {
+    let wanted = partition.as_ref().and_then(Partition::proxy);
+    let place = partition.map(|partition| partition.name().clone());
     let is_new = KNOWN.with_borrow(|known| !known.contains_key(&place));
     if is_new {
-        KNOWN.with_borrow_mut(|known| known.insert(place.clone(), opening()));
+        KNOWN.with_borrow_mut(|known| known.insert(place.clone(), opening(wanted)));
     }
     let ready = KNOWN.with_borrow_mut(|known| match known.get_mut(&place) {
-        Some(State::Ready { context, .. }) => Some(Some(context.clone())),
-        Some(State::Opening { waiting, .. }) => {
+        Some(State::Ready { context, proxy, .. }) => {
+            // The proxy listens somewhere else now, and nothing may go to the old port.
+            let is_right = *proxy == wanted || wanted.is_some_and(|port| proxy::set(context, port));
+            if is_right {
+                *proxy = wanted;
+            }
+            Some(is_right.then(|| context.clone()))
+        }
+        Some(State::Opening { waiting, proxy, .. }) => {
+            *proxy = wanted;
             waiting.push((page.clone(), address.into()));
             None
         }
@@ -236,16 +265,16 @@ pub fn open(place: Place, page: &Rc<Page>, address: &str) -> bool {
     }
     if is_new {
         match &place {
-            Some(partition) => prepare(partition),
+            Some(name) => prepare(name),
             None => open_keeper(&None, None),
         }
     }
     true
 }
 
-fn prepare(partition: &Partition) {
-    let place = Some(partition.clone());
-    let folder = FOLDER.with_borrow(|folder| folder.join(partition.as_str()));
+fn prepare(name: &PartitionName) {
+    let place = Some(name.clone());
+    let folder = FOLDER.with_borrow(|folder| folder.join(name.as_str()));
     if let Err(error) = can_keep(&folder) {
         return fails(&place, &format!("its folder cannot be used: {error}"));
     }
@@ -283,9 +312,15 @@ fn is_ready(place: &Place) {
     let Some(context) = keeper.host().and_then(|host| host.request_context()) else {
         return fails(place, "its page has no profile");
     };
+    let proxy = opening_proxy(place);
+    // It may have moved meanwhile.
+    if proxy.is_some_and(|port| !proxy::set(&context, port)) {
+        return fails(place, "it takes no proxy");
+    }
     let ready = State::Ready {
         context: context.clone(),
         keeper,
+        proxy,
     };
     let before = KNOWN.with_borrow_mut(|known| known.insert(place.clone(), ready));
     if let Some(State::Opening { waiting, .. }) = before {
