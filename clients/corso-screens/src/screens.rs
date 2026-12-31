@@ -58,6 +58,7 @@ use crate::icons::Icons;
 use crate::importing::Sessions;
 use crate::kept_tabs::KeptTabs;
 use crate::keys::Switching;
+use crate::link_menu::LinkMenu;
 use crate::links::Links;
 use crate::looking::Looking;
 use crate::managing;
@@ -163,6 +164,8 @@ pub struct Screens {
     /// The scripts that the user starts and stops.
     pub(crate) runs: Runs,
     pub(crate) links: Links,
+    /// The menu of the one that was pressed last.
+    pub(crate) link_menu: Option<LinkMenu>,
     pub(crate) elsewhere: Elsewhere,
     pub(crate) boxes: Boxes,
     pub(crate) attached: Attached,
@@ -331,6 +334,7 @@ impl Screens {
                 rewinding: BTreeSet::new(),
                 runs: Runs::default(),
                 links: Links::default(),
+                link_menu: None,
                 elsewhere: Elsewhere::new(cx),
                 window: window.window_handle(),
                 web_album,
@@ -1220,8 +1224,11 @@ impl Screens {
         };
         match event {
             ChatEvent::LoadOlder => daemon.load_older(id),
-            ChatEvent::OpenFile(_) | ChatEvent::OpenFound(_) | ChatEvent::LookUp(_) => {
-                self.hear_links(view, event, cx);
+            ChatEvent::OpenFile(_)
+            | ChatEvent::OpenFound(_)
+            | ChatEvent::LookUp(_)
+            | ChatEvent::LinkMenu { .. } => {
+                self.hear_links(view, event, window, cx);
             }
             ChatEvent::Enlarge(picture) => {
                 let picture = picture.clone();
@@ -1743,6 +1750,7 @@ impl Render for Screens {
             .flex_col()
             .bg(cx.theme().colors.surface0)
             .child(div().flex_1().min_h_0().child(self.body(window, cx)))
+            .children(self.link_menu.as_ref().map(LinkMenu::view))
             .child(self.lightbox.clone())
     }
 }

@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::PathBuf;
 
-use corso_browser::Pictures;
+use corso_browser::{Picture, Pictures};
 use corso_browser_link::Buffer;
 use memmap2::Mmap;
 
@@ -32,11 +32,11 @@ impl Pictures for Memory {
         self.pixels
     }
 
-    fn read(&self, buffer: Buffer) -> Option<Vec<u8>> {
+    fn read(&self, buffer: Buffer) -> Option<Picture> {
         let memory = self.buffers.get(usize::from(buffer.index))?;
         let (width, height) = self.pixels;
         memory
             .get(..width as usize * height as usize * 4)
-            .map(<[u8]>::to_vec)
+            .map(|picture| Picture::Pixels(picture.to_vec()))
     }
 }

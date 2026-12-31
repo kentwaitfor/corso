@@ -1208,6 +1208,7 @@ dependencies = [
  "async-channel",
  "corso-browser",
  "corso-browser-link",
+ "corso-browser-surfaces",
  "memmap2",
 ]
 
@@ -1226,13 +1227,19 @@ name = "corso-browser-view"
 version = "0.22.4-alpha.1"
 dependencies = [
  "async-channel",
+ "base64",
  "corso-browser",
  "corso-browser-link",
+ "corso-browser-surfaces",
  "corso-shortcuts",
  "corso-ui",
  "gpui",
  "gpui_platform",
  "image",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-quartz-core 0.3.2",
 ]
 
 [[package]]
