@@ -27,12 +27,16 @@ const LINES: Kind = Kind::Lines {
 struct Form {
     field: Entity<TextField>,
     width: Pixels,
+    row: f32,
 }
 
 impl Render for Form {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let field = div().w(self.width).child(self.field.clone());
-        div().text_size(px(15.)).line_height(px(ROW)).child(field)
+        div()
+            .text_size(px(15.))
+            .line_height(px(self.row))
+            .child(field)
     }
 }
 
@@ -69,6 +73,7 @@ impl Writer {
             Form {
                 field,
                 width: px(200.),
+                row: ROW,
             }
         });
         let field = made.take().expect("it was made");
@@ -400,4 +405,17 @@ fn a_field_with_a_limit_takes_no_more_than_fits() {
     writer.driver.type_text("e");
     writer.driver.type_text("f");
     assert_eq!(writer.field(|field, _, _| field.text().to_owned()), "abcde");
+}
+
+/// GPUI would round it to whole points. A sharp screen shows half of one, as a browser does.
+#[test]
+fn a_row_can_end_at_half_a_point() {
+    let area = size(px(400.), px(300.));
+    let mut driver = Driver::open(area, Preference::Auto, |window, cx| Form {
+        field: cx.new(|cx| TextField::new(FIELD, "A field", Kind::Line, window, cx)),
+        width: px(200.),
+        row: 16.5,
+    });
+    let field = driver.find(&FIELD).expect("it is there");
+    assert_eq!(field.size.height, px(16.5));
 }

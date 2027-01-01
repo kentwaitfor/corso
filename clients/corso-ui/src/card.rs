@@ -24,9 +24,14 @@ pub fn text_name(what: &str) -> Name {
     Name::of("settings-text", what)
 }
 
-/// The height of a line that asks for none.
+/// The height of a line that asks for none, measured in a browser on a Mac. It ends at a whole pixel
+/// of the screen, so it is finer on a sharp one.
 pub fn line(size: Pixels, window: &Window) -> Pixels {
-    let measured = [(12., 15.), (14., 17.), (16., 18.), (26., 30.)];
+    let measured = if window.scale_factor() < 2. {
+        [(12., 15.), (14., 17.), (16., 18.), (26., 30.)]
+    } else {
+        [(12., 14.), (14., 16.5), (16., 19.), (26., 30.5)]
+    };
     let known = measured.iter().find(|(known, _)| px(*known) == size);
     let known = known.filter(|_| is_as_measured(window));
     known.map_or_else(|| line_height(size, window), |(_, line)| px(*line))

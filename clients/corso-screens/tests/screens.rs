@@ -1437,6 +1437,14 @@ fn a_narrow_place_beside_the_sidebar_has_the_header_of_a_phone() {
     assert!(app.is_there(&shell::SIDEBAR));
     assert!(app.is_there(&list::SWITCHER_BUTTON));
     assert!(!app.is_there(&list::TABS));
+    // Its buttons are still those for a mouse, as is the text below the title.
+    for button in [&list::SWITCHER_BUTTON, &list::HEADER_MENU_BUTTON] {
+        let place = app.driver.find(button).unwrap();
+        assert_eq!(place.size, size(px(26.), px(26.)), "{}", button.as_str());
+    }
+    let [title, project] = [&list::HEADER_TITLE, &list::HEADER_PROJECT]
+        .map(|line| app.driver.find(line).unwrap().size.height);
+    assert_eq!(title, project);
 
     app.driver.resize(size(px(820.), px(800.)));
     assert!(!app.is_there(&list::SWITCHER_BUTTON));

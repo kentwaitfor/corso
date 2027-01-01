@@ -1,6 +1,7 @@
 //! What a person can do with the repository: the likely next step, and a menu with the rest.
 
 use corso_git_actions::{Action, Actions, Forge, Offer, Progress};
+use corso_shortcuts::Action as Keys;
 use corso_ui::button::Place;
 use corso_ui::color::Color;
 use corso_ui::control::{Control, Ring};
@@ -40,7 +41,7 @@ pub struct GitButton {
     style: GitButtonStyle,
     actions: Actions,
     /// The keys that archive a workspace.
-    archives: Option<KeyHint>,
+    archives: KeyHint,
     menu: Entity<Menu<Action>>,
     _menu: Subscription,
 }
@@ -53,7 +54,7 @@ impl GitButton {
         Self {
             style,
             actions: Actions::default(),
-            archives: None,
+            archives: Keys::ArchiveWorkspace.into(),
             _menu: cx.subscribe(&menu, |button, _, event, cx| match event {
                 MenuEvent::Chosen(action) => button.press(*action, cx),
                 MenuEvent::Opened | MenuEvent::Closed => cx.notify(),
@@ -70,8 +71,8 @@ impl GitButton {
         }
     }
 
-    /// The keys that archive a workspace, to show them in the menu.
-    pub fn set_archives(&mut self, keys: Option<KeyHint>, cx: &mut Context<Self>) {
+    /// Shows these keys in the menu, and not those that archive a workspace now. For pictures.
+    pub fn set_archives(&mut self, keys: KeyHint, cx: &mut Context<Self>) {
         if self.archives != keys {
             self.archives = keys;
             self.fill(cx);
@@ -118,8 +119,8 @@ impl GitButton {
         } else {
             item.stays_open()
         };
-        match (action, &self.archives) {
-            (Action::Archive, Some(keys)) => item.shortcut(*keys),
+        match action {
+            Action::Archive => item.shortcut(self.archives),
             _ => item,
         }
     }
