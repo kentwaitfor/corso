@@ -99,7 +99,7 @@ pub use adding::{Added, AddsProjects, Matches};
 pub use away::KnowsArchived;
 pub use background_work::BackgroundWork;
 pub use boxes::AccountUsage;
-pub use browsing::{browse_with, browser_settings};
+pub use browsing::{browse_with, browser_settings, supply_browser};
 pub use browsing_agents::{LetsAgentsBrowse, call_computer};
 pub use center::{LatestAgents, LatestWorkspaces, SearchesArchive};
 pub use changing::ChangesWorkspaces;

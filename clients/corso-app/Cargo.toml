@@ -85,7 +85,10 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+async-channel = "2"
 corso-browser = { path = "../corso-browser" }
+corso-browser-download = { path = "../corso-browser-download" }
+corso-browser-link = { path = "../corso-browser-link" }
 corso-browser-program = { path = "../corso-browser-program" }
 corso-browser-proxy = { path = "../corso-browser-proxy" }
 corso-browser-view = { path = "../corso-browser-view" }
@@ -103,6 +106,8 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "s
 
 [dev-dependencies]
 gpui = { version = "=0.3.0", default-features = false, features = ["test-support"] }
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
 corso-changes-view = { path = "../corso-changes-view" }
 corso-chat-view = { path = "../corso-chat-view" }
 corso-composer-view = { path = "../corso-composer-view" }

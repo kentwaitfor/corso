@@ -52,8 +52,16 @@ PASEO_BROWSER_HOST="$PWD/browser/target/corso-browser-host/corso-browser-host" c
 
 On a Mac, the end of the path is `corso-browser-host.app/Contents/MacOS/corso-browser-host`.
 
-Without it, the app works as usual, and a web page says that the browser is missing. Cookies and other data of the pages are in the
-folder `browser` of the app's own data.
+Without its own copy, the app offers a download as soon as somebody opens a web page or a preview of an HTML file. It takes only what
+the signed list in our releases names, and puts it into the folder `browser-program` of its own data. While that list
+does not exist, a web page says that the browser is missing. Newer ones come by themselves at each start of the browser
+and once a day, and start when somebody presses "Restart browser" or with the next start of the app. An app with its own
+copy, or with `PASEO_BROWSER_HOST`, downloads nothing.
+
+Cookies and other data of the pages are in the folder `browser` of the app's own data.
+
+When the messages between the app and this program change, raise `SPEAKS` in `clients/corso-browser-link`. A test there
+notices a change. The app takes only a browser with its own number.
 
 ## What it holds to
 

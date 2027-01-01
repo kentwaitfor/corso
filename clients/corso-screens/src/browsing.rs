@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use corso_attachments::{Area, Element, MadeBy, cut, written_out};
 use corso_browser::{Address, BrowserId, HostName, Mark, Marks, Selection};
 use corso_browser_view::{
-    BrowserEvent, BrowserPane, BrowserTabs, Gates, Picked, ProfileSettings, Start, draw_documents,
+    BrowserEvent, BrowserPane, BrowserTabs, Gates, Picked, ProfileSettings, Start, Supply,
+    draw_documents,
 };
 use corso_ui::content::Picture;
 use corso_ui::shell::Shell;
@@ -40,6 +41,11 @@ pub fn browse_with(start: Start, gates: Option<Box<dyn Gates>>, cx: &mut App) {
     });
     draw_documents(&tabs, cx);
     cx.set_global(Shared(tabs));
+}
+
+/// Lets people download the program that [`browse_with`] starts, if it is missing.
+pub fn supply_browser(supply: Box<dyn Supply>, cx: &mut App) {
+    shared(cx).update(cx, |tabs, cx| tabs.set_supply(supply, cx));
 }
 
 pub(crate) fn shared(cx: &mut App) -> Entity<BrowserTabs> {
@@ -377,6 +383,7 @@ impl Screens {
             | BrowserEvent::Window { .. }
             | BrowserEvent::ToFront(_)
             | BrowserEvent::Hosts
+            | BrowserEvent::Supply
             | BrowserEvent::Profiles => {}
             BrowserEvent::Gone(gone) => self.close_browsers(gone, window, cx),
             // As in Paseo, it opens where the user is.
