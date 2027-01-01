@@ -146,7 +146,7 @@ const ASKED: &[&str] = &[
 
 /// Gives in a page with a safe address what it may do that it should not, and `null` if there is nothing.
 ///
-/// Chromium can take all of the above and still allow it, such as when it opened another profile than it should.
+/// That Chromium took all of the above does not yet show that it refuses it.
 pub fn question() -> String {
     let (asked, told) = (
         json!(ASKED),

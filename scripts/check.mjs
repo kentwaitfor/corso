@@ -227,6 +227,21 @@ export const CHECKS_IN_ORDER = [
     ],
   },
   {
+    // The app with the port's own daemon through whole sessions, from the first project to a push.
+    name: "client-daemon",
+    // The tests of the units build the same program there.
+    job: "client-original",
+    caches: ["clients", "daemon"],
+    needs: "clients/corso-app/src/full_session.rs",
+    when: (file) => CLIENTS.test(file) || RUST.test(file),
+    folder: "clients",
+    commands: () => [
+      ...librariesOfGpui(),
+      ["cargo", "build", "--locked", "--manifest-path", "../Cargo.toml", "-p", "corso-daemon"],
+      ["cargo", "test", "--locked", "--workspace", "--bin", "corso-app", "full_session", "--", "--ignored"],
+    ],
+  },
+  {
     name: "browser-format",
     needs: "browser/Cargo.toml",
     when: BROWSER,

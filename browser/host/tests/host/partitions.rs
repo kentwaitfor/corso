@@ -133,7 +133,6 @@ fn is_refused(program: &mut Program, page: PageId) {
     assert_eq!(next(), PageTell::Closed);
 }
 
-/// What pages there may do would not be refused, and nothing would be kept.
 #[test]
 fn no_page_opens_where_there_can_be_no_profile() {
     let at = format!(
