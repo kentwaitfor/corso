@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Makes the packages of the desktop app, for the machine that it runs on: a disk image on a Mac with one of Apple's
-// chips, and a .deb and a .tar.gz on Linux. Nothing is signed, so they are only for trying it out.
+// chips, and a .deb and a .tar.gz on Linux. The app for Macs is signed if sign-mac.mjs hears who signs. Without that,
+// it is only for trying it out.
 //
 //   node scripts/package.mjs
 //   --into <folder>    put them there and not in target/package
@@ -21,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { bundle as bundleCommand } from "../tools/corso-command/bundle.mjs";
+import { notarize, sign, signer } from "./sign-mac.mjs";
 
 const ROOT = path.dirname(import.meta.dirname);
 /** What the app calls itself. */
@@ -298,12 +300,16 @@ async function daemonOnly({ options, into, work }) {
 }
 
 async function forMac({ version, options, into, work }) {
+  const who = signer(process.env);
   const image = path.join(work, "image");
-  const contents = path.join(image, `${NAME}.app/Contents`);
+  const app = path.join(image, `${NAME}.app`);
+  const contents = path.join(app, "Contents");
   await rm(image, { recursive: true, force: true });
   await fill({ programs: path.join(contents, "MacOS"), resources: path.join(contents, "Resources"), options, work });
   await writeFile(path.join(contents, "Info.plist"), infoPlist(version));
   await copyFile(path.join(ICONS, "icon.icns"), path.join(contents, "Resources/icon.icns"));
+  if (who) await sign(app, who, work);
+  if (who?.profile) await notarize(app, who, work);
   if (options.folder) return [image];
   await symlink("/Applications", path.join(image, "Applications"));
   const file = path.join(into, fileNames(version, process.arch).dmg);
