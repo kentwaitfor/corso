@@ -11,8 +11,8 @@ const PAGE: &str = "<!doctype html><title>Agents</title>
 <style>
     body { margin: 0; height: 3000px; }
     #far { position: absolute; top: 2000px; }
-    #below { position: absolute; top: 40px; left: 0; width: 80px; height: 20px; }
-    #over { position: absolute; top: 40px; left: 0; width: 80px; height: 20px; background: #fff; }
+    #below { position: absolute; top: 1000px; left: 0; width: 80px; height: 20px; }
+    #over { position: absolute; top: 1000px; left: 0; width: 80px; height: 20px; background: #fff; }
 </style>
 <h1 style='font-size:10px;margin:0'>Shop</h1>
 <label>Name <input id='name' value='A'></label>
@@ -29,6 +29,10 @@ const PAGE: &str = "<!doctype html><title>Agents</title>
     }
 </script>";
 
+/// Ends once the page has painted something.
+const PAINTED: &str = "new Promise((done) => new PerformanceObserver(() => done(true))
+    .observe({ type: 'paint', buffered: true }))";
+
 struct Read {
     tab: Tab,
     text: String,
@@ -38,6 +42,8 @@ struct Read {
 impl Read {
     fn new(name: &str) -> Self {
         let mut tab = Tab::with(name, PAGE);
+        // Until a page has painted, Chromium drops each key and click for it, but not text. So does the one in Paseo.
+        tab.script(PAINTED);
         let (snapshot, seen) = Snapshot::read(&tab.script(&snapshot(AgentWindow(1))));
         let text = snapshot.text;
         Self { tab, text, seen }
