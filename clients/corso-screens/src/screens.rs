@@ -57,6 +57,7 @@ use crate::icons::Icons;
 use crate::importing::Sessions;
 use crate::kept_tabs::KeptTabs;
 use crate::keys::Switching;
+use crate::launched::Launched;
 use crate::link_menu::LinkMenu;
 use crate::links::Links;
 use crate::looking::Looking;
@@ -215,6 +216,7 @@ pub struct Screens {
     pub(crate) switcher: Entity<SwitcherView>,
     pub(crate) switching: Switching,
     pub(crate) host_chooser: Entity<HostChooser>,
+    pub(crate) launched: Launched,
     pub(crate) finding: Finding,
     /// What the daemons know of this.
     viewed: BTreeSet<AgentKey>,
@@ -301,6 +303,7 @@ impl Screens {
                 finding: Finding::new(clock.clone(), window, cx),
                 switching: Switching::new(clock.clone(), window, cx),
                 host_chooser: Self::new_host_chooser(window, cx),
+                launched: Launched::default(),
                 web,
                 clock,
                 shell: weak,
@@ -433,6 +436,7 @@ impl Screens {
         let awaited = self.awaited.take();
         self.awaited = awaited.filter(|key| self.hosts.workspace(key).is_none());
         self.follow_import(window, cx);
+        self.follow_launched(window, cx);
         let is_gone = self.is_gone();
         if let Some(key) = self
             .selected
@@ -954,6 +958,7 @@ impl Screens {
                 if is_open && folder.is_some() {
                     pane.folder.clone_from(&folder);
                 }
+                pane.is_near = told.workspaces.opens_folders;
                 pane.follow(abilities, place, takes_focus, window, cx);
             });
         }
@@ -1115,12 +1120,12 @@ impl Screens {
         });
         self._enlarging = large.album().cloned().map(|album| {
             let mut large = large;
-            cx.observe(&album, move |screens, _, cx| {
+            cx.observe_in(&album, window, move |screens, _, window, cx| {
                 if large.look(cx) {
                     let picture = large.picture.clone();
                     screens
                         .lightbox
-                        .update(cx, |lightbox, cx| lightbox.show(picture, cx));
+                        .update(cx, |lightbox, cx| lightbox.show(picture, window, cx));
                     screens._enlarging = None;
                 }
             })
@@ -1157,6 +1162,7 @@ impl Screens {
     pub(crate) fn show_chats(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_picture_of_others(window, cx);
         self.hide_others(cx);
+        self.forget_greeted();
         let open: BTreeSet<_> = self.open_agents().collect();
         self.chats.retain(|agent, _| open.contains(agent));
         self.boxes.keep(&open);

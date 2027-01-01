@@ -7,12 +7,13 @@ use std::time::Duration;
 use std::{env, fs, process};
 
 use corso_own_daemon::{
-    Address, Computer, Home, Launcher, Machine, NotStarted, OwnDaemon, Stopped, environment,
-    running,
+    Address, Computer, Home, Launcher, Machine, NotLeft, NotStarted, OwnDaemon, Stopped,
+    environment, running,
 };
 
 /// It says where it can be reached, and ends after a signal.
 const DAEMON: &str = r#"
+[ "$1" = stop ] && exit 0
 at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 write() {
     printf '{"pid":%s,"startedAt":"%s","hostname":"h","uid":1,"listen":%s,"serverId":"srv"}' \
@@ -80,14 +81,35 @@ fn a_real_process_is_started_found_and_stopped() {
     assert_eq!(at, folder.home().canonicalize().expect("a folder"));
 
     // The next start of the app finds it, and it isn't that one's.
-    let mut next = folder.computer("exit 1");
+    let stops = r#"[ "$1" = stop ] && echo "$*" > "$PASEO_HOME/stopped""#;
+    let mut next = folder.computer(stops);
     let other = OwnDaemon::default();
     assert_eq!(other.start(&mut next), Ok(ready));
     assert_eq!(other.stop(&mut next), Ok(Stopped::NotOurs));
 
     assert_eq!(own.stop(&mut computer), Ok(Stopped::Ended));
     assert!(!folder.home().join("paseo.pid").exists());
+    // Then the program ended the terminals that were left.
+    let stopped = fs::read_to_string(folder.home().join("stopped")).expect("a file");
+    let wanted = format!("stop --json --home {}", folder.home().display());
+    assert_eq!(stopped.trim(), wanted);
     assert_eq!(own.stop(&mut computer), Ok(Stopped::WasNotRunning));
+}
+
+#[test]
+fn the_program_says_why_a_daemon_can_not_leave_its_terminals() {
+    let folder = Folder::new("leave");
+    let says = |code: &str| {
+        let answer = format!(r#"{{"error":{{"code":"{code}","message":"Why"}}}}"#);
+        let script =
+            format!("[ \"$5\" = --keep-terminals ] || exit 0\necho '{answer}' >&2\nexit 1");
+        folder.computer(&script).leave_terminals()
+    };
+    let cannot = says("TERMINALS_KEEP_UNSUPPORTED");
+    assert_eq!(cannot, Err(NotLeft::CannotKeep));
+    let failed = says("STOP_NOT_CONFIRMED");
+    assert_eq!(failed, Err(NotLeft::Failed("Why".into())));
+    assert_eq!(folder.computer("exit 0").leave_terminals(), Ok(()));
 }
 
 #[test]

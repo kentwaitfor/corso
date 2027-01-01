@@ -1,5 +1,6 @@
-//! A picture that covers the window, and that can be made still larger.
+//! A picture or a diagram that covers the window, and that can be made still larger.
 
+mod diagram;
 mod place;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use gpui::{
 };
 use web_time::Instant;
 
+use self::diagram::DiagramView;
 use self::place::{LEAST_SCALE, Look, MOST_SCALE, Stage, turned};
 use crate::button::{Place, icon_button};
 use crate::content::{Bitmap, Picture};
@@ -51,6 +53,7 @@ const SHARPEST: f32 = 4096.;
 pub struct Lightbox {
     opening: Opening,
     shown: Option<Shown>,
+    diagram: Option<DiagramView>,
     /// There is a picture, but it can't be shown.
     is_broken: bool,
 }
@@ -77,6 +80,7 @@ impl Lightbox {
         Self {
             opening: Opening::new(cx),
             shown: None,
+            diagram: None,
             is_broken: false,
         }
     }
@@ -87,20 +91,25 @@ impl Lightbox {
 
     pub fn open(&mut self, picture: Picture, window: &mut Window, cx: &mut Context<Self>) {
         self.opening.open(window, cx);
-        self.show(picture, cx);
+        self.show(picture, window, cx);
     }
 
     /// Shows this in place of what was there, if it is still open.
-    pub fn show(&mut self, picture: Picture, cx: &mut Context<Self>) {
+    pub fn show(&mut self, picture: Picture, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_open() {
             return;
         }
         cx.notify();
         self.shown = None;
+        self.diagram = None;
         self.is_broken = matches!(picture, Picture::Unavailable);
         let Picture::Ready(bitmap) = picture else {
             return;
         };
+        if let Some(diagram) = bitmap.diagram().cloned() {
+            self.diagram = Some(DiagramView::new(bitmap, diagram, window, cx));
+            return;
+        }
         self.shown = Some(Shown {
             bitmap,
             since: cx.background_executor().now(),
@@ -114,6 +123,7 @@ impl Lightbox {
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.opening.close(window, cx) {
             self.shown = None;
+            self.diagram = None;
             cx.notify();
         }
     }
@@ -438,6 +448,10 @@ impl Lightbox {
 
 impl Render for Lightbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(diagram) = &self.diagram {
+            let diagram = diagram.render(window, cx);
+            return self.over_everything(diagram, window, cx);
+        }
         if !self.is_open() {
             return gpui::Empty.into_any_element();
         }

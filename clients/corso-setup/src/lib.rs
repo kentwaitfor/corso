@@ -5,6 +5,8 @@
 
 mod record;
 mod setup;
+mod suggestions;
 
 pub use record::{RECORD, Record};
 pub use setup::{Host, Open, Setup, State, Step, Visit};
+pub use suggestions::{Failure, Offer, Suggestion, Suggestions};

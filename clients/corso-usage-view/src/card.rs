@@ -37,18 +37,20 @@ pub(crate) struct Around<'a> {
     pub(crate) refresh: Refresh,
     /// Whether its rows can be pinned.
     pub(crate) has_pins: bool,
-    /// Where the mouse takes it.
-    pub(crate) grip: AnyElement,
+    /// Where the mouse takes it, on a card that stands for itself. Without one it is a part of
+    /// something else, which has the room around it.
+    pub(crate) grip: Option<AnyElement>,
     pub(crate) sizing: Sizing,
 }
 
 pub(crate) struct Presses<'a> {
-    pub(crate) refresh: Press,
+    /// `None` where nothing can be pressed.
+    pub(crate) refresh: Option<Press>,
     pub(crate) toggle: &'a dyn Fn(Pin) -> Press,
     pub(crate) is_pinned: &'a dyn Fn(&Pin) -> bool,
 }
 
-/// Its content, with the room around it.
+/// Its content, with the room around it if it stands for itself.
 pub(crate) fn draw(around: Around<'_>, presses: Presses<'_>, window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
     let colors = &theme.colors;
@@ -60,7 +62,8 @@ pub(crate) fn draw(around: Around<'_>, presses: Presses<'_>, window: &Window, cx
         grip,
         sizing,
     } = around;
-    let shows_freshness = sizing == Sizing::Touch && card.is_fetched;
+    let can_refresh = presses.refresh.is_some();
+    let shows_freshness = (sizing == Sizing::Touch || !can_refresh) && card.is_fetched;
     let notice = card
         .notice
         .clone()
@@ -102,12 +105,14 @@ pub(crate) fn draw(around: Around<'_>, presses: Presses<'_>, window: &Window, cx
     });
     let failure = (refresh == Refresh::Failed)
         .then(|| sentence(text::REFRESH_FAILED, RED, theme).named(names::REFRESH_TROUBLE));
-    let button = refresh_button(report, &card, (refresh, presses.refresh), sizing, cx);
+    let button = presses
+        .refresh
+        .map(|press| refresh_button(report, &card, (refresh, press), sizing, cx));
     div()
         .flex()
         .flex_col()
         .gap_3()
-        .p_4()
+        .when(grip.is_some(), |card| card.p_4())
         .child(head((report, &card), grip, button, sizing, window, cx))
         .children(notice)
         .children(messages)
@@ -120,8 +125,8 @@ pub(crate) fn draw(around: Around<'_>, presses: Presses<'_>, window: &Window, cx
 /// The grip hangs before its icon, so that it moves nothing when it shows.
 fn head(
     (report, card): (&Report, &Card),
-    grip: AnyElement,
-    button: Control,
+    grip: Option<AnyElement>,
+    button: Option<Control>,
     sizing: Sizing,
     window: &Window,
     cx: &App,
@@ -165,17 +170,16 @@ fn head(
         .flex()
         .items_center()
         .gap_2()
-        .ml(px(-16.))
-        .pl_4()
-        .my(px(-8.))
-        .py_2()
-        .child(grip)
+        .when_some(grip, |head, grip| {
+            let head = head.ml(px(-16.)).pl_4().my(px(-8.)).py_2();
+            head.child(grip)
+        })
         .child(source_icon(report.icon.as_deref(), icon::SM, sizing, theme))
         .child(name)
         .children(plan)
         .child(div().flex_1())
         .children(status)
-        .child(button)
+        .children(button)
 }
 
 fn refresh_button(

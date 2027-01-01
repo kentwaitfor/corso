@@ -1,4 +1,5 @@
-//! Where a user finds help: the menu in the sidebar, the report about the app, and what the window
+//! Where a user finds help: the menu in the sidebar, the report about the app, the notes
+//! about each release, and what the window
 //! shows when the app's own daemon did not start.
 //!
 //! ```ignore
@@ -16,7 +17,9 @@ mod diagnostics;
 mod failed_start;
 mod help;
 pub mod names;
+mod news;
 
 pub use diagnostics::{Collect, Diagnostics, Stage};
 pub use failed_start::{FailedStart, Log, Retry};
 pub use help::{HelpButton, HostVersion, Version, Wish};
+pub use news::{LoadNews, News, ReleaseNotes};

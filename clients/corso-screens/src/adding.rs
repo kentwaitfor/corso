@@ -68,6 +68,7 @@ impl Screens {
             | Asked::Diagnostics
             | Asked::DaemonSettings
             | Asked::TerminalProfiles
+            | Asked::News
             | Asked::Usage => {}
         }
     }

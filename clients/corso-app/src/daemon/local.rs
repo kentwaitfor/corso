@@ -21,13 +21,21 @@ impl Follows {
         cx: &mut Context<Daemons>,
     ) -> Self {
         let follow = local.as_ref().map(|local| {
-            cx.observe_in(local, window, |daemons, _, _, cx| daemons.follow_local(cx))
+            cx.observe_in(local, window, |daemons, _, window, cx| {
+                daemons.follow_local(cx);
+                daemons.describe_hosts(window, cx);
+                daemons.open_waiting_folder(window, cx);
+            })
         });
         Self {
             local,
             failed: None,
             _follow: follow,
         }
+    }
+
+    pub(super) const fn daemon(&self) -> Option<&Entity<Local>> {
+        self.local.as_ref()
     }
 
     pub(super) fn waits(&self, cx: &App) -> bool {
@@ -40,6 +48,14 @@ impl Daemons {
     #[cfg(test)]
     pub(crate) const fn says_why_it_failed(&self) -> bool {
         self.local.failed.is_some()
+    }
+
+    /// Those whose folders the app opens by itself.
+    #[cfg(test)]
+    pub(crate) fn near(&self) -> Vec<String> {
+        let shown = self.shown.iter().flat_map(|shown| shown.hosts.iter());
+        let near = shown.filter(|(_, own)| own.own.told().workspaces.opens_folders);
+        near.map(|(host, _)| host.0.clone()).collect()
     }
 
     /// Tells the settings, and shows the logo while the daemon starts or why it did not.

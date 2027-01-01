@@ -57,3 +57,26 @@ fn a_new_decision_shows_the_plan_as_at_first() {
     chat.settle();
     assert!(card(&mut chat).1);
 }
+
+/// From `plan-card-markdown.spec.ts` of the original.
+#[test]
+fn a_plan_leads_to_files_like_a_reply() {
+    let mut own = planned(ToolStatus::Completed, None);
+    let rows = &mut Arc::make_mut(&mut own.open).chat.rows.settled;
+    let detail = json!({ "type": "plan", "text": "[guide](/work/docs/guide.md:3)" });
+    let plan = call(PLAN, 2, "plan_approval", ToolStatus::Completed, detail);
+    *rows = [prompt(4, 2, "Plan it"), plan, reply(9, 2, "Done.")]
+        .map(Arc::new)
+        .into_iter()
+        .collect();
+    let mut chat = Chat::open(DESKTOP, own);
+    let card = chat.place(&row_name(names::plan, PLAN));
+    for y in (40..f32::from(card.size.height) as i32).step_by(6) {
+        chat.driver
+            .click_at(card.origin + point(px(30.), px(y as f32)));
+        chat.settle();
+    }
+    let mut files = chat.files.take();
+    files.dedup();
+    assert_eq!(files, ["/work/docs/guide.md:3"]);
+}

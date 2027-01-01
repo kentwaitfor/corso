@@ -1,6 +1,6 @@
 //! What this app is, and where to find the people behind Paseo.
 //!
-//! Not there yet: the news in a sheet of their own, the test of the audio and the updates of the desktop app.
+//! Not there yet: the test of the audio and the updates of the desktop app.
 
 use corso_ui::card::{Density, Detail, Room, detail_row, line, round, row, rows, section};
 use corso_ui::control::Press;
@@ -16,7 +16,6 @@ use gpui::{Context, Div, WeakEntity, Window, div};
 use crate::names;
 
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
-const NEWS: &str = "https://paseo.sh/changelog";
 
 const COMMUNITY: [(Name, &str, Icon, &str); 3] = [
     (
@@ -86,7 +85,7 @@ impl About {
         let news = detail_row(
             names::WHATS_NEW,
             news,
-            Some(open(NEWS)),
+            Some(self.ask(Asked::News)),
             density,
             theme,
             window,
@@ -96,6 +95,14 @@ impl About {
             round(news, (false, true)).into_any_element(),
         ];
         section("About", rows(own, theme), theme, window)
+    }
+
+    /// Without a shell there is nothing over which it could open.
+    fn ask(&self, asked: Asked) -> Press {
+        let shell = self.shell.clone();
+        Box::new(move |_, _, cx| {
+            let _ = shell.update(cx, |_, cx| cx.emit(asked));
+        })
     }
 
     fn diagnostics(&self, window: &Window, cx: &Context<Self>) -> Div {
@@ -118,16 +125,11 @@ impl About {
             )
         };
         let hint = "Collect connection, daemon, provider, desktop, and log details";
-        let shell = self.shell.clone();
-        let run: Press = Box::new(move |_, _, cx| {
-            // Without a shell there is nothing over which it could open.
-            let _ = shell.update(cx, |_, cx| cx.emit(Asked::Diagnostics));
-        });
         let app = row(
             (names::RUN_DIAGNOSTIC, "Run"),
             "App diagnostic",
             Some(hint),
-            Some(run),
+            Some(self.ask(Asked::Diagnostics)),
         );
         let own = [
             app.named(names::DIAGNOSTIC).into_any_element(),

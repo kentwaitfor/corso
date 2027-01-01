@@ -58,7 +58,7 @@ impl Try {
             });
         }
         local.update(&mut app, Local::start_if_wanted);
-        let (window, daemons) = crate::tests::open(&kept, &mut app);
+        let (window, daemons) = crate::windows::tests::open(&kept, &mut app);
         Self {
             app,
             folder,
@@ -109,6 +109,13 @@ impl Try {
         std::fs::write(self.folder.0.join("go"), "").unwrap();
     }
 
+    fn near(&self) -> Vec<String> {
+        let near = self
+            .daemons
+            .read_with(&self.app, |daemons, _| daemons.near());
+        near.expect("a window")
+    }
+
     fn end(mut self) {
         self.app.update(quit);
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -152,6 +159,8 @@ fn another_daemon_that_answers_is_enough() {
     app.until(Shows::Logo);
     app.until(Shows::App);
     app.stays(Shows::App);
+    // Its port is one of this machine, but it could lead anywhere.
+    assert!(app.near().is_empty());
     app.let_it_start();
     let local = app.local.clone();
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -165,6 +174,11 @@ fn another_daemon_that_answers_is_enough() {
         .hosts
         .read_with(&app.app, |hosts, _| hosts.all().len());
     assert_eq!(count, 2);
+    while app.near() != ["srv"] {
+        assert!(Instant::now() < deadline, "{:?}", app.near());
+        app.shows();
+        thread::sleep(Duration::from_millis(10));
+    }
     app.end();
 }
 

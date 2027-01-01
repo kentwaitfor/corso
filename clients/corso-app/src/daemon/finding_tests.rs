@@ -19,8 +19,8 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use super::Daemons;
 
 /// One way to a daemon. It ends when this is dropped.
-pub(super) struct Way {
-    pub(super) port: u16,
+pub(crate) struct Way {
+    pub(crate) port: u16,
     _serves: JoinSet<()>,
 }
 
@@ -30,20 +30,31 @@ pub(super) fn way(network: &Runtime, id: &'static str) -> Way {
 
 /// 0 stands for any port.
 pub(super) fn way_at(network: &Runtime, id: &'static str, port: u16) -> Way {
-    serve_at(network, id, port, None)
+    serve_at(network, id, port, None, None)
 }
 
 /// It takes only this password.
 pub(super) fn guarded_way(network: &Runtime, id: &'static str, password: &'static str) -> Way {
-    serve_at(network, id, 0, Some(password))
+    serve_at(network, id, 0, Some(password), None)
 }
 
-fn serve_at(network: &Runtime, id: &'static str, port: u16, password: Option<&'static str>) -> Way {
+/// It says that it is of this version.
+pub(crate) fn way_of_version(network: &Runtime, id: &'static str, version: &'static str) -> Way {
+    serve_at(network, id, 0, None, Some(version))
+}
+
+fn serve_at(
+    network: &Runtime,
+    id: &'static str,
+    port: u16,
+    password: Option<&'static str>,
+    version: Option<&'static str>,
+) -> Way {
     let listener = network.block_on(TcpListener::bind(("127.0.0.1", port)));
     let listener = listener.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut serves = JoinSet::new();
-    serves.spawn_on(serve(listener, id, password), network.handle());
+    serves.spawn_on(serve(listener, id, password, version), network.handle());
     Way {
         port,
         _serves: serves,
@@ -60,7 +71,12 @@ fn take_protocol(request: &Request, mut response: Response) -> Result<Response, 
     Ok(response)
 }
 
-async fn serve(listener: TcpListener, id: &'static str, password: Option<&'static str>) {
+async fn serve(
+    listener: TcpListener,
+    id: &'static str,
+    password: Option<&'static str>,
+    version: Option<&'static str>,
+) {
     let mut sockets = JoinSet::new();
     while let Ok((stream, _)) = listener.accept().await {
         sockets.spawn(async move {
@@ -89,6 +105,7 @@ async fn serve(listener: TcpListener, id: &'static str, password: Option<&'stati
                                 "status": "server_info",
                                 "serverId": id,
                                 "hostname": "Box",
+                                "version": version,
                                 "features": {},
                             },
                         },
@@ -118,7 +135,7 @@ pub(super) fn at(port: u16) -> Connection {
 
 /// A window that knows the daemon `one` at these ports, and prefers the first.
 fn open(app: &mut TestAppContext, ports: &[u16]) -> WeakEntity<Daemons> {
-    let kept = crate::tests::start(app);
+    let kept = crate::windows::tests::start(app);
     kept.hosts.update(app, |hosts, cx| {
         let keep = |hosts: &mut corso_hosts::Registry, now: &str| {
             for port in ports {
@@ -133,7 +150,7 @@ fn open(app: &mut TestAppContext, ports: &[u16]) -> WeakEntity<Daemons> {
         };
         hosts.change(keep, cx);
     });
-    crate::tests::open(&kept, app).1
+    crate::windows::tests::open(&kept, app).1
 }
 
 /// The connections are real, so it takes real time.

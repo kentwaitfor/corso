@@ -1,7 +1,7 @@
 //! Writes in the box as a person would. Its places are those of Paseo's web app, as the pictures of
 //! `parity/screens` show them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -15,11 +15,12 @@ use corso_composer::controls::{Chosen, Controls, Level, Mode, ModeSign, Shape, T
 use corso_composer::models::{Models, Offer, Provider, Row as Model};
 use corso_composer::{Context as Held, Queue, SendKey, Situation, Waiting};
 use corso_composer_view::{
-    BoxEvent, Commands, Feed, MessageBox, Offers, Repository, Wanted, names,
+    BoxEvent, Commands, DrawUsage, Feed, MessageBox, Offers, Repository, Wanted, names,
 };
 use corso_protocol::ActiveTurnBehavior;
 use corso_ui::device::Device;
 use corso_ui::driver::Driver;
+use corso_ui::hover_card::Around;
 use corso_ui::metrics::{Metric, Tone};
 use corso_ui::names::Name;
 use corso_ui::picker::PICKER;
@@ -28,7 +29,8 @@ use corso_ui::shortcut::Keyboard;
 use corso_ui::theme::Preference;
 use gpui::prelude::*;
 use gpui::{
-    Bounds, ClipboardItem, Context, Entity, Image, ImageFormat, Pixels, Size, Window, div, px, size,
+    App, Bounds, ClipboardItem, Context, Entity, Image, ImageFormat, Pixels, Size, Window, div, px,
+    size,
 };
 use serde_json::json;
 
@@ -575,6 +577,52 @@ fn the_models_are_in_a_list_above_their_button() {
     assert!(!writer.is_there(&names::MODEL_LIST));
 }
 
+/// From a browser test of the original, `model-search-across-providers.spec.ts`.
+#[test]
+fn a_search_leaves_the_list_of_many_models_its_size() {
+    let own = controls();
+    let mut models = own.models.clone();
+    let many = (0..200).map(|at| Model {
+        provider: "bulk".into(),
+        label: format!("Bulk model {at}"),
+        ..model(&format!("bulk-{at}"), false)
+    });
+    models.providers.push(Provider {
+        id: "bulk".into(),
+        label: "Bulk".into(),
+        models: Models::Ready(many.collect()),
+        picked: Vec::new(),
+    });
+    let mut writer = Writer::at_desk(Feed {
+        controls: Some(Controls { models, ..own }),
+        ..feed()
+    });
+    writer.driver.click(&names::MODEL);
+    let before = writer.at(&names::MODEL_LIST);
+    for text in ["bulk model", " 199"] {
+        writer.driver.type_text(text);
+        assert_eq!(writer.at(&names::MODEL_LIST), before, "{text}");
+        assert!(writer.driver.has_focus(&names::MODEL_SEARCH));
+    }
+    assert!(writer.is_there(&names::model("bulk", "bulk-199")));
+    assert!(!writer.is_there(&names::model("bulk", "bulk-19")));
+
+    // The last row is far below, and one step up from the search leads there.
+    writer
+        .driver
+        .press("backspace backspace backspace backspace");
+    assert!(!writer.is_there(&names::model("bulk", "bulk-99")));
+    writer.driver.press("up");
+    writer.driver.wait(Duration::from_millis(16));
+    assert!(writer.is_there(&names::model("bulk", "bulk-99")));
+    writer.driver.press("enter");
+    let picked = BoxEvent::Pick {
+        provider: "bulk".into(),
+        model: "bulk-99".into(),
+    };
+    assert_eq!(writer.heard(), [picked]);
+}
+
 #[test]
 fn another_provider_can_be_chosen_and_cancelled() {
     let own = controls();
@@ -834,6 +882,34 @@ fn the_meter_tells_more_if_the_provider_does() {
     assert_eq!(width, 300.);
     // Two lines and more space, but the session's cost is not told twice.
     assert!(more > height, "{more} is not more than {height}");
+}
+
+#[test]
+fn the_usage_of_the_account_makes_the_details_wide() {
+    let tells = Rc::new(Cell::new(false));
+    let usage: DrawUsage = {
+        let tells = tells.clone();
+        Rc::new(move |around, _: &App| {
+            assert_eq!(around, Around::Card);
+            tells.get().then(|| div().h(px(100.)).into_any_element())
+        })
+    };
+    let feed = Feed {
+        context: Some(used()),
+        usage: Some(usage),
+        ..feed()
+    };
+    let mut writer = Writer::at_desk(feed.clone());
+    writer.driver.hover(&names::METER);
+    let [_, _, width, height] = writer.at(&names::METER_DETAILS);
+    assert_eq!(width, 218., "an older host tells nothing");
+    tells.set(true);
+    let mut writer = Writer::at_desk(feed);
+    writer.driver.hover(&names::METER);
+    let [_, _, width, more] = writer.at(&names::METER_DETAILS);
+    assert_eq!(width, 300.);
+    // The room around it is 8 more, above and below.
+    assert_eq!(more, height + 100. + 16.);
 }
 
 #[test]

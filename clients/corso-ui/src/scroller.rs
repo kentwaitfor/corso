@@ -11,6 +11,8 @@ enum Kept {
     Sideways,
     /// Something over everything.
     All,
+    /// Whatever would pull a sidebar into the window.
+    Openings,
 }
 
 impl Global for Kept {}
@@ -47,11 +49,34 @@ pub(crate) fn keep_all(cx: &mut App) {
     cx.set_global(Kept::All);
 }
 
+/// As long as this is drawn, no finger pulls a sidebar into the window, wherever it starts. One that
+/// is there already can still be pushed out.
+pub fn keep_sidebars_out() -> impl IntoElement {
+    let ear = canvas(
+        |_, _, _| (),
+        |_, (), window, _| {
+            window.on_mouse_event(|event: &ScrollEvent, phase, _, cx| {
+                let starts =
+                    event.source == ScrollSource::Touch && event.touch_phase == TouchPhase::Started;
+                if phase.capture() && starts {
+                    cx.set_global(Kept::Openings);
+                }
+            });
+        },
+    );
+    ear.absolute().size_0()
+}
+
+/// Whether [`keep_sidebars_out`] was drawn when the finger came down.
+pub(crate) fn keeps_sidebars_out(cx: &App) -> bool {
+    cx.try_global::<Kept>() == Some(&Kept::Openings)
+}
+
 /// `sideways` is whether what scrolls sideways keeps its fingers.
 pub(crate) fn is_kept(sideways: bool, cx: &App) -> bool {
     match cx.try_global::<Kept>() {
         Some(Kept::All) => true,
         Some(Kept::Sideways) => sideways,
-        Some(Kept::No) | None => false,
+        Some(Kept::No | Kept::Openings) | None => false,
     }
 }

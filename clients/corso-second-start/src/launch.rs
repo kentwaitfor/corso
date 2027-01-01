@@ -22,6 +22,7 @@ const AROUND_WITH_VALUE: [&str; 7] = [
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Launch {
     folder: Option<PathBuf>,
+    link: Option<String>,
 }
 
 impl Launch {
@@ -44,12 +45,26 @@ impl Launch {
     pub(crate) fn with_folder(folder: Option<PathBuf>) -> Self {
         Self {
             folder: folder.filter(|folder| folder.is_absolute() && folder.is_dir()),
+            link: None,
+        }
+    }
+
+    /// As in Paseo, a link into the app counts more than a folder.
+    pub fn with_link(link: String) -> Self {
+        Self {
+            folder: None,
+            link: Some(link),
         }
     }
 
     /// The project to open in the new window.
     pub fn folder(&self) -> Option<&Path> {
         self.folder.as_deref()
+    }
+
+    /// Where the app is to go. Whoever hears it has to check it again.
+    pub fn link(&self) -> Option<&str> {
+        self.link.as_deref()
     }
 }
 

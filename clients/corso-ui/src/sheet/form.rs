@@ -48,6 +48,8 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     /// How high the dialog is if that does not depend on what is in it. Then the body fills it, and
     /// scrolls by itself.
     const HEIGHT: Option<Pixels> = None;
+    /// Whether the dialog is always as high as it can be. The body gets all of that room.
+    const IS_TALL: bool = false;
     /// Whether it has pages. They take turns in the sheet and scroll by themselves, with the room
     /// around them that they want. The dialog is always as high as it can be then.
     const HAS_PAGES: bool = false;
@@ -74,6 +76,11 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     /// Before the title.
     fn icon(&self) -> Option<Icon> {
         None
+    }
+
+    /// Whether that icon is as pale as a text that matters less.
+    fn has_pale_icon(&self) -> bool {
+        false
     }
 
     /// What stands below the title.
@@ -390,14 +397,21 @@ impl<F: Filling> Form<F> {
             let close = close_button(close, sizing, cx.theme());
             (None, Some(div().absolute().top_4().right_4().child(close)))
         } else {
+            let is_pale = filling.has_pale_icon();
             let (subtitle, actions) = self.filling.update(cx, |filling, cx| {
                 let subtitle = filling.subtitle(sizing, window, cx);
                 let actions = filling.header_actions(sizing, window, cx);
                 let actions = actions.into_iter().map(IntoElement::into_any_element);
                 (subtitle, actions.collect())
             });
+            let colors = &cx.theme().colors;
+            let color = if is_pale {
+                colors.foreground_muted
+            } else {
+                colors.foreground
+            };
             let words = Heading {
-                icon: icon.map(|icon| (icon, cx.theme().colors.foreground)),
+                icon: icon.map(|icon| (icon, color)),
                 has_logo: F::IS_BARE,
                 mark: None,
                 title,
@@ -418,11 +432,13 @@ impl<F: Filling> Form<F> {
         let fills = F::HAS_PAGES || F::IS_BARE;
         let content = div()
             .id("sheet-body")
-            .flex_grow(if shape == Shape::Sheet || is_filled || fills {
-                1.
-            } else {
-                0.
-            })
+            .flex_grow(
+                if shape == Shape::Sheet || is_filled || fills || F::IS_TALL {
+                    1.
+                } else {
+                    0.
+                },
+            )
             .flex_shrink(1.)
             .min_h_0();
         let content = if fills {
@@ -442,13 +458,15 @@ impl<F: Filling> Form<F> {
                 .flex_col()
                 .child(room.flex_1().min_h_0())
         } else {
-            content
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .child(scrolled(
-                    &self.scroll,
-                    div().p_6().flex().flex_col().gap_4().child(body),
-                ))
+            let room = div().p_6().flex().flex_col().gap_4().child(body);
+            let content = content.overflow_y_scroll().track_scroll(&self.scroll);
+            let content = if F::IS_TALL {
+                content.flex().flex_col()
+            } else {
+                content
+            };
+            let room = room.when(F::IS_TALL, |room| room.flex_grow(1.).flex_shrink(0.));
+            content.child(scrolled(&self.scroll, room))
         };
         card.flex()
             .flex_col()
@@ -492,6 +510,7 @@ impl<F: Filling> Form<F> {
             .max_w(F::WIDTH)
             .map(|card| match F::HAS_PAGES {
                 true => card.h(relative(HEIGHT_WITH_PAGES)),
+                false if F::IS_TALL => card.h(relative(HEIGHT)),
                 false => card.max_h(relative(HEIGHT)),
             })
             .when_some(F::HEIGHT, Styled::h)

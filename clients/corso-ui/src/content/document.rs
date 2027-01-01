@@ -5,13 +5,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_content::diagrams;
 use corso_content::markdown::prepare::{
     Destinations, Growth, Image, ImageState, Options, Parts, Prepared, prepare,
 };
 use corso_content::markdown::{Breaks, Kind, Node, parse};
 use gpui::Window;
 
-use super::blocks::{self, Blocks};
+use super::blocks::{self, Blocks, Media};
+use super::diagram::Frame;
 use super::face::Fonts;
 use super::page::{Page, lay};
 use super::picture::{Bitmap, Picture, Pictures};
@@ -25,6 +27,16 @@ struct Reading {
     sigils: Vec<char>,
     destinations: Destinations,
     hides_svg: bool,
+}
+
+/// What becomes of the lines of a paragraph.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Lines {
+    /// They stay as they were written, as in a chat.
+    #[default]
+    Kept,
+    /// They go on in one line, as Markdown is meant.
+    Joined,
 }
 
 impl From<Options<'_>> for Reading {
@@ -64,9 +76,14 @@ pub(crate) struct Document {
     source: String,
     growth: Growth,
     reading: Reading,
+    lines: Lines,
     splitting: Parts,
     parts: Vec<Part>,
     pictures: Pictures,
+    /// The sources of the diagrams in it.
+    diagrams: Vec<String>,
+    /// For each diagram, `None` if people see its source.
+    frames: Vec<Option<Frame>>,
     /// The blocks of all parts.
     node: Node,
     blocks: Option<(Style, f32, Rc<Blocks>)>,
@@ -79,15 +96,25 @@ impl Document {
             source: source.to_owned(),
             growth: Growth::Complete,
             reading: options.into(),
+            lines: Lines::default(),
             splitting: Parts::default(),
             parts: Vec::new(),
             pictures: Pictures::new(),
+            diagrams: Vec::new(),
+            frames: Vec::new(),
             node: Node::new(Kind::Document),
             blocks: None,
             page: None,
         };
         document.read(false);
         document
+    }
+
+    pub fn set_lines(&mut self, lines: Lines) {
+        if self.lines != lines {
+            self.lines = lines;
+            self.read(false);
+        }
     }
 
     pub fn source(&self) -> &str {
@@ -129,7 +156,7 @@ impl Document {
         self.node.children.truncate(blocks);
         for part in parts.into_iter().skip(same) {
             let prepared = prepare(&part, self.reading.options());
-            let node = read(&prepared, &self.pictures);
+            let node = read(&prepared, &self.pictures, self.lines);
             self.parts.push(Part {
                 source: part.into_owned(),
                 prepared,
@@ -137,8 +164,28 @@ impl Document {
             });
             self.node.children.extend(node.children);
         }
+        self.diagrams = diagrams::sources(&self.node);
         self.blocks = None;
         self.page = None;
+    }
+
+    pub fn growth(&self) -> Growth {
+        self.growth
+    }
+
+    pub fn diagrams(&self) -> &[String] {
+        &self.diagrams
+    }
+
+    /// Whether anything about this is new.
+    pub fn set_frames(&mut self, frames: Vec<Option<Frame>>) -> bool {
+        if self.frames == frames {
+            return false;
+        }
+        self.frames = frames;
+        self.blocks = None;
+        self.page = None;
+        true
     }
 
     pub fn images(&self) -> impl Iterator<Item = &Image> {
@@ -158,7 +205,7 @@ impl Document {
         self.pictures.insert(source, picture);
         self.node.children.clear();
         for part in &mut self.parts {
-            let node = read(&part.prepared, &self.pictures);
+            let node = read(&part.prepared, &self.pictures, self.lines);
             part.blocks = node.children.len();
             self.node.children.extend(node.children);
         }
@@ -218,7 +265,11 @@ impl Document {
         };
         let is_current = |(of, at, _): &(Style, f32, Rc<Blocks>)| of == style && *at == scale;
         if !self.blocks.as_ref().is_some_and(is_current) {
-            let blocks = Rc::new(blocks::read(&self.node, style, &fonts, &self.pictures));
+            let media = Media {
+                pictures: &self.pictures,
+                frames: &self.frames,
+            };
+            let blocks = Rc::new(blocks::read(&self.node, style, &fonts, media));
             self.blocks = Some((style.clone(), scale, blocks));
             self.page = None;
         }
@@ -237,7 +288,7 @@ impl Document {
 /// What stands for a picture that is there while its text is read. Its own address may be one that can't be written.
 const READY: &str = "paseo-picture:";
 
-fn read(prepared: &Prepared, pictures: &Pictures) -> Node {
+fn read(prepared: &Prepared, pictures: &Pictures, lines: Lines) -> Node {
     let names: HashMap<&str, String> = prepared
         .images
         .iter()
@@ -249,7 +300,11 @@ fn read(prepared: &Prepared, pictures: &Pictures) -> Node {
         Some(Picture::Ready(_)) => ImageState::Ready(names.get(source).map(String::as_str)),
         Some(Picture::Unavailable) => ImageState::Unavailable,
     });
-    let mut node = parse(&shown, Breaks::Hard);
+    let breaks = match lines {
+        Lines::Kept => Breaks::Hard,
+        Lines::Joined => Breaks::Soft,
+    };
+    let mut node = parse(&shown, breaks);
     name(&mut node, &prepared.images);
     prepared.links.apply(&mut node);
     node

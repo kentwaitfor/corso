@@ -14,10 +14,18 @@ const AFTER_FAILURE: Duration = Duration::from_secs(60);
 /// Which reports a host is asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Wanted {
-    /// One of them, or else all.
-    pub only: Option<ReportId>,
+    pub which: Which,
     /// Also if the host still knows it from before.
     pub is_forced: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Which {
+    #[default]
+    All,
+    One(ReportId),
+    /// Those of the account that this agent uses.
+    OfAgent(String),
 }
 
 /// The one that was fetched later. What the user asked for can come while a list is still on its

@@ -16,7 +16,7 @@
     "esbuild": "0.25.12",
     "https-proxy-agent": "7.0.6",
     "lru-cache": "11.5.1",
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "typescript": "5.9.2",
     "undici": "7.30.5",
     "zod": "4.6.7"
@@ -24,5 +24,10 @@
   "paseoServer": {
     "version": "0.22.4",
     "integrity": "sha512-oT6kUY54ew40OmcKVrcBVgINSN1PXlUY0ig9nwwmlRpQLULbOQy3oykXT1/lEBYZ3Jw6t7fLT3pjARHJk0fvTA=="
+  },
+  "overrides": {
+    "i18next": "26.3.4",
+    "semver": "$semver",
+    "ws": "8.23.4"
   }
 }

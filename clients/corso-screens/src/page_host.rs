@@ -1,5 +1,6 @@
 //! The daemon that the page for a new workspace is for.
 
+use corso_hosts::{Connection, Route, place};
 use corso_ui::icon::Icon;
 use corso_workspaces::new_workspace::{
     Candidate, Candidates, HostChoice, Reach as Reached, Standing, Usual, Wish,
@@ -57,11 +58,33 @@ pub(crate) fn machine_of(host: &HostId, told: &Told) -> Machine {
         label: label.unwrap_or(&host.0).clone().into(),
         icon: machine.icon.unwrap_or(Icon::Server),
         link: link_of(told),
-        way: machine.address.clone().map(|address| Way {
-            icon: Icon::Network,
-            label: "Direct".into(),
-            address: Some(address.into()),
-        }),
+        way: machine
+            .connection
+            .as_ref()
+            .map(|connection| way(connection, machine.is_near)),
+        note: match (&told.reach, link_of(told)) {
+            (_, Link::Online) => machine.latency.clone().map(Into::into),
+            (Reach::Refused(refusal), _) => Some(refusal.in_short.into()),
+            _ => None,
+        },
+    }
+}
+
+/// Plain "Local" says it all.
+fn way(connection: &Connection, is_near: bool) -> Way {
+    let route = Route::of(connection, is_near);
+    let icon = match route {
+        Route::Loopback | Route::Socket => Icon::Monitor,
+        // Paseo has Tailscale's own sign here.
+        Route::Direct | Route::Tailscale => Icon::Network,
+        Route::Relay => Icon::Globe,
+        Route::Ssh => Icon::Terminal,
+    };
+    let is_local = matches!(route, Route::Loopback | Route::Socket);
+    Way {
+        icon,
+        label: if is_local { "Local" } else { route.title() }.into(),
+        address: (!is_local).then(|| place(connection).into()),
     }
 }
 
@@ -191,5 +214,60 @@ impl Screens {
     pub(crate) fn machines(&self) -> Vec<Machine> {
         let all = self.hosts.nearest_first().into_iter();
         all.map(|(host, own)| machine_of(host, &own.told)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use corso_hosts::Refusal;
+
+    use super::*;
+
+    fn shown(at: &str, change: impl FnOnce(&mut Told)) -> (String, Option<String>, Option<String>) {
+        let mut told = Told {
+            is_connected: true,
+            ..Told::default()
+        };
+        told.machine.connection = Connection::from_listen(at);
+        told.machine.latency = Some("12ms".into());
+        change(&mut told);
+        let shown = machine_of(&HostId("one".into()), &told);
+        let way = shown.way.expect("it is reached somehow");
+        let text = |text: gpui::SharedString| text.to_string();
+        (
+            way.label.into(),
+            way.address.map(text),
+            shown.note.map(text),
+        )
+    }
+
+    #[test]
+    fn a_host_says_how_it_is_reached_and_how_fast() {
+        let own = |label: &str, address: Option<&str>, note: Option<&str>| {
+            (label.into(), address.map(Into::into), note.map(Into::into))
+        };
+        let near = |told: &mut Told| told.machine.is_near = true;
+        let fast = Some("12ms");
+        let at = "127.0.0.1:7000";
+        assert_eq!(shown(at, near), own("Local", None, fast));
+        assert_eq!(
+            shown(at, |_| {}),
+            own("Direct", Some("localhost:7000"), fast)
+        );
+        let at = "100.100.1.2:7000";
+        assert_eq!(shown(at, |_| {}), own("Tailscale", Some(at), fast));
+
+        let away = |told: &mut Told| {
+            told.is_connected = false;
+            told.reach = Reach::Offline;
+        };
+        assert_eq!(shown(at, away).2, None);
+        let refusal = Refusal::new("incorrect_password", &[], None, "one");
+        let in_short = refusal.in_short;
+        let refused = |told: &mut Told| {
+            told.is_connected = false;
+            told.reach = Reach::Refused(refusal);
+        };
+        assert_eq!(shown(at, refused).2.as_deref(), Some(in_short));
     }
 }

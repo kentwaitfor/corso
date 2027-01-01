@@ -291,6 +291,20 @@ fn a_selection_is_copied_as_markdown() {
     assert_eq!(person.copies().as_deref(), Some("One **strong**"));
 }
 
+/// From a browser test of the original, `assistant-selection-copy.spec.ts`.
+#[test]
+fn underscores_and_links_are_copied_so_that_they_can_be_pasted() {
+    let said = "Keep \\_literal\\_ and `https://example.com/generated` beside [the docs](https://example.com/docs).";
+    let mut person = Person::reads(&[said]);
+    person.clicks("Keep", 3);
+    assert_eq!(
+        person.copies().as_deref(),
+        Some(
+            "Keep _literal_ and `https://example.com/generated` beside [the docs](https://example.com/docs)."
+        )
+    );
+}
+
 #[test]
 fn a_selection_grows_by_words_and_lines_after_more_clicks() {
     let mut person = Person::reads(&["One two three\n\nFour\n\n```\nfive six\nseven\n```"]);

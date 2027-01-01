@@ -50,7 +50,8 @@ with itself, which shows how much the numbers vary on their own. Add `--skip-ter
 The top of `src/speed.ts` lists the other options.
 
 `npm run port-speed` measures the port's app as `app-speed` measures the original: until the first picture and until the
-list of workspaces, memory, the time between pictures while a long answer arrives, and how long a letter takes to show.
+list of workspaces, memory, the time between pictures while a long answer arrives and while a person scrolls, and how long
+a letter takes to show.
 The app has to be built with `cargo build --release -p corso-app --features corso-ui/measure` in `clients`, because no
 other build answers the questions of the test. Its window has to stay in front, so start nothing else meanwhile. The
 result goes to `speed/`. If the original was measured on the same kind of processor, the two are compared: no middle

@@ -7,7 +7,9 @@ use corso_workspaces::{HostId, ProjectHome};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::{App, Asked, agents, workspace_archives::loss};
+use serde_json::json;
+
+use super::{App, Asked, WIDE, agents, from, row, workspace_archives::loss};
 
 impl RemovesProjects for Asked {
     fn remove_project(&self, project: &str, force: bool) -> Answer<Removed> {
@@ -108,4 +110,47 @@ fn the_user_reads_why_a_project_stays() {
     let text = "Update the host to remove projects.";
     assert_eq!(app.message().as_deref(), Some(text));
     assert!(app.removed().is_empty());
+}
+
+/// `destructive-confirmations.spec.ts`: confirms before archiving a workspace, and before removing a
+/// project, with an agent at work. `corso-workspaces` tests the words below the question.
+#[test]
+fn nothing_goes_with_an_agent_at_work_before_a_person_agrees() {
+    let mut app = App::open(WIDE);
+    let loss = json!({ "message": "", "code": "agents.running", "params": { "count": 1 } });
+    app.asked.losses.replace(Some(vec![from(loss)]));
+    let running = super::agent("a", "one", &json!({ "status": "running" }));
+    let idle = super::agent("b", "two", &json!({}));
+    app.tell_able(vec![running, idle]);
+    app.driver.click(&row("one"));
+    app.asked.take();
+    let asks = |app: &mut App| {
+        let question = app.driver.heard(&question::QUESTION);
+        question.and_then(|question| question.label)
+    };
+
+    app.choose("one", "archive");
+    let asked = asks(&mut app).expect("a question");
+    assert!(asked.contains("Archive \"one\""), "{asked}");
+    app.driver.click(&question::NO);
+    app.settle();
+    assert_eq!(app.archived(), ["inspect one"]);
+    assert!(app.is_there(&row("one")));
+
+    let ended = app.remove();
+    let asked = asks(&mut app).expect("a question");
+    assert!(asked.contains("Remove project?"), "{asked}");
+    app.driver.click(&question::NO);
+    app.settle();
+    assert_eq!(*ended.borrow(), [Removal::Canceled]);
+
+    app.choose("one", "archive");
+    app.driver.click(&question::YES);
+    app.settle();
+    let told = app.archived();
+    assert!(
+        told.last()
+            .is_some_and(|told| told.starts_with("archive one")),
+        "{told:?}"
+    );
 }

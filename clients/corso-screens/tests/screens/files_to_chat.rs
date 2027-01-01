@@ -18,9 +18,9 @@ use corso_ui::tree::pressed;
 use corso_workspaces::{ExplorerView, Subject};
 use serde_json::{Value, json};
 
-use super::explorer::{beside, changed, explorer_tab, sees_changes};
+use super::explorer::{beside, changed, explorer_tab, in_git, sees_changes};
 use super::files::file_tab;
-use super::{App, WIDE, agent_tab, list, terminal};
+use super::{App, PHONE, WIDE, agent_tab, list, terminal};
 
 fn chip(path: &str) -> Name {
     attached::chip("composer-a", &format!("workspace-file:{path}"))
@@ -218,4 +218,49 @@ fn without_a_chat_nothing_is_offered() {
     app.pause();
     app.driver.right_click(&pressed(&file::row(1)));
     assert!(app.is_there(&add(&file::row(1))));
+}
+
+/// From `add-changed-file-to-chat.spec.ts` of the original, as the next one.
+#[test]
+fn on_a_phone_the_explorer_goes_and_the_text_stays() {
+    let mut app = beside(PHONE);
+    app.load("a", Status::Ready, true);
+    app.driver.click(&composer::TEXT);
+    app.driver.type_text("Preserve this thought");
+    app.driver.click(&shell::EXPLORER_TOGGLE);
+    app.pause();
+    app.driver.click(&explorer_tab(ExplorerView::Changes));
+    app.show_checkout(in_git());
+    app.pause();
+    app.show_checkout(FromCheckout::Changes(Diff::Files {
+        files: vec![Arc::new(changed("a.rs"))],
+        is_too_large: false,
+    }));
+    app.pause();
+    // The changes themselves are there, and no tree.
+    app.driver.right_click(&diff_header(0));
+    app.pause();
+    app.driver.click(&add(&changes::header(0)));
+    app.pause();
+    assert!(!app.is_there(&changes::JUMP));
+    assert!(app.is_there(&chip("a.rs")));
+    assert_eq!(app.written(), "Preserve this thought");
+}
+
+#[test]
+fn a_file_stays_with_the_box_when_an_earlier_message_fails() {
+    let mut app = chat_and_changes();
+    let holds = app.asked.holds.clone();
+    holds.replace(Some(std::task::Waker::noop().clone()));
+    app.asked.is_broken.set(true);
+    app.driver.click(&composer::TEXT);
+    app.driver.type_text("Send this first");
+    app.driver.press("enter");
+    assert_eq!(app.asked.take(), ["send a: Send this first"]);
+    app.add_to_chat(&changes::file(0));
+    assert!(app.is_there(&chip("a.rs")));
+    holds.take().expect("it is on its way").wake();
+    app.pause();
+    assert!(app.is_there(&composer::ERROR));
+    assert!(app.is_there(&chip("a.rs")));
 }

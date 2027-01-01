@@ -24,7 +24,7 @@ const EVERY_CRATE = /^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo\/.*|parit
 /** A change to the checks themselves runs all of them. */
 const CHECKS = /^(scripts\/.*|tools\/corso-command\/.*|\.github\/(workflows|actions)\/.*)$/;
 /** The clients have a workspace of their own, and share only these crates with the daemon. */
-const CLIENTS = /^(clients\/.*|crates\/corso-(highlight|protocol|screen)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
+const CLIENTS = /^(clients\/.*|crates\/corso-(collation|highlight|protocol|screen)\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;
 /** The program that runs Chromium has one too, and shares its messages and pictures with the clients. */
 const BROWSER =
   /^(browser\/.*|clients\/corso-browser(-link|-program|-surfaces)?\/.*|rust-toolchain\.toml|\.cargo\/.*)$/;

@@ -4,18 +4,52 @@
 
 use std::sync::Arc;
 
+use corso_ui::card::line;
 use corso_ui::device::Device;
-use corso_ui::font::{choose, interface, line_height};
+use corso_ui::font::{choose, family, interface, line_height, lines};
 use corso_ui::shell;
-use corso_ui::theme::Preference;
+use corso_ui::theme::{ActiveTheme, FontSizes, Preference, set_font_sizes};
 use gpui::prelude::*;
-use gpui::{Context, HeadlessAppContext, Window, div, font, px, size};
+use gpui::{App, Context, HeadlessAppContext, Window, div, font, px, size};
 
 struct Page;
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
+    }
+}
+
+/// Letters that reach below their line would be cut off, because most texts show nothing beside it.
+fn letters_fit(window: &Window, cx: &App) {
+    let texts = cx.text_system();
+    let interface = interface(cx);
+    let font = texts.resolve_font(&font(interface.clone()));
+    let sizes = cx.theme().font_sizes;
+    let (base, small) = lines(window);
+    for (size, line) in [
+        (sizes.base, base),
+        (sizes.sm, small),
+        (sizes.base, line(sizes.base, window)),
+        (sizes.xl4, line(sizes.xl4, window)),
+    ] {
+        let (above, below) = (texts.ascent(font, size), texts.descent(font, size).abs());
+        // GPUI puts what is missing or left over on both sides.
+        let beside = (line - above - below) / 2.;
+        for letter in ['g', 'j', 'y', 'É'] {
+            // Not every font has all of them.
+            let Ok(drawn) = texts.typographic_bounds(font, size, letter) else {
+                continue;
+            };
+            // Some fonts draw farther than they say, and a browser cuts that off too.
+            let top = (drawn.origin.y + drawn.size.height).min(above);
+            let bottom = drawn.origin.y.max(-below);
+            let is_cut = top > above + beside + px(0.5) || -bottom > below + beside + px(0.5);
+            assert!(
+                !is_cut,
+                "{interface} at {size}: {letter} is cut off in {line}, {drawn:?}"
+            );
+        }
     }
 }
 
@@ -34,6 +68,12 @@ fn main() {
             let letters = texts.ascent(font, px(200.)) + texts.descent(font, px(200.)).abs();
             let off = line_height(px(200.), window) - letters;
             assert!(off.abs() <= px(1.), "{family} is off by {off}");
+            letters_fit(window, cx);
+        }
+        for size in [14, 20, 12] {
+            set_font_sizes(FontSizes::new(size, 15, 12), cx);
+            choose(&[family().into()], &[], cx);
+            letters_fit(window, cx);
         }
     })
     .expect("the window is open");

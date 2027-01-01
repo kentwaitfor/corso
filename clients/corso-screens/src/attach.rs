@@ -7,15 +7,15 @@ use std::path::PathBuf;
 use corso_attachments::{Item, picture_type_of};
 use corso_client::upload::File;
 use corso_composer_view::{MessageBox, Wanted};
+use corso_ui::device::PhoneApp;
 use corso_ui::drop_zone::DropZone;
 use corso_ui::file_chooser::{ChosenFile, Kind, choose};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::HostId;
-use gpui::{AsyncApp, Context, Entity, IntoElement, Window};
+use gpui::{App, AsyncApp, Context, Entity, IntoElement, Window};
 
 use crate::screens::Screens;
 
-/// Paseo says this only on a phone, and nothing elsewhere.
 const FAILED_TO_SELECT: &str = "Failed to select image";
 const FAILED_TO_PASTE: &str = "Failed to paste image";
 const UNKNOWN_TYPE: &str = "application/octet-stream";
@@ -38,17 +38,28 @@ async fn read_pictures(files: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<
 async fn read_files(chosen: Vec<ChosenFile>, cx: &AsyncApp) -> io::Result<Vec<File>> {
     let mut files = Vec::with_capacity(chosen.len());
     for file in chosen {
-        let own = file.mime.clone().filter(|mime| !mime.is_empty());
-        let mime = own.unwrap_or_else(|| picture_type(&file).unwrap_or(UNKNOWN_TYPE).into());
-        let name = file.name.clone();
-        let bytes = cx.update(|cx| file.read(cx)).await?.into();
-        files.push(File { name, mime, bytes });
+        files.push(read_file(file, cx).await?);
     }
     Ok(files)
 }
 
+pub(crate) async fn read_file(file: ChosenFile, cx: &AsyncApp) -> io::Result<File> {
+    let own = file.mime.clone().filter(|mime| !mime.is_empty());
+    let mime = own.unwrap_or_else(|| picture_type(&file).unwrap_or(UNKNOWN_TYPE).into());
+    let name = file.name.clone();
+    let bytes = cx.update(|cx| file.read(cx)).await?.into();
+    Ok(File { name, mime, bytes })
+}
+
 fn at(paths: Vec<PathBuf>) -> Vec<ChosenFile> {
     paths.into_iter().map(ChosenFile::at).collect()
+}
+
+/// Says why it doesn't take a file. As in Paseo, only a phone says that a picture could not be chosen.
+fn refuse(why: &'static str, cx: &mut App) {
+    if why != FAILED_TO_SELECT || PhoneApp::is_here(cx) {
+        toast::show(Toast::error(why), cx);
+    }
 }
 
 impl Screens {
@@ -82,7 +93,7 @@ impl Screens {
                         Kind::Files => "Failed to upload file",
                         Kind::Pictures => FAILED_TO_SELECT,
                     };
-                    toast::show(Toast::error(why), cx);
+                    refuse(why, cx);
                 }
             });
         })
@@ -111,9 +122,7 @@ impl Screens {
             let pictures = read_pictures(files, cx).await;
             own.update(cx, |own, cx| match pictures {
                 Ok(pictures) => own.add(pictures, cx),
-                Err(_) => {
-                    toast::show(Toast::error(failed), cx);
-                }
+                Err(_) => refuse(failed, cx),
             });
         })
         .detach();

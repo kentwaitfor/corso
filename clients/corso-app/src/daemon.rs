@@ -2,18 +2,25 @@
 
 mod finding;
 #[cfg(all(test, not(target_family = "wasm")))]
-mod finding_tests;
+pub(crate) mod finding_tests;
 mod folder;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod launched;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod links;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod local;
 #[cfg(all(test, unix))]
 mod local_tests;
+mod notices;
 mod refused;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod refused_tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod relay_tests;
 pub(crate) mod report;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod setup_tests;
 mod ways;
 
 use std::cell::{Cell, RefCell};
@@ -48,7 +55,7 @@ use corso_composer::profiles::roster::Change;
 use corso_hosts::way_finder::{Probe, WayFinder};
 use corso_hosts::{
     Connection, Direct, Endpoint, Offer, Password, Reached, Refusal, Refusals, Registry, Relayed,
-    ServerId, Target, best_reason, describe_failure,
+    ServerId, Target, best_reason, describe_failure, latency,
 };
 use corso_hosts_view::{AddHost, Connecting, Trust, Trusted, names::TRUST};
 use corso_network::{
@@ -63,12 +70,15 @@ use corso_protocol::{
 };
 use corso_screens::SetupAbilities;
 use corso_screens::{
-    Answer, Available, Can, Checkout, Daemon, Delivery, Fetched, FromCheckout, FromTerminal, Hear,
-    History, OpenFile, Page, Prompts, Screens, Setup, Switched, Told, Tree, Waited, Web, Withdrawn,
+    AccountUsage, Answer, Available, Can, Checkout, Daemon, Delivery, Fetched, FromCheckout,
+    FromTerminal, Hear, History, Machine, OpenFile, Page, Prompts, Screens, Setup, Switched, Told,
+    Tree, Waited, Web, Withdrawn,
 };
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+use corso_settings_view::LocalHost;
 use corso_settings_view::{
-    Host, HostChange, Known, Problem, ProjectStore, Projects, Reach, SettingsScreen, SetupAgain,
-    Speed, Updates, Way,
+    Choices, Host, HostChange, Known, Notices, Problem, ProjectStore, Projects, Reach,
+    SettingsScreen, SetupAgain, Speed, Updates, Way,
 };
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
@@ -87,6 +97,7 @@ use jiff::Zoned;
 use web_time::Instant;
 
 use crate::download;
+use crate::favorites;
 use crate::host_config::{providers as host_providers, settings as host_settings};
 use crate::hosts::{Destination, Hosts};
 use crate::icons::CUSTOM_ICONS;
@@ -95,6 +106,7 @@ use crate::profiles;
 use crate::project_config::{Overheard, Remote, projects};
 use crate::say;
 use crate::setup::Guide;
+use crate::windows::Windows;
 use crate::workspaces::describe;
 use crate::{Kept, background_work};
 use folder::{ShownCheckout, ShownTree};
@@ -115,6 +127,10 @@ pub(crate) fn nearest(_: &Kept) -> Option<Connection> {
 #[cfg(not(target_family = "wasm"))]
 #[cfg_attr(target_os = "ios", expect(unused_variables, reason = "it starts none"))]
 pub(crate) fn nearest(kept: &Kept) -> Option<Connection> {
+    // The one on this machine belongs to the user.
+    if cfg!(test) {
+        return None;
+    }
     #[cfg(not(target_os = "ios"))]
     if kept.local.is_some() {
         return None;
@@ -188,6 +204,8 @@ pub(crate) struct Connected {
     tried_again: Cell<bool>,
     /// How it is reached now.
     connection: RefCell<Connection>,
+    /// Whether the app can look at its folders by itself.
+    is_near: Cell<bool>,
     pub(crate) client: Client,
     directory: FollowedDirectory,
     config: FollowedConfig,
@@ -904,17 +922,6 @@ fn from_terminal(event: Result<Event<SubscribeTerminalRequest>, Failure>) -> Opt
     })
 }
 
-/// Whether the app can look at the daemon's folders by itself.
-fn is_near(connection: &Connection) -> bool {
-    let is_desktop = cfg!(not(any(target_family = "wasm", target_os = "ios")));
-    is_desktop
-        && match connection {
-            Connection::Tcp(direct) => direct.endpoint.is_loopback(),
-            Connection::Socket(_) => true,
-            Connection::Relay(_) | Connection::Ssh(_) => false,
-        }
-}
-
 struct Internet;
 
 impl Web for Internet {
@@ -945,12 +952,17 @@ impl Connected {
         &self,
         known: &corso_hosts::Host,
         connection: &Connection,
+        is_near: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
-        if *self.known.borrow() == *known && *self.connection.borrow() == *connection {
+        if *self.known.borrow() == *known
+            && *self.connection.borrow() == *connection
+            && self.is_near.get() == is_near
+        {
             return;
         }
+        self.is_near.set(is_near);
         self.known.replace(known.clone());
         self.connection.replace(connection.clone());
         let told = self.told();
@@ -993,13 +1005,17 @@ impl Connected {
             self.kind.replace(Some(kind.to_owned()));
         }
         let connection = self.connection.borrow();
-        let is_near = is_near(&connection);
+        let is_near = self.is_near.get();
         let known = self.known.borrow();
         let kind = self.kind.borrow();
         let server = status.server.as_ref();
+        let trip = status.round_trip;
         let can = |feature: &str| server.is_some_and(|server| server.can(feature));
         Told {
-            machine: describe(kind.as_deref(), &known, &connection, is_near),
+            machine: Machine {
+                latency: trip.map(|trip| latency(trip.as_secs_f64() * 1000.)),
+                ..describe(kind.as_deref(), &known, &connection, is_near)
+            },
             host: server.map(|server| server.server_id.clone()),
             is_connected: status.state == State::Connected,
             reach: self.reach(&status),
@@ -1120,7 +1136,7 @@ fn host_id(id: &ServerId) -> HostId {
 struct Followed {
     link: LinkId,
     own: Rc<Connected>,
-    _tasks: [Task<()>; 9],
+    _tasks: [Task<()>; 10],
 }
 
 /// Puts the screens into the shell. They have no daemon yet.
@@ -1131,6 +1147,7 @@ fn open_screens(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) -> Ent
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     screens.update(cx, |screens, cx| {
         screens.use_programs(Rc::new(crate::programs::Installed::default()), cx);
+        screens.offer_windows(true, cx);
     });
     screens
 }
@@ -1141,6 +1158,7 @@ fn follow_host(
     known: corso_hosts::Host,
     id: LinkId,
     link: &Link,
+    is_near: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Followed {
@@ -1154,6 +1172,7 @@ fn follow_host(
         was_reached: Cell::default(),
         tried_again: Cell::default(),
         connection: RefCell::new(link.connection.clone()),
+        is_near: Cell::new(is_near),
         client: client.clone(),
         directory: client.directory(),
         config: client.daemon_config(),
@@ -1216,6 +1235,7 @@ fn follow_host(
         }
     });
     let labels = connected.follow_labels(labels);
+    let favorites = favorites::bring(client, &connected.host.0, cx);
     Followed {
         link: id,
         own: connected,
@@ -1229,6 +1249,7 @@ fn follow_host(
             subagents,
             chats,
             labels,
+            favorites,
         ],
     }
 }
@@ -1317,6 +1338,18 @@ pub(crate) struct Daemons {
     refused: Option<refused::Sheet>,
     /// The host whose settings the user asked for, in place of that of the open workspace.
     settings_of: Option<HostId>,
+    choices: Entity<Choices>,
+    notices: Option<Entity<Notices>>,
+    noticed: notices::Noticed,
+    /// For the details about an agent.
+    usage: Option<AccountUsage>,
+    windows: Windows,
+    /// A link that waits for the first host to show.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    link: Option<corso_content::links::Place>,
+    /// The folder of a project that waits until it is clear which hosts there are.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    launched: Option<launched::Waiting>,
     /// Whose projects and own settings the settings show, and what follows them.
     pages: Option<(LinkId, [Task<()>; 4])>,
     /// The page of this host opens in the settings as soon as it is connected.
@@ -1401,6 +1434,7 @@ pub(crate) fn connect(
             | Asked::NewWorkspace
             | Asked::DisplayPreferences
             | Asked::Diagnostics
+            | Asked::News
             | Asked::Usage => {}
         })
         .detach();
@@ -1466,6 +1500,15 @@ impl Daemons {
             refusals: Refusals::default(),
             refused: None,
             settings_of: None,
+            choices: kept.choices.clone(),
+            notices: kept.notices.clone(),
+            noticed: notices::Noticed::default(),
+            usage: None,
+            windows: kept.windows.clone(),
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            link: None,
+            #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+            launched: None,
             pages: None,
             wanted: None,
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -1577,6 +1620,11 @@ impl Daemons {
                         say("The daemon sent something that can't be read.");
                         crate::say_aside(&what);
                     }
+                    News::Message(message) if notices::may_tell(&message) => {
+                        let _ = daemons.update_in(cx, |daemons, window, cx| {
+                            daemons.tell(id, &message, window, cx);
+                        });
+                    }
                     News::Message(_) | News::Bytes(_) => {}
                 }
             }
@@ -1683,6 +1731,17 @@ impl Daemons {
         self.start(cx);
     }
 
+    /// The screens show the usage of accounts from now on.
+    pub(crate) fn draw_usage(&mut self, usage: AccountUsage, cx: &mut Context<Self>) {
+        if let Some(shown) = &self.shown {
+            let usage = usage.clone();
+            shown
+                .screens
+                .update(cx, |screens, _| screens.draw_usage(usage));
+        }
+        self.usage = Some(usage);
+    }
+
     /// Makes that the screens know just the hosts that the app keeps, each one over one link.
     fn follow_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_refusals(cx);
@@ -1704,6 +1763,7 @@ impl Daemons {
             if self.shown.take().is_some() {
                 let _ = self.shell.update(cx, |shell, cx| shell.forget(cx));
             }
+            self.follow_waiting(cx);
             self.tell_settings(cx);
             return;
         }
@@ -1711,7 +1771,15 @@ impl Daemons {
             return;
         };
         let shown = self.shown.take();
-        let mut shown = shown.unwrap_or_else(|| Self::open_screens(&shell, window, cx));
+        let mut shown = shown.unwrap_or_else(|| {
+            let shown = Self::open_screens(&shell, window, cx);
+            if let Some(usage) = self.usage.clone() {
+                shown
+                    .screens
+                    .update(cx, |screens, _| screens.draw_usage(usage));
+            }
+            shown
+        });
         for host in &hosts {
             let key = host_id(host.server_id());
             let now = shown.hosts.at(&key).map(|own| own.link);
@@ -1725,7 +1793,9 @@ impl Daemons {
             }
             // The old one ends first, so that it says nothing more.
             shown.hosts.remove(&key);
-            let own = follow_host(&shown.screens, host.clone(), id, link, window, cx);
+            let is_near = self.is_near(host.server_id(), &link.connection, cx);
+            let screens = &shown.screens;
+            let own = follow_host(screens, host.clone(), id, link, is_near, window, cx);
             shown.hosts.insert(key, own);
         }
         let kept: Vec<_> = hosts.iter().map(|host| host_id(host.server_id())).collect();
@@ -1742,7 +1812,33 @@ impl Daemons {
             .update(cx, |screens, cx| screens.forget_gone_hosts(cx));
         self.shown = Some(shown);
         self.describe_hosts(window, cx);
+        self.follow_waiting(cx);
+        self.open_clicked(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_link(window, cx);
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        self.open_waiting_folder(window, cx);
         self.tell_settings(cx);
+    }
+
+    /// Whether the app can look at the daemon's folders by itself. As in Paseo, that is only so for
+    /// the app's own daemon, because a port of this machine can lead to another one.
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    fn is_near(&self, server: &ServerId, connection: &Connection, cx: &App) -> bool {
+        if let Some(local) = self.local.daemon() {
+            return matches!(local.read(cx).host(), LocalHost::Is(own) if own == server);
+        }
+        // Only an app that is not packaged has none. It uses one that somebody started beside it.
+        match connection {
+            Connection::Tcp(direct) => direct.endpoint.is_loopback(),
+            Connection::Socket(_) => true,
+            Connection::Relay(_) | Connection::Ssh(_) => false,
+        }
+    }
+
+    #[cfg(any(target_family = "wasm", target_os = "ios"))]
+    const fn is_near(&self, _: &ServerId, _: &Connection, _: &App) -> bool {
+        false
     }
 
     /// Tells the screens what the hosts are called and how they are reached now.
@@ -1754,7 +1850,11 @@ impl Daemons {
             let known = self.hosts.read(cx).find(&host.0).cloned();
             let link = self.links.get(&followed.link);
             if let Some((known, link)) = known.zip(link) {
-                followed.own.describe(&known, &link.connection, window, cx);
+                let is_near = self.is_near(known.server_id(), &link.connection, cx);
+                let connection = &link.connection;
+                followed
+                    .own
+                    .describe(&known, connection, is_near, window, cx);
             }
         }
     }
@@ -2382,6 +2482,7 @@ fn host(known: &corso_hosts::Host, link: &Link) -> Host {
         reach: reach_of(&link.client.status()),
         has_mcp_server: has("mcpServer"),
         has_skills: has("skillManagement"),
+        knows_programs: has("providerInstallation"),
         keeps_profiles: has("agentProfiles") && has("agentConfigApply"),
         keeps_terminals: has("terminalsSurviveRestart"),
         updates,
@@ -2390,7 +2491,7 @@ fn host(known: &corso_hosts::Host, link: &Link) -> Host {
 
 /// Whether a daemon is of another version of Paseo than the one this app follows. What stands
 /// after it, as in `0.22.4-alpha.1`, only counts the steps of the port.
-fn is_other_version(daemon: &str) -> bool {
+pub(crate) fn is_other_version(daemon: &str) -> bool {
     fn followed(version: &str) -> &str {
         let version = version.trim();
         let version = version.strip_prefix(['v', 'V']).unwrap_or(version);
@@ -2459,8 +2560,8 @@ mod tests {
         let network = tokio::runtime::Runtime::new().unwrap();
         let _guard = network.enter();
         let mut app = gpui::TestAppContext::single();
-        let kept = crate::tests::start(&mut app);
-        let windows = [(); 2].map(|()| crate::tests::open(&kept, &mut app));
+        let kept = crate::windows::tests::start(&mut app);
+        let windows = [(); 2].map(|()| crate::windows::tests::open(&kept, &mut app));
         let reached = |app: &gpui::TestAppContext| {
             windows.each_ref().map(|(_, daemons)| {
                 daemons

@@ -340,8 +340,8 @@ impl Screens {
         }
     }
 
-    /// Those that are not here yet lead nowhere.
-    fn show_place(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) {
+    /// Goes to a place in the app. Those that are not here yet lead nowhere.
+    pub fn show_place(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) {
         match place {
             Place::Agent { server, agent } => {
                 let agent = AgentKey::new(HostId(server.clone()), AgentId::new(&**agent));
@@ -352,7 +352,7 @@ impl Screens {
                     host: HostId(server.clone()),
                     id: workspace.clone(),
                 };
-                if !self.hosts.knows(&key.host) {
+                if self.hosts.at(&key.host).is_none() {
                     return self.go_to_first_host(window, cx);
                 }
                 self.visit(key, window, cx);

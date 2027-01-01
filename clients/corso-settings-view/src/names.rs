@@ -130,6 +130,20 @@ pub const PROVIDER_PROBLEM: Name = Name::new("provider-error");
 /// Paseo has no name for it.
 pub const PROVIDER_ON: Name = Name::new("provider-enabled");
 pub const PROVIDER_DOCS: Name = Name::new("provider-docs");
+pub const PROGRAM: Name = Name::new("provider-installation");
+pub const PROGRAM_VERSION: Name = Name::new("provider-installation-version");
+pub const INSTALL_GUIDE: Name = Name::new("provider-installation-install-instructions");
+/// Paseo has no name for it.
+pub const INSTALL_PROGRAM: Name = Name::new("provider-installation-install");
+pub const PROGRAM_UPDATES: Name = Name::new("provider-updates");
+pub const NEWER_VERSION: Name = Name::new("provider-updates-version");
+pub const START_UPDATE: Name = Name::new("provider-update-start");
+/// Paseo has no name for these two.
+pub const UPDATE_GUIDE: Name = Name::new("provider-update-instructions");
+pub const FAILED_UPDATE_GUIDE: Name = Name::new("provider-update-run-instructions");
+pub const UPDATE_RUN: Name = Name::new("provider-update-run");
+pub const UPDATE_MESSAGE: Name = Name::new("provider-update-message");
+pub const UPDATE_OUTPUT: Name = Name::new("provider-update-output");
 pub const LOOK_AGAIN: Name = Name::new("provider-refresh");
 /// Paseo has this name for both lists of models together.
 pub const MODELS_SECTION: Name = Name::new("provider-models");
@@ -397,6 +411,13 @@ pub const HAPPENINGS_CARD: Name = Name::new("notifications-events-card");
 pub const PLUGINS_CARD: Name = Name::new("notifications-plugins-card");
 pub const PLUGIN_NOTIFICATIONS: Name = Name::new("notifications-plugins-enabled-switch");
 pub const NO_PLUGINS: Name = Name::new("notifications-plugins-empty");
+pub const LOOK_AT_PERMISSION: Name = Name::new("desktop-notifications-refresh");
+pub const ASK_FOR_PERMISSION: Name = Name::new("desktop-notifications-request");
+pub const PERMISSION_GRANTED: Name = Name::new("desktop-notifications-granted");
+pub const PLAY_SOUND: Name = Name::new("desktop-notifications-play-sound-switch");
+pub const TRY_NOTICE: Name = Name::new("desktop-notifications-test");
+pub const NOTICE_SENT: Name = Name::new("desktop-notifications-test-success");
+pub const NOTICE_NOT_SENT: Name = Name::new("desktop-notifications-test-error");
 
 pub fn happening(what: Happening) -> Name {
     Name::new(match what {
@@ -421,6 +442,10 @@ pub const SHOW_USAGE: Name = Name::new("sidebar-nav-toggle-usage");
 /// Not in Paseo.
 pub const APP_VERSION: Name = Name::new("settings-app-version");
 /// Not in Paseo.
+/// Not in Paseo, like the two after it.
+pub const INTEGRATIONS: Name = Name::new("settings-integrations");
+pub const COMMAND_LINE: Name = Name::new("settings-command-line-switch");
+pub const CLI_DOCS: Name = Name::new("settings-cli-docs");
 pub const SETUP_AGAIN: Name = Name::new("settings-setup-again");
 pub const RUN_PLUGINS_ROW: Name = Name::new("settings-plugin-execution-bypass-row");
 /// Not in Paseo.

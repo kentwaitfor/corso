@@ -23,6 +23,7 @@ corso-help-view = { path = "../corso-help-view" }
 corso-hosts = { path = "../corso-hosts" }
 corso-hosts-view = { path = "../corso-hosts-view" }
 corso-network = { path = "../corso-network" }
+corso-notifications = { path = "../corso-notifications" }
 corso-profiles-view = { path = "../corso-profiles-view" }
 corso-protocol = { path = "../../crates/corso-protocol" }
 corso-pull-request = { path = "../corso-pull-request" }
@@ -42,11 +43,16 @@ uuid = { version = "1", features = ["v4"] }
 web-time = "1.1"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+corso-mermaid = { path = "../corso-mermaid" }
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync"] }
 
 [target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dependencies]
 corso-own-daemon = { path = "../corso-own-daemon" }
+corso-second-start = { path = "../corso-second-start" }
 corso-shell-environment = { path = "../corso-shell-environment" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+corso-system-notifications = { path = "../corso-system-notifications" }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 gpui_platform_web = { version = "=0.3.0", default-features = false }
@@ -89,6 +95,9 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "s
 [dev-dependencies]
 gpui = { version = "=0.3.0", default-features = false, features = ["test-support"] }
 corso-ui = { path = "../corso-ui", features = ["driver"] }
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dev-dependencies]
+tokio = { version = "1", features = ["net", "time"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

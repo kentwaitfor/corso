@@ -22,7 +22,7 @@ use corso_ui::shell::Shell;
 use gpui::prelude::*;
 use gpui::{App, AsyncApp, Context, Entity, FutureExt, SharedString, Task};
 
-use crate::daemon::address;
+use crate::daemon::{address, is_other_version};
 use crate::hosts::Hosts;
 use crate::{Kept, say};
 
@@ -52,6 +52,9 @@ enum Quit {
     No,
     /// The app waits for the daemon to end.
     Waits,
+    /// And the system waits for the app.
+    #[cfg(target_os = "macos")]
+    HoldsSystem,
 }
 
 pub(crate) struct Local {
@@ -78,7 +81,7 @@ fn program() -> Option<PathBuf> {
 
 /// The command `corso`, for the agents and terminals of the daemon. A package for a Mac has it in a
 /// folder beside the one with the programs.
-fn command(program: &Path) -> Option<PathBuf> {
+pub(crate) fn command(program: &Path) -> Option<PathBuf> {
     let folder = program.parent()?;
     let places = [folder.join("bin"), folder.join("../Resources/bin")];
     let all = places.map(|place| place.join("corso"));
@@ -135,7 +138,9 @@ fn variables() -> Vec<(OsString, OsString)> {
 }
 
 /// Work that waits must not hold up the windows. It can take minutes, so it gets a thread.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+pub(crate) async fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
     let (done, waiting) = tokio::sync::oneshot::channel();
     let thread = std::thread::Builder::new().spawn(move || {
         // Nobody may wait for it any more.
@@ -274,6 +279,10 @@ impl Local {
         let (own, mut computer) = (self.own.clone(), self.computer.clone());
         let hosts = self.hosts.clone();
         cx.spawn(async move |_, cx| {
+            if let Err(why) = make_room(&own, &computer, cx).await {
+                say(&format!("The older daemon of an app did not end: {why}"));
+                return Err((NoStart::NotStarted, why));
+            }
             let ready = aside(move || own.start(&mut computer).map_err(|why| why.to_string()));
             let kept = match ready.await.flatten() {
                 Ok(ready) => hosts
@@ -390,6 +399,23 @@ fn keep(ready: Ready, hosts: &mut Hosts, cx: &mut Context<Hosts>) -> Result<Serv
     Ok(id)
 }
 
+/// Ends a daemon that an app of another version started, so that this app starts its own.
+async fn make_room(own: &OwnDaemon, computer: &Computer, cx: &AsyncApp) -> Result<(), String> {
+    let mut looks = computer.clone();
+    let found = aside(move || running(&mut looks)).await?;
+    // Whoever starts the daemon tells what is wrong with the file.
+    let Some(lock) = found.ok().flatten().filter(|lock| lock.desktop_managed) else {
+        return Ok(());
+    };
+    let version = version(&lock, cx).await;
+    if !version.is_some_and(|version| is_other_version(&version)) {
+        return Ok(());
+    }
+    let (own, mut computer) = (own.clone(), computer.clone());
+    let replaced = aside(move || own.replace(&lock.instance, &mut computer));
+    replaced.await?.map(drop).map_err(|why| why.to_string())
+}
+
 /// Asks the daemon itself. One with a password does not say it at every address.
 async fn version(lock: &Lock, cx: &AsyncApp) -> Option<String> {
     let listen = lock.listen.as_ref()?;
@@ -465,15 +491,42 @@ impl LocalDaemon for ForSettings {
 /// Ends the app, after its daemon if that belongs to it. As in Paseo, whoever asks a second time
 /// waits no longer.
 pub(crate) fn quit(cx: &mut App) {
+    if !wait_for_daemon(Quit::Waits, cx) {
+        end_app(cx);
+    }
+}
+
+/// For when the system asks. Tells whether it has to wait for the answer of [`end_app`].
+#[cfg(target_os = "macos")]
+pub(crate) fn quit_for_system(cx: &mut App) -> bool {
+    wait_for_daemon(Quit::HoldsSystem, cx)
+}
+
+fn end_app(cx: &App) {
+    #[cfg(target_os = "macos")]
+    if how_it_quits(cx) == Some(Quit::HoldsSystem) {
+        // It is in the middle of ending the app, and does not hear another wish for it.
+        return crate::end::may_end();
+    }
+    cx.quit();
+}
+
+fn how_it_quits(cx: &App) -> Option<Quit> {
+    let local = cx.try_global::<Kept>()?.local.as_ref()?;
+    Some(local.read(cx).quit)
+}
+
+/// `false` if there is nothing to wait for, or somebody waits already.
+fn wait_for_daemon(how: Quit, cx: &mut App) -> bool {
     let local = cx.try_global::<Kept>().and_then(|kept| kept.local.clone());
     let Some(local) = local.filter(|local| {
         let local = local.read(cx);
         local.quit == Quit::No && !local.goes_on(cx)
     }) else {
-        return cx.quit();
+        return false;
     };
     let ended = local.update(cx, |local, cx| {
-        local.quit = Quit::Waits;
+        local.quit = how;
         let (own, mut computer) = (local.own.clone(), local.computer.clone());
         let is_own = aside(move || {
             running(&mut computer).is_ok_and(|lock| lock.is_some_and(|lock| own.owns(&lock)))
@@ -491,15 +544,15 @@ pub(crate) fn quit(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         ended.await;
-        cx.update(|cx| cx.quit());
+        cx.update(|cx| end_app(cx));
     })
     .detach();
+    true
 }
 
 /// Whether the app only waits for its daemon.
 pub(crate) fn is_quitting(cx: &App) -> bool {
-    let local = cx.try_global::<Kept>().and_then(|kept| kept.local.as_ref());
-    local.is_some_and(|local| local.read(cx).quit == Quit::Waits)
+    how_it_quits(cx).is_some_and(|how| how != Quit::No)
 }
 
 fn cover_windows(cx: &mut App) {
@@ -519,10 +572,12 @@ pub(crate) mod tests {
     use gpui::TestAppContext;
 
     use super::*;
-    use crate::tests as app_tests;
+    use crate::daemon::finding_tests::way_of_version;
+    use crate::windows::tests as app_tests;
 
     /// It says where it can be reached, and ends after a signal. Nobody listens at that port.
     pub(crate) const DAEMON: &str = r#"
+[ "$1" = stop ] && exit 0
 at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo "one" > "$PASEO_HOME/daemon.log"
 printf '{"pid":%s,"startedAt":"%s","hostname":"box","uid":1,"listen":"127.0.0.1:1","serverId":"srv"}' \
@@ -665,7 +720,23 @@ while :; do sleep 0.1; done
         wait(&mut app, "the end", |_| !folder.lock().exists());
     }
 
-    /// Such as from the Dock. Nothing asks the app before.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_system_waits_for_the_daemon() {
+        let folder = Folder::new("asks");
+        folder.write(DAEMON);
+        let mut app = TestAppContext::single();
+        let (_, local) = folder.open(&mut app);
+        local.update(&mut app, Local::start_if_wanted);
+        wait(&mut app, "the start", |app| is_over(&local, app));
+        assert!(app.update(quit_for_system));
+        assert!(app.update(|cx| is_quitting(cx)));
+        // Whoever asks again waits no longer.
+        assert!(!app.update(quit_for_system));
+        wait(&mut app, "the end", |_| !folder.lock().exists());
+    }
+
+    /// The app has no time to show that it waits, such as on Linux when the session ends.
     #[test]
     fn it_ends_when_the_system_ends_the_app() {
         let folder = Folder::new("system");
@@ -709,6 +780,46 @@ while :; do sleep 0.1; done
         wait(&mut app, "the start", |app| is_over(&local, app));
         app.update(quit);
         wait(&mut app, "the end", |_| !folder.lock().exists());
+    }
+
+    #[test]
+    fn a_daemon_of_an_older_app_makes_room() {
+        let network = tokio::runtime::Runtime::new().unwrap();
+        let _guard = network.enter();
+        for (version, is_replaced) in [("0.1.0", true), (env!("CARGO_PKG_VERSION"), false)] {
+            let way = way_of_version(&network, "srv", version);
+            let folder = Folder::new("older");
+            // An earlier start of an app left it running.
+            let script = DAEMON
+                .replace("127.0.0.1:1\"", &format!("127.0.0.1:{}\"", way.port))
+                .replace("\"uid\":1", "\"uid\":1,\"desktopManaged\":true")
+                .replace(
+                    "&& exit 0",
+                    "&& { echo \"$*\" > \"$PASEO_HOME/asked\"; kill \"$(sed 's/.*\"pid\":\\([0-9]*\\).*/\\1/' \"$PASEO_HOME/paseo.pid\")\"; rm \"$PASEO_HOME/paseo.pid\"; exit 0; }",
+                );
+            folder.write(&script);
+            let mut app = TestAppContext::single();
+            let (_, older) = folder.open(&mut app);
+            older.update(&mut app, Local::start_if_wanted);
+            wait(&mut app, "the older one", |app| is_over(&older, app));
+            let before = fs::read_to_string(folder.lock()).unwrap();
+
+            let (_, local) = folder.open(&mut app);
+            local.update(&mut app, Local::start_if_wanted);
+            wait(&mut app, "the start", |app| is_over(&local, app));
+            let asked = fs::read_to_string(folder.lock().with_file_name("asked"));
+            assert_eq!(asked.is_ok(), is_replaced);
+            if let Ok(asked) = asked {
+                assert!(asked.trim_end().ends_with("--keep-terminals"), "{asked}");
+            }
+            let after = fs::read_to_string(folder.lock()).unwrap();
+            assert_eq!(before != after, is_replaced);
+            for local in [older, local] {
+                let ended = local.update(&mut app, |local, cx| local.end(cx));
+                let _ = finish(&mut app, ended);
+            }
+            assert!(!folder.lock().exists());
+        }
     }
 
     #[test]
