@@ -69,6 +69,34 @@ When Paseo's version changes, the script stops if one of those places is not the
 A crate that brings no license text stops the script. Take the text from the crate's own repository, at the commit that
 its package names, and add it to `licenses`.
 
+## The browser
+
+The browser with Chromium is a download of its own. It has one release, with the tag `browser`, which keeps its
+address while its files change. Publishing one needs the maintainer's yes each time, like any release.
+
+1. Make an archive on each system: a Mac with Apple's processor, and Linux with glibc 2.35, such as Ubuntu 22.04, for
+   x64 and for arm64.
+
+   ```sh
+   node browser/build.mjs --test --archive target/browser
+   ```
+
+   On a Mac, `CORSO_SIGNING_IDENTITY` and `CORSO_NOTARY_PROFILE` say who signs, as for the app. Add `--edition 2` if this
+   Chromium was published before and something of ours changed. A file that people may have under its name already must
+   never change.
+2. Bring the archives to the Mac with the key, together with `browser-list.json` of the release if there is one. Sign
+   the next list there. The number is `SPEAKS` in `clients/corso-browser-link/src/lib.rs`, as it was when the archives
+   were built.
+
+   ```sh
+   node scripts/browser-list.mjs sign --speaks 1 --after browser-list.json --into next/browser-list.json corso-browser-*.tar.xz
+   node scripts/browser-list.mjs check next/browser-list.json
+   ```
+
+3. Upload the archives first and the list last, because the apps load what the list names.
+
+Remove an old archive only when no list for any app names it any more.
+
 ## The key for the browser
 
 The browser with Chromium is a download of its own, and the app takes only what a signed list names.
