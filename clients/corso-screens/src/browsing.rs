@@ -3,8 +3,10 @@
 use std::collections::BTreeMap;
 
 use corso_attachments::{Area, Element, MadeBy, cut, written_out};
-use corso_browser::{Address, BrowserId, Mark, Marks, Selection};
-use corso_browser_view::{BrowserEvent, BrowserPane, BrowserTabs, Picked, Start, draw_documents};
+use corso_browser::{Address, BrowserId, HostName, Mark, Marks, Selection};
+use corso_browser_view::{
+    BrowserEvent, BrowserPane, BrowserTabs, Gates, Picked, Start, draw_documents,
+};
 use corso_ui::content::Picture;
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{State, Subject, Tab, WorkspaceKey};
@@ -25,14 +27,20 @@ struct Shared(Entity<BrowserTabs>);
 impl Global for Shared {}
 
 /// Lets all windows show web pages, in the program that `start` starts. Call it before the first one
-/// opens. Without it, nothing offers them.
-pub fn browse_with(start: Start, cx: &mut App) {
-    let tabs = cx.new(|cx| BrowserTabs::new(Some(start), cx));
+/// opens. Without it, nothing offers them. `gates` lets them come through the computers of other daemons.
+pub fn browse_with(start: Start, gates: Option<Box<dyn Gates>>, cx: &mut App) {
+    let tabs = cx.new(|cx| {
+        let mut tabs = BrowserTabs::new(Some(start), cx);
+        if let Some(gates) = gates {
+            tabs.set_gates(gates);
+        }
+        tabs
+    });
     draw_documents(&tabs, cx);
     cx.set_global(Shared(tabs));
 }
 
-fn shared(cx: &mut App) -> Entity<BrowserTabs> {
+pub(crate) fn shared(cx: &mut App) -> Entity<BrowserTabs> {
     if let Some(shared) = cx.try_global::<Shared>() {
         return shared.0.clone();
     }
@@ -86,7 +94,7 @@ fn for_clipboard(element: &Element) -> ClipboardItem {
 
 /// What a window has of them.
 pub(crate) struct Browsing {
-    tabs: Entity<BrowserTabs>,
+    pub(crate) tabs: Entity<BrowserTabs>,
     /// Of the tabs that the user has seen.
     panes: BTreeMap<String, (Entity<BrowserPane>, Subscription)>,
     /// The pictures that show, as they arrived.
@@ -99,6 +107,12 @@ impl Browsing {
     pub(crate) fn new(window: &Window, cx: &mut Context<Screens>) -> Self {
         let tabs = shared(cx);
         cx.default_global::<PageIcons>();
+        let own = cx.entity_id();
+        cx.on_release(move |screens, cx| {
+            let tabs = &screens.browsing.tabs;
+            tabs.update(cx, |tabs, cx| tabs.leave_window(own, cx));
+        })
+        .detach();
         Self {
             _hearing: cx.subscribe_in(&tabs, window, Screens::hear_browsers),
             tabs,
@@ -215,6 +229,11 @@ impl Screens {
         let is_alive = |id: &String| alive.iter().any(|tab| of(tab).as_ref() == Some(id));
         self.browsing.panes.retain(|id, _| is_alive(id));
         for id in self.seen_tabs().iter().filter_map(|tab| of(&tab.subject)) {
+            let host = self.workspace_of(&id).map(|key| key.host.clone());
+            if let Some(host) = host.and_then(|host| HostName::new(&host.0)) {
+                let own = BrowserId(id.clone());
+                (self.browsing.tabs).update(cx, |tabs, cx| tabs.settle(&own, host, cx));
+            }
             if !self.browsing.panes.contains_key(&id) {
                 let (tabs, own) = (self.browsing.tabs.clone(), BrowserId(id.clone()));
                 let pane = cx.new(|cx| BrowserPane::new(tabs, own, window, cx));
@@ -316,6 +335,7 @@ impl Screens {
             | BrowserEvent::Wants { .. }
             | BrowserEvent::Window { .. }
             | BrowserEvent::ToFront(_)
+            | BrowserEvent::Hosts
             | BrowserEvent::Profiles => {}
             // As in Paseo, it opens where the user is.
             BrowserEvent::WantsTab { from, address } => {

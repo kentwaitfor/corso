@@ -50,7 +50,26 @@ pub enum Reason {
     Reset,
 }
 
-const LAST_REASON: u16 = Reason::Reset as u16;
+impl Reason {
+    const ALL: [Self; 12] = [
+        Self::Normal,
+        Self::RemoteClosed,
+        Self::ConnectRefused,
+        Self::HostUnreachable,
+        Self::DnsFailed,
+        Self::PolicyDenied,
+        Self::Timeout,
+        Self::StreamLimitExceeded,
+        Self::FlowControlError,
+        Self::ProtocolError,
+        Self::InternalError,
+        Self::Reset,
+    ];
+
+    fn read(number: u16) -> Option<Self> {
+        Self::ALL.get(usize::from(number)).copied()
+    }
+}
 
 /// What a client says.
 #[derive(Debug, PartialEq, Eq)]
@@ -71,9 +90,12 @@ pub enum Frame<'a> {
     },
     /// It sends nothing more, but still listens.
     HalfClose(StreamId),
-    Close(StreamId),
+    Close {
+        stream: StreamId,
+        reason: Reason,
+    },
     Ping(&'a [u8]),
-    Pong,
+    Pong(&'a [u8]),
     /// Only the daemon may say this.
     Opened,
 }
@@ -100,7 +122,10 @@ pub enum Told<'a> {
         reason: Reason,
         message: Option<&'a str>,
     },
+    Ping(&'a [u8]),
     Pong(&'a [u8]),
+    /// Only a client may say this.
+    Open,
 }
 
 /// Bytes that are no frame. The texts are Paseo's, because the client gets them.
@@ -149,8 +174,15 @@ fn text<'a>(bytes: &'a [u8], of: &'static str) -> Result<&'a str, Malformed> {
     str::from_utf8(bytes).map_err(|_| Malformed::Text(of))
 }
 
-impl<'a> Frame<'a> {
-    pub fn read(bytes: &'a [u8]) -> Result<Self, Malformed> {
+/// One frame, before anybody looked at what its kind means.
+struct Raw<'a> {
+    kind: u8,
+    stream: Option<StreamId>,
+    rest: &'a [u8],
+}
+
+impl<'a> Raw<'a> {
+    fn read(bytes: &'a [u8]) -> Result<Self, Malformed> {
         let short_one = || Malformed::Short(bytes.len());
         let (header, rest) = bytes.split_first_chunk::<HEADER>().ok_or_else(short_one)?;
         let [version, kind, _, _, header @ ..] = header;
@@ -166,64 +198,16 @@ impl<'a> Frame<'a> {
             let real = rest.len();
             return Err(Malformed::Length { said, real });
         }
-        let named = |name| stream.ok_or(Malformed::NoStream(name));
-        Ok(match *kind {
-            OPEN => Self::open(named("Open")?, rest)?,
-            OPENED => {
-                named("Opened")?;
-                if rest.len() != 4 {
-                    return Err(Malformed::Payload("Opened payload must be 4 bytes"));
-                }
-                Self::Opened
-            }
-            DATA => {
-                let stream = named("Data")?;
-                if rest.len() > LARGEST {
-                    return Err(Malformed::Large(rest.len()));
-                }
-                Self::Data { stream, data: rest }
-            }
-            CREDIT => {
-                let bytes = <[u8; 4]>::try_from(rest);
-                let bytes = bytes
-                    .map_err(|_| Malformed::Payload("WindowUpdate payload must be 4 bytes"))?;
-                let bytes = NonZeroU32::new(u32::from_be_bytes(bytes));
-                let none = Malformed::Payload("WindowUpdate creditBytes must be > 0");
-                Self::Credit {
-                    stream,
-                    bytes: bytes.ok_or(none)?,
-                }
-            }
-            HALF_CLOSE => {
-                let stream = named("HalfClose")?;
-                if !rest.is_empty() {
-                    return Err(Malformed::Payload("HalfClose payload must be empty"));
-                }
-                Self::HalfClose(stream)
-            }
-            CLOSE => {
-                let stream = named("Close")?;
-                let too_short = Malformed::Payload("Close payload too short");
-                let (reason, message) = short(rest).ok_or(too_short)?;
-                if message.len() > LONGEST_MESSAGE {
-                    return Err(Malformed::LongMessage);
-                }
-                if reason > LAST_REASON {
-                    return Err(Malformed::Reason(reason));
-                }
-                text(message, "Close message")?;
-                Self::Close(stream)
-            }
-            PING => Self::Ping(echoed("ping", stream, rest)?),
-            PONG => {
-                echoed("pong", stream, rest)?;
-                Self::Pong
-            }
-            kind => return Err(Malformed::Kind(kind)),
-        })
+        let kind = *kind;
+        Ok(Self { kind, stream, rest })
     }
 
-    fn open(stream: StreamId, rest: &'a [u8]) -> Result<Self, Malformed> {
+    fn named(&self, name: &'static str) -> Result<StreamId, Malformed> {
+        self.stream.ok_or(Malformed::NoStream(name))
+    }
+
+    fn open(&self) -> Result<(StreamId, &'a str, NonZeroU16), Malformed> {
+        let (stream, rest) = (self.named("Open")?, self.rest);
         let parts = short(rest).and_then(|(port, rest)| Some((port, short(rest)?)));
         let too_short = Malformed::Payload("Open payload too short");
         let (port, (length, host)) = parts.ok_or(too_short)?;
@@ -237,23 +221,113 @@ impl<'a> Frame<'a> {
                 host: length,
             });
         }
-        let host = text(host, "Open host")?;
-        Ok(Self::Open { stream, host, port })
+        Ok((stream, text(host, "Open host")?, port))
+    }
+
+    fn opened(&self) -> Result<(StreamId, u32), Malformed> {
+        let stream = self.named("Opened")?;
+        let window = <[u8; 4]>::try_from(self.rest);
+        let window = window.map_err(|_| Malformed::Payload("Opened payload must be 4 bytes"))?;
+        Ok((stream, u32::from_be_bytes(window)))
+    }
+
+    fn data(&self) -> Result<(StreamId, &'a [u8]), Malformed> {
+        let stream = self.named("Data")?;
+        if self.rest.len() > LARGEST {
+            return Err(Malformed::Large(self.rest.len()));
+        }
+        Ok((stream, self.rest))
+    }
+
+    fn credit(&self) -> Result<NonZeroU32, Malformed> {
+        let bytes = <[u8; 4]>::try_from(self.rest);
+        let bytes =
+            bytes.map_err(|_| Malformed::Payload("WindowUpdate payload must be 4 bytes"))?;
+        let none = Malformed::Payload("WindowUpdate creditBytes must be > 0");
+        NonZeroU32::new(u32::from_be_bytes(bytes)).ok_or(none)
+    }
+
+    fn half_close(&self) -> Result<StreamId, Malformed> {
+        let stream = self.named("HalfClose")?;
+        if !self.rest.is_empty() {
+            return Err(Malformed::Payload("HalfClose payload must be empty"));
+        }
+        Ok(stream)
+    }
+
+    fn close(&self) -> Result<(StreamId, Reason, &'a str), Malformed> {
+        let stream = self.named("Close")?;
+        let too_short = Malformed::Payload("Close payload too short");
+        let (reason, message) = short(self.rest).ok_or(too_short)?;
+        if message.len() > LONGEST_MESSAGE {
+            return Err(Malformed::LongMessage);
+        }
+        let reason = Reason::read(reason).ok_or(Malformed::Reason(reason))?;
+        Ok((stream, reason, text(message, "Close message")?))
+    }
+
+    fn echoed(&self, name: &'static str) -> Result<&'a [u8], Malformed> {
+        if self.stream.is_some() {
+            return Err(Malformed::Stream(name));
+        }
+        if self.rest.len() > LONGEST_PING {
+            return Err(Malformed::LongPing(name));
+        }
+        Ok(self.rest)
     }
 }
 
-fn echoed<'a>(
-    name: &'static str,
-    stream: Option<StreamId>,
-    bytes: &'a [u8],
-) -> Result<&'a [u8], Malformed> {
-    if stream.is_some() {
-        return Err(Malformed::Stream(name));
+impl<'a> Frame<'a> {
+    pub fn read(bytes: &'a [u8]) -> Result<Self, Malformed> {
+        let raw = Raw::read(bytes)?;
+        Ok(match raw.kind {
+            OPEN => {
+                let (stream, host, port) = raw.open()?;
+                Self::Open { stream, host, port }
+            }
+            OPENED => {
+                raw.opened()?;
+                Self::Opened
+            }
+            DATA => {
+                let (stream, data) = raw.data()?;
+                Self::Data { stream, data }
+            }
+            CREDIT => Self::Credit {
+                stream: raw.stream,
+                bytes: raw.credit()?,
+            },
+            HALF_CLOSE => Self::HalfClose(raw.half_close()?),
+            CLOSE => {
+                let (stream, reason, _) = raw.close()?;
+                Self::Close { stream, reason }
+            }
+            PING => Self::Ping(raw.echoed("ping")?),
+            PONG => Self::Pong(raw.echoed("pong")?),
+            kind => return Err(Malformed::Kind(kind)),
+        })
     }
-    if bytes.len() > LONGEST_PING {
-        return Err(Malformed::LongPing(name));
+
+    /// `None` for what a client may not say: [`Self::Opened`], or a name that does not fit.
+    pub fn write(&self) -> Option<Vec<u8>> {
+        Some(match *self {
+            Self::Open { stream, host, port } => {
+                let length = u16::try_from(host.len()).ok();
+                let length = length.filter(|_| (1..=LONGEST_HOST).contains(&host.len()))?;
+                let front = [port.get().to_be_bytes(), length.to_be_bytes()];
+                frame(OPEN, Some(stream), &[front.as_flattened(), host.as_bytes()])
+            }
+            Self::Data { stream, data } => frame(DATA, Some(stream), &[data]),
+            Self::Credit { stream, bytes } => frame(CREDIT, stream, &[&bytes.get().to_be_bytes()]),
+            Self::HalfClose(stream) => frame(HALF_CLOSE, Some(stream), &[]),
+            Self::Close { stream, reason } => {
+                frame(CLOSE, Some(stream), &[&(reason as u16).to_be_bytes()])
+            }
+            Self::Ping(bytes) => frame(PING, None, &[bytes]),
+            Self::Pong(bytes) => frame(PONG, None, &[bytes]),
+            Self::Opened => return None,
+        })
     }
-    Ok(bytes)
 }
 
 /// The start of a text that a frame can carry.
@@ -261,7 +335,42 @@ fn fitting(text: &str) -> &str {
     &text[..text.floor_char_boundary(LONGEST_MESSAGE)]
 }
 
-impl Told<'_> {
+impl<'a> Told<'a> {
+    pub fn read(bytes: &'a [u8]) -> Result<Self, Malformed> {
+        let raw = Raw::read(bytes)?;
+        Ok(match raw.kind {
+            OPEN => {
+                raw.open()?;
+                Self::Open
+            }
+            OPENED => {
+                let (stream, window) = raw.opened()?;
+                Self::Opened { stream, window }
+            }
+            DATA => {
+                let (stream, data) = raw.data()?;
+                Self::Data { stream, data }
+            }
+            CREDIT => Self::Credit {
+                stream: raw.stream,
+                bytes: raw.credit()?.get(),
+            },
+            HALF_CLOSE => Self::HalfClose(raw.half_close()?),
+            CLOSE => {
+                let (stream, reason, message) = raw.close()?;
+                Self::Close {
+                    stream,
+                    reason,
+                    message: Some(message).filter(|message| !message.is_empty()),
+                }
+            }
+            PING => Self::Ping(raw.echoed("ping")?),
+            PONG => Self::Pong(raw.echoed("pong")?),
+            kind => return Err(Malformed::Kind(kind)),
+        })
+    }
+
+    /// Nothing for [`Self::Open`], which a daemon may not say.
     pub fn write(&self) -> Vec<u8> {
         match *self {
             Self::Opened { stream, window } => {
@@ -279,7 +388,9 @@ impl Told<'_> {
                 let reason = (reason as u16).to_be_bytes();
                 frame(CLOSE, Some(stream), &[&reason, message.as_bytes()])
             }
+            Self::Ping(bytes) => frame(PING, None, &[bytes]),
             Self::Pong(bytes) => frame(PONG, None, &[bytes]),
+            Self::Open => Vec::new(),
         }
     }
 }
@@ -298,53 +409,13 @@ fn frame(kind: u8, stream: Option<StreamId>, rest: &[&[u8]]) -> Vec<u8> {
     bytes
 }
 
-/// What a client sends and hears.
-#[cfg(test)]
-pub mod of_client {
-    use super::*;
-
-    pub fn id(number: u32) -> StreamId {
-        StreamId(NonZeroU32::new(number).unwrap())
-    }
-
-    pub fn open(stream: u32, host: &str, port: u16) -> Vec<u8> {
-        let length = u16::try_from(host.len()).unwrap().to_be_bytes();
-        let rest: [&[u8]; 3] = [&port.to_be_bytes(), &length, host.as_bytes()];
-        frame(OPEN, Some(id(stream)), &rest)
-    }
-
-    pub fn ping(bytes: &[u8]) -> Vec<u8> {
-        frame(PING, None, &[bytes])
-    }
-
-    pub fn data(stream: u32, data: &[u8]) -> Vec<u8> {
-        let stream = id(stream);
-        Told::Data { stream, data }.write()
-    }
-
-    pub fn credit(stream: u32, bytes: u32) -> Vec<u8> {
-        let stream = NonZeroU32::new(stream).map(StreamId);
-        Told::Credit { stream, bytes }.write()
-    }
-
-    pub fn half_close(stream: u32) -> Vec<u8> {
-        Told::HalfClose(id(stream)).write()
-    }
-
-    pub fn close(stream: u32) -> Vec<u8> {
-        let (stream, reason) = (id(stream), Reason::Normal);
-        Told::Close {
-            stream,
-            reason,
-            message: None,
-        }
-        .write()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn id(number: u32) -> StreamId {
+        StreamId(NonZeroU32::new(number).unwrap())
+    }
 
     fn raw(kind: u8, stream: u32, rest: &[u8]) -> Vec<u8> {
         frame(kind, NonZeroU32::new(stream).map(StreamId), &[rest])
@@ -352,7 +423,7 @@ mod tests {
 
     #[test]
     fn frames_look_as_in_paseo() {
-        let stream = of_client::id(0x0102_0304);
+        let stream = id(0x0102_0304);
         let front = |kind, length| [1, kind, 0, 0, 1, 2, 3, 4, 0, 0, 0, length, 0, 0, 0, 0];
         let told = Told::Opened { stream, window: 5 };
         assert_eq!(told.write(), [&front(2, 4)[..], &[0, 0, 0, 5]].concat());
@@ -363,30 +434,89 @@ mod tests {
             message,
         };
         assert_eq!(told.write(), [&front(6, 4)[..], &[0, 5], b"no"].concat());
-        let open = of_client::open(0x0102_0304, "a.b", 80);
+        let (host, port) = ("a.b", NonZeroU16::new(80).unwrap());
+        let open = Frame::Open { stream, host, port }.write().unwrap();
         assert_eq!(open, [&front(1, 7)[..], &[0, 80, 0, 3], b"a.b"].concat());
-        let read = Frame::read(&open).unwrap();
-        let port = NonZeroU16::new(80).unwrap();
-        let expected = Frame::Open {
-            stream,
-            host: "a.b",
-            port,
-        };
-        assert_eq!(read, expected);
         assert_eq!(Reason::Reset as u16, 11);
+    }
+
+    #[test]
+    fn each_side_reads_what_the_other_one_writes() {
+        let (stream, data, some) = (id(7), &b"abc"[..], Some(id(7)));
+        let (reason, bytes) = (Reason::Timeout, NonZeroU32::new(9).unwrap());
+        let (host, port) = ("::1", NonZeroU16::new(443).unwrap());
+        let of_client = [
+            Frame::Open { stream, host, port },
+            Frame::Data { stream, data },
+            Frame::Credit {
+                stream: some,
+                bytes,
+            },
+            Frame::Credit {
+                stream: None,
+                bytes,
+            },
+            Frame::HalfClose(stream),
+            Frame::Close { stream, reason },
+            Frame::Ping(data),
+            Frame::Pong(data),
+        ];
+        for frame in of_client {
+            assert_eq!(Frame::read(&frame.write().unwrap()), Ok(frame));
+        }
+        let (window, message) = (5, Some("no"));
+        let of_daemon = [
+            Told::Opened { stream, window },
+            Told::Data { stream, data },
+            Told::Credit {
+                stream: some,
+                bytes: 9,
+            },
+            Told::HalfClose(stream),
+            Told::Close {
+                stream,
+                reason,
+                message,
+            },
+            Told::Close {
+                stream,
+                reason,
+                message: None,
+            },
+            Told::Ping(data),
+            Told::Pong(data),
+        ];
+        for told in of_daemon {
+            assert_eq!(Told::read(&told.write()), Ok(told));
+        }
+    }
+
+    #[test]
+    fn a_name_that_fits_in_no_frame_is_not_written() {
+        let (stream, port) = (id(1), NonZeroU16::new(80).unwrap());
+        for (host, fits) in [
+            ("", false),
+            (&*"a".repeat(1024), true),
+            (&*"a".repeat(1025), false),
+        ] {
+            let written = Frame::Open { stream, host, port }.write();
+            assert_eq!(written.is_some(), fits, "{}", host.len());
+        }
     }
 
     #[test]
     fn a_long_message_is_cut_between_letters() {
         let long = format!("a{}", "é".repeat(600));
         let told = Told::Close {
-            stream: of_client::id(1),
+            stream: id(1),
             reason: Reason::DnsFailed,
             message: Some(&long),
         };
         let bytes = told.write();
         assert_eq!(bytes.len(), HEADER + 2 + 1023);
-        assert_eq!(Frame::read(&bytes), Ok(Frame::Close(of_client::id(1))));
+        let read = Frame::read(&bytes);
+        let (stream, reason) = (id(1), Reason::DnsFailed);
+        assert_eq!(read, Ok(Frame::Close { stream, reason }));
     }
 
     #[test]

@@ -18,6 +18,13 @@ pub const CREATE_PROFILE: Name = Name::new("browser-create-profile-submit");
 pub const PROFILE_PROBLEM: Name = Name::new("browser-create-profile-error");
 /// Reads the profiles again.
 pub const RETRY: Name = Name::new("browser-profiles-retry");
+/// Whether the page comes through the computer of its workspace.
+pub const ROUTING: Name = Name::new("browser-routing-pill");
+/// Why no page can come through it.
+pub const NO_ROUTE: Name = Name::new("browser-proxy-status");
+pub const ROUTE_SPINNER: Name = Name::new("browser-proxy-spinner");
+pub const BROWSE_LOCALLY: Name = Name::new("browser-proxy-browse-locally");
+pub const TRY_ROUTE_AGAIN: Name = Name::new("browser-proxy-retry");
 pub const TOOLS: Name = Name::new("browser-dev-tools");
 /// Paseo calls these two "Annotate element" and "Screenshot element".
 pub const PICK: Name = Name::new("browser-annotate-element");

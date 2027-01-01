@@ -219,6 +219,7 @@ impl Screens {
             let daemon = daemon.clone();
             pane.update(cx, |pane, cx| pane.connect_anew(daemon, cx));
         }
+        daemon.offer_tunnels(cx);
         let web = self.web.clone();
         let album = album(Some(daemon.clone()), web);
         // The chats that are open go on with it.
@@ -275,6 +276,7 @@ impl Screens {
         self.explorers.retain(|key, _| key.host != *host);
         self.icons
             .update(cx, |icons, cx| icons.forget_host(host, cx));
+        self.forget_page_way(host, cx);
         let editor = self.profile_editor.as_ref();
         if let Some(editor) = editor.filter(|editor| editor.host == *host) {
             editor.form.update(cx, |form, _| form.disconnected());

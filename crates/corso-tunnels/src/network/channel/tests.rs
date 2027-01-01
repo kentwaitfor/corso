@@ -7,10 +7,46 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::network::frames::of_client::{close, credit, data, half_close, id, open, ping};
 
 /// The front of each frame.
 const HEADER: usize = 16;
+
+fn id(number: u32) -> StreamId {
+    StreamId(NonZeroU32::new(number).unwrap())
+}
+
+fn frame(frame: Frame) -> Vec<u8> {
+    frame.write().expect("a client may say it")
+}
+
+fn open(stream: u32, host: &str, port: u16) -> Vec<u8> {
+    let (stream, port) = (id(stream), NonZeroU16::new(port).unwrap());
+    frame(Frame::Open { stream, host, port })
+}
+
+fn ping(bytes: &[u8]) -> Vec<u8> {
+    frame(Frame::Ping(bytes))
+}
+
+fn data(stream: u32, data: &[u8]) -> Vec<u8> {
+    let stream = id(stream);
+    frame(Frame::Data { stream, data })
+}
+
+fn credit(stream: u32, bytes: u32) -> Vec<u8> {
+    let stream = NonZeroU32::new(stream).map(StreamId);
+    let bytes = NonZeroU32::new(bytes).unwrap();
+    frame(Frame::Credit { stream, bytes })
+}
+
+fn half_close(stream: u32) -> Vec<u8> {
+    frame(Frame::HalfClose(id(stream)))
+}
+
+fn close(stream: u32) -> Vec<u8> {
+    let (stream, reason) = (id(stream), Reason::Normal);
+    frame(Frame::Close { stream, reason })
+}
 
 /// A client of a tunnel.
 struct Client {
@@ -301,8 +337,8 @@ async fn refuses_what_does_not_fit() {
 
 #[tokio::test]
 async fn says_why_there_is_no_connection() {
-    let (listener, port) = target().await;
-    drop(listener);
+    // The system gives this port to nobody, so no other test can listen there meanwhile.
+    let port = 1;
     let mut client = Client::new(Limits::default());
     client.say(open(1, "127.0.0.1", port));
     let message = format!("connect ECONNREFUSED 127.0.0.1:{port}");

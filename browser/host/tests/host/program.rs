@@ -214,6 +214,10 @@ impl Program {
 
     pub fn open_in(&mut self, partition: Option<&str>, page: PageId, address: &str) {
         let partition = partition.map(|name| Partition::new(name.into()).unwrap());
+        self.open_as(partition, page, address);
+    }
+
+    pub fn open_as(&mut self, partition: Option<Partition>, page: PageId, address: &str) {
         self.ask(&Ask::Open {
             page,
             address: address.into(),

@@ -806,6 +806,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-tunnel-frames"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "corso-tunnels"
 version = "0.22.4-alpha.1"
 dependencies = [
@@ -813,6 +820,7 @@ dependencies = [
  "corso-events",
  "corso-protocol",
  "corso-system",
+ "corso-tunnel-frames",
  "futures-util",
  "icu_normalizer",
  "rand 0.10.5",

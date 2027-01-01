@@ -45,7 +45,7 @@ pub(crate) fn device_items() -> impl Iterator<Item = (Name, String, Icon, &'stat
 }
 
 /// Paseo's buttons in this bar are larger than those in the others.
-fn frame(name: Name, label: SharedString, theme: &Theme) -> Stateful<Div> {
+pub(crate) fn frame(name: Name, label: SharedString, theme: &Theme) -> Stateful<Div> {
     let ground = theme.colors.surface2;
     div()
         .named(name)
@@ -68,7 +68,7 @@ fn control(name: Name, label: &'static str, content: impl IntoElement, theme: &T
     around(name, label, button)
 }
 
-fn around(name: Name, label: impl Into<SharedString>, button: Stateful<Div>) -> Control {
+pub(crate) fn around(name: Name, label: impl Into<SharedString>, button: Stateful<Div>) -> Control {
     Control::new(name, button, Ring::Inside(radius::MD))
         .tooltip(Tooltip::new(label, Side::Bottom).small().at_once())
 }
@@ -150,6 +150,7 @@ impl BrowserPane {
             theme,
         )
         .child(ways)
+        .children(self.routing(cx))
         .child(address)
         .child(self.profile(browser, cx))
         .child(self.devices(browser, theme))

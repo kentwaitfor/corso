@@ -7,7 +7,7 @@ use async_channel::{Receiver, Sender, bounded};
 use corso_browser::Viewport;
 use corso_browser::{
     Address, Browser, BrowserId, Browsers, Drawing, Engine, Heard, Icons, Pages, ProfileColor,
-    ProfileProblem, ProfileSlug, Profiles, Running, Selection, Told, Trouble, Wish,
+    ProfileProblem, ProfileSlug, Profiles, Route, Routing, Running, Selection, Told, Trouble, Wish,
 };
 use corso_browser_link::{Ask, CaptureId, Copied, PageAsk, Place, ScriptId, View};
 use corso_ui::storage::storage;
@@ -15,6 +15,7 @@ use gpui::{App, Context, EntityId, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
 
 use crate::clipboard;
+use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
 use crate::picture::{Shown, Surface};
 
@@ -33,6 +34,8 @@ pub enum BrowserEvent {
     Program,
     /// The profiles that there are.
     Profiles,
+    /// How it goes with the computers that pages come through.
+    Hosts,
     /// The page of `from` asked for a tab beside it.
     WantsTab { from: BrowserId, address: Address },
     /// Only this pane does what the page asks. There can be more of them, in other windows.
@@ -76,7 +79,8 @@ impl<Id: Ord, T> Waiting<Id, T> {
 type Ran = Result<Value, String>;
 
 pub struct BrowserTabs {
-    pages: Pages,
+    pub(crate) pages: Pages,
+    pub(crate) hosts: Known,
     profiles: Profiles,
     start: Option<Start>,
     surfaces: BTreeMap<BrowserId, Surface>,
@@ -106,6 +110,7 @@ impl BrowserTabs {
                 Browsers::read(kept.as_deref()),
                 Icons::read(icons.as_deref()),
             ),
+            hosts: Known::default(),
             profiles: Profiles::read(storage(cx).read(Profiles::NAME).as_deref()),
             start,
             surfaces: BTreeMap::new(),
@@ -176,7 +181,8 @@ impl BrowserTabs {
         self.add(Browser::new(id, address, at), cx);
     }
 
-    /// As [`Self::open`], for one that a page asked for. It has the cookies and data of that page.
+    /// As [`Self::open`], for one that a page asked for. It has the cookies and data of that page, and comes the same
+    /// way.
     pub fn open_from(
         &mut self,
         from: &BrowserId,
@@ -185,8 +191,12 @@ impl BrowserTabs {
         at: i64,
         cx: &mut Context<Self>,
     ) {
-        let profile = self.get(from).map(|from| from.profile().clone());
-        let browser = Browser::new(id, address, at).with_profile(profile.unwrap_or_default());
+        let mut browser = Browser::new(id, address, at);
+        if let Some(from) = self.get(from) {
+            browser = browser
+                .with_profile(from.profile().clone())
+                .with_routing(from.routing_mode);
+        }
         self.add(browser, cx);
     }
 
@@ -263,7 +273,28 @@ impl BrowserTabs {
         cx: &mut Context<Self>,
     ) {
         self.pages.choose_profile(id, profile);
+        self.open_gate(id, cx);
         self.changed(id.clone(), cx);
+    }
+
+    pub(crate) fn route(&self, id: &BrowserId) -> Route {
+        self.pages.route(id)
+    }
+
+    pub(crate) fn choose_routing(
+        &mut self,
+        id: &BrowserId,
+        routing: Routing,
+        cx: &mut Context<Self>,
+    ) {
+        self.pages.choose_routing(id, routing);
+        self.open_gate(id, cx);
+        self.changed(id.clone(), cx);
+    }
+
+    /// Lets pages come through the computers of their workspaces.
+    pub fn set_gates(&mut self, gates: Box<dyn Gates>) {
+        self.hosts.gates = Some(gates);
     }
 
     /// Starts the program once more after it was missing or has stopped. The tabs on the screen open their pages again.
@@ -344,8 +375,12 @@ impl BrowserTabs {
         if self.pages.has_to_start() && self.get(id).is_some() {
             self.start(cx);
         }
+        let is_first = !self.pages.has_room(id);
         if self.pages.show(id, view) {
             self.changed(id.clone(), cx);
+        }
+        if is_first {
+            self.open_gate(id, cx);
         }
     }
 

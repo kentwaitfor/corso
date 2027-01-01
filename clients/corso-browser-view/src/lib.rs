@@ -13,6 +13,7 @@
 mod bar;
 mod clipboard;
 mod document;
+mod hosts;
 #[cfg(target_os = "macos")]
 mod layer;
 pub mod names;
@@ -21,6 +22,7 @@ mod pane;
 mod picking;
 mod picture;
 mod profiles;
+mod routing;
 mod tabs;
 mod trouble;
 mod window;
@@ -28,6 +30,7 @@ mod wishes;
 mod writing;
 
 pub use document::draw_documents;
+pub use hosts::{Gates, HostLook};
 pub use pane::BrowserPane;
 pub use picking::Picked;
 pub use tabs::{BrowserEvent, BrowserTabs, Start, Started};

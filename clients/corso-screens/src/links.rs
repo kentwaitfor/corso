@@ -326,7 +326,7 @@ impl Screens {
                 })
                 .detach();
             }
-            FromFile::Show(place) => self.show_place(place, window, cx),
+            FromFile::Follow(url) => self.open_address(url, window, cx),
             FromFile::Modified => self.show_soon(cx),
             FromFile::LinkMenu(link) => self.open_link_menu(link, around, window, cx),
             FromFile::Enlarge(picture) => self.enlarge(picture.clone().into(), window, cx),

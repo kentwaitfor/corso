@@ -81,10 +81,19 @@ async fn welcome(socket: &mut Socket, channel: &mut Channel) {
     let hello = hears(socket, channel).await;
     assert_eq!(hello["type"], "hello");
     assert_eq!(hello["auth"]["password"], SECRET);
-    let payload = json!({ "status": "server_info", "serverId": "srv_test", "features": {} });
+    let features = json!({ "networkTunnel": true });
+    let payload = json!({ "status": "server_info", "serverId": "srv_test", "features": features });
     let message = json!({ "type": "status", "payload": payload });
-    let info = json!({ "type": "session", "message": message }).to_string();
-    let Ok(Frame::Binary(sealed)) = channel.seal(&Frame::Text(info)) else {
+    say(
+        socket,
+        channel,
+        json!({ "type": "session", "message": message }),
+    )
+    .await;
+}
+
+async fn say(socket: &mut Socket, channel: &mut Channel, message: Value) {
+    let Ok(Frame::Binary(sealed)) = channel.seal(&Frame::Text(message.to_string())) else {
         panic!("the client takes bytes");
     };
     socket.send(Message::binary(sealed)).await.unwrap();
@@ -210,4 +219,51 @@ async fn it_goes_through_the_relay_once_the_daemon_answers_there() {
     moved.unwrap();
     let connected = client.until(|status| status.state == State::Connected);
     tokio::time::timeout(PATIENCE, connected).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_network_tunnel_is_encrypted_as_well() {
+    let (listener, client) = relay().await;
+    let daemon = async {
+        let mut usual = accept(&listener).await;
+        let hello = text(&mut usual).await;
+        let mut channel = answer(&mut usual, hello).await;
+        welcome(&mut usual, &mut channel).await;
+        let asked = loop {
+            let message = hears(&mut usual, &mut channel).await;
+            if message["message"]["type"] == "network.tunnel.create_ticket.request" {
+                break message["message"]["requestId"].clone();
+            }
+        };
+        let payload = json!({ "requestId": asked, "ticket": "ticket", "expiresAtMs": 1 });
+        let answer_type = "network.tunnel.create_ticket.response";
+        let ticket = json!({ "type": answer_type, "payload": payload });
+        let ticket = json!({ "type": "session", "message": ticket });
+        say(&mut usual, &mut channel, ticket).await;
+
+        let mut socket = accept(&listener).await;
+        let hello = text(&mut socket).await;
+        let mut channel = answer(&mut socket, hello).await;
+        let hello = hears(&mut socket, &mut channel).await;
+        let expected = json!({ "type": "tunnel_hello", "ticket": "ticket" });
+        assert_eq!(hello, expected);
+        let ready = json!({
+            "type": "tunnel_ready", "maxFramePayloadBytes": 1, "initialStreamWindowBytes": 2,
+            "initialConnectionWindowBytes": 3,
+        });
+        say(&mut socket, &mut channel, ready).await;
+        let Message::Binary(sealed) = socket.next().await.unwrap().unwrap() else {
+            panic!("it is not encrypted");
+        };
+        let received = channel.open(&Frame::Binary(sealed.into())).unwrap();
+        assert!(matches!(received, Received::Message(Frame::Binary(bytes)) if bytes == [7]));
+        (usual, socket)
+    };
+    let opening = async {
+        client.connect().await.unwrap();
+        let tunnel = client.network_tunnels().open().await.unwrap();
+        tunnel.to.send(vec![7]).unwrap();
+        tunnel
+    };
+    let _open = tokio::join!(opening, daemon);
 }

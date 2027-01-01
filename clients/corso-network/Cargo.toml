@@ -63,6 +63,7 @@ web-sys = { version = "0.3", features = [
 ] }
 
 [dev-dependencies]
+corso-browser-proxy = { path = "../corso-browser-proxy" }
 corso-terminal = { path = "../corso-terminal" }
 serde_json = "1"
 

@@ -85,7 +85,10 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+corso-browser = { path = "../corso-browser" }
 corso-browser-program = { path = "../corso-browser-program" }
+corso-browser-proxy = { path = "../corso-browser-proxy" }
+corso-browser-view = { path = "../corso-browser-view" }
 corso-editor-launcher = { path = "../corso-editor-launcher" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

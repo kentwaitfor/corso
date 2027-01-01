@@ -1102,7 +1102,10 @@ version = "0.22.4-alpha.1"
 dependencies = [
  "ashpd 0.13.13",
  "corso-archive",
+ "corso-browser",
  "corso-browser-program",
+ "corso-browser-proxy",
+ "corso-browser-view",
  "corso-changes",
  "corso-changes-view",
  "corso-chat-view",
@@ -1206,6 +1209,7 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -1236,6 +1240,16 @@ dependencies = [
  "corso-browser-link",
  "corso-browser-surfaces",
  "memmap2",
+]
+
+[[package]]
+name = "corso-browser-proxy"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-tunnel-frames",
+ "futures-util",
+ "rustix",
+ "tokio",
 ]
 
 [[package]]
@@ -1646,6 +1660,7 @@ dependencies = [
 name = "corso-network"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "corso-browser-proxy",
  "corso-changes",
  "corso-client",
  "corso-protocol",
@@ -1983,6 +1998,13 @@ version = "0.22.4-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "corso-tunnel-frames"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "thiserror 2.0.24",
 ]
 
 [[package]]

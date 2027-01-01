@@ -10,7 +10,7 @@ impl Person {
     fn partition(&self) -> Vec<Option<String>> {
         let of = |ask| match ask {
             Ask::Open { partition, .. } => {
-                Some(partition.map(|partition| partition.as_str().to_owned()))
+                Some(partition.map(|partition| partition.name().as_str().to_owned()))
             }
             _ => None,
         };

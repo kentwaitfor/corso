@@ -8,6 +8,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_browser_proxy::Proxy;
+use corso_browser_proxy::owner::SameUser;
+use corso_browser_proxy::tunnel::{Limits, Way, Wire};
 use corso_changes::{Body, Comparison, Diff, Wish};
 use corso_client::chat::{Content, Picture};
 use corso_client::chats::{self, Activity, OpenChat};
@@ -30,8 +33,8 @@ use corso_client::terminals::{List, Place};
 use corso_client::upload::File;
 use corso_client::{Failure, Settings};
 use corso_network::{
-    Changes, Client, Event, FileNews, Followed, FollowedChats, FollowedConfig, NewTerminal,
-    Providers, Queue, Shelf, Shows, Subscription, Synced, Watched, WorkspaceLabels,
+    Changes, Client, Event, FileNews, Followed, FollowedChats, FollowedConfig, NetworkTunnels,
+    NewTerminal, Providers, Queue, Shelf, Shows, Subscription, Synced, Watched, WorkspaceLabels,
     WorkspaceTerminals,
 };
 use corso_protocol::{
@@ -56,6 +59,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::watch;
+use tokio::time::timeout;
 
 const PATIENCE: Duration = Duration::from_secs(40);
 
@@ -2321,4 +2325,77 @@ async fn shows_files(changes: &mut Changes, paths: &[&str]) {
     };
     let done = tokio::time::timeout(PATIENCE, done).await;
     done.unwrap_or_else(|_| panic!("{:?}", changes.shown()));
+}
+
+struct ThroughDaemon(NetworkTunnels);
+
+impl Way for ThroughDaemon {
+    async fn open(&self) -> Result<Wire, String> {
+        let tunnel = self.0.open().await?;
+        let ready = tunnel.ready;
+        let limits = Limits {
+            largest_frame: ready.max_frame_payload_bytes.try_into().unwrap(),
+            window: ready.initial_stream_window_bytes.try_into().unwrap(),
+            whole_window: ready.initial_connection_window_bytes.try_into().unwrap(),
+        };
+        let (to, from) = (tunnel.to, tunnel.from);
+        Ok(Wire { limits, to, from })
+    }
+}
+
+const NEAR: [u8; 4] = [127, 0, 0, 1];
+
+/// Asks the proxy for an address that the daemon's computer reaches, and gives back what it answers.
+async fn go(proxy: &Proxy, host: [u8; 4], port: u16) -> (TcpStream, u8) {
+    let mut page = TcpStream::connect(("127.0.0.1", proxy.port().get()))
+        .await
+        .unwrap();
+    let wish = [&[5, 1, 0, 5, 1, 0, 1][..], &host, &port.to_be_bytes()];
+    page.write_all(&wish.concat()).await.unwrap();
+    let mut answer = [0; 12];
+    page.read_exact(&mut answer).await.unwrap();
+    (page, answer[3])
+}
+
+#[tokio::test]
+#[ignore = "needs the original daemon"]
+async fn pages_go_through_the_daemon() {
+    let daemon = Daemon::start(Some("made-up")).await;
+    let client = daemon.client("first", Some("made-up"));
+    client.connect().await.unwrap();
+    let way = ThroughDaemon(client.network_tunnels());
+    let proxy = Proxy::start(way, SameUser).await.unwrap();
+    let website = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = website.local_addr().unwrap().port();
+    let ((mut page, answer), website) = tokio::join!(go(&proxy, NEAR, port), website.accept());
+    assert_eq!(answer, 0);
+    let mut website = website.unwrap().0;
+    // More than any window, so both sides have to ask for more.
+    let large: Vec<u8> = (0..=u8::MAX).cycle().take(9 * 1024 * 1024 + 1).collect();
+    let count = large.len();
+    let (mut asked, mut answered) = (vec![0; count], vec![0; count]);
+    // Written and read at the same time, because no buffer takes it all.
+    let through = async {
+        let (mut from, mut to) = page.split();
+        let (mut at, mut back) = website.split();
+        tokio::join!(
+            async { to.write_all(&large).await.unwrap() },
+            async { at.read_exact(&mut asked).await.unwrap() },
+            async { back.write_all(&large).await.unwrap() },
+            async { from.read_exact(&mut answered).await.unwrap() },
+        );
+    };
+    timeout(PATIENCE, through).await.unwrap();
+    assert!(asked == large && answered == large);
+    drop(website);
+    let mut rest = Vec::new();
+    page.read_to_end(&mut rest).await.unwrap();
+    assert!(rest.is_empty());
+    // Nobody listens at this port.
+    assert_eq!(go(&proxy, NEAR, 1).await.1, 5);
+    // The daemon lets nobody in there, and there is no other way.
+    let secrets = [169, 254, 169, 254];
+    assert_eq!(go(&proxy, secrets, 80).await.1, 2);
+    drop(proxy);
+    daemon.end().await;
 }
