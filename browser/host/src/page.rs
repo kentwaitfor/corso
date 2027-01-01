@@ -17,6 +17,7 @@ use crate::events::{Events, hears};
 use crate::input;
 use crate::keys;
 use crate::pages;
+use crate::partitions::Place;
 use crate::pictures::{Layer, Pictures};
 use crate::post;
 use crate::questions::Questions;
@@ -26,9 +27,10 @@ use crate::tell::{png, tell, tell_of};
 use crate::tools::{self, ToTools};
 
 /// What a page is for.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Kind {
-    Web,
+    /// It keeps its things in this place.
+    Web(Place),
     /// Only shows a document that nobody trusts.
     Document,
     /// The tools for developers, for the page with this number.

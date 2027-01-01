@@ -3,6 +3,7 @@
 //! It takes [`Ask`]s from its standard input, and leaves when that ends. It starts Chromium's other programs from
 //! itself. The sandbox is always on, and nothing here can switch it off.
 
+mod clearing;
 mod clipboard;
 mod document;
 mod events;
@@ -125,22 +126,29 @@ wrap_browser_process_handler! {
     }
 }
 
+type Later = Box<dyn FnOnce() + Send>;
+
 wrap_task! {
     struct Perform {
-        ask: Arc<Mutex<Option<Ask>>>,
+        what: Arc<Mutex<Option<Later>>>,
     }
 
     impl Task {
         fn execute(&self) {
-            if let Some(ask) = self.ask.lock().ok().and_then(|mut ask| ask.take()) {
-                pages::perform(ask);
+            if let Some(act) = self.what.lock().ok().and_then(|mut what| what.take()) {
+                act();
             }
         }
     }
 }
 
 fn post(ask: Ask) {
-    let mut task = Perform::new(Arc::new(Mutex::new(Some(ask))));
+    later(move || pages::perform(ask));
+}
+
+/// Does it on Chromium's main thread, after what that does now.
+fn later(act: impl FnOnce() + Send + 'static) {
+    let mut task = Perform::new(Arc::new(Mutex::new(Some(Box::new(act)))));
     post_task(ThreadId::UI, Some(&mut task));
 }
 
@@ -259,7 +267,12 @@ fn main() {
     }
     run_message_loop();
     pages::forget();
+    clearing::forget();
     document::forget();
-    partitions::forget();
+    let removed = partitions::forget();
     shutdown();
+    for folder in removed {
+        // The app looks for what is left when it starts again.
+        let _ = std::fs::remove_dir_all(folder);
+    }
 }

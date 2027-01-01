@@ -326,7 +326,7 @@ wrap_life_span_handler! {
 
 /// Hears what comes back from scripts in the page.
 pub fn hears(host: &BrowserHost, page: &Page) -> Option<Registration> {
-    host.add_dev_tools_message_observer(Some(&mut Answers::new(page.id, page.kind)))
+    host.add_dev_tools_message_observer(Some(&mut Answers::new(page.id, page.kind.clone())))
 }
 
 wrap_dev_tools_message_observer! {
@@ -365,7 +365,7 @@ wrap_dev_tools_message_observer! {
             let id = message_id - tools::SCRIPTS;
             if id < 0 {
                 // It is of the tools.
-                if let (Kind::Tools(_), Some(browser)) = (self.kind, browser) {
+                if let (Kind::Tools(_), Some(browser)) = (&self.kind, browser) {
                     tools::load(browser, message_id);
                 }
                 return;
@@ -539,7 +539,7 @@ wrap_request_handler! {
             let address = CefString::from(&request.url()).to_string();
             let is_main = frame.is_some_and(|frame| frame.is_main() == 1);
             let is_allowed = match self.page.kind {
-                Kind::Web => is_from_the_web(&address),
+                Kind::Web(_) => is_from_the_web(&address),
                 Kind::Tools(_) => is_from_the_web(&address) || address.starts_with("devtools:"),
                 Kind::Document if is_main => address == "about:blank",
                 Kind::Document => document::may_go(&address),
