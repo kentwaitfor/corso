@@ -39,21 +39,39 @@ impl std::fmt::Debug for Offer {
     }
 }
 
+/// Why a text is no link for pairing, in the original's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("Not a link for pairing")]
-pub struct NotAnOffer;
+pub enum NotAnOffer {
+    /// For a broken `#offer=`, the original shows what the browser or its own library for schemas
+    /// says. That is not repeated here.
+    #[error("Invalid pairing link")]
+    Offer,
+    #[error("URI malformed")]
+    Encoding,
+    #[error("Invalid relay connection URI")]
+    Uri,
+    #[error("Relay connection URI requires a server id and key")]
+    NoDaemon,
+    #[error("Invalid host:port: port must be between 1 and 65535")]
+    Port,
+    #[error("Relay connection URI has an unsupported security mode")]
+    Security,
+    #[error("Relay connection URI has duplicate route parameters")]
+    TwoRoutes,
+    #[error("Relay connection URI has an invalid route")]
+    Route,
+}
 
 impl std::str::FromStr for Offer {
     type Err = NotAnOffer;
 
     fn from_str(text: &str) -> Result<Self, NotAnOffer> {
         let text = trim(text);
-        let read = if text.contains(OFFER) {
-            from_offer(text)
+        if text.contains(OFFER) {
+            from_offer(text).ok_or(NotAnOffer::Offer)
         } else {
             from_uri(text)
-        };
-        read.ok_or(NotAnOffer)
+        }
     }
 }
 
@@ -82,37 +100,42 @@ fn from_offer(text: &str) -> Option<Offer> {
     })
 }
 
-fn from_uri(text: &str) -> Option<Offer> {
+/// What is wrong is found in the original's order.
+fn from_uri(text: &str) -> Result<Offer, NotAnOffer> {
+    let decoded = |text: &str| decode_uri_component(text).ok_or(NotAnOffer::Encoding);
     let url = match text.split_once(CONNECT) {
-        Some((_, encoded)) => Url::parse(&decode_uri_component(encoded)?),
+        Some((_, encoded)) => Url::parse(&decoded(encoded)?),
         None => Url::parse(text),
     };
-    let url = url.ok().filter(|url| url.scheme() == "relay")?;
-    let host = url.host_str().filter(|host| !host.is_empty())?;
-    let port = url.port().filter(|port| *port > 0)?;
+    let url = url.ok().filter(|url| url.scheme() == "relay");
+    let url = url.ok_or(NotAnOffer::Uri)?;
+    let host = url.host_str().filter(|host| !host.is_empty());
+    let (host, port) = host.zip(url.port()).ok_or(NotAnOffer::Uri)?;
     if !url.username().is_empty() || url.password().is_some_and(|it| !it.is_empty()) {
-        return None;
+        return Err(NotAnOffer::Uri);
     }
-    let server_id = decode_uri_component(url.path().get(1..).unwrap_or_default())?;
-    if server_id.contains('/') {
-        return None;
-    }
-    let mut routes = url.query_pairs().filter(|(name, _)| name == "route");
-    let route = match routes.next() {
-        Some((_, route)) => Some(RelayRoute::new(&route)?),
-        None => None,
-    };
-    if routes.next().is_some() {
-        return None;
-    }
+    let server_id = decoded(url.path().get(1..).unwrap_or_default())?;
+    let server_id = Some(server_id).filter(|id| !id.contains('/'));
+    let server_id = server_id.and_then(|id| ServerId::new(&id));
+    let key = first(&url, "key").and_then(|key| DaemonKey::new(&key));
+    let (server_id, key) = server_id.zip(key).ok_or(NotAnOffer::NoDaemon)?;
+    let endpoint = Endpoint::read(&format!("{host}:{port}")).ok_or(NotAnOffer::Port)?;
     let security = first(&url, "security");
-    Some(Offer {
-        server_id: ServerId::new(&server_id)?,
-        key: DaemonKey::new(&first(&url, "key")?)?,
-        endpoint: Endpoint::read(&format!("{host}:{port}"))?,
+    let needs_protected = is_protected(security.as_deref().map(Some));
+    let needs_protected = needs_protected.ok_or(NotAnOffer::Security)?;
+    let mut routes = url.query_pairs().filter(|(name, _)| name == "route");
+    let route = routes.next();
+    if routes.next().is_some() {
+        return Err(NotAnOffer::TwoRoutes);
+    }
+    let route = route.map(|(_, route)| RelayRoute::new(&route).ok_or(NotAnOffer::Route));
+    Ok(Offer {
+        server_id,
+        key,
+        endpoint,
         use_tls: Some(first(&url, "ssl").as_deref() == Some("true")),
-        route,
-        needs_protected: is_protected(security.as_deref().map(Some))?,
+        route: route.transpose()?,
+        needs_protected,
         password: first(&url, "password").and_then(Password::new),
     })
 }

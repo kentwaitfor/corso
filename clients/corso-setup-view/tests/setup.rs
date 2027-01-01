@@ -205,7 +205,7 @@ fn everything_is_where_the_original_has_it_on_a_phone() {
 #[test]
 fn the_user_goes_through_the_steps_and_back() {
     let mut setup = Try::open(DESKTOP);
-    assert!(setup.driver.has_focus(&names::step(Step::Appearance)));
+    assert!(setup.driver.has_ring(&names::step(Step::Appearance)));
     assert!(!setup.has(&names::BACK));
     setup.click(&names::CONTINUE);
     let words = setup.driver.find(&names::DESCRIPTION).unwrap();
@@ -338,6 +338,15 @@ fn skipping_and_closing_complete_it() {
 }
 
 #[test]
+fn it_vanishes_at_once() {
+    for window in [DESKTOP, PHONE] {
+        let mut setup = Try::open(window);
+        setup.click(&names::SKIP);
+        assert!(!setup.has(&names::SETUP));
+    }
+}
+
+#[test]
 fn it_can_be_seen_again_from_its_beginning() {
     let mut setup = Try::open(DESKTOP);
     setup.click(&names::step(Step::Projects));
@@ -349,6 +358,8 @@ fn it_can_be_seen_again_from_its_beginning() {
     assert_eq!(setup.take_heard(), [SetupEvent::Opened]);
     assert!(!setup.has(&names::ADD_PROJECT));
     assert!(setup.driver.has_focus(&names::step(Step::Appearance)));
+    // Somebody asked for it with the mouse.
+    assert!(!setup.driver.has_ring(&names::step(Step::Appearance)));
 }
 
 fn worked_in(root: &str, sessions: i64) -> Suggestion {

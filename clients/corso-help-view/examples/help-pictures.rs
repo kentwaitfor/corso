@@ -99,6 +99,7 @@ fn main() {
                         help: Some(help.into()),
                         rest: Some(HelpButton::rest_of_footer(&rest)),
                         more: Some(more.into()),
+                        ..Menus::default()
                     };
                     shell.show_menus(menus, cx);
                     if has_news {

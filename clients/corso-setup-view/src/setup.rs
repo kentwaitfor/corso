@@ -67,6 +67,8 @@ pub struct FirstSetup {
     is_applying: bool,
     /// The last step that was open. It is still to see while the sheet leaves.
     shown: Option<Open>,
+    /// It did not open by itself.
+    was_asked_for: bool,
     /// From its opening until the app hears of its end.
     is_running: bool,
     scroll: ScrollHandle,
@@ -98,6 +100,7 @@ impl FirstSetup {
             },
             is_applying: false,
             shown: None,
+            was_asked_for: false,
             is_running: false,
             scroll: ScrollHandle::new(),
         }
@@ -124,6 +127,7 @@ impl FirstSetup {
     /// Opens it at its first step.
     pub fn reopen(&mut self, cx: &mut Context<Self>) {
         self.setup.reopen();
+        self.was_asked_for = true;
         self.begin(cx);
     }
 
@@ -434,9 +438,14 @@ impl Filling for FirstSetup {
     const IS_BARE: bool = true;
     /// Behind the ones for a provider and for adding a project.
     const STAYS_BEHIND: bool = true;
+    const VANISHES: bool = true;
 
     fn title(&self) -> SharedString {
         "Corso".into()
+    }
+
+    fn shows_focus(&self) -> bool {
+        !self.was_asked_for
     }
 
     fn subtitle(&self, _: Sizing, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
