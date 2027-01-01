@@ -84,6 +84,8 @@ mod background_work;
 mod boxes;
 #[path = "screens/browsing.rs"]
 mod browsing;
+#[path = "screens/browsing_agents.rs"]
+mod browsing_agents;
 #[path = "screens/center.rs"]
 mod center;
 #[path = "screens/center_entries.rs"]
@@ -256,6 +258,7 @@ struct Asked {
     icons: icons::Given,
     /// How web pages come through its computer.
     page_lead: Cell<PageLead>,
+    browsing: browsing_agents::Lent,
     is_broken: Cell<bool>,
     /// What a provider says about the next choice.
     notice: Cell<Option<Notice>>,
@@ -304,6 +307,7 @@ impl Default for Asked {
                 is_near: true,
                 ..PageLead::default()
             }),
+            browsing: Default::default(),
             archive: Default::default(),
             notes: Rc::default(),
             focuses: RefCell::default(),

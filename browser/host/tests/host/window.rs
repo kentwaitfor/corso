@@ -4,7 +4,7 @@ use std::fs;
 
 use corso_browser_link::{
     Button, Edit, FileWish, Held, Menu, Message, PageAsk, PageId, PageTell, Place, Point,
-    QuestionId, Tell, Writing,
+    QuestionId, Skipped, Tell, Writing,
 };
 
 use crate::input::{click, press};
@@ -164,6 +164,24 @@ fn messages_wait_for_an_answer() {
     // Paseo has none of these, so a page hears "nothing" at once.
     click_for(&mut program, "told.textContent = String(prompt('Name?'))");
     program.becomes(ONE, "told.textContent", "null");
+    let nameless = Skipped::Prompt {
+        text: "Name?".into(),
+        given: String::new(),
+    };
+    assert_eq!(skipped(&mut program), nameless);
+    click_for(&mut program, "prompt('Name?', 'Ada')");
+    let given = Skipped::Prompt {
+        text: "Name?".into(),
+        given: "Ada".into(),
+    };
+    assert_eq!(skipped(&mut program), given);
+}
+
+fn skipped(program: &mut Program) -> Skipped {
+    program.wait_of(ONE, "what nobody sees", |tell| match tell {
+        PageTell::Skipped { skipped } => Some(skipped.clone()),
+        _ => None,
+    })
 }
 
 #[test]
@@ -193,6 +211,7 @@ fn a_page_that_wants_to_stay_does_so() {
         matches!(tell, PageTell::Leaves { .. }).then_some(())
     });
     assert_eq!(program.run(ONE, "told.textContent"), Ok("here".into()));
+    assert_eq!(skipped(&mut program), Skipped::Leaving);
 }
 
 #[test]

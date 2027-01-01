@@ -46,7 +46,7 @@ fn a_box_opens_with_what_another_tab_of_the_browser_has() {
 
 impl App {
     /// One more window, with a connection of its own to the same daemon.
-    fn beside(&self) -> Self {
+    pub fn beside(&self) -> Self {
         let mut app = Self::open_with(|view| self.driver.open_beside(WIDE, view));
         app.tell(vec![
             agent("a", "one", &json!({})),

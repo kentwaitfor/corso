@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Partition, Place,
-    ScriptId, Tell, View,
+    Area, Ask, Buffer, CallId, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Partition,
+    Place, ScriptId, Skipped, Tell, View,
 };
 use serde_json::Value;
 
@@ -68,6 +68,10 @@ pub enum Heard {
     Ran(ScriptId, Result<Value, String>),
     /// A picture of an element, as a PNG in base64.
     Captured(CaptureId, Option<String>),
+    /// What a method of Chromium gave, or why it did not.
+    Answered(CallId, Result<Value, String>),
+    /// A page wanted to show this, and went on without.
+    Skipped(BrowserId, Skipped),
     /// A page put this on the clipboard.
     Copied(Copied),
 }
@@ -89,6 +93,8 @@ struct Page {
     /// `None` for a document, too.
     partition: Option<Partition>,
     state: State,
+    /// Why it did not load, and Chromium's number for that.
+    failure: Option<(String, i32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -244,6 +250,40 @@ impl Pages {
             .is_some_and(|page| page.state == State::Shown)
     }
 
+    /// Whether it has a page, also one that failed to load. That one can still go somewhere else.
+    pub fn is_there(&self, id: &BrowserId) -> bool {
+        let page = self.pages.get(id);
+        page.is_some_and(|page| page.state != State::Lost)
+    }
+
+    /// The room that its page has.
+    pub fn view(&self, id: &BrowserId) -> Option<View> {
+        self.pages.get(id).map(|page| page.view)
+    }
+
+    /// Why its page did not load the last time, and Chromium's number for that.
+    pub fn failure(&self, id: &BrowserId) -> Option<(&str, i32)> {
+        let failure = self.pages.get(id)?.failure.as_ref();
+        failure.map(|(reason, number)| (reason.as_str(), *number))
+    }
+
+    /// Gives its page this size, and keeps the scale of the screen that it is on. Gives whether there is one.
+    pub fn stretch(&mut self, id: &BrowserId, width: u32, height: u32) -> bool {
+        let page = self.pages.get(id).filter(|_| self.is_there(id));
+        let Some(view) = page.map(|page| page.view) else {
+            return false;
+        };
+        self.show(
+            id,
+            View {
+                width,
+                height,
+                ..view
+            },
+        );
+        true
+    }
+
     /// The tab is on the screen, with this much room for its page. The first time opens the page, and it goes on when
     /// the tab is hidden. Gives whether the tab changed.
     pub fn show(&mut self, id: &BrowserId, view: View) -> bool {
@@ -319,6 +359,7 @@ impl Pages {
                 view,
                 partition,
                 state,
+                failure: None,
             },
         );
     }
@@ -449,6 +490,11 @@ impl Pages {
         is_new
     }
 
+    /// How it goes with the port that leads to a host, if there is one yet.
+    pub fn gate(&self, host: &HostName) -> Option<&Gate> {
+        self.hosts.gate(host)
+    }
+
     pub fn follow_gate(&mut self, host: &HostName, gate: Gate) {
         self.hosts.follow_gate(host, gate);
         self.follow_routes();
@@ -551,6 +597,7 @@ impl Pages {
             view: opener.view,
             partition: opener.partition.clone(),
             state: State::Shown,
+            failure: None,
         };
         let id = BrowserId(format!("window-{}", page.0));
         self.windows.add(id.clone(), from.clone());
@@ -586,6 +633,8 @@ impl Pages {
             PageTell::Buffers { .. } => return Heard::Nothing,
             PageTell::Result { id, result } => return Heard::Ran(id, result),
             PageTell::Captured { id, png } => return Heard::Captured(id, png),
+            PageTell::Answered { id, result } => return Heard::Answered(id, result),
+            PageTell::Skipped { skipped } => return Heard::Skipped(id, skipped),
             // Answers to what a page does not ask any more are lost on the way.
             PageTell::SaysNoMore => return Heard::Nothing,
             PageTell::Menu { at, menu } => {
@@ -641,6 +690,7 @@ impl Pages {
                 forward,
             } => {
                 if loading {
+                    page.failure = None;
                     browser.error = None;
                 }
                 browser.is_loading = loading;
@@ -651,7 +701,12 @@ impl Pages {
             PageTell::LoadFailed { reason, .. } if reason == "ERR_ABORTED" => {
                 return Heard::Nothing;
             }
-            PageTell::LoadFailed { address, reason } => {
+            PageTell::LoadFailed {
+                address,
+                reason,
+                number,
+            } => {
+                page.failure = Some((reason.clone(), number));
                 page.state = State::Failed;
                 if !address.trim().is_empty() {
                     browser.goes_to(Address::meant_by(&address));

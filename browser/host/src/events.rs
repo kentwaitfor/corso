@@ -4,7 +4,9 @@ use std::os::raw::c_int;
 use std::rc::Rc;
 
 use cef::*;
-use corso_browser_link::{Area, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId};
+use corso_browser_link::{
+    Area, CallId, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId,
+};
 
 use crate::document;
 use crate::menus::Menus;
@@ -349,6 +351,16 @@ wrap_dev_tools_message_observer! {
                 tell_of(self.page, PageTell::Captured { id, png });
                 return;
             }
+            if message_id >= tools::CALLS {
+                let id = CallId((message_id - tools::CALLS) as u32);
+                let answer = answer();
+                let result = match success {
+                    1 => Ok(answer),
+                    _ => Err(answer["message"].as_str().unwrap_or("The call failed.").into()),
+                };
+                tell_of(self.page, PageTell::Answered { id, result });
+                return;
+            }
             let id = message_id - tools::SCRIPTS;
             if id < 0 {
                 // It is of the tools.
@@ -476,12 +488,12 @@ wrap_load_handler! {
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _error_code: Errorcode,
+            error_code: Errorcode,
             error_text: Option<&CefString>,
             failed_url: Option<&CefString>,
         ) {
             if frame.is_some_and(|frame| frame.is_main() == 1) {
-                self.page.tell(PageTell::LoadFailed { address: text(failed_url), reason: text(error_text) });
+                self.page.tell(PageTell::LoadFailed { address: text(failed_url), reason: text(error_text), number: *error_code.as_ref() as i32 });
             }
         }
     }

@@ -164,6 +164,10 @@ impl Hosts {
         std::mem::replace(&mut own.way, way) != way || !is_known
     }
 
+    pub(crate) fn gate(&self, host: &HostName) -> Option<&Gate> {
+        self.all.get(host)?.gate.as_ref()
+    }
+
     pub(crate) fn follow_gate(&mut self, host: &HostName, gate: Gate) {
         if let Some(own) = self.all.get_mut(host) {
             own.gate = Some(gate);

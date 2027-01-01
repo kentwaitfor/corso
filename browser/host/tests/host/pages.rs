@@ -131,7 +131,11 @@ fn a_page_that_is_not_there_says_why() {
     let mut program = Program::start(&[]);
     program.open(ONE, "http://nowhere.example/");
     let (address, reason) = program.wait_of(ONE, "the failure", |tell| match tell {
-        PageTell::LoadFailed { address, reason } => Some((address.clone(), reason.clone())),
+        PageTell::LoadFailed {
+            address,
+            reason,
+            number: -105,
+        } => Some((address.clone(), reason.clone())),
         _ => None,
     });
     assert_eq!(address, "http://nowhere.example/");

@@ -403,6 +403,15 @@ impl Page {
                     self.tell(PageTell::Captured { id, png: None });
                 }
             }
+            PageAsk::Call { id, method, params } => {
+                let message = json!({ "id": tools::CALLS + id.0 as c_int, "method": method, "params": params });
+                if host.send_dev_tools_message(Some(message.to_string().as_bytes())) != 1 {
+                    self.tell(PageTell::Answered {
+                        id,
+                        result: Err("The page takes no calls now.".into()),
+                    });
+                }
+            }
             PageAsk::Edit { edit } => {
                 if let Some(frame) = browser.focused_frame() {
                     match edit {

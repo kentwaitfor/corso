@@ -129,7 +129,14 @@ fn is_refused(program: &mut Program, page: PageId) {
         })
     };
     let (address, reason) = (String::new(), "Unable to open browser profile".into());
-    assert_eq!(next(), PageTell::LoadFailed { address, reason });
+    assert_eq!(
+        next(),
+        PageTell::LoadFailed {
+            address,
+            reason,
+            number: -2
+        }
+    );
     assert_eq!(next(), PageTell::Closed);
 }
 

@@ -565,9 +565,14 @@ impl Screens {
         self.hosts.chat(key)
     }
 
-    fn select(&mut self, key: WorkspaceKey, cx: &mut Context<Self>) {
+    /// The tabs of the workspace, also if this window has not opened it yet.
+    pub(crate) fn tabs_in(&mut self, key: &WorkspaceKey) -> &mut Tabs {
         let tabs = self.tabs.entry(key.clone());
-        tabs.or_insert_with(|| self.layouts.tabs(&key));
+        tabs.or_insert_with(|| self.layouts.tabs(key))
+    }
+
+    fn select(&mut self, key: WorkspaceKey, cx: &mut Context<Self>) {
+        self.tabs_in(&key);
         self.last = Some(key.clone());
         self.selected = Some(key);
         self.page = None;

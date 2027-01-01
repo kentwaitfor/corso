@@ -18,7 +18,7 @@ use corso_ui::icon::Icon;
 use corso_workspaces::{Activities, AgentKey, ByHost, HostId, OnHost, WorkspaceKey};
 use corso_workspaces_view::{HostLook, Hosts as Looks};
 use gpui::prelude::*;
-use gpui::{Context, Entity, Window};
+use gpui::{Context, Entity, Task, Window};
 
 use crate::daemon::{Daemon, Told};
 use crate::labels::Labels;
@@ -39,6 +39,8 @@ pub(crate) struct HostState {
     pub(crate) subagents: subagents::Shown,
     /// What those agents run in the background.
     pub(crate) background: background_work::Shown,
+    /// As long as this is there, its agents can use the pages of this window.
+    _lending: Task<()>,
     /// The pictures on its machine, and those from the web that its chats show.
     album: Entity<Album>,
 }
@@ -220,6 +222,7 @@ impl Screens {
             pane.update(cx, |pane, cx| pane.connect_anew(daemon, cx));
         }
         daemon.offer_tunnels(cx);
+        let lending = self.lend_pages(&host, &*daemon, cx);
         let web = self.web.clone();
         let album = album(Some(daemon.clone()), web);
         // The chats that are open go on with it.
@@ -248,6 +251,7 @@ impl Screens {
             profiles: Profiles::default(),
             subagents: subagents::Shown::default(),
             background: background_work::Shown::default(),
+            _lending: lending,
             album,
         };
         let waits = self.selected.as_ref().is_some_and(|key| key.host == host);

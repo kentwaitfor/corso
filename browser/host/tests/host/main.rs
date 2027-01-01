@@ -3,6 +3,7 @@
 //! `node browser/build.mjs --test` runs these. They load pages only from this machine.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
+mod calls;
 mod capture;
 #[cfg(target_os = "linux")]
 mod clipboard;

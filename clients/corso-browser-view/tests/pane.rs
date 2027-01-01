@@ -16,6 +16,8 @@ use corso_ui::theme::Preference;
 use gpui::prelude::*;
 use gpui::{Context, Entity, MouseButton, Pixels, Window, div, point, px, size};
 
+#[path = "pane/agents.rs"]
+mod agents;
 #[path = "pane/document.rs"]
 mod document;
 #[path = "pane/picking.rs"]
@@ -269,6 +271,7 @@ fn a_failure_stands_below_the_bar_until_the_next_load() {
     person.tells(PageTell::LoadFailed {
         address: "http://a/".into(),
         reason: "ERR_FAILED".into(),
+        number: -2,
     });
     let said = person.driver.heard(&names::ERROR).unwrap().label;
     assert_eq!(said.as_deref(), Some("ERR_FAILED: http://a/"));

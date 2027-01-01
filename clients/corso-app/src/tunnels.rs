@@ -1,10 +1,16 @@
-//! Web pages that come through the computers of other daemons.
+//! Web pages and the daemons: they come through the computers of others, and agents use them.
 
 use corso_client::connection::State;
 use corso_hosts::Connection;
-use corso_screens::{LeadsPages, PageLead};
+use corso_network::Event;
+use corso_protocol::{
+    BrowserAutomationExecuteRequest, BrowserAutomationExecuteResponse,
+    BrowserAutomationExecuteResponsePayload, BrowserAutomationExecuteResponseType,
+    BrowserHostRegisterRequest, SessionInboundMessage, SessionOutboundMessage,
+};
+use corso_screens::{Hear, LeadsPages, LetsAgentsBrowse, PageLead};
 use corso_settings_view::ink_of;
-use gpui::App;
+use gpui::{App, Task};
 
 use crate::Kept;
 use crate::daemon::Shared;
@@ -41,6 +47,38 @@ impl LeadsPages for Shared {
     /// Only the apps for desktops show web pages.
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     fn offer_tunnels(&self, _: &mut App) {}
+}
+
+impl LetsAgentsBrowse for Shared {
+    fn let_agents_browse(
+        &self,
+        lender: BrowserHostRegisterRequest,
+        mut hear: Hear<BrowserAutomationExecuteRequest>,
+        cx: &mut App,
+    ) -> Task<()> {
+        let mut asked = self.client.subscribe(lender);
+        cx.spawn(async move |cx| {
+            // A daemon that knows nothing of this refuses, and then nothing comes.
+            while let Some(Ok(event)) = asked.next().await {
+                if let Event::Update(message) = event
+                    && let SessionOutboundMessage::BrowserAutomationExecuteRequest(asked) =
+                        &*message
+                {
+                    let asked = (**asked).clone();
+                    cx.update(|cx| hear(asked, cx));
+                }
+            }
+        })
+    }
+
+    fn answer_agent(&self, payload: BrowserAutomationExecuteResponsePayload) {
+        let answer = BrowserAutomationExecuteResponse {
+            r#type: BrowserAutomationExecuteResponseType::default(),
+            payload,
+        };
+        let answer = SessionInboundMessage::BrowserAutomationExecuteResponse(Box::new(answer));
+        self.client.tell_now(answer);
+    }
 }
 
 fn is_near(connection: &Connection) -> bool {
