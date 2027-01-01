@@ -20,15 +20,17 @@ use corso_protocol::{
 use corso_settings::host::{
     Change, HostSettings, Metadata, OwnModel, RESUME_PROMPT, Resume, Runtime, ToolGroup, Tools,
 };
+use corso_settings::installation::{Installation, Newer, Update};
 use corso_settings::providers::{Choices, Chosen, Model, Provider, ProviderChange, Status};
 use corso_settings::skills::{Saved, Selection, Skills, State, Work};
 use corso_settings::terminals::{Profile, ProfileChange};
-use corso_settings_view::{HostStore, Tell};
+use corso_settings_view::{Hear, HostStore, Tell};
 use gpui::{App, Task};
 
 use crate::daemon::why;
 use crate::host_lifecycle;
 use crate::project_config::Remote;
+use crate::provider_programs;
 
 /// Since 0.18.2 a daemon has settings for each group of tools.
 fn has_tool_groups(server: Option<&ServerInfo>) -> bool {
@@ -435,6 +437,27 @@ impl HostStore for Remote {
     fn look_again(&self, provider: &str, cx: &App) -> Task<Result<(), String>> {
         let (client, provider) = (self.0.clone(), provider.to_owned());
         cx.spawn(async move |_| client.retry_provider("", provider).await.map_err(why))
+    }
+
+    fn installation(
+        &self,
+        provider: &str,
+        again: bool,
+        cx: &App,
+    ) -> Task<Result<Option<Installation>, String>> {
+        provider_programs::installation(self.0.clone(), provider, again, cx)
+    }
+
+    fn newer(&self, provider: &str, again: bool, cx: &App) -> Task<Result<Option<Newer>, String>> {
+        provider_programs::newer(self.0.clone(), provider, again, cx)
+    }
+
+    fn start_update(&self, provider: &str, cx: &App) -> Task<Result<Option<Update>, String>> {
+        provider_programs::start_update(self.0.clone(), provider, cx)
+    }
+
+    fn follow_updates(&self, provider: &str, hear: Hear, cx: &App) -> Task<()> {
+        provider_programs::follow(&self.0, provider, hear, cx)
     }
 
     fn skills(&self, cx: &App) -> Task<Result<Skills, String>> {

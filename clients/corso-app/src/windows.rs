@@ -214,15 +214,23 @@ fn fill(
     if let Some(notices) = kept.notices.clone() {
         settings.update(cx, |settings, cx| settings.set_notices(notices, cx));
     }
-    let providers = settings.read(cx).providers_for_setup();
+    let for_setup = {
+        let settings = settings.read(cx);
+        (settings.providers_for_setup(), settings.skills_for_setup())
+    };
     let guide = Guide::new(
         &shell,
         choices.clone(),
-        providers,
+        for_setup,
         storage.clone(),
         window,
         cx,
     );
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    if let Some(command) = crate::command_line::here() {
+        settings.update(cx, |settings, cx| settings.set_command(command.clone(), cx));
+        guide.update(cx, |guide, cx| guide.set_command(command, cx));
+    }
     let daemons = daemon::connect(&shell, settings.clone(), guide, kept, near, window, cx);
     usage::follow(&shell, &choices, &daemons, &settings, &storage, window, cx);
     help::follow(&shell, &choices, &daemons, window, cx);

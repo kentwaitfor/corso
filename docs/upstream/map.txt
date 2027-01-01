@@ -1144,6 +1144,7 @@ paseo packages/app/src/styles/settings*
 paseo packages/app/src/utils/project-config-form*
 paseo packages/desktop/src/integrations/
 paseo packages/desktop/src/settings/
+ours  clients/corso-app/src/command_line.rs
 ours  clients/corso-app/src/host_config.rs
 ours  clients/corso-app/src/profiles.rs
 ours  clients/corso-app/src/project_config.rs
@@ -1476,6 +1477,7 @@ paseo packages/desktop/src/features/app-update-*
 paseo packages/desktop/src/features/auto-updater*
 paseo packages/protocol/src/release-track*
 paseo packages/server/src/server/session/daemon/
+ours  clients/corso-changelog/
 
 ### Automation of the browser pane
 paseo packages/app/src/desktop/browser/automation/

@@ -262,6 +262,7 @@ fn others_hear_what_was_chosen() {
     let mut app = open(DESKTOP);
     for (name, wish) in [
         (names::SHORTCUTS, Wish::Shortcuts),
+        (names::WHATS_NEW, Wish::News),
         (names::RUN_DIAGNOSTICS, Wish::Diagnostics),
     ] {
         app.click(&SIDEBAR_HELP);

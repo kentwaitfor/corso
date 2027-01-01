@@ -1,7 +1,7 @@
 //! The fonts of the interface.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 #[cfg(target_os = "linux")]
 use std::{process::Command, sync::LazyLock};
 
@@ -71,10 +71,15 @@ const PLAIN_CODE_FAMILIES: [&str; 6] = [
 /// What a browser writes with in a field that nobody gave a font.
 const FIELD_FAMILIES: [&str; 2] = ["Arial", "Liberation Sans"];
 
+/// The base size and the small one, as long as nobody chose others.
+const USUAL_SIZES: (Pixels, Pixels) = (px(14.), px(12.));
+
 thread_local! {
     /// The family of the interface again, for [`line_height`], which only knows the window. GPUI draws
     /// all of them on one thread.
     static CHOSEN: RefCell<Option<SharedString>> = const { RefCell::new(None) };
+    /// The base size and the small one, for [`lines`].
+    static SIZES: Cell<(Pixels, Pixels)> = const { Cell::new(USUAL_SIZES) };
 }
 
 /// Pictures with text find the page's fonts here. The names are those that GPUI asks for.
@@ -251,9 +256,26 @@ fn system_family() -> Option<SharedString> {
     (answer.status.success() && !family.is_empty()).then(|| family.into())
 }
 
+/// Whether lines have the heights that were measured in a browser on a Mac. They hold for the
+/// system's font, as long as such a line leaves out less than a pixel or so above and below, where
+/// there are no letters. A font for Japanese, as Linux can have it, needs more.
+pub(crate) fn is_as_measured(window: &Window) -> bool {
+    const TOO_HIGH: Pixels = px(19.);
+    let is_own = CHOSEN.with_borrow(|chosen| chosen.as_ref().is_none_or(|it| *it == family()));
+    is_own && line_height(USUAL_SIZES.0, window) < TOO_HIGH
+}
+
+/// The base size and the small one that the person chose.
+pub(crate) fn set_sizes(base: Pixels, small: Pixels) {
+    SIZES.set((base, small));
+}
+
 /// The height of a line of the base size and of the small one, where Paseo leaves it to the browser.
-/// Browsers round it to whole pixels. Measured on a Mac.
 pub fn lines(window: &Window) -> (Pixels, Pixels) {
+    let sizes = SIZES.get();
+    if sizes != USUAL_SIZES || !is_as_measured(window) {
+        return (line_height(sizes.0, window), line_height(sizes.1, window));
+    }
     if window.scale_factor() < 2. {
         (px(17.), px(15.))
     } else {

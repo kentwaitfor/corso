@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use corso_settings::Device;
-use corso_settings_view::Choices;
-use corso_setup::Step;
+use corso_settings_view::{Choices, SkillsForSetup};
+use corso_setup::{Step, Suggestion};
 use corso_setup_view::{FirstSetup, names};
 use corso_ui::driver::picture;
 use corso_ui::shell::Shell;
@@ -16,12 +16,30 @@ use corso_ui::theme::{Preference, ThemeName};
 use gpui::prelude::*;
 use gpui::{Context, Empty, Window, px, size};
 
+/// Two folders from one provider, while another one still reads.
+fn suggest(setup: &mut FirstSetup, cx: &mut Context<FirstSetup>) {
+    let folder = |name: &str, sessions, last_used: &str| Suggestion {
+        root: format!("/work/{name}"),
+        name: name.into(),
+        sessions,
+        last_used: last_used.into(),
+    };
+    setup.suggest("2026-02-01T00:00:00Z".parse().expect("a time"), cx);
+    setup.set_suggesting(vec!["claude".into(), "codex".into()], cx);
+    let found = vec![
+        folder("shop", 5, "2026-01-30T12:00:00.000Z"),
+        folder("notes", 1, "2026-01-15T12:00:00.000Z"),
+    ];
+    setup.suggested("claude", found, cx);
+}
+
 fn main() {
     let folder: PathBuf = std::env::args().nth(1).expect("a folder").into();
     std::fs::create_dir_all(&folder).expect("a folder to write to");
     let looks = [
         ("appearance", Step::Appearance, false),
         ("projects", Step::Projects, false),
+        ("projects-suggested", Step::Projects, false),
         ("projects-added", Step::Projects, true),
         ("orchestration", Step::Orchestration, false),
     ];
@@ -35,11 +53,15 @@ fn main() {
                     shell.start(cx);
                     let choices =
                         cx.new(|_| Choices::load(Device::Desk, Rc::new(Memory::default())));
+                    let skills = SkillsForSetup::new(&cx.entity(), cx);
                     let setup = cx.new(|cx| {
                         let list = cx.new(|_| Empty).into();
-                        let mut own = FirstSetup::new(false, choices, list);
+                        let mut own = FirstSetup::new(false, choices, list, skills);
                         own.reopen(cx);
                         own.go_to(step, cx);
+                        if state == "projects-suggested" {
+                            suggest(&mut own, cx);
+                        }
                         if has_projects {
                             own.set_projects(vec!["/work/shop".into(), "/work/notes".into()], cx);
                         }

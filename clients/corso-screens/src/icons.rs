@@ -63,7 +63,8 @@ impl ProjectIcon {
         })
     }
 
-    fn bytes(&self) -> Option<Vec<u8>> {
+    /// The picture itself, as a file has it.
+    pub fn bytes(&self) -> Option<Vec<u8>> {
         written_out(&format!("data:{};base64,{}", self.mime, self.data))
     }
 }

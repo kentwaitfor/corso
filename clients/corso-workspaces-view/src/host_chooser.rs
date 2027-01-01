@@ -23,7 +23,7 @@ use gpui::{
 
 use crate::names;
 use crate::new_workspace::Daemon;
-use crate::new_workspace::hosts::{Link, connection_line, offline};
+use crate::new_workspace::hosts::{connection_line, note};
 
 const WIDTH: Pixels = px(640.);
 /// Of all rows together. More of them scroll.
@@ -299,7 +299,7 @@ impl HostChooser {
             .child(machine.text_color(theme.colors.foreground_muted))
             .child(name);
         let way = host.way.as_ref().map(|way| connection_line(way, theme));
-        let end = (host.link == Link::Offline).then(|| offline(theme));
+        let end = note(host, theme);
         let id = host.id.clone();
         div()
             .named(names::host_row(&host.id))
