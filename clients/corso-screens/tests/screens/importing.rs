@@ -41,7 +41,7 @@ impl ImportsSessions for Asked {
         self.answer(Imported {
             agent: "d".into(),
             folder: wish.folder.clone(),
-            workspace: Some("two".into()),
+            workspace: (!self.imports_into_none.get()).then(|| "two".into()),
         })
     }
 
@@ -136,6 +136,22 @@ fn an_imported_session_opens_once_its_workspace_is_there() {
         agent("d", "two", &json!({})),
     ]);
     assert!(app.asked.take().contains(&"view d".to_owned()));
+}
+
+/// Its daemon has to say where it works.
+#[test]
+fn an_imported_session_without_a_workspace_is_looked_for() {
+    for place in [Some("two"), None] {
+        let mut app = with_sessions();
+        app.asked.imports_into_none.set(true);
+        *app.asked.works_in.borrow_mut() = place.map(Into::into);
+        app.driver.click(&session());
+        app.settle();
+        let agents = ["c", "d"].map(|id| agent(id, "two", &json!({})));
+        app.tell(agents.into());
+        let is_open = app.asked.take().contains(&"view d".to_owned());
+        assert_eq!(is_open, place.is_some());
+    }
 }
 
 /// Also if there is a workspace for its folder already.
