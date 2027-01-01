@@ -1101,8 +1101,13 @@ name = "corso-app"
 version = "0.22.4-alpha.1"
 dependencies = [
  "ashpd 0.13.13",
+ "async-channel",
+ "aws-lc-rs",
+ "base64",
  "corso-archive",
  "corso-browser",
+ "corso-browser-download",
+ "corso-browser-link",
  "corso-browser-program",
  "corso-browser-proxy",
  "corso-browser-view",

@@ -15,11 +15,13 @@ use crate::tabs::BrowserTabs;
 pub fn draw_documents(tabs: &Entity<BrowserTabs>, cx: &mut App) {
     let tabs = tabs.clone();
     let draw = move |window: &mut Window, cx: &mut App| {
-        let trouble = tabs.update(cx, |tabs, cx| tabs.starts(cx));
+        let (trouble, has_download) =
+            tabs.update(cx, |tabs, cx| (tabs.starts(cx), tabs.has_download()));
         // The source of the file helps more than a notice. If the program was there once, it can come back.
         match trouble {
-            Some(Trouble::Missing | Trouble::NoSandbox) => None,
-            Some(Trouble::Gone) | None => {
+            Some(Trouble::Missing) if !has_download => None,
+            Some(Trouble::NoSandbox) => None,
+            Some(Trouble::Missing | Trouble::Gone) | None => {
                 let sheet = cx.new(|cx| Sheet::new(tabs.clone(), window, cx));
                 Some(Rc::new(Held(sheet)) as Rc<dyn Page>)
             }

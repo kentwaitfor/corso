@@ -22,6 +22,7 @@ use crate::clipboard;
 use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
 use crate::picture::{Shown, Surface};
+use crate::supply::Supplies;
 
 /// The program, and what it tells. That ends when the program does.
 pub type Started = (Box<dyn Engine>, Receiver<Told>);
@@ -36,6 +37,8 @@ pub enum BrowserEvent {
     Drawn(BrowserId),
     /// The program started or stopped, and with it all pages.
     Program,
+    /// What is known about a download of the program.
+    Supply,
     /// The profiles that there are.
     Profiles,
     /// The profile of these tabs was removed, and they close with it.
@@ -104,6 +107,7 @@ pub struct BrowserTabs {
     pub(crate) calls: Waiting<CallId, Ran>,
     pub(crate) agents: Agents,
     pub(crate) clearings: Clearings,
+    pub(crate) supplies: Supplies,
     _hearing: Task<()>,
 }
 
@@ -133,6 +137,7 @@ impl BrowserTabs {
             calls: Waiting::new(),
             agents: Agents::default(),
             clearings: Clearings::default(),
+            supplies: Supplies::default(),
             _hearing: Task::ready(()),
         }
     }
@@ -424,14 +429,17 @@ impl BrowserTabs {
                     let ends = |tabs: &mut Self, cx: &mut Context<Self>| {
                         let heard = tabs.pages.ends();
                         tabs.heard(heard, cx);
+                        tabs.left(cx);
                     };
                     // The app may be gone.
                     let _ = tabs.update(cx, ends);
                 });
+                self.started(cx);
             }
             Err(error) => {
                 eprintln!("The browser does not start: {error}");
                 self.pages.runs(Running::No(Trouble::Missing));
+                self.look_for_download(cx);
                 cx.emit(BrowserEvent::Program);
                 cx.notify();
             }

@@ -43,6 +43,12 @@ pub const PAGE_MENU: Name = Name::new("browser-page-menu");
 pub const ERROR: Name = Name::new("browser-error");
 pub const TROUBLE: Name = Name::new("browser-unavailable");
 pub const START_AGAIN: Name = Name::new("browser-start-again");
+/// These are about the download of the program. Not in Paseo.
+pub const DOWNLOAD: Name = Name::new("browser-download");
+pub const CANCEL_DOWNLOAD: Name = Name::new("browser-download-cancel");
+pub const PROGRESS: Name = Name::new("browser-download-progress");
+pub const NEWER: Name = Name::new("browser-newer");
+pub const RENEW: Name = Name::new("browser-renew");
 
 /// The profiles in the settings.
 pub const PROFILES_CARD: Name = Name::new("settings-browser-profiles-card");

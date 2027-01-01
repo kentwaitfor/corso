@@ -4,19 +4,22 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Duration;
 
-use async_channel::unbounded;
+use async_channel::{Receiver, unbounded};
 use corso_browser::{BrowserId, Engine, Told, Viewport};
 use corso_browser_link::{Ask, PageId, PageTell, Tell};
-use corso_browser_view::{BrowserPane, BrowserTabs, Start};
+use corso_browser_view::{Arrives, BrowserPane, BrowserTabs, Download, Start, Supply};
 use corso_ui::driver::{Step, picture_after};
 use corso_ui::theme::{Preference, ThemeName};
 use gpui::prelude::*;
-use gpui::{Context, Entity, Window, div, point, px, size};
+use gpui::{App, Context, Entity, Task, Window, div, point, px, size};
 
 /// The font of the original on Linux without fonts of its own.
 const UI: &str = "Liberation Sans";
+/// How far down the button for the download is.
+const DOWNLOAD: f32 = 317.;
 
 struct Nobody;
 
@@ -51,6 +54,30 @@ fn telling(tells: Vec<PageTell>) -> Start {
     })
 }
 
+/// A download that stops after these steps.
+#[derive(Clone)]
+struct Shelf(Vec<Arrives>);
+
+impl Supply for Shelf {
+    fn look(&self, _: &mut App) -> Task<Result<Option<Rc<dyn Download>>, String>> {
+        Task::ready(Ok(Some(Rc::new(self.clone()))))
+    }
+}
+
+impl Download for Shelf {
+    fn bytes(&self) -> u64 {
+        151_200_000
+    }
+
+    fn start(&self, _: &mut App) -> Receiver<Arrives> {
+        let (sender, arrives) = unbounded();
+        for step in self.0.clone() {
+            sender.send_blocking(step).expect("the other end is here");
+        }
+        arrives
+    }
+}
+
 struct Case {
     name: &'static str,
     address: Option<&'static str>,
@@ -58,6 +85,12 @@ struct Case {
     viewport: Viewport,
     /// Where the pointer goes, and whether it presses there.
     at: Option<(f32, bool)>,
+    /// What can be downloaded, and whether somebody presses the button for it.
+    shelf: Option<(Shelf, bool)>,
+}
+
+fn missing() -> Start {
+    Box::new(|| Err(io::ErrorKind::NotFound.into()))
 }
 
 fn cases() -> Vec<Case> {
@@ -72,6 +105,7 @@ fn cases() -> Vec<Case> {
         }])),
         viewport: Viewport::Responsive,
         at: None,
+        shelf: None,
     };
     let failed = PageTell::LoadFailed {
         address: address.into(),
@@ -104,8 +138,30 @@ fn cases() -> Vec<Case> {
             ..plain("devices")
         },
         Case {
-            start: Some(Box::new(|| Err(io::ErrorKind::NotFound.into()))),
+            start: Some(missing()),
             ..plain("missing")
+        },
+        Case {
+            start: Some(missing()),
+            shelf: Some((Shelf(vec![]), false)),
+            ..plain("offered")
+        },
+        Case {
+            start: Some(missing()),
+            shelf: Some((Shelf(vec![Arrives::Bytes(61_000_000)]), true)),
+            ..plain("arriving")
+        },
+        Case {
+            start: Some(missing()),
+            shelf: Some((
+                Shelf(vec![Arrives::Failed("The connection was lost.".into())]),
+                true,
+            )),
+            ..plain("not-downloaded")
+        },
+        Case {
+            shelf: Some((Shelf(vec![Arrives::Ready]), false)),
+            ..plain("newer")
         },
         Case {
             start: None,
@@ -130,6 +186,10 @@ fn main() {
                     steps.push(Step::Click(at, 1));
                 }
             }
+            if matches!(case.shelf, Some((_, true))) {
+                // The button is below the two lines in the middle.
+                steps.push(Step::Click(point(px(400.), px(DOWNLOAD)), 1));
+            }
             steps.push(Step::Wait(Duration::from_secs(1)));
             let file = folder.join(format!("{}-{theme_name}.png", case.name));
             let preference = Preference::Always(theme);
@@ -142,6 +202,9 @@ fn main() {
                     let id = BrowserId("tab".into());
                     let tabs = cx.new(|cx| {
                         let mut tabs = BrowserTabs::new(case.start, cx);
+                        if let Some((shelf, _)) = case.shelf {
+                            tabs.set_supply(Box::new(shelf), cx);
+                        }
                         tabs.open(id.clone(), case.address, 0, cx);
                         tabs.resize(&id, case.viewport, cx);
                         tabs

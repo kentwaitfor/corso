@@ -1,20 +1,21 @@
 //! Opens files as a person would, without a window.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 use corso_files::{Content, DISCONNECTED, Link, Reader};
 use corso_files_view::{Bytes, FileEvent, FileState, FileView, Location, names};
+use corso_html_preview::{Document, Page, draw_with};
 use corso_ui::content::Choices;
 use corso_ui::driver::Driver;
 use corso_ui::find_bar::Names;
-use corso_ui::names::Name;
+use corso_ui::names::{Name, Named};
 use corso_ui::theme::Preference;
 use gpui::prelude::*;
 use gpui::{
-    ClipboardItem, Context, Entity, PlatformInput, ScrollDelta, ScrollEvent, Subscription, Window,
-    point, px, size,
+    AnyElement, ClipboardItem, Context, Entity, PlatformInput, ScrollDelta, ScrollEvent,
+    Subscription, Window, div, point, px, size,
 };
 
 struct App {
@@ -393,6 +394,38 @@ fn a_page_of_a_browser_opens_at_a_line_as_its_source() {
     assert!(person.sees(&names::EDITOR) && !person.sees(&names::HTML));
     let cursor = person.label(&names::FILE_CURSOR);
     assert_eq!(cursor.as_deref(), Some("Line 2, column 1"));
+}
+
+/// Draws nothing but a name.
+struct Sheet;
+
+const SHEET: Name = Name::new("sheet");
+
+impl Page for Sheet {
+    fn load(&self, _: &Document, _: &mut gpui::App) {}
+
+    fn element(self: Rc<Self>) -> AnyElement {
+        div().named(SHEET).size_full().into_any_element()
+    }
+}
+
+#[test]
+fn a_page_shows_its_source_until_something_can_draw_it() {
+    let can_draw = Rc::new(Cell::new(false));
+    let mut person = Person::opens("plan.html", Reader::Computer);
+    let asked = can_draw.clone();
+    person.driver.update(|_, cx| {
+        let draw = move |_: &mut Window, _: &mut gpui::App| {
+            asked.get().then(|| Rc::new(Sheet) as Rc<dyn Page>)
+        };
+        draw_with(Box::new(draw), cx);
+    });
+    person.tell(found(Content::Text, b"<h1>One</h1>\n"));
+    assert!(person.sees(&names::HTML) && !person.sees(&SHEET));
+    can_draw.set(true);
+    person.driver.update(|_, cx| cx.refresh_windows());
+    person.driver.wait(Duration::from_millis(200));
+    assert!(person.sees(&SHEET));
 }
 
 #[test]
