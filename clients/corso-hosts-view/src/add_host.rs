@@ -7,9 +7,9 @@ use corso_ui::font::lines;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::{Name, Named};
-use corso_ui::pointer::Pointer;
 use corso_ui::segments::{Segment, segments};
 use corso_ui::sheet::{Done, Filling};
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::text_field::TextFieldEvent;
 use corso_ui::theme::ActiveTheme;
@@ -179,7 +179,7 @@ impl AddHost {
                 self.failure = None;
                 self.listen(window, cx);
                 // The keyboard of a phone stays if it was there, and doesn't come if it was not.
-                if was_typing || !Pointer::of(cx).is_finger() {
+                if was_typing || has_keyboard(cx) {
                     let first = self.fields.first().clone();
                     first.read(cx).focus_handle(cx).focus(window, cx);
                 }
