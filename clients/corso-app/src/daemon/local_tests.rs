@@ -227,6 +227,14 @@ fn a_daemon_that_was_turned_on_opens_its_settings_once_it_is_connected() {
     app.until(Shows::App);
 
     let (local, daemons) = (app.local.clone(), app.daemons.clone());
+    // The other daemon is enough for the window, so this one may still be starting. Two at once would take the lock
+    // file from each other.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while crate::local_daemon::tests::is_busy(&local, &app.app) {
+        assert!(Instant::now() < deadline, "it does not start");
+        app.shows();
+        thread::sleep(Duration::from_millis(10));
+    }
     let started = app.app.update(|cx| ForSettings::of(&local).start(cx));
     let server = finish(&mut app.app, started).expect("it starts");
     app.app
