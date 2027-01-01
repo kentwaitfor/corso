@@ -4,8 +4,8 @@ use corso_content::markdown::prepare::{Growth, Options};
 use corso_files::{FrontMatter, Page, front_matter};
 use corso_html_preview::HtmlPreview;
 use corso_ui::content::{
-    Choices, Density, Enlarged, Followed, Hovered, KnownPlace, Listing, Markdown, Picture, Place,
-    Press, Reached, Rows, Selection, selectable,
+    Choices, Density, Enlarged, Followed, Hovered, KnownPlace, Lettering, Listing, Markdown,
+    Picture, Place, Plain, Press, Reached, Rows, Selection, selectable,
 };
 use corso_ui::font::line_height;
 use corso_ui::names::Named;
@@ -26,6 +26,18 @@ const READABLE: gpui::Pixels = px(820.);
 /// Within the border of the table.
 const INNER: gpui::Pixels = px(7.);
 
+/// After all that is in the table above it.
+const BODY: Place = Place {
+    message: 1,
+    part: 0,
+};
+
+/// A row of the table with what the start of the file says.
+struct Entry {
+    key: Entity<Plain>,
+    value: Entity<Plain>,
+}
+
 pub struct Preview {
     text: String,
     scroll: ScrollHandle,
@@ -35,7 +47,7 @@ pub struct Preview {
 
 enum Kind {
     Markdown {
-        header: Vec<FrontMatter>,
+        header: Vec<Entry>,
         body: Entity<Markdown>,
         _events: [Subscription; 4],
     },
@@ -74,9 +86,10 @@ impl Preview {
         let kind = match page {
             Page::Markdown => {
                 let (header, body) = front_matter(text);
+                let header = entries(&header, &choices, &selection, cx);
                 let body = cx.new(|cx| {
                     let text = Markdown::new(body, options(location), choices, density(is_narrow))
-                        .selected_in(&selection, Place::default(), cx);
+                        .selected_in(&selection, BODY, cx);
                     match known {
                         Some(known) => text.known_places(known),
                         None => text,
@@ -141,8 +154,8 @@ impl Preview {
         text.clone_into(&mut self.text);
         match &mut self.kind {
             Kind::Markdown { header, body, .. } => {
-                let (entries, rest) = front_matter(text);
-                *header = entries;
+                let (own, rest) = front_matter(text);
+                *header = entries(&own, &Choices::of(cx), &self.selection, cx);
                 body.update(cx, |body, cx| {
                     body.set_source(rest, Growth::Complete, options(location), cx);
                 });
@@ -156,9 +169,29 @@ impl Preview {
         }
     }
 
-    pub fn set_look(&mut self, choices: Choices, is_narrow: bool, cx: &mut App) {
+    /// `family` is for the names at the start of a page.
+    pub fn set_look(
+        &mut self,
+        choices: Choices,
+        family: &SharedString,
+        is_narrow: bool,
+        cx: &mut App,
+    ) {
         match &mut self.kind {
-            Kind::Markdown { body, .. } => {
+            Kind::Markdown { header, body, .. } => {
+                let (key, value) = letterings(cx);
+                let mut own = choices.clone();
+                own.mono = family.clone();
+                for entry in header {
+                    let names = own.clone();
+                    entry
+                        .key
+                        .update(cx, |text, cx| text.set_look(key, names, cx));
+                    let values = choices.clone();
+                    entry
+                        .value
+                        .update(cx, |text, cx| text.set_look(value, values, cx));
+                }
                 body.update(cx, |body, cx| {
                     body.set_look(choices, density(is_narrow), cx)
                 });
@@ -184,17 +217,10 @@ impl Preview {
         }
     }
 
-    /// `family` is for the names at the start of a page.
-    pub fn draw(
-        &self,
-        family: &SharedString,
-        is_narrow: bool,
-        window: &Window,
-        cx: &App,
-    ) -> AnyElement {
+    pub fn draw(&self, is_narrow: bool, window: &Window, cx: &App) -> AnyElement {
         let (name, page) = match &self.kind {
             Kind::Markdown { header, body, .. } => {
-                let table = (!header.is_empty()).then(|| table(header, family, cx));
+                let table = (!header.is_empty()).then(|| table(header, cx));
                 let frame = div()
                     .named(names::MARKDOWN)
                     .w_full()
@@ -265,9 +291,52 @@ fn html(listing: &Entity<Listing>, sideways: &ScrollHandle, window: &Window, cx:
     div().w_full().child(notice).child(source)
 }
 
-fn table(entries: &[FrontMatter], family: &SharedString, cx: &App) -> impl IntoElement {
+/// Names and values come before the page.
+fn entries(
+    all: &[FrontMatter],
+    choices: &Choices,
+    selection: &Entity<Selection>,
+    cx: &mut App,
+) -> Vec<Entry> {
+    let (key, value) = letterings(cx);
+    let all = all.iter().enumerate().map(|(at, entry)| Entry {
+        key: cx.new(|cx| {
+            let place = Place {
+                message: 0,
+                part: 2 * at,
+            };
+            Plain::new(&entry.key, key, choices.clone())
+                .code()
+                .selected_in(selection, place, cx)
+        }),
+        value: cx.new(|cx| {
+            let place = Place {
+                message: 0,
+                part: 2 * at + 1,
+            };
+            Plain::new(&entry.value, value, choices.clone()).selected_in(selection, place, cx)
+        }),
+    });
+    all.collect()
+}
+
+/// Of the names and of the values.
+fn letterings(cx: &App) -> (Lettering, Lettering) {
     let theme = cx.theme();
-    let colors = &theme.colors;
+    let value = Lettering {
+        size: theme.font_sizes.base,
+        line_height: px(20.),
+        color: theme.colors.foreground,
+    };
+    let key = Lettering {
+        color: theme.colors.foreground_muted,
+        ..value
+    };
+    (key, value)
+}
+
+fn table(entries: &[Entry], cx: &App) -> impl IntoElement {
+    let colors = &cx.theme().colors;
     let rows = entries.iter().enumerate().map(|(at, entry)| {
         let cell = || div().px_3().py_2();
         let key = cell()
@@ -278,8 +347,6 @@ fn table(entries: &[FrontMatter], family: &SharedString, cx: &App) -> impl IntoE
             // It would cover the corners, which don't cut off anything in GPUI.
             .when(at == 0, |key| key.rounded_tl(INNER))
             .when(at + 1 == entries.len(), |key| key.rounded_bl(INNER))
-            .text_color(colors.foreground_muted)
-            .font_family(family.clone())
             .child(entry.key.clone());
         let value = cell().flex_1().min_w_0().child(entry.value.clone());
         div()
@@ -295,8 +362,5 @@ fn table(entries: &[FrontMatter], family: &SharedString, cx: &App) -> impl IntoE
         .border_1()
         .border_color(colors.border)
         .rounded(radius::LG)
-        .text_size(theme.font_sizes.base)
-        .line_height(px(20.))
-        .text_color(colors.foreground)
         .children(rows)
 }

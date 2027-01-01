@@ -21,7 +21,7 @@ use corso_ui::shell::{Screen, Shell};
 use corso_ui::storage::{Memory, Storage};
 use corso_ui::theme::Preference;
 use corso_ui::toast::TOAST;
-use gpui::{AppContext, Context, Entity, Pixels, Point, Size, px, size};
+use gpui::{AppContext, ClipboardItem, Context, Entity, Pixels, Point, Size, px, size};
 
 const WINDOW: Size<Pixels> = size(px(1000.), px(700.));
 const PHONE: Size<Pixels> = size(px(390.), px(844.));
@@ -298,6 +298,39 @@ fn a_comment_is_changed_and_deleted() {
     assert_eq!(person.kept("body"), [""; 0]);
     assert!(!person.sees(&delete));
     assert_eq!(person.attached(), [1, 1, 0]);
+}
+
+#[test]
+fn a_saved_comment_can_be_selected_and_copied() {
+    let mut person = Person::reads(WINDOW);
+    person.comment("First words");
+    let copies = |person: &mut Person| {
+        let nothing = ClipboardItem::new_string(String::new());
+        person.driver.update(|_, cx| cx.write_to_clipboard(nothing));
+        person.driver.press("secondary-c");
+        let now = person.driver.update(|_, cx| cx.read_from_clipboard());
+        now.and_then(|item| item.text())
+    };
+    let edit = person.button("edit");
+    let edit = person.driver.find(&edit).expect("a button").center();
+    // Where the text is not, a press is next to its closest letter.
+    let line = person.line();
+    let at = gpui::point(line.x, edit.y);
+    person.driver.click_times(at, 3);
+    assert_eq!(copies(&mut person).as_deref(), Some("First words"));
+    person.driver.click_at(at);
+    assert_eq!(copies(&mut person), None);
+
+    // All of it is copied, and not only what has room.
+    let long = "many words ".repeat(60);
+    person.driver.click(&person.button("edit"));
+    person.settle();
+    person.driver.press("secondary-a");
+    person.driver.type_text(long.trim_end());
+    person.driver.click(&names::EDITOR_SAVE);
+    person.settle();
+    person.driver.click_times(at, 3);
+    assert_eq!(copies(&mut person).as_deref(), Some(long.trim_end()));
 }
 
 #[test]

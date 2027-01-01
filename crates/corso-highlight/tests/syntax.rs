@@ -54,6 +54,36 @@ fn lines_are_indented_after_what_is_around_them() {
 }
 
 #[test]
+fn lines_are_indented_one_after_the_other() {
+    let code = "a(b) {\n(c,\nd)\n}";
+    let syntax = syntax(code, "a.groovy");
+    let mut indenter = syntax.indenter().unwrap();
+    let mut indented = |place| indenter.columns(place, Break::None);
+    assert_eq!(indented(7), Some(2));
+    // In the column after the bracket in the text as it still is.
+    assert_eq!(indented(11), Some(1));
+    assert_eq!(indented(14), Some(0));
+    assert!(self::syntax(code, "a.ts").indenter().is_none());
+}
+
+#[test]
+fn a_line_after_a_very_long_one_stays_as_it_is() {
+    let columns = |length| {
+        let code = "x".repeat(length) + " {";
+        let syntax = syntax(&code, "a.kt");
+        let mut indenter = syntax.indenter().unwrap();
+        indenter.columns(code.len(), Break::None)
+    };
+    let end_of = |length| {
+        let code = format!("{{\n{}\n}}", "x".repeat(length));
+        let syntax = syntax(&code, "a.kt");
+        syntax.indenter().unwrap().columns(length + 1, Break::One)
+    };
+    assert_eq!(columns(20_000), Some(0), "all of it is known");
+    assert_eq!((end_of(9_000), end_of(11_000)), (Some(2), None));
+}
+
+#[test]
 fn a_place_is_in_a_comment_or_a_text() {
     let parts = |code: &str, file: &str, places: &[usize]| {
         let syntax = syntax(code, file);

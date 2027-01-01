@@ -4,7 +4,6 @@ use std::ops::Range;
 
 use corso_content::diff::Stretch;
 use corso_content::source::Spot;
-use corso_content::source::search::Query;
 use corso_highlight::Brackets;
 use corso_vim::Pattern;
 use gpui::prelude::*;
@@ -19,6 +18,7 @@ use super::super::code::Pieces;
 use super::super::face::Fonts;
 use super::super::glyphs;
 use super::super::style::Style;
+use super::finding::Sought;
 use super::{Form, Laid, Source};
 use crate::scrollbar::track;
 use crate::theme::ActiveTheme;
@@ -263,7 +263,7 @@ struct Painter<'a> {
     colors: &'a [Pieces],
     selected: Option<Range<usize>>,
     /// What is marked, because the person looks for it.
-    marked: Option<&'a Query>,
+    marked: Option<&'a Sought>,
     brackets: Option<&'a Brackets>,
     composing: Option<Range<usize>>,
     /// What Vim looks for.
@@ -508,8 +508,8 @@ impl<'a> Painter<'a> {
         let text = document.text();
         let shown = text.range(lines.start).start..text.range(lines.end - 1).end;
         for found in query.matches(text, shown) {
-            let is_chosen = self.selected.as_ref() == Some(&found.range);
-            self.mark(&found.range, self.style.selected.ground, is_chosen, window);
+            let is_chosen = self.selected.as_ref() == Some(&found);
+            self.mark(&found, self.style.selected.ground, is_chosen, window);
         }
     }
 

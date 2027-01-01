@@ -3,6 +3,7 @@
 mod feedback;
 mod sheet;
 mod thread;
+mod words;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -24,6 +25,7 @@ use crate::names;
 use crate::panel::Shows;
 use crate::reviews::{Attached, Feedback, Recipient, Reviews};
 use sheet::Inside;
+use words::Words;
 
 /// In rows. A field that has more in it scrolls.
 const INLINE_ROWS: f32 = 2.;
@@ -51,6 +53,7 @@ pub struct Comments {
     recipients: Vec<Recipient>,
     is_offline: bool,
     writing: Option<Writing>,
+    words: Words,
     sheet: Entity<Cover>,
     menu: Entity<Menu<String>>,
     attached: Option<Attached>,
@@ -108,6 +111,7 @@ impl Comments {
             recipients: vec![],
             is_offline: false,
             writing: None,
+            words: Words::default(),
             sheet,
             menu,
             attached: None,
@@ -143,6 +147,10 @@ impl Comments {
                 attachment: self.attachment(subject, cx)?,
             })
         });
+        if let Some(subject) = &self.subject {
+            self.words
+                .keep(self.reviews.read(cx).comments(&subject.key).iter());
+        }
         if self.attached != attached {
             self.attached.clone_from(&attached);
             cx.emit(CommentsEvent::Attached(attached));

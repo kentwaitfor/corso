@@ -1,9 +1,24 @@
 //! SQL, after the standard one of CodeMirror's `sql` mode.
 
-use crate::stream::{Kind, Line, Mode, is_word, regex, words};
+use crate::stream::{Kind, Line, Mode, UNIT, is_word, regex, words};
+
+#[derive(Default)]
+pub struct Sql {
+    state: State,
+    brackets: Vec<Bracket>,
+}
+
+struct Bracket {
+    end: &'static str,
+    /// How far its line is indented.
+    indented: usize,
+    column: usize,
+    /// Whether something comes after it in the same line. It is not known right after the bracket.
+    has_more: Option<bool>,
+}
 
 #[derive(Clone, Copy, Default)]
-pub enum Sql {
+enum State {
     #[default]
     Code,
     Quoted(char),
@@ -21,19 +36,54 @@ fn is_punctuation(c: char) -> bool {
 
 impl Mode for Sql {
     fn token(&mut self, line: &mut Line) -> Option<Kind> {
-        match *self {
-            Sql::Code => self.code(line),
-            Sql::Quoted(quote) => self.quoted(line, quote),
-            Sql::Comment(depth) => self.comment(line, depth),
+        if line.is_at_start()
+            && let Some(bracket) = self.brackets.last_mut()
+        {
+            bracket.has_more.get_or_insert(false);
         }
+        let kind = match self.state {
+            State::Code if line.eat_space() => return None,
+            State::Code => self.code(line),
+            State::Quoted(quote) => self.quoted(line, quote),
+            State::Comment(depth) => self.comment(line, depth),
+        };
+        if kind == Some(Kind::Comment) {
+            return kind;
+        }
+        if let Some(bracket) = self.brackets.last_mut() {
+            bracket.has_more.get_or_insert(true);
+        }
+        let token = line.current();
+        let end = match &*token {
+            "(" => ")",
+            "[" => "]",
+            _ => {
+                self.brackets.pop_if(|bracket| bracket.end == token);
+                return kind;
+            }
+        };
+        self.brackets.push(Bracket {
+            end,
+            indented: line.indentation(),
+            column: line.column(),
+            has_more: None,
+        });
+        kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        let bracket = self.brackets.last()?;
+        let (base, step) = match bracket.has_more {
+            Some(true) => (bracket.column, 1),
+            _ => (bracket.indented, UNIT),
+        };
+        let closes = after.starts_with(bracket.end);
+        Some(base.cast_signed() + if closes { 0 } else { step })
     }
 }
 
 impl Sql {
     fn code(&mut self, line: &mut Line) -> Option<Kind> {
-        if line.eat_space() {
-            return None;
-        }
         let c = line.next()?;
         match c {
             '0' if line.eat_pattern(regex!("^[xX][0-9a-fA-F]+"))
@@ -100,11 +150,11 @@ impl Sql {
     }
 
     fn quoted(&mut self, line: &mut Line, quote: char) -> Option<Kind> {
-        *self = Sql::Quoted(quote);
+        self.state = State::Quoted(quote);
         let mut is_escaped = false;
         while let Some(c) = line.next() {
             if c == quote && !is_escaped {
-                *self = Sql::Code;
+                self.state = State::Code;
                 break;
             }
             is_escaped = !is_escaped && c == '\\';
@@ -121,10 +171,10 @@ impl Sql {
             Some([Some(mark)]) if mark == "/*" => depth + 1,
             Some(_) => depth - 1,
         };
-        *self = if depth == 0 {
-            Sql::Code
+        self.state = if depth == 0 {
+            State::Code
         } else {
-            Sql::Comment(depth)
+            State::Comment(depth)
         };
         Some(Kind::Comment)
     }

@@ -15,7 +15,7 @@ use corso_workspaces::adding::Wish as NewProject;
 use corso_workspaces::importing::{
     self, Found, Goal, Home, Provider, Question, Scope, Target, Wish,
 };
-use corso_workspaces::{HostId, Subject, WorkspaceKey};
+use corso_workspaces::{AgentId, AgentKey, HostId, Subject, WorkspaceKey};
 use corso_workspaces_view::{HostChooser, HostChosen, ImportSession, ImportSessionEvent, names};
 use gpui::prelude::*;
 use gpui::{
@@ -362,13 +362,14 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // The original opens the page of an agent without a workspace, which is not here yet.
         let workspace = imported.workspace.filter(|id| !id.trim().is_empty());
-        if let Some(id) = workspace {
-            let key = WorkspaceKey { host, id };
-            self.sessions.arriving = Some((key, imported.agent));
-            self.show(window, cx);
-        }
+        let Some(id) = workspace else {
+            let agent = AgentKey::new(host, AgentId::new(&*imported.agent));
+            return self.follow_agent(agent, window, cx);
+        };
+        let key = WorkspaceKey { host, id };
+        self.sessions.arriving = Some((key, imported.agent));
+        self.show(window, cx);
     }
 
     /// The user went somewhere else.

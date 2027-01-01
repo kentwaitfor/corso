@@ -4,6 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use corso_client::connection::State;
+use corso_diagnostics::{App, Report, Secrets};
 use corso_hosts::{Connection, Direct, Endpoint, Reached, ServerId};
 use corso_workspaces::HostId;
 use futures_util::{SinkExt, StreamExt};
@@ -183,6 +184,34 @@ fn it_goes_another_way_when_one_is_not_there() {
     let mut app = TestAppContext::single();
     let daemons = open(&mut app, &[first_port, second_port]);
     until_at(&app, &daemons, &[second_port]);
+    // The answer of the first may come after the second is in use.
+    let wanted = "direct TCP, inactive, probe=unavailable";
+    let mut report = String::new();
+    for _ in 0..1000 {
+        report = reported(&app, &daemons);
+        if report.contains(wanted) {
+            return;
+        }
+        app.executor().advance_clock(Duration::from_millis(50));
+        app.run_until_parked();
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("{report}");
+}
+
+fn reported(app: &TestAppContext, daemons: &WeakEntity<Daemons>) -> String {
+    let report = daemons.read_with(app, |daemons, cx| {
+        let mut report = Report::new(&App {
+            time: "",
+            version: "",
+            platform: "",
+            is_desktop: true,
+            hosts: 1,
+        });
+        daemons.describe(&ServerId::new("one").unwrap(), &mut report, cx);
+        report.finish(&Secrets::default())
+    });
+    report.unwrap()
 }
 
 #[test]

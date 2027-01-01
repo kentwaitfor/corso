@@ -9,6 +9,7 @@ use corso_settings_view::{AppPage, Page, names};
 use corso_shortcuts::CHANGES;
 use corso_ui::driver::Driver;
 use corso_ui::names::Name;
+use corso_ui::pointer::Pointer;
 use corso_ui::shortcuts::ShortcutStore;
 use corso_ui::storage::storage;
 use corso_ui::theme::Preference;
@@ -170,4 +171,26 @@ fn leaving_the_page_ends_the_choice() {
         screen.update(cx, |screen, cx| screen.open(Page::App(AppPage::Chat), cx));
     });
     assert!(!person.is_recording());
+}
+
+/// A tablet can have one, and a browser doesn't tell.
+#[test]
+fn a_keyboard_is_known_from_its_first_modifier() {
+    let mut person = Person::new();
+    person.driver.update(|window, cx| {
+        cx.set_global(Pointer::Finger);
+        window.refresh();
+    });
+    let screen = person.app.screen.clone();
+    person.driver.update(|_, cx| {
+        screen.update(cx, |screen, cx| screen.open(Page::App(AppPage::Chat), cx));
+    });
+    let (page, shortcut) = (
+        names::app_page(AppPage::Shortcuts),
+        names::select("send-shortcut"),
+    );
+    person.press(&["a"]);
+    assert!(!person.has(&page) && !person.has(&shortcut));
+    person.press(&["shift-a", "a"]);
+    assert!(person.has(&page) && person.has(&shortcut));
 }

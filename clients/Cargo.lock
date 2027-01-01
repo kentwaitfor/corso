@@ -1213,6 +1213,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "corso-browser-download"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "corso-browser-link"
 version = "0.22.4-alpha.1"
 dependencies = [

@@ -178,8 +178,7 @@ impl Source {
             Command::Indent(Ahead) => commands::indent_more(&text, selection),
             Command::Indent(Back) => commands::indent_less(&text, selection),
             Command::IndentAnew => {
-                let indent = |place| self.line_indent(place, Break::None, cx);
-                commands::indent_lines(&text, selection, indent)
+                commands::indent_lines(&text, selection, self.indents(Break::None, cx))
             }
             Command::MoveLines(to) => commands::move_lines(&text, selection, to),
             Command::CopyLines(stays) => Some(commands::copy_lines(&text, selection, stays)),
@@ -308,14 +307,23 @@ impl Source {
         self.changed(cx);
     }
 
+    /// An edit that does not put the caret anywhere. It only goes along with the text.
+    pub(super) fn edit_along(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let now = (self.clock)(cx);
+        self.buffer.edit(edit, now);
+        self.changed_by(false, cx);
+    }
+
     /// The person changed the text.
     pub(super) fn changed(&mut self, cx: &mut Context<Self>) {
+        self.changed_by(true, cx);
+    }
+
+    /// `selects` says whether the caret was put somewhere, and did not only go along.
+    fn changed_by(&mut self, selects: bool, cx: &mut Context<Self>) {
         let changes = self.follow_steps();
         self.settle_caret(false, cx);
-        let update = Update {
-            changes,
-            selects: true,
-        };
+        let update = Update { changes, selects };
         self.tell_vim(update, cx);
         self.announce(cx);
     }

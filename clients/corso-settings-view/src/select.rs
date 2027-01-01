@@ -8,6 +8,7 @@ use corso_settings::{
 use corso_ui::dropdown::dropdown;
 use corso_ui::layout::Sizing;
 use corso_ui::menu::{Item, Menu, MenuEvent, Opens};
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::theme::ActiveTheme;
 use gpui::prelude::*;
 use gpui::{Context, Div, Entity, Pixels, SharedString, Window, div, px};
@@ -105,9 +106,17 @@ impl Question {
         }
     }
 
-    fn hint(self, settings: &Settings) -> Option<SharedString> {
+    fn hint(self, settings: &Settings, has_keyboard: bool) -> Option<SharedString> {
         let hint = match self {
-            Self::SendBehavior => return Some(sending(settings)),
+            Self::SendBehavior => {
+                // Without one, nobody is asked for the shortcut.
+                let shortcut = if has_keyboard {
+                    settings.send_shortcut
+                } else {
+                    SendShortcut::Enter
+                };
+                return Some(sending(shortcut, settings.send_behavior));
+            }
             Self::ChatDisplay => "How much of an agent's work the chat shows",
             Self::Syntax => "Colors for code, independent of the app theme",
             Self::SendShortcut
@@ -163,8 +172,8 @@ impl Question {
 }
 
 /// What sending does with the keys that were chosen.
-fn sending(settings: &Settings) -> SharedString {
-    let does = match (settings.send_shortcut, settings.send_behavior) {
+fn sending(shortcut: SendShortcut, behavior: SendBehavior) -> SharedString {
+    let does = match (shortcut, behavior) {
         (SendShortcut::Enter, SendBehavior::Interrupt) => {
             "Enter interrupts. Command/Ctrl+Enter queues."
         }
@@ -279,7 +288,8 @@ impl Select {
     pub(crate) fn row(&self, sizing: Sizing, window: &Window, cx: &mut Context<Self>) -> Div {
         let question = self.question;
         let settings = self.choices.read(cx).settings();
-        let (chosen, hint) = (question.chosen(settings), question.hint(settings));
+        let chosen = question.chosen(settings);
+        let hint = question.hint(settings, has_keyboard(cx));
         let label = chosen.label();
         let spoken = format!("{}: {label}", question.title());
         let name = names::select(question.id());

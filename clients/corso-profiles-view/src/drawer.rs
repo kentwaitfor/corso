@@ -1,7 +1,8 @@
 //! The form in a drawer at the right, beside the list or over it.
 
 use corso_ui::card::line;
-use corso_ui::control::{Control, Press};
+use corso_ui::control::{Control, Press, Tooltip};
+use corso_ui::floating::Side;
 use corso_ui::grab::moves_window;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
@@ -10,7 +11,7 @@ use corso_ui::names::Named;
 use corso_ui::overlay::focus_beside;
 use corso_ui::shell::{FocusNext, FocusPrevious, Room};
 use corso_ui::theme::{ActiveTheme, icon};
-use corso_ui::toolbar::{menu_button, toolbar_button};
+use corso_ui::toolbar::form_button;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, MouseButton, Window, div, px};
 
@@ -28,7 +29,9 @@ impl ProfilesPage {
         sizing: Sizing,
         cx: &Context<Self>,
     ) -> Control {
-        toolbar_button(named, icon, sizing, cx.theme())
+        let tooltip = Tooltip::new(named.1, Side::Bottom).small();
+        form_button(named, icon, sizing, cx.theme())
+            .tooltip(tooltip)
             .disabled(is_disabled)
             .on_click(press)
     }
@@ -77,7 +80,8 @@ impl ProfilesPage {
             let named = (names::MORE, label);
             let is_open = self.more.read(cx).is_open();
             let icon = Icon::EllipsisVertical;
-            let button = menu_button(named, icon, is_open, sizing, cx.theme())
+            let button = form_button(named, icon, sizing, cx.theme())
+                .highlighted(is_open, cx.theme())
                 .disabled(is_saving)
                 .on_click(Box::new(move |_, window, cx| {
                     opened.update(cx, |menu, cx| {

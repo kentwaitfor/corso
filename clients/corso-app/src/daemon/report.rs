@@ -11,7 +11,7 @@ use corso_diagnostics::{
     Answer, App, Connection, Directory, Host, Link, Probe, Reach, Report, Secrets, Server, Way,
 };
 use corso_help_view::{Collect, Diagnostics, HostVersion, Stage, Version};
-use corso_hosts::ServerId;
+use corso_hosts::{ServerId, way_finder};
 use corso_network::{Client, Status};
 use corso_protocol::DiagnosticsRequest;
 use gpui::{AsyncApp, Entity, Task, WeakEntity};
@@ -168,6 +168,15 @@ fn probe(status: &Status) -> Probe {
     }
 }
 
+/// Of a way that is not in use.
+fn aside(probe: way_finder::Probe) -> Probe {
+    match probe {
+        way_finder::Probe::Pending => Probe::Pending,
+        way_finder::Probe::Unavailable => Probe::Unavailable,
+        way_finder::Probe::Available(took) => Probe::Available(milliseconds(took)),
+    }
+}
+
 /// `had` is whether there is something from before.
 const fn directory(progress: &Progress, had: bool) -> Directory {
     match (progress, had) {
@@ -203,7 +212,12 @@ impl Daemons {
     }
 
     /// Writes down what the app knows of a host. Returns its client if it is connected.
-    fn describe(&self, id: &ServerId, report: &mut Report, cx: &gpui::App) -> Option<Client> {
+    pub(super) fn describe(
+        &self,
+        id: &ServerId,
+        report: &mut Report,
+        cx: &gpui::App,
+    ) -> Option<Client> {
         // It may have been removed in the meantime.
         let hosts = self.hosts.read(cx);
         let host = hosts.find(id.as_str())?;
@@ -214,7 +228,11 @@ impl Daemons {
             // The nearest daemon can have another name for the same place.
             let is_active =
                 link.is_some_and(|link| link.connection == *way || host.connections().len() == 1);
-            let probe = status.as_ref().filter(|_| is_active).map(probe);
+            let probe = if is_active {
+                status.as_ref().map(probe)
+            } else {
+                link.and_then(|link| link.finder.probe(way)).map(aside)
+            };
             Connection {
                 way: way_of(way),
                 is_active,
