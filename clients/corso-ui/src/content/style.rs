@@ -2,7 +2,7 @@
 
 use corso_content::markdown::Admonition;
 use corso_highlight::{Appearance, Colors, Styles};
-use gpui::{App, Hsla, SharedString};
+use gpui::{App, Global, Hsla, SharedString};
 
 use super::face::{Face, FaceKind};
 use super::passage::Look;
@@ -35,8 +35,22 @@ impl Choices {
         Self {
             ui: font::interface(cx),
             mono: font::code(cx),
-            syntax: corso_highlight::Theme::One,
+            syntax: cx
+                .try_global()
+                .map_or_else(Default::default, |CodeColors(own)| *own),
         }
+    }
+}
+
+struct CodeColors(corso_highlight::Theme);
+
+impl Global for CodeColors {}
+
+/// The user chose these colors for code.
+pub fn set_code_colors(colors: corso_highlight::Theme, cx: &mut App) {
+    if Choices::of(cx).syntax != colors {
+        cx.set_global(CodeColors(colors));
+        cx.refresh_windows();
     }
 }
 

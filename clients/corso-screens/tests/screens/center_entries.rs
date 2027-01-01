@@ -21,13 +21,13 @@ use crate::{App, WIDE, agents, directory_in, row};
 
 impl App {
     /// Opens it, and leaves it with what is found.
-    fn look_for(&mut self, text: &str) {
+    pub(crate) fn look_for(&mut self, text: &str) {
         with(&mut self.driver, "k");
         self.driver.type_text(text);
         self.settle();
     }
 
-    fn take_entry(&mut self, id: &str) {
+    pub(crate) fn take_entry(&mut self, id: &str) {
         self.driver.click(&entry(id));
         self.settle();
         assert!(!self.is_open());

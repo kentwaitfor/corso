@@ -1,2 +1,3 @@
 # The public halves of the keys that sign the list of browsers, one in each line. scripts/browser-list.mjs makes them.
 # While there is none, the app takes no list and offers no browser.
+ae41836be2c5f09520b8a2398732a504ec19390e75fc153036ed06a62671746f

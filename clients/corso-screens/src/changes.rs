@@ -468,6 +468,8 @@ pub(crate) fn write_preferences(storage: &dyn Storage, preferences: Preferences)
 
 impl Render for ChangesPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = Choices::of(cx);
+        self.panel.update(cx, |panel, cx| panel.set_look(look, cx));
         gpui::div()
             .size_full()
             .text_color(cx.theme().colors.foreground)

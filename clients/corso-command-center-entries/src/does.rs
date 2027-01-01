@@ -36,6 +36,8 @@ pub enum Do {
         provider: String,
         model: String,
     },
+    /// The agent profile with this ID.
+    Profile(String),
     /// Anything else about the agent.
     Agent(Choice),
     /// Goes back to before the last message.

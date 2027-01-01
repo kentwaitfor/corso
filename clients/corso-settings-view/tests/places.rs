@@ -557,6 +557,9 @@ fn the_width_and_the_colors_of_code_are_kept() {
     let settings = driver.update(|_, cx| app.choices.read(cx).settings().clone());
     assert_eq!(settings.content_width, ContentWidth::Chosen(Width::Wide));
     assert_eq!(settings.syntax_theme, SyntaxTheme::Nord);
+    // All code in the app has them, too.
+    let used = driver.update(|_, cx| corso_ui::content::Choices::of(cx).syntax);
+    assert_eq!(used.id(), "nord");
 }
 
 #[test]
