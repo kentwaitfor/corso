@@ -1175,8 +1175,8 @@ impl Shell {
                         (self.usage_row(), Self::press(Asked::Usage, cx)),
                         !self.intent.touch,
                         close,
-                        Self::press_display(cx.weak_entity()),
-                        self.is_display_open,
+                        (Self::press_display(cx.weak_entity()), self.is_display_open),
+                        self.menus.phone_hosts.clone(),
                         theme,
                     )
                 },
@@ -1359,6 +1359,7 @@ impl Render for TopOfList {
         let shell = self.shell.upgrade();
         let shell = shell.as_ref().map(|shell| shell.read(cx));
         let is_display_open = shell.is_some_and(|shell| shell.is_display_open);
+        let hosts = shell.and_then(|shell| shell.menus.phone_hosts.clone());
         let known = shell.map(|shell| (shell.intent.clone(), shell.usage_row()));
         let (intent, usage) = known.unwrap_or_default();
         let layout = arrange(&viewport(window), &intent);
@@ -1375,8 +1376,8 @@ impl Render for TopOfList {
                 (usage, press),
                 !intent.touch,
                 close,
-                display,
-                is_display_open,
+                (display, is_display_open),
+                hosts,
                 cx.theme(),
             ))
         })

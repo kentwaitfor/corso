@@ -730,3 +730,7 @@ pub fn project_choice(key: &ProjectKey) -> Name {
 pub fn label_filter(name: &str) -> Name {
     Name::of("sidebar-label-filter-option", name)
 }
+
+/// The list of hosts that the sidebar opens. It has no name of its own in Paseo.
+pub const HOSTS: Name = Name::new("sidebar-hosts");
+pub const MANAGE_HOSTS: Name = Name::new("host-picker-manage-hosts");
