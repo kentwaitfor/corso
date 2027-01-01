@@ -38,6 +38,7 @@ corso-ui = { path = "../corso-ui" }
 corso-usage = { path = "../corso-usage" }
 corso-usage-view = { path = "../corso-usage-view" }
 corso-workspaces = { path = "../corso-workspaces" }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 web-time = "1.1"
@@ -103,7 +104,6 @@ corso-chat-view = { path = "../corso-chat-view" }
 corso-composer-view = { path = "../corso-composer-view" }
 corso-files-view = { path = "../corso-files-view" }
 corso-ui = { path = "../corso-ui", features = ["driver"] }
-corso-workspaces-view = { path = "../corso-workspaces-view" }
 
 [target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dev-dependencies]
 tokio = { version = "1", features = ["net", "time"] }
