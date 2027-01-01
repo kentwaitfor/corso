@@ -13,7 +13,6 @@ mod by_host;
 mod change;
 mod closed;
 mod closing;
-mod collation;
 mod draft_setup;
 mod dragging;
 mod drops;

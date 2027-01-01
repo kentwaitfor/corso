@@ -19,6 +19,8 @@ mod refused_tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod relay_tests;
 pub(crate) mod report;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod setup_tests;
 mod ways;
 
 use std::cell::{Cell, RefCell};
@@ -53,7 +55,7 @@ use corso_composer::profiles::roster::Change;
 use corso_hosts::way_finder::{Probe, WayFinder};
 use corso_hosts::{
     Connection, Direct, Endpoint, Offer, Password, Reached, Refusal, Refusals, Registry, Relayed,
-    ServerId, Target, best_reason, describe_failure,
+    ServerId, Target, best_reason, describe_failure, latency,
 };
 use corso_hosts_view::{AddHost, Connecting, Trust, Trusted, names::TRUST};
 use corso_network::{
@@ -68,8 +70,9 @@ use corso_protocol::{
 };
 use corso_screens::SetupAbilities;
 use corso_screens::{
-    Answer, Available, Can, Checkout, Daemon, Delivery, Fetched, FromCheckout, FromTerminal, Hear,
-    History, OpenFile, Page, Prompts, Screens, Setup, Switched, Told, Tree, Waited, Web, Withdrawn,
+    AccountUsage, Answer, Available, Can, Checkout, Daemon, Delivery, Fetched, FromCheckout,
+    FromTerminal, Hear, History, Machine, OpenFile, Page, Prompts, Screens, Setup, Switched, Told,
+    Tree, Waited, Web, Withdrawn,
 };
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 use corso_settings_view::LocalHost;
@@ -94,6 +97,7 @@ use jiff::Zoned;
 use web_time::Instant;
 
 use crate::download;
+use crate::favorites;
 use crate::host_config::{providers as host_providers, settings as host_settings};
 use crate::hosts::{Destination, Hosts};
 use crate::icons::CUSTOM_ICONS;
@@ -1005,9 +1009,13 @@ impl Connected {
         let known = self.known.borrow();
         let kind = self.kind.borrow();
         let server = status.server.as_ref();
+        let trip = status.round_trip;
         let can = |feature: &str| server.is_some_and(|server| server.can(feature));
         Told {
-            machine: describe(kind.as_deref(), &known, &connection, is_near),
+            machine: Machine {
+                latency: trip.map(|trip| latency(trip.as_secs_f64() * 1000.)),
+                ..describe(kind.as_deref(), &known, &connection, is_near)
+            },
             host: server.map(|server| server.server_id.clone()),
             is_connected: status.state == State::Connected,
             reach: self.reach(&status),
@@ -1128,7 +1136,7 @@ fn host_id(id: &ServerId) -> HostId {
 struct Followed {
     link: LinkId,
     own: Rc<Connected>,
-    _tasks: [Task<()>; 9],
+    _tasks: [Task<()>; 10],
 }
 
 /// Puts the screens into the shell. They have no daemon yet.
@@ -1227,6 +1235,7 @@ fn follow_host(
         }
     });
     let labels = connected.follow_labels(labels);
+    let favorites = favorites::bring(client, &connected.host.0, cx);
     Followed {
         link: id,
         own: connected,
@@ -1240,6 +1249,7 @@ fn follow_host(
             subagents,
             chats,
             labels,
+            favorites,
         ],
     }
 }
@@ -1331,6 +1341,8 @@ pub(crate) struct Daemons {
     choices: Entity<Choices>,
     notices: Option<Entity<Notices>>,
     noticed: notices::Noticed,
+    /// For the details about an agent.
+    usage: Option<AccountUsage>,
     windows: Windows,
     /// A link that waits for the first host to show.
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -1422,6 +1434,7 @@ pub(crate) fn connect(
             | Asked::NewWorkspace
             | Asked::DisplayPreferences
             | Asked::Diagnostics
+            | Asked::News
             | Asked::Usage => {}
         })
         .detach();
@@ -1490,6 +1503,7 @@ impl Daemons {
             choices: kept.choices.clone(),
             notices: kept.notices.clone(),
             noticed: notices::Noticed::default(),
+            usage: None,
             windows: kept.windows.clone(),
             #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
             link: None,
@@ -1717,6 +1731,17 @@ impl Daemons {
         self.start(cx);
     }
 
+    /// The screens show the usage of accounts from now on.
+    pub(crate) fn draw_usage(&mut self, usage: AccountUsage, cx: &mut Context<Self>) {
+        if let Some(shown) = &self.shown {
+            let usage = usage.clone();
+            shown
+                .screens
+                .update(cx, |screens, _| screens.draw_usage(usage));
+        }
+        self.usage = Some(usage);
+    }
+
     /// Makes that the screens know just the hosts that the app keeps, each one over one link.
     fn follow_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_refusals(cx);
@@ -1746,7 +1771,15 @@ impl Daemons {
             return;
         };
         let shown = self.shown.take();
-        let mut shown = shown.unwrap_or_else(|| Self::open_screens(&shell, window, cx));
+        let mut shown = shown.unwrap_or_else(|| {
+            let shown = Self::open_screens(&shell, window, cx);
+            if let Some(usage) = self.usage.clone() {
+                shown
+                    .screens
+                    .update(cx, |screens, _| screens.draw_usage(usage));
+            }
+            shown
+        });
         for host in &hosts {
             let key = host_id(host.server_id());
             let now = shown.hosts.at(&key).map(|own| own.link);
@@ -2449,6 +2482,7 @@ fn host(known: &corso_hosts::Host, link: &Link) -> Host {
         reach: reach_of(&link.client.status()),
         has_mcp_server: has("mcpServer"),
         has_skills: has("skillManagement"),
+        knows_programs: has("providerInstallation"),
         keeps_profiles: has("agentProfiles") && has("agentConfigApply"),
         keeps_terminals: has("terminalsSurviveRestart"),
         updates,

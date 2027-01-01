@@ -21,7 +21,6 @@ use gpui::{App, Context, Entity, EventEmitter, SharedString, Window, px};
 use crate::names;
 
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
-const NEWS: &str = "https://paseo.sh/changelog";
 const COMMUNITY: &str = "https://discord.gg/jz8T2uahpH";
 /// Issues about this app are not Paseo's. Only the version is filled in.
 pub(crate) const ISSUE: &str = concat!(
@@ -35,6 +34,7 @@ const TOUCH_ICON: gpui::Pixels = px(18.);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wish {
     Shortcuts,
+    News,
     Diagnostics,
     Usage,
     Archived,
@@ -242,7 +242,7 @@ impl HelpButton {
                     names::WHATS_NEW,
                     "What's new",
                     Icon::Gift,
-                    Choice::Page(NEWS),
+                    Choice::Wish(Wish::News),
                 )
                 .into(),
                 item(

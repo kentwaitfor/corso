@@ -6,10 +6,10 @@ use std::sync::Arc;
 use corso_client::chat::Time;
 use corso_protocol::CreationSnapshotWorkspace;
 
-use crate::collation::by_text;
 use crate::key::{HostId, ProjectKey};
 use crate::project::{Host, Keys};
 use crate::workspace::{Workspace, change};
+use corso_collation::by_language;
 
 /// All workspaces, project by project, with those that belong to none at the end.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -89,10 +89,10 @@ impl Everywhere {
             (None, None) => std::cmp::Ordering::Equal,
             (None, Some(_)) => std::cmp::Ordering::Greater,
             (Some(_), None) => std::cmp::Ordering::Less,
-            (Some((a_key, a_name)), Some((b_key, b_name))) => by_text(a_name, b_name)
-                .then_with(|| by_text(&a_key.0, &b_key.0))
-                .then_with(|| by_text(a_host, b_host))
-                .then_with(|| by_text(&a.workspace.key.host.0, &b.workspace.key.host.0)),
+            (Some((a_key, a_name)), Some((b_key, b_name))) => by_language(a_name, b_name)
+                .then_with(|| by_language(&a_key.0, &b_key.0))
+                .then_with(|| by_language(a_host, b_host))
+                .then_with(|| by_language(&a.workspace.key.host.0, &b.workspace.key.host.0)),
         });
         Self {
             workspaces: found.into_iter().map(|(_, found)| found).collect(),

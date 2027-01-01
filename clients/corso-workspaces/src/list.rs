@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::arrangement::{Arrangement, Fold, Grouping, Sort, reorder};
-use crate::collation::{by_name, by_text};
 use crate::filter::Filter;
 use crate::key::{HostId, ProjectHome, ProjectKey, WorkspaceKey};
 use crate::project::{Everything, Host, Project, by_key, by_time};
 use crate::state::State;
 use crate::workspace::Workspace;
+use corso_collation::{by_language, by_number};
 
 const PINNED_LIMIT: usize = 20;
 const LIMIT: usize = 7;
@@ -213,7 +213,7 @@ impl View<'_> {
         let own = all.workspaces().filter(|own| own.pinned.is_some());
         let mut own: Vec<_> = own.cloned().collect();
         let time = |own: &Workspace| own.pinned.clone().unwrap_or_default();
-        own.sort_by(|a, b| by_text(&time(b), &time(a)));
+        own.sort_by(|a, b| by_language(&time(b), &time(a)));
         reorder(&mut own, &self.arrangement.order.pinned, |own| &own.key);
         let is_folded = self.arrangement.is_folded(&Fold::Pinned);
         let row = |own| self.row_with_project(own);
@@ -290,7 +290,7 @@ impl View<'_> {
     fn without_groups(&self, all: &Everything) -> Vec<Group> {
         let mut own: Vec<_> = all.workspaces().cloned().collect();
         own.sort_by(|a, b| match self.arrangement.flat_sort(self.has_times) {
-            None => by_name(&a.name, &b.name).then_with(|| by_key(a, b)),
+            None => by_number(&a.name, &b.name).then_with(|| by_key(a, b)),
             Some(Sort::State) => a.state.cmp(&b.state).then_with(|| self.by_change(a, b)),
             Some(Sort::StateChange) => self.by_change(a, b),
             Some(sort) => by_time(a, b, sort),
@@ -308,8 +308,8 @@ impl View<'_> {
         };
         Reverse(a.since)
             .cmp(&Reverse(b.since))
-            .then_with(|| by_text(&project(a), &project(b)))
-            .then_with(|| by_text(&a.name, &b.name))
+            .then_with(|| by_language(&project(a), &project(b)))
+            .then_with(|| by_language(&a.name, &b.name))
             .then_with(|| by_key(a, b))
     }
 

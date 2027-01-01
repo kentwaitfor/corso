@@ -14,7 +14,7 @@ use gpui::{px, size};
 use sample::shell;
 
 #[test]
-fn the_report_is_asked_for() {
+fn the_report_and_the_news_are_asked_for() {
     let asked = Rc::<RefCell<Vec<Asked>>>::default();
     let heard = asked.clone();
     let area = size(px(1200.), px(900.));
@@ -32,5 +32,6 @@ fn the_report_is_asked_for() {
     driver.click(&names::TEST_AUDIO);
     assert!(asked.borrow().is_empty());
     driver.click(&names::RUN_DIAGNOSTIC);
-    assert_eq!(asked.take(), [Asked::Diagnostics]);
+    driver.click(&names::WHATS_NEW);
+    assert_eq!(asked.take(), [Asked::Diagnostics, Asked::News]);
 }

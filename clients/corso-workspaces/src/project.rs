@@ -14,10 +14,10 @@ use corso_protocol::{
 use crate::actions::Abilities;
 use crate::activity::Activities;
 use crate::arrangement::Sort;
-use crate::collation::{by_name, by_text};
 use crate::key::{HostId, ProjectHome, ProjectKey};
 use crate::labels::Catalog;
 use crate::workspace::Workspace;
+use corso_collation::{by_language, by_number};
 
 /// The projects and workspaces of a daemon.
 #[derive(Debug, Clone, Default)]
@@ -95,7 +95,8 @@ pub fn placed(host: &HostId, told: &Told<'_>) -> Vec<Placed> {
         }
     });
     let mut placed: Vec<_> = placed.collect();
-    placed.sort_by(|a, b| by_name(&a.name, &b.name).then_with(|| by_text(&a.key.0, &b.key.0)));
+    placed
+        .sort_by(|a, b| by_number(&a.name, &b.name).then_with(|| by_language(&a.key.0, &b.key.0)));
     placed
 }
 
@@ -180,8 +181,9 @@ impl Everything {
             }
         }
         let mut projects: Vec<Project> = projects.into_values().collect();
-        projects
-            .sort_by(|a, b| by_name(&a.name, &b.name).then_with(|| by_text(&a.key.0, &b.key.0)));
+        projects.sort_by(|a, b| {
+            by_number(&a.name, &b.name).then_with(|| by_language(&a.key.0, &b.key.0))
+        });
         for project in &mut projects {
             order(&mut project.workspaces, sort);
         }
@@ -334,7 +336,7 @@ pub(crate) fn shared_key(project: &WorkspaceProjectDescriptorPayload) -> Option<
 fn order(workspaces: &mut [Arc<Workspace>], sort: Option<Sort>) {
     match sort {
         Some(sort) => workspaces.sort_by(|a, b| by_time(a, b, sort)),
-        None => workspaces.sort_by(|a, b| by_name(&a.name, &b.name).then_with(|| by_key(a, b))),
+        None => workspaces.sort_by(|a, b| by_number(&a.name, &b.name).then_with(|| by_key(a, b))),
     }
 }
 
@@ -351,5 +353,5 @@ pub(crate) fn by_time(a: &Workspace, b: &Workspace, sort: Sort) -> Ordering {
 }
 
 pub(crate) fn by_key(a: &Workspace, b: &Workspace) -> Ordering {
-    by_text(&a.key.to_string(), &b.key.to_string())
+    by_language(&a.key.to_string(), &b.key.to_string())
 }

@@ -190,6 +190,23 @@ pub fn row(
     row_with(None, texts, control, sizing, theme, window)
 }
 
+/// A row that only says something.
+pub fn telling_row(texts: impl Into<Texts>, sizing: Sizing, theme: &Theme, window: &Window) -> Div {
+    let base = theme.font_sizes.base;
+    beside(None, texts.into(), None, base, theme, window)
+        .p_4()
+        .min_h(least_height(sizing))
+}
+
+/// As tall as a row with a switch.
+fn least_height(sizing: Sizing) -> Pixels {
+    let switch = match sizing {
+        Sizing::Pointer => px(20.),
+        Sizing::Touch => px(26.),
+    };
+    switch + px(32.)
+}
+
 /// A row with an icon before the text.
 pub fn row_with(
     icon: Option<AnyElement>,
@@ -199,21 +216,16 @@ pub fn row_with(
     theme: &Theme,
     window: &Window,
 ) -> Div {
-    // As tall as one with a switch.
-    let switch = match sizing {
-        Sizing::Pointer => px(20.),
-        Sizing::Touch => px(26.),
-    };
     beside(
         icon,
         texts.into(),
-        control,
+        Some(control),
         theme.font_sizes.base,
         theme,
         window,
     )
     .p_4()
-    .min_h(switch + px(32.))
+    .min_h(least_height(sizing))
 }
 
 /// A [`row`] about something with an icon.
@@ -225,7 +237,7 @@ pub fn row_with_icon(
     window: &Window,
 ) -> Div {
     let (base, control) = (theme.font_sizes.base, (control, Room::Own));
-    beside(Some(icon), texts.into(), control, base, theme, window).p_4()
+    beside(Some(icon), texts.into(), Some(control), base, theme, window).p_4()
 }
 
 /// A [`row`] among those that another row opens. It is one step smaller, as its control should be.
@@ -244,7 +256,7 @@ pub fn nested_row(
     beside(
         None,
         texts.into(),
-        control,
+        Some(control),
         theme.font_sizes.sm,
         theme,
         window,
@@ -279,7 +291,7 @@ fn info_tip((name, text): (Name, &'static str), about: &str, theme: &Theme) -> C
 fn beside(
     icon: Option<AnyElement>,
     texts: Texts,
-    (control, room): (AnyElement, Room),
+    control: Option<(AnyElement, Room)>,
     base: Pixels,
     theme: &Theme,
     window: &Window,
@@ -354,15 +366,17 @@ fn beside(
                 .children(note),
         );
     text.style().flex_grow = Some(999.);
-    let control = div()
-        .flex_shrink(1.)
-        .min_w_0()
-        .max_w(relative(1.))
-        .map(|around| match room {
-            Room::Own => around.flex_grow(0.),
-            Room::Fill => around.flex_grow(1.).flex_basis(px(240.)),
-        })
-        .child(control);
+    let control = control.map(|(control, room)| {
+        div()
+            .flex_shrink(1.)
+            .min_w_0()
+            .max_w(relative(1.))
+            .map(|around| match room {
+                Room::Own => around.flex_grow(0.),
+                Room::Fill => around.flex_grow(1.).flex_basis(px(240.)),
+            })
+            .child(control)
+    });
     div()
         .flex()
         .flex_wrap()
@@ -372,7 +386,7 @@ fn beside(
         .justify_between()
         .gap_3()
         .child(text)
-        .child(control)
+        .children(control)
 }
 
 /// What the line under the title of a row says.

@@ -2306,8 +2306,16 @@ fn what_can_not_be_added_is_not() {
     app.driver.click(&composer::ATTACH);
     app.driver.click(&composer::ADD_PICTURE);
     app.driver.choose_files(files.paths(&["a.csv"]));
+    assert!(!app.is_there(&TOAST), "only a phone says it");
+    assert!(!app.is_there(&composer::TRAY));
+
+    app.driver.update(|_, cx| cx.set_global(PhoneApp(true)));
+    app.driver.click(&composer::ATTACH);
+    app.driver.click(&composer::ADD_PICTURE);
+    app.driver.choose_files(files.paths(&["a.csv"]));
     assert_eq!(app.said(), "Failed to select image");
     assert!(!app.is_there(&composer::TRAY));
+    app.driver.update(|_, cx| cx.set_global(PhoneApp(false)));
 
     app.driver.click(&composer::ATTACH);
     app.driver.click(&composer::ADD_FILE);

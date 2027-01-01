@@ -62,6 +62,7 @@ fn files_without_a_path_go_with_a_message() {
 #[test]
 fn what_is_no_picture_is_refused_whatever_its_name() {
     let (mut app, browser) = open();
+    app.driver.update(|_, cx| cx.set_global(PhoneApp(true)));
     let wrong: [Option<&'static [Offered]>; 3] = [
         Some(&[("a.png", "image/svg+xml", true)]),
         Some(&[("a.png", "image/png", false)]),
