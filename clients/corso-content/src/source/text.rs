@@ -3,12 +3,15 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::diff::Words;
+
 /// Lines end where they do in CodeMirror: at a line feed, a carriage return, or both together.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text {
     whole: Arc<str>,
     /// Where each line starts. There is always one.
     starts: Vec<usize>,
+    words: Words,
 }
 
 impl Text {
@@ -25,7 +28,21 @@ impl Text {
                 starts.push(at + 1);
             }
         }
-        Self { whole, starts }
+        Self {
+            whole,
+            starts,
+            words: Words::default(),
+        }
+    }
+
+    /// Takes the words as the language of the text has them.
+    #[must_use]
+    pub fn with_words(self, words: Words) -> Self {
+        Self { words, ..self }
+    }
+
+    pub const fn words(&self) -> Words {
+        self.words
     }
 
     pub fn whole(&self) -> &str {
