@@ -214,6 +214,10 @@ impl Pages {
         matches!(self.running, Running::NotYet)
     }
 
+    pub const fn is_running(&self) -> bool {
+        matches!(self.running, Running::Yes(_))
+    }
+
     /// Without the pages from before, if there were any.
     pub fn runs(&mut self, running: Running) {
         self.pages.clear();

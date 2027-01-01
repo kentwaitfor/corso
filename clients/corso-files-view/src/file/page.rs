@@ -126,14 +126,17 @@ impl Preview {
         }
     }
 
-    /// To be called before it is drawn.
+    /// To be called whenever it is drawn. What draws HTML can come later, such as a browser that can be downloaded.
     pub fn start(&mut self, window: &mut Window, cx: &mut App) {
-        let Kind::HtmlUnseen(choices, path) = &self.kind else {
-            return;
+        let unseen = match &self.kind {
+            Kind::HtmlUnseen(choices, path) => Some((choices, path)),
+            Kind::HtmlSource(..) => None,
+            Kind::Markdown { .. } | Kind::Html(_) => return,
         };
-        self.kind = match HtmlPreview::new(&self.text, window, cx) {
-            Some(page) => Kind::Html(cx.new(|_| page)),
-            None => {
+        self.kind = match (HtmlPreview::new(&self.text, window, cx), unseen) {
+            (Some(page), _) => Kind::Html(cx.new(|_| page)),
+            (None, None) => return,
+            (None, Some((choices, path))) => {
                 let rows = Rows::file(&self.text, path, None);
                 let listing = cx.new(|cx| {
                     Listing::new(rows, choices.clone()).selected_in(

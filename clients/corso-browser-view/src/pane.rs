@@ -178,6 +178,7 @@ impl BrowserPane {
                 self.fill_profiles(cx);
                 cx.notify();
             }
+            BrowserEvent::Supply => cx.notify(),
             BrowserEvent::Hosts => {
                 self.follow(window, cx);
                 cx.notify();
@@ -245,10 +246,6 @@ impl BrowserPane {
 
     pub(crate) fn refresh(&self, cx: &mut App) {
         self.tabs.update(cx, |tabs, cx| tabs.refresh(&self.id, cx));
-    }
-
-    pub(crate) fn start_again(&self, cx: &mut App) {
-        self.tabs.update(cx, BrowserTabs::start_again);
     }
 
     /// What the page asks from now on is for this window.
@@ -385,6 +382,7 @@ impl Render for BrowserPane {
         };
         ground
             .child(self.bar(browser, cx))
+            .children(self.newer(window, cx))
             .children(failure)
             .map(|ground| match (tabs.trouble(), browser) {
                 (Some(trouble), _) => ground.child(self.notice(Some(trouble), window, cx)),

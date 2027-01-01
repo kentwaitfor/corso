@@ -30,6 +30,8 @@ mod profiles;
 mod routing;
 #[path = "pane/settings.rs"]
 mod settings;
+#[path = "pane/supply.rs"]
+mod supply;
 #[path = "pane/wishes.rs"]
 mod wishes;
 

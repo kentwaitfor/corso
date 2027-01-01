@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -82,7 +83,10 @@ impl Store {
     /// If the folder cannot be written.
     pub fn receive(&self, build: Build) -> io::Result<Arriving> {
         fs::create_dir_all(&self.0)?;
-        let path = self.0.join(format!("{}{PART}", build.file()));
+        // One that was cancelled removes its file a moment later, and that must not be the file of the next one.
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = self.0.join(format!("{}-{next}{PART}", build.file()));
         Arriving::new(build, path)
     }
 

@@ -8,6 +8,8 @@
 
 mod partition;
 mod shapes;
+#[cfg(test)]
+mod spoken;
 
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -16,6 +18,13 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use partition::{Partition, PartitionName};
 pub use shapes::{Area, PixelArea, Point, View};
+
+/// Counts the changes of what both say. The browser is a download of its own, and an app takes only one with its number.
+///
+/// Raise it by one with every change after which an app and a browser from before and after it would not understand each
+/// other: a message, a field or a value that is new, gone or called otherwise. A change between two published browsers
+/// needs it only once. `spoken.rs` notices when somebody forgets.
+pub const SPEAKS: u32 = 1;
 
 /// The app gives each page a number, and never the same one twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
