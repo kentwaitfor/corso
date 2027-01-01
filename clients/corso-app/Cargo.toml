@@ -94,7 +94,12 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "s
 
 [dev-dependencies]
 gpui = { version = "=0.3.0", default-features = false, features = ["test-support"] }
+corso-changes-view = { path = "../corso-changes-view" }
+corso-chat-view = { path = "../corso-chat-view" }
+corso-composer-view = { path = "../corso-composer-view" }
+corso-files-view = { path = "../corso-files-view" }
 corso-ui = { path = "../corso-ui", features = ["driver"] }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
 
 [target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dev-dependencies]
 tokio = { version = "1", features = ["net", "time"] }
