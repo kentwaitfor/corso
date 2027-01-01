@@ -5,9 +5,9 @@ use corso_browser_link::{Button, Cursor, Held, PageAsk, Point as PagePoint, View
 use gpui::div;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, ElementInputHandler, Entity, Hitbox,
-    HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, ScrollEvent, Window, canvas, px, size,
+    App, Bounds, Context, CursorStyle, DispatchPhase, ElementInputHandler, Entity, FileDropEvent,
+    Hitbox, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, ScrollEvent, Window, canvas, px, size,
 };
 
 use crate::pane::BrowserPane;
@@ -33,10 +33,12 @@ pub struct Pointer {
     is_over: bool,
     /// It went down over the page, which then follows it everywhere.
     pressed: Option<Button>,
+    /// Files from another program are over the page.
+    pub files: bool,
 }
 
 impl BrowserPane {
-    pub(crate) fn page(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(crate) fn page(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let (measured, drawn) = (cx.entity(), cx.entity());
         let focus = self.focus.clone();
         let page = canvas(
@@ -47,13 +49,20 @@ impl BrowserPane {
             move |bounds, hitbox, window, cx| {
                 window.handle_input(&focus, ElementInputHandler::new(bounds, drawn.clone()), cx);
                 draw(&drawn, bounds, window, cx);
-                let cursor = drawn.read_with(cx, |pane, cx| {
-                    let tabs = pane.tabs.read(cx);
-                    tabs.surface(&pane.id)
-                        .map_or_else(Cursor::default, |surface| surface.cursor)
+                let (cursor, carries) = drawn.read_with(cx, |pane, cx| {
+                    let surface = pane.tabs.read(cx).surface(&pane.id);
+                    surface.map_or_else(Default::default, |surface| {
+                        (surface.cursor, surface.carried.is_some())
+                    })
                 });
-                window.set_cursor_style(style(cursor), &hitbox);
+                if carries {
+                    // It stays that way outside of the page.
+                    window.set_window_cursor_style(style(cursor));
+                } else {
+                    window.set_cursor_style(style(cursor), &hitbox);
+                }
                 hear_pointer(&drawn, &hitbox, window);
+                hear_files(&drawn, window);
             },
         )
         .size_full();
@@ -63,7 +72,8 @@ impl BrowserPane {
             let under = under.map(|view| div().absolute().size_full().child(view));
             div().relative().size_full().children(under).child(page)
         };
-        page
+        self.takes_files(page, cx)
+            .children(self.carried(window, cx))
     }
 
     fn press(
@@ -120,10 +130,14 @@ impl BrowserPane {
         is_over: bool,
         cx: &mut Context<Self>,
     ) {
+        if self.pointer.files {
+            return;
+        }
         let was_over = std::mem::replace(&mut self.pointer.is_over, is_over);
         if is_over || self.pointer.pressed.is_some() {
             let held = held(event.modifiers, self.pointer.pressed);
             self.ask(PageAsk::PointerMoved { at, held }, cx);
+            self.carry_on(cx);
         } else if was_over {
             self.ask(PageAsk::PointerLeft, cx);
         }
@@ -225,6 +239,15 @@ fn hear_pointer(pane: &Entity<BrowserPane>, hitbox: &Hitbox, window: &mut Window
     });
 }
 
+fn hear_files(pane: &Entity<BrowserPane>, window: &mut Window) {
+    let own = pane.clone();
+    window.on_mouse_event(move |event: &FileDropEvent, phase, _, cx| {
+        if phase == DispatchPhase::Capture {
+            own.update(cx, |pane, cx| pane.hear_files(event, cx));
+        }
+    });
+}
+
 fn button_of(button: MouseButton) -> Option<Button> {
     match button {
         MouseButton::Left => Some(Button::Left),
@@ -255,6 +278,8 @@ fn style(cursor: Cursor) -> CursorStyle {
         Cursor::NotAllowed => CursorStyle::OperationNotAllowed,
         Cursor::ResizeColumn => CursorStyle::ResizeColumn,
         Cursor::ResizeRow => CursorStyle::ResizeRow,
+        Cursor::Copy => CursorStyle::DragCopy,
+        Cursor::Link => CursorStyle::DragLink,
         // GPUI has none that cannot be seen.
         Cursor::Hidden => CursorStyle::Arrow,
     }

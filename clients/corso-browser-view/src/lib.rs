@@ -15,6 +15,7 @@ mod bar;
 mod clearing;
 mod clipboard;
 mod document;
+mod dragging;
 mod hosts;
 #[cfg(target_os = "macos")]
 mod layer;

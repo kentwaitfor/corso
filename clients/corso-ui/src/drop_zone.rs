@@ -184,7 +184,7 @@ impl RenderOnce for DropZone {
 
 /// After a key, GPUI takes nothing to be under the mouse until it moves over the window. Files from
 /// another program don't count as that, so they would be lost.
-fn use_the_mouse(window: &mut Window, cx: &mut App) {
+pub fn use_the_mouse(window: &mut Window, cx: &mut App) {
     if !window.last_input_was_keyboard() {
         return;
     }

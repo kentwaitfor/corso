@@ -19,6 +19,7 @@ use crate::agents::Agents;
 use crate::agents::using::logged;
 use crate::clearing::Clearings;
 use crate::clipboard;
+use crate::dragging::Carried;
 use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
 use crate::picture::{Shown, Surface};
@@ -460,6 +461,13 @@ impl BrowserTabs {
                     Drawing::Pictures(memory) => surface.gets_memory(memory),
                     Drawing::Picture(buffer) => surface.gets(buffer),
                     Drawing::Cursor(cursor) => surface.cursor = cursor,
+                    Drawing::Carried(picture) => {
+                        let carried = picture.as_ref().and_then(Carried::of);
+                        let before = std::mem::replace(&mut surface.carried, carried);
+                        if let Some(before) = before {
+                            cx.drop_image(before.picture, None);
+                        }
+                    }
                     Drawing::Letters(letters) => surface.letters = letters,
                 }
                 cx.emit(BrowserEvent::Drawn(id));
@@ -505,7 +513,9 @@ impl BrowserTabs {
     fn forget(&mut self, stays: impl Fn(&Pages, &BrowserId) -> bool, cx: &mut Context<Self>) {
         let gone = |id: &BrowserId, _: &mut Surface| !stays(&self.pages, id);
         for (_, surface) in self.surfaces.extract_if(.., gone) {
-            if let Some(picture) = surface.shown.and_then(Shown::image) {
+            let carried = surface.carried.map(|carried| carried.picture);
+            let shown = surface.shown.and_then(Shown::image);
+            for picture in shown.into_iter().chain(carried) {
                 cx.drop_image(picture, None);
             }
         }

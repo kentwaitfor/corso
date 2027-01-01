@@ -9,6 +9,7 @@ mod clearing;
 #[cfg(target_os = "linux")]
 mod clipboard;
 mod document;
+mod dragging;
 mod input;
 mod life;
 mod pages;

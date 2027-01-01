@@ -211,10 +211,45 @@ pub enum PageAsk {
         files: Vec<PathBuf>,
     },
     LeaveFullscreen,
+    /// Files from another program are dragged over the page.
+    DragFiles {
+        drag: FileDrag,
+    },
     /// Open the tools for developers, or show them again. [`PageTell::Tools`] is the answer.
     OpenTools,
     /// Close it. [`PageTell::Closed`] is the last that comes from it.
     Close,
+}
+
+/// What happens to files that are dragged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum FileDrag {
+    /// They come over the page.
+    Enter {
+        at: Point,
+        files: Vec<PathBuf>,
+    },
+    Move {
+        at: Point,
+    },
+    /// They left the page, or nobody drags them any more.
+    Leave,
+    /// They were let go over the page.
+    Drop {
+        at: Point,
+    },
+}
+
+/// What the pointer carries.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DragPicture {
+    /// As a PNG in base64.
+    pub png: String,
+    pub width: f32,
+    pub height: f32,
+    /// Where the pointer holds it, from its top left corner.
+    pub at: Point,
 }
 
 /// Tells the questions of one page apart.
@@ -405,6 +440,10 @@ pub enum PageTell {
     Cursor {
         cursor: Cursor,
     },
+    /// The pointer carries this from now on, or nothing any more.
+    Carries {
+        picture: Option<DragPicture>,
+    },
     /// The page wants to go there, but need not arrive. Only pages from the web may be in a page, so another address
     /// goes nowhere.
     Leaves {
@@ -570,6 +609,9 @@ pub enum Cursor {
     ResizeColumn,
     ResizeRow,
     Hidden,
+    /// What is dragged would be copied or linked there.
+    Copy,
+    Link,
 }
 
 /// Write one message and send it off.

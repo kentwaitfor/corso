@@ -7,6 +7,8 @@ use corso_browser_link::{Area, Buffer, Cursor};
 use gpui::RenderImage;
 use image::{Frame, RgbaImage};
 
+use crate::dragging::Carried;
+
 /// What the window has of a picture.
 #[derive(Clone)]
 pub enum Shown {
@@ -35,6 +37,8 @@ pub struct Surface {
     /// The window shows this one itself and not a copy, so it is not free before the next one is there.
     held: Option<Buffer>,
     pub cursor: Cursor,
+    /// What the pointer carries of the page.
+    pub carried: Option<Carried>,
     /// Where the letters are that an input method changes.
     pub letters: Vec<Area>,
 }

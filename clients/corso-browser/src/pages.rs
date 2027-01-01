@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CallId, CaptureId, ClearId, ConsoleLine, Copied, Cursor, PageAsk, PageId,
-    PageTell, Partition, Place, ScriptId, Skipped, Tell, View,
+    Area, Ask, Buffer, CallId, CaptureId, ClearId, ConsoleLine, Copied, Cursor, DragPicture,
+    PageAsk, PageId, PageTell, Partition, Place, ScriptId, Skipped, Tell, View,
 };
 use serde_json::Value;
 
@@ -90,6 +90,8 @@ pub enum Drawing {
     /// This one is ready. [`Pages::ask`] tells the page when it was read.
     Picture(Buffer),
     Cursor(Cursor),
+    /// What the pointer carries.
+    Carried(Option<DragPicture>),
     /// Where the letters are that an input method changes.
     Letters(Vec<Area>),
 }
@@ -692,6 +694,9 @@ impl Pages {
                 return Heard::Drawing(id, Drawing::Picture(buffer));
             }
             PageTell::Cursor { cursor } => return Heard::Drawing(id, Drawing::Cursor(cursor)),
+            PageTell::Carries { picture } => {
+                return Heard::Drawing(id, Drawing::Carried(picture));
+            }
             PageTell::Composition { letters } => {
                 return Heard::Drawing(id, Drawing::Letters(letters));
             }

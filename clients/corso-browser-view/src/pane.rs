@@ -292,7 +292,7 @@ impl BrowserPane {
 
     fn frame(&self, browser: &Browser, window: &Window, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let page = self.page(cx);
+        let page = self.page(window, cx);
         let clip = div()
             .named(names::page(&self.id))
             .key_context(WEB_PAGE)

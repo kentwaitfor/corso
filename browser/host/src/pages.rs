@@ -136,6 +136,12 @@ pub fn hear_from_tools(page: PageId, message: &str) {
     }
 }
 
+pub fn drag_rests(page: PageId, place: u32) {
+    if let Some(page) = PAGES.with_borrow(|pages| pages.get(&page).cloned()) {
+        page.drag_rests(place);
+    }
+}
+
 /// Chromium could not open it after all.
 pub fn popup_failed(opener: PageId, popup_id: c_int) {
     let page = POPUPS.with_borrow_mut(|popups| popups.remove(&(opener, popup_id)));

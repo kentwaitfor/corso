@@ -6,6 +6,7 @@
 mod clearing;
 mod clipboard;
 mod document;
+mod dragging;
 mod events;
 mod input;
 mod keys;

@@ -20,6 +20,8 @@ use gpui::{Context, Entity, MouseButton, Pixels, Window, div, point, px, size};
 mod agents;
 #[path = "pane/document.rs"]
 mod document;
+#[path = "pane/dragging.rs"]
+mod dragging;
 #[path = "pane/picking.rs"]
 mod picking;
 #[path = "pane/profiles.rs"]

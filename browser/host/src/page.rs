@@ -13,6 +13,7 @@ use corso_browser_link::{
 use serde_json::json;
 
 use crate::document;
+use crate::dragging::Dragging;
 use crate::events::{Events, hears};
 use crate::input;
 use crate::keys;
@@ -61,6 +62,7 @@ pub struct Page {
     /// The list of a choice, which Chromium draws apart from the page.
     pub list: RefCell<Option<Layer>>,
     pub questions: Questions,
+    pub dragging: Dragging,
     /// Whether the app wants to know what the page writes to its console.
     pub tells_console: Cell<bool>,
     /// Keys that went down and that Chromium may still give back.
@@ -109,6 +111,7 @@ impl Page {
             pictures: RefCell::default(),
             list: RefCell::default(),
             questions: Questions::default(),
+            dragging: Dragging::new(id),
             tells_console: Cell::new(false),
             keys: RefCell::default(),
             #[cfg(target_os = "macos")]
@@ -228,6 +231,7 @@ impl Page {
             });
         }
         self.questions.close();
+        self.dragging.close();
         self.state.replace(State::Closed);
         // Chromium may still hold the page when the program ends.
         self.pictures.take();
@@ -260,7 +264,17 @@ impl Page {
             State::Closed => return,
         };
         if let Some(host) = browser.host() {
-            self.ask(&browser, &host, ask);
+            let ask = self.dragging.hears(&host, self.view.get(), ask);
+            if let Some(ask) = ask {
+                self.ask(&browser, &host, ask);
+            }
+        }
+    }
+
+    /// The pointer with something that is dragged has not moved since it was at this place.
+    pub fn drag_rests(&self, place: u32) {
+        if let Some(host) = self.browser().and_then(|browser| browser.host()) {
+            self.dragging.rests(&host, self.view.get(), place);
         }
     }
 
@@ -444,6 +458,7 @@ impl Page {
             PageAsk::LearnWord { word } => host.add_word_to_dictionary(Some(&word.as_str().into())),
             PageAsk::Answer { question, yes } => self.questions.answer(question, yes),
             PageAsk::Files { question, files } => self.questions.give(question, &files),
+            PageAsk::DragFiles { drag } => self.dragging.hears_files(host, self.view.get(), drag),
             PageAsk::LeaveFullscreen => host.exit_fullscreen(0),
             PageAsk::OpenTools => self.open_tools(host),
             PageAsk::Close => host.close_browser(1),

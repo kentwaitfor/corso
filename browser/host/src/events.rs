@@ -248,6 +248,23 @@ wrap_render_handler! {
             };
             self.page.tell(PageTell::Composition { letters: character_bounds.unwrap_or_default().iter().map(area).collect() });
         }
+
+        fn start_dragging(
+            &self,
+            _browser: Option<&mut Browser>,
+            drag_data: Option<&mut DragData>,
+            allowed_ops: DragOperationsMask,
+            _x: c_int,
+            _y: c_int,
+        ) -> c_int {
+            drag_data.is_some_and(|data| self.page.dragging.starts(data, allowed_ops)).into()
+        }
+
+        fn update_drag_cursor(&self, browser: Option<&mut Browser>, operation: DragOperationsMask) {
+            if let Some(host) = browser.and_then(|browser| browser.host()) {
+                self.page.dragging.answered(&host, operation);
+            }
+        }
     }
 }
 
@@ -461,7 +478,7 @@ wrap_display_handler! {
                 CursorType::NONE => Cursor::Hidden,
                 _ => Cursor::Arrow,
             };
-            self.page.tell(PageTell::Cursor { cursor });
+            self.page.dragging.shows(cursor);
             1
         }
     }
@@ -567,11 +584,14 @@ wrap_request_handler! {
 
         fn on_render_process_terminated(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             status: TerminationStatus,
             error_code: c_int,
             _error_string: Option<&CefString>,
         ) {
+            if let Some(host) = browser.and_then(|browser| browser.host()) {
+                self.page.dragging.is_lost(&host);
+            }
             self.page.tell(PageTell::PageCrashed { reason: format!("{status:?}, code {error_code}") });
         }
     }
