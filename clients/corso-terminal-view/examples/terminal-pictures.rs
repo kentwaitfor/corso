@@ -27,7 +27,10 @@ impl Render for Picture {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = &self.0;
         let palette = palette(&page["colors"]);
-        let font = TerminalFont::new(page["font"].as_str(), number(&page["fontSize"]), cx);
+        let families = page["font"].as_str().unwrap_or_default().split(',');
+        let families = families.map(|name| name.trim().trim_matches(['"', '\'']).to_owned());
+        let families: Vec<_> = families.filter(|name| !name.is_empty()).collect();
+        let font = TerminalFont::new(&families, number(&page["fontSize"]), cx);
         let cell = font.cell(number(&page["scale"]).unwrap(), cx).unwrap();
         let sides = [cell.width, cell.height].map(u64::from);
         let theirs = [0, 1].map(|at| page["cell"][at].as_u64().unwrap());

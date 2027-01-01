@@ -249,6 +249,8 @@ struct Asked {
     folders: RefCell<Vec<Option<String>>>,
     lists: Heard<List>,
     terminals: Heard<FromTerminal>,
+    /// How much of its history the last terminal was asked for.
+    scrollback: Cell<Option<i64>>,
     /// By the folders, who wants to know about their repositories.
     remotes: Heard<Option<String>>,
     forges: Heard<Option<String>>,
@@ -302,6 +304,7 @@ struct Asked {
 impl Default for Asked {
     fn default() -> Self {
         Self {
+            scrollback: Cell::default(),
             page: Default::default(),
             background_work: Default::default(),
             icons: Default::default(),
@@ -583,6 +586,9 @@ impl Daemon for Asked {
         hear: Hear<FromTerminal>,
         cx: &mut gpui::App,
     ) -> Task<()> {
+        let restore = asked.restore.as_ref();
+        let scrollback = restore.and_then(|restore| restore.scrollback_lines);
+        self.scrollback.set(scrollback);
         self.note(format!("attach {}", asked.terminal_id));
         listen(&self.terminals, asked.terminal_id, hear, cx)
     }
@@ -2639,3 +2645,5 @@ mod side;
 mod sidebar;
 #[path = "screens/sidebar_order.rs"]
 mod sidebar_order;
+#[path = "screens/terminal_settings.rs"]
+mod terminal_settings;

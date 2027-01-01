@@ -31,15 +31,9 @@ pub struct TerminalFont {
 }
 
 impl TerminalFont {
-    /// `families` as a person may choose them, with commas between them. Without any it is Paseo's
-    /// list.
-    pub fn new(families: Option<&str>, size: Option<f32>, cx: &App) -> Self {
-        let chosen: Vec<&str> = families
-            .unwrap_or_default()
-            .split(',')
-            .map(|name| name.trim().trim_matches(['"', '\'']))
-            .filter(|name| !name.is_empty())
-            .collect();
+    /// Without any families it is Paseo's list.
+    pub fn new(families: &[String], size: Option<f32>, cx: &App) -> Self {
+        let chosen: Vec<&str> = families.iter().map(String::as_str).collect();
         let families = if chosen.is_empty() {
             &FAMILIES[..]
         } else {
@@ -48,8 +42,11 @@ impl TerminalFont {
         let installed = cx.text_system().all_font_names();
         let mut found: Vec<String> = families
             .iter()
-            .filter(|family| installed.iter().any(|name| name == *family))
-            .map(ToString::to_string)
+            .filter_map(|family| {
+                let mut names = installed.iter();
+                names.find(|name| name.eq_ignore_ascii_case(family))
+            })
+            .cloned()
             .collect();
         let family = if found.is_empty() {
             any_monospace(&installed)
