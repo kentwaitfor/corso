@@ -17,6 +17,7 @@ use gpui::{
 pub use corso_content::links::SettingsPage;
 
 use crate::activity::{self, Active};
+use crate::button::Place;
 use crate::content;
 use crate::control::Press;
 use crate::device::Device;
@@ -1258,6 +1259,10 @@ impl Shell {
                 .ml(px(-8.))
                 .into_any_element(),
             )
+        } else if buttons == WindowButtons::System && layout.center_corners.left {
+            // The room for the button that stays beside the window's own.
+            let room = div().size(Place::Header.size(layout.sizing)).flex_none();
+            Some(room.ml(px(-8.)).into_any_element())
         } else {
             None
         };

@@ -182,6 +182,22 @@ fn everything_keeps_clear_of_the_window_buttons_of_macos() {
     );
 }
 
+/// Computed from the original's source too. In full screen macOS hides its buttons.
+#[test]
+fn the_title_keeps_clear_of_the_sidebars_button_on_macos() {
+    let (mut driver, _) = exploring(DESKTOP, WindowButtons::System, false);
+    let left_of_title = |driver: &mut Driver| driver.find(&TITLE).unwrap().left();
+    assert_eq!(left_of_title(&mut driver), px(332.));
+    driver.click(&names::MENU_BUTTON);
+    assert_places(&mut driver, &[(names::MENU_BUTTON, [82., 5.5, 26., 26.])]);
+    assert_eq!(left_of_title(&mut driver), px(116.));
+
+    driver.update(|window, _| window.toggle_fullscreen());
+    driver.wait(Duration::ZERO);
+    assert_places(&mut driver, &[(names::MENU_BUTTON, [4., 4.5, 26., 26.])]);
+    assert_eq!(left_of_title(&mut driver), px(38.));
+}
+
 /// The original does the same with the same movements, and also starts only after 6 points.
 #[test]
 fn dragging_its_edge_makes_the_sidebar_wider_or_narrower() {
