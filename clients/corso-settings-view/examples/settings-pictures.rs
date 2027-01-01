@@ -2,6 +2,9 @@
 //!
 //!   cargo run -p corso-settings-view --example settings-pictures -- <folder> [<name>...]
 
+#[path = "../../corso-devices-view/tests/sample/mod.rs"]
+#[allow(dead_code, reason = "the tests use the rest")]
+mod daemon;
 #[path = "../tests/sample/mod.rs"]
 #[allow(dead_code, reason = "the tests use the rest")]
 mod sample;

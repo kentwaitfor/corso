@@ -9,6 +9,7 @@ mod changing;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod command_line;
 mod daemon;
+mod devices;
 mod diagrams;
 mod download;
 #[cfg(target_os = "macos")]
@@ -26,6 +27,7 @@ mod host_lifecycle;
 mod host_list;
 mod hosts;
 mod icons;
+mod identity;
 mod importing;
 mod labels;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]

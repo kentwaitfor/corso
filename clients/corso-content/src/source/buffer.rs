@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::text::Text;
+use crate::diff::Words;
 
 /// What is typed after a longer pause is undone on its own.
 const PAUSE: Duration = Duration::from_millis(500);
@@ -215,6 +216,13 @@ impl Buffer {
     #[must_use]
     pub fn selecting(self, selection: Selection) -> Self {
         Self { selection, ..self }
+    }
+
+    /// Has other letters in its words from now on.
+    pub fn set_words(&mut self, words: Words) {
+        if self.text.words() != words {
+            self.text = Arc::new(Text::clone(&self.text).with_words(words));
+        }
     }
 
     pub fn text(&self) -> &Arc<Text> {
@@ -441,7 +449,7 @@ impl Buffer {
             end = range.end;
         }
         text.push_str(&whole[end..]);
-        let after = Arc::new(Text::new(text.into()));
+        let after = Arc::new(Text::new(text.into()).with_words(self.text.words()));
         let before = mem::replace(&mut self.text, after.clone());
         self.steps.push(Step {
             before,

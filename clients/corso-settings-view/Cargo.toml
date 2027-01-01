@@ -13,6 +13,8 @@ jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 corso-client = { path = "../corso-client" }
 corso-composer = { path = "../corso-composer" }
 corso-composer-view = { path = "../corso-composer-view" }
+corso-devices = { path = "../corso-devices" }
+corso-devices-view = { path = "../corso-devices-view" }
 corso-hosts = { path = "../corso-hosts" }
 corso-notifications = { path = "../corso-notifications" }
 corso-profiles-view = { path = "../corso-profiles-view" }

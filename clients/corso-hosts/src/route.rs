@@ -86,7 +86,7 @@ fn address(endpoint: &Endpoint) -> String {
     short.map(str::to_owned).unwrap_or(text)
 }
 
-fn is_loopback(endpoint: &Endpoint) -> bool {
+pub(crate) fn is_loopback(endpoint: &Endpoint) -> bool {
     let host = endpoint.host().to_lowercase();
     ["localhost", "127.0.0.1", "::1"].contains(&host.as_str())
 }

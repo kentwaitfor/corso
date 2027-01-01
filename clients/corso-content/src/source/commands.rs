@@ -6,7 +6,7 @@ use std::ops::Range;
 use super::buffer::{Change, Edit, Kind, Selection, Side, moved};
 use super::text::Text;
 use crate::characters::is_space;
-use crate::diff::clusters::{self, Category, category};
+use crate::diff::clusters::{self, Category};
 
 /// What a line is indented by.
 const UNIT: usize = 2;
@@ -65,7 +65,7 @@ pub fn beside_letter(text: &Text, at: usize, direction: Direction) -> usize {
 pub fn beside_word(text: &Text, at: usize, direction: Direction) -> usize {
     let (mut at, mut kind) = (at, Category::Space);
     while let Some(part) = letter(text, at, direction) {
-        let next = category(&text.whole()[part.clone()]);
+        let next = text.words().category(&text.whole()[part.clone()]);
         if kind == Category::Space {
             kind = next;
         }
@@ -127,7 +127,7 @@ pub fn word_to_delete(text: &Text, at: usize, direction: Direction) -> usize {
     let (mut end, mut kind) = (start, None);
     while let Some(part) = beside(content, end, direction) {
         let letter = &content[part.clone()];
-        let next = category(letter);
+        let next = text.words().category(letter);
         if kind.is_some_and(|kind| kind != next) {
             break;
         }
@@ -379,7 +379,7 @@ pub fn word(text: &Text, at: usize) -> Selection {
     let edge = |direction| {
         let mut to = at - line.start;
         while let Some(part) = beside(content, to, direction)
-            && category(&content[part.clone()]) == Category::Word
+            && text.words().category(&content[part.clone()]) == Category::Word
         {
             to = far_end(&part, direction);
         }

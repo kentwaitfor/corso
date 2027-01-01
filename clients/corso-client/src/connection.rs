@@ -18,7 +18,7 @@ use crate::address::Address;
 use crate::chat::Time;
 use crate::files::{self, Downloads, Read, ReadFile};
 use crate::frames::{Agreed, Frame, Limits, TooLarge, Wire};
-use crate::hello::{Introduction, Rejection, ServerInfo};
+use crate::hello::{Introduction, Password, Rejection, ServerInfo};
 pub use crate::liveness::MeasurementId;
 use crate::liveness::{self, Liveness, Next};
 use crate::questions::{Failure, Label, Question, RequestId, in_session};
@@ -298,6 +298,11 @@ impl Connection {
             routes: HashMap::new(),
             effects: VecDeque::new(),
         }
+    }
+
+    /// For the next time that it connects.
+    pub fn set_password(&mut self, password: Option<Password>) {
+        self.settings.introduction.password = password;
     }
 
     pub fn settings(&self) -> &Settings {

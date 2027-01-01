@@ -3,10 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use corso_content::source::Text;
 use corso_content::source::buffer::Selection;
 use corso_content::source::commands::{self, Indent};
 use corso_content::source::comments::Comments;
+use corso_content::source::{Text, Words};
 use corso_highlight::{Brackets, Break, Language, Syntax};
 use gpui::{App, Context};
 
@@ -47,6 +47,12 @@ impl Coding {
 impl Source {
     pub(super) fn language(&self) -> Option<Language> {
         self.colored_as.as_deref().and_then(Language::of_file)
+    }
+
+    /// Some languages have signs in their words.
+    pub(super) fn words(&self) -> Words {
+        let signs = self.language().map(Language::signs_in_words);
+        signs.map(Words::with).unwrap_or_default()
     }
 
     /// The language's view of the text, if there is one in time.

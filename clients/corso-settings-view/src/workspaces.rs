@@ -22,6 +22,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, SharedString, Task, WeakEntity, Window, div, px};
 
 use crate::heading::link;
+use crate::host_sheet::HostSheet;
 use crate::instructions_sheet::{ABOUT, InstructionsSheet};
 use crate::names;
 use crate::tools::{HostStore, unavailable};
@@ -37,6 +38,7 @@ enum Mode {
 
 pub(crate) struct WorkspacesPage {
     shell: WeakEntity<Shell>,
+    editing: HostSheet<InstructionsSheet>,
     store: Option<Rc<dyn HostStore>>,
     archives_merged: bool,
     /// None until the daemon told its settings.
@@ -58,6 +60,7 @@ impl WorkspacesPage {
         cx.subscribe(&models, Self::hear_model).detach();
         Self {
             shell: shell.downgrade(),
+            editing: HostSheet::default(),
             store: None,
             archives_merged: false,
             metadata: None,
@@ -161,6 +164,7 @@ impl WorkspacesPage {
 
     pub(crate) fn set_online(&mut self, is_online: bool, cx: &mut Context<Self>) {
         self.is_online = is_online;
+        self.editing.host_is(is_online, cx);
         cx.notify();
     }
 
@@ -190,16 +194,15 @@ impl WorkspacesPage {
         section("Workspaces", card, theme, window)
     }
 
-    fn edit(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.metadata.as_ref();
         let now = now.and_then(|metadata| metadata.instructions.clone());
         let (Some(store), Some(now)) = (self.store.clone(), now) else {
             return;
         };
         let sheet = cx.new(|cx| InstructionsSheet::new(now, store, window, cx));
-        let _ = self.shell.update(cx, |shell, cx| {
-            shell.open_sheet(names::INSTRUCTIONS_SHEET, sheet, window, cx);
-        });
+        self.editing
+            .open(names::INSTRUCTIONS_SHEET, sheet, &self.shell, window, cx);
     }
 
     fn instructions(&self, now: &str, window: &Window, cx: &Context<Self>) -> AnyElement {

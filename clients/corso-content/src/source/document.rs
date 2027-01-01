@@ -487,7 +487,7 @@ impl Document {
     pub fn word(&self, letter: usize) -> Range<usize> {
         let line = self.text.line_at(letter);
         let start = self.text.range(line).start;
-        let word = word_at(self.text.line(line), letter - start);
+        let word = word_at(self.text.line(line), letter - start, self.text.words());
         start + word.start..start + word.end
     }
 
