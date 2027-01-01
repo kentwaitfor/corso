@@ -3,6 +3,7 @@
 use corso_settings::Settings;
 use corso_ui::control::Press;
 use corso_ui::layout::Sizing;
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::switch::switch;
 use corso_ui::theme::ActiveTheme;
 use gpui::prelude::*;
@@ -56,7 +57,9 @@ impl Turn {
 
 pub(crate) struct Chat {
     choices: Entity<Choices>,
-    sending: Vec<Entity<Select>>,
+    /// Only for people with a keyboard.
+    send_shortcut: Entity<Select>,
+    send_behavior: Entity<Select>,
     display: Entity<Select>,
     places: Vec<Entity<Select>>,
     scrollback: Entity<TypedField>,
@@ -75,10 +78,6 @@ impl Chat {
             cx.observe(&select, |_, _, cx| cx.notify()).detach();
             select
         };
-        let sending = match IS_PHONE {
-            true => vec![Question::SendBehavior],
-            false => vec![Question::SendShortcut, Question::SendBehavior],
-        };
         let sources = [
             Source::ExplorerFiles,
             Source::Diffs,
@@ -89,14 +88,16 @@ impl Chat {
         let others = [Question::PullRequests, Question::ServiceUrls];
         let places = sources.map(Question::Place).into_iter().chain(others);
         let places = places.filter(|_| HAS_PLACES);
-        let sending = sending.into_iter().map(&mut select).collect();
+        let send_shortcut = select(Question::SendShortcut);
+        let send_behavior = select(Question::SendBehavior);
         let display = select(Question::ChatDisplay);
         let places = places.map(&mut select).collect();
         let scrollback = cx.new(|cx| TypedField::new(Typed::Scrollback, &choices, window, cx));
         cx.observe(&scrollback, |_, _, cx| cx.notify()).detach();
         Self {
             choices,
-            sending,
+            send_shortcut,
+            send_behavior,
             display,
             places,
             scrollback,
@@ -142,9 +143,10 @@ impl Render for Chat {
             select.update(cx, |select, cx| select.row(sizing, window, cx))
         };
         let mut sending = vec![];
-        for own in &self.sending {
-            sending.push(select(own, window, cx));
+        if !IS_PHONE && has_keyboard(cx) {
+            sending.push(select(&self.send_shortcut, window, cx));
         }
+        sending.push(select(&self.send_behavior, window, cx));
         let mut places = vec![];
         for own in &self.places {
             places.push(select(own, window, cx));

@@ -11,9 +11,8 @@ use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::Named;
 use corso_ui::overlay::Overlay;
-use corso_ui::pointer::Pointer;
 use corso_ui::shell::{FocusNext, FocusPrevious};
-use corso_ui::shortcuts::pressed;
+use corso_ui::shortcuts::{has_keyboard, pressed};
 use corso_ui::system_view::{covers, shades};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::tight::tight;
@@ -478,7 +477,7 @@ impl Render for RecentView {
         }
         let look = Look {
             now: (self.clock)(cx),
-            shows_keys: !Pointer::of(cx).is_finger(),
+            shows_keys: has_keyboard(cx),
         };
         self.follow_time(&look.now, cx);
         let backdrop = div()

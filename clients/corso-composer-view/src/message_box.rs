@@ -33,7 +33,7 @@ use corso_ui::picker::PickerEvent;
 use corso_ui::pointer::Pointer;
 use corso_ui::popover::Opens;
 use corso_ui::shell::FocusNext;
-use corso_ui::shortcuts::{self, MESSAGE_INPUT, written};
+use corso_ui::shortcuts::{self, MESSAGE_INPUT, has_keyboard, written};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::text_field::{Help, Kind, TextField, TextFieldEvent};
 use corso_ui::theme::ActiveTheme;
@@ -651,7 +651,7 @@ impl MessageBox {
     /// True keeps the key from the text.
     fn hear_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let keys = &key.modifiers;
-        if !Pointer::of(cx).is_finger() && self.press_completion(&key.key, window, cx) {
+        if has_keyboard(cx) && self.press_completion(&key.key, window, cx) {
             return true;
         }
         let is_plain = !keys.modified();
@@ -660,7 +660,7 @@ impl MessageBox {
             "down" => Arrow::Down,
             // The keyboard of a phone has no other key for a new line. While a message is on its
             // way, there is a new line too, as in Paseo.
-            "enter" if !keys.shift && !Pointer::of(cx).is_finger() && !self.is_blocked(cx) => {
+            "enter" if !keys.shift && has_keyboard(cx) && !self.is_blocked(cx) => {
                 let when = self.feed.situation.press(keys.control || keys.platform);
                 if let Some(when) = when {
                     self.submit(when, window, cx);
