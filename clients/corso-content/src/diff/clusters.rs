@@ -100,31 +100,43 @@ pub enum Category {
     Other,
 }
 
-pub fn category(letter: &str) -> Category {
-    if letter.chars().all(crate::characters::is_space) {
-        Category::Space
-    } else if letter
-        .chars()
-        .any(|c| c.is_alphabetic() || c.is_numeric() || c == '_')
-    {
-        Category::Word
-    } else {
-        Category::Other
+/// Which letters words are made of.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Words {
+    /// Signs that the language counts as letters too.
+    signs: &'static str,
+}
+
+impl Words {
+    pub const fn with(signs: &'static str) -> Self {
+        Self { signs }
+    }
+
+    pub fn category(self, letter: &str) -> Category {
+        let is_letter =
+            |c: char| c.is_alphabetic() || c.is_numeric() || c == '_' || self.signs.contains(c);
+        if letter.chars().all(crate::characters::is_space) {
+            Category::Space
+        } else if letter.chars().any(is_letter) {
+            Category::Word
+        } else {
+            Category::Other
+        }
     }
 }
 
 /// What a double click on the letter at `at` selects: a word, or the spaces or the signs that stand together.
-pub fn word_at(text: &str, at: usize) -> Range<usize> {
+pub fn word_at(text: &str, at: usize, words: Words) -> Range<usize> {
     let boundaries = boundaries(text);
     let Some(last) = boundaries.len().checked_sub(2) else {
         return 0..0;
     };
     let is_like = |category: Category| {
         let letters = boundaries.windows(2).map(|ends| &text[ends[0]..ends[1]]);
-        letters.map(move |letter| self::category(letter) == category)
+        letters.map(move |letter| words.category(letter) == category)
     };
     let letter = boundaries[..=last].partition_point(|start| *start <= at) - 1;
-    let category = category(&text[boundaries[letter]..boundaries[letter + 1]]);
+    let category = words.category(&text[boundaries[letter]..boundaries[letter + 1]]);
     let like: Vec<bool> = is_like(category).collect();
     let before = like[..letter]
         .iter()
