@@ -8,6 +8,7 @@ use std::time::Duration;
 use corso_protocol::UsageReportEntry;
 use corso_ui::device::Device;
 use corso_ui::driver::Driver;
+use corso_ui::hover_card::Around;
 use corso_ui::icon::Icon;
 use corso_ui::names::{Name, SIDEBAR_USAGE};
 use corso_ui::pointer::Pointer;
@@ -18,8 +19,8 @@ use corso_usage::hosts::Host;
 use corso_usage::list::Wanted;
 use corso_usage::{Preferences, Report, ReportId};
 use corso_usage_view::{
-    Hosts, KnownHost, Lines, Setting, Told, Usage, UsageDialog, UsageEvent, UsagePage, UsageRow,
-    UsageRowEvent, names,
+    Account, AgentUsage, Hosts, KnownHost, Lines, Setting, Told, Usage, UsageDialog, UsageEvent,
+    UsagePage, UsageRow, UsageRowEvent, names,
 };
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Pixels, Size, Task, Window, div, px, size};
@@ -198,6 +199,20 @@ impl Hosts for Ways {
     }
 }
 
+/// The details about an agent show them in the same way.
+struct OfAgent {
+    usage: Entity<Usage>,
+    account: Account,
+    around: Around,
+}
+
+impl Render for OfAgent {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let usage = AgentUsage::new(&self.usage, self.account.clone(), self.around, cx);
+        div().w(px(300.)).children(usage)
+    }
+}
+
 /// The settings show the page in the same way.
 struct Settings(Entity<UsagePage>);
 
@@ -342,6 +357,25 @@ impl Try {
             });
         });
         self.settle();
+    }
+
+    /// In place of what was there before. `None` closes it.
+    pub fn show_agent(&mut self, account: Option<Account>, around: Around) {
+        let Made { usage, shell, .. } = self.made.clone();
+        self.driver.update(|window, cx| {
+            shell.update(cx, |shell, cx| match account {
+                Some(account) => {
+                    let details = cx.new(|_| OfAgent {
+                        usage,
+                        account,
+                        around,
+                    });
+                    shell.show_in_front(details.into(), window, cx);
+                }
+                None => shell.leave_front(window, cx),
+            });
+        });
+        self.driver.wait(Duration::from_millis(16));
     }
 
     pub fn open_dialog(&mut self) {

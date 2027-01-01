@@ -20,6 +20,14 @@ impl fmt::Display for Unreadable {
 
 impl std::error::Error for Unreadable {}
 
+/// Why a daemon did not end without its terminals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotLeft {
+    /// An older one ends them each time that it stops.
+    CannotKeep,
+    Failed(String),
+}
+
 pub trait Machine {
     /// The text of the lock file. `None` if there is no file.
     fn read_lock(&self) -> Result<Option<String>, Unreadable>;
@@ -29,6 +37,11 @@ pub trait Machine {
     fn exists(&self, pid: Pid) -> bool;
     /// Asks the process to end, with SIGTERM. A process that has ended is no failure.
     fn ask_to_end(&mut self, pid: Pid) -> Result<(), String>;
+    /// Asks the daemon in the folder to end without its terminals, and waits until it is gone. The
+    /// next daemon there takes them over.
+    fn leave_terminals(&mut self) -> Result<(), NotLeft>;
+    /// Ends the terminals that no daemon in the folder has any more.
+    fn end_terminals(&mut self) -> Result<(), String>;
     fn own_pid(&self) -> Pid;
     /// Only Linux has one.
     fn boot_id(&self) -> Option<String>;

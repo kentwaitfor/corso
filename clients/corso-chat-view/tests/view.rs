@@ -770,6 +770,18 @@ fn a_call_in_a_sheet_stays_as_it_was() {
 }
 
 #[test]
+fn the_text_of_a_call_in_a_sheet_can_be_copied() {
+    let mut chat = Chat::open(PHONE, running([shell(19, 9, "ls", "first\nsecond")]));
+    let own = row_name(names::call, 19);
+    chat.driver.click(&names::toggle(&own));
+    arrive(&mut chat);
+    let details = chat.place(&names::details(&names::CALL_SHEET));
+    let end = details.bottom_right() - point(px(1.), px(1.));
+    let copied = select(&mut chat, details.origin + point(px(1.), px(1.)), end, 1);
+    assert!(copied.contains("first\nsecond"), "{copied}");
+}
+
+#[test]
 fn the_sheet_of_a_group_goes_to_its_last_call() {
     let calls = |count: i64| (0..count).map(|at| shell(19 + at, 9, "ls", "a"));
     let mut chat = Chat::open(PHONE, running(calls(20)));

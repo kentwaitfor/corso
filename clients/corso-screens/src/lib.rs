@@ -98,6 +98,7 @@ mod workspaces;
 pub use adding::{Added, AddsProjects, Matches};
 pub use away::KnowsArchived;
 pub use background_work::BackgroundWork;
+pub use boxes::AccountUsage;
 pub use browsing::browse_with;
 pub use browsing_agents::{LetsAgentsBrowse, call_computer};
 pub use center::{LatestAgents, LatestWorkspaces, SearchesArchive};

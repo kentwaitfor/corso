@@ -216,8 +216,8 @@ async fn a_state_and_its_updates_live_through_a_restart() {
     assert_eq!(ids, [&workspace]);
 
     drop((client, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -254,8 +254,8 @@ async fn a_list_stays_the_same_as_the_daemons() {
     let read = client.read(WorkspaceArchive).await.unwrap();
     assert_eq!(read.items().len(), 2);
     drop((client, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits until this is known and looks like this.
@@ -334,8 +334,8 @@ async fn a_checkout_follows_the_daemon() {
     assert_ne!(failure.to_string(), "");
 
     drop((client, status));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -401,8 +401,8 @@ async fn files_come_as_they_are() {
     );
 
     drop(client);
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits for the next thing that happens to a file.
@@ -464,8 +464,8 @@ async fn open_files_follow_the_disk() {
         .is_some()
     {}
     drop(client);
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -540,8 +540,8 @@ async fn folders_are_listed_and_changed() {
     assert_eq!(folders.shown().get("docs"), None);
 
     drop(client);
-    std::fs::remove_dir_all(root).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -608,8 +608,8 @@ async fn changes_are_put_aside_for_another_branch() {
     assert_ne!(refused.unwrap_err().to_string(), "");
 
     drop((client, status));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits until the directory is up to date and looks like this.
@@ -677,8 +677,8 @@ async fn the_directory_follows_the_daemon() {
     hidden.agreed();
 
     drop((client, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -752,8 +752,8 @@ async fn agents_are_archived_and_brought_back() {
     assert_eq!(unknown.next().await, None);
 
     drop((client, directory));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// What was said, by whom, in a chat without loose ends.
@@ -866,8 +866,8 @@ async fn a_chat_stays_up_to_date() {
     tells(&mut chats, &agent, &["one", "two", "three", "four"]).await;
 
     drop((client, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// The first time, nobody knows which daemon it is before it answers.
@@ -912,8 +912,8 @@ async fn what_a_new_daemon_told_can_be_kept_later() {
     assert!(directory.shown().workspaces.get(&workspace).is_some());
 
     drop((directory, client, writer, shelf));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// All windows of the app have the same name, so for the daemon they are one client.
@@ -974,8 +974,8 @@ async fn a_window_goes_on_when_another_one_closes() {
     looks(&mut directory, |shown| shown.agents.iter().count() == 3).await;
 
     drop((one, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -1035,8 +1035,8 @@ async fn what_was_kept_shows_before_the_daemon_answers() {
     looks(&mut directory, is_idle).await;
 
     drop((viewer, directory, chats, client, writer, shelf));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits until the queue has these prompts, and says whether they are held back.
@@ -1169,8 +1169,8 @@ async fn prompts_go_now_or_later() {
     assert!(gone.is_none_or(|open| said(&open).is_empty()));
 
     drop((queue, viewer, client));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits until this provider is ready. No real provider may be on, or its program would start.
@@ -1245,8 +1245,8 @@ async fn an_agent_gets_another_model_and_mode() {
     .await;
 
     drop(client);
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -1528,8 +1528,8 @@ async fn a_terminal_takes_keys_and_comes_back_whole() {
     beside.until(|viewer| is(viewer, gone.clone())).await;
 
     drop((client, other));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// Waits until the list is up to date and looks like this.
@@ -1628,8 +1628,8 @@ async fn the_terminals_of_a_workspace_follow_the_daemon() {
     .await;
 
     drop((terminals, client, writer));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// What the daemon says of the only script of the only workspace.
@@ -1682,8 +1682,8 @@ async fn a_script_starts_and_stops() {
         "{missing:?}"
     );
     drop((terminals, directory, client));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -1910,8 +1910,8 @@ async fn an_agent_starts_once_whatever_happens() {
     .await;
 
     drop((client, watcher));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -2015,8 +2015,8 @@ async fn a_workspace_is_made_once_with_its_agent() {
 
     looks(&mut directory, |shown| shown.workspaces.iter().count() == 4).await;
     drop(client);
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -2161,8 +2161,8 @@ async fn labels_follow_the_daemon() {
     looks(&mut directory, |shown| has(shown, &["More"])).await;
 
     drop((client, writer, labels));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -2209,8 +2209,8 @@ async fn a_fork_knows_the_chat_up_to_a_row() {
     );
 
     drop(client);
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -2257,8 +2257,8 @@ async fn changed_files_are_followed() {
     shows_files(&mut changes, &["a.txt", "b.txt"]).await;
 
     drop((client, changes));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]
@@ -2306,8 +2306,8 @@ async fn a_commit_tells_what_it_changed_in_a_file() {
     );
 
     drop((client, commits));
-    std::fs::remove_dir_all(folder).unwrap();
     daemon.end().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 async fn shows_files(changes: &mut Changes, paths: &[&str]) {

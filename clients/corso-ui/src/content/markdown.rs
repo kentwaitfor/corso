@@ -20,7 +20,7 @@ use gpui::{
 
 use super::blocks::Copies;
 use super::diagram::{Diagram, page_width, still};
-use super::document::Document;
+use super::document::{Document, Lines};
 use super::page::{Page, PlacedDiagram};
 use super::picture::{self, Bitmap, Picture};
 use super::selection::{Place, Seen, Selection};
@@ -182,6 +182,12 @@ impl Markdown {
     #[must_use]
     pub(crate) fn without_diagrams(mut self) -> Self {
         self.draws_diagrams = false;
+        self
+    }
+
+    #[must_use]
+    pub fn lines(self, lines: Lines) -> Self {
+        self.document.borrow_mut().set_lines(lines);
         self
     }
 

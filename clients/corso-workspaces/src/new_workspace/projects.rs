@@ -2,9 +2,9 @@
 
 use corso_protocol::WorkspaceProjectDescriptorPayloadProjectKind as Kind;
 
-use crate::collation::{by_name, by_text};
 use crate::key::{HostId, ProjectHome, ProjectKey};
 use crate::project::{Host, merged, shared_key};
+use corso_collation::{by_language, by_number};
 
 /// A project that can have one more workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,8 +99,8 @@ impl Candidates {
         let (mut all, others): (Vec<_>, Vec<_>) =
             own.partition(|project| project.is_git || host.adds_workspaces);
         all.sort_by(|a, b| {
-            let by_key = || by_text(&a.key.0, &b.key.0);
-            by_name(&a.name, &b.name).then_with(by_key)
+            let by_key = || by_language(&a.key.0, &b.key.0);
+            by_number(&a.name, &b.name).then_with(by_key)
         });
         Self { all, others }
     }

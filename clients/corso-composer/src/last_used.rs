@@ -40,11 +40,11 @@ pub(crate) struct Choices {
     pub options: Option<BTreeMap<String, Value>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Favorite {
-    provider: String,
-    model_id: String,
+pub(crate) struct Favorite {
+    pub(crate) provider: String,
+    pub(crate) model_id: String,
 }
 
 /// Where the agents of a new workspace work.
@@ -172,6 +172,10 @@ impl LastUsed {
 
     pub fn write(&self) -> String {
         serde_json::to_string(self).expect("choices can be written")
+    }
+
+    pub(crate) fn favorites(&self) -> &[Favorite] {
+        self.favorite_models.as_deref().unwrap_or_default()
     }
 
     pub const fn isolation(&self) -> Option<Isolation> {

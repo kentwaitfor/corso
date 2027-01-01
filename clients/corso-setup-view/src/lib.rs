@@ -8,5 +8,6 @@ pub mod names;
 mod rail;
 mod setup;
 mod steps;
+mod suggested;
 
-pub use setup::{FirstSetup, SetupEvent};
+pub use setup::{FirstSetup, SetupEvent, Wanted};

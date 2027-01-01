@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::lock::{Instance, Lock, Pid};
-use crate::machine::{Machine, Unreadable};
+use crate::machine::{Machine, NotLeft, Unreadable};
 
 /// Another program can be writing the file at the same moment.
 const READS: usize = 10;
@@ -39,6 +39,8 @@ pub enum NotStopped {
     NoDaemon(Pid),
     Unreadable,
     Refused(String),
+    /// The daemon is gone, but some of its terminals may go on.
+    Terminals(String),
 }
 
 impl fmt::Display for NotStopped {
@@ -60,7 +62,7 @@ impl fmt::Display for NotStopped {
             ),
             Self::NoDaemon(_) => f.write_str("Refusing to stop invalid supervisor PID"),
             Self::Unreadable => Unreadable.fmt(f),
-            Self::Refused(why) => f.write_str(why),
+            Self::Refused(why) | Self::Terminals(why) => f.write_str(why),
         }
     }
 }
@@ -119,6 +121,30 @@ impl OwnDaemon {
         }
     }
 
+    /// Makes room for a daemon of another version, and keeps the terminals for it if that is
+    /// possible. As in Paseo, this is for every daemon that an app started, also an earlier one.
+    pub fn replace(
+        &self,
+        seen: &Instance,
+        machine: &mut impl Machine,
+    ) -> Result<Stopped, NotStopped> {
+        let lock = match running(machine)? {
+            Some(lock) if lock.instance == *seen && lock.desktop_managed => lock,
+            Some(_) => return Ok(Stopped::NotOurs),
+            None => return Ok(self.forget()),
+        };
+        match machine.leave_terminals() {
+            Ok(()) => {
+                if self.owns(&lock) {
+                    self.forget();
+                }
+                Ok(Stopped::Ended)
+            }
+            Err(NotLeft::CannotKeep) => self.end(&lock, machine),
+            Err(NotLeft::Failed(why)) => Err(NotStopped::Refused(why)),
+        }
+    }
+
     fn forget(&self) -> Stopped {
         *self.instance() = None;
         Stopped::WasNotRunning
@@ -135,7 +161,9 @@ impl OwnDaemon {
             Some(now) if is_running(&now, machine) => {}
             _ => {
                 machine.remove_lock(&lock.instance);
-                return Ok(self.forget());
+                self.forget();
+                end_terminals(machine)?;
+                return Ok(Stopped::WasNotRunning);
             }
         }
         let deadline = machine.uptime() + TIME_TO_END;
@@ -153,8 +181,18 @@ impl OwnDaemon {
         if self.owns(lock) {
             *self.instance() = None;
         }
+        // It did that itself, unless it was killed.
+        end_terminals(machine)?;
         Ok(Stopped::Ended)
     }
+}
+
+fn end_terminals(machine: &mut impl Machine) -> Result<(), NotStopped> {
+    // Those of another daemon that was started right away are its own.
+    if running(machine)?.is_some() {
+        return Ok(());
+    }
+    machine.end_terminals().map_err(NotStopped::Terminals)
 }
 
 fn is_running(lock: &Lock, machine: &impl Machine) -> bool {

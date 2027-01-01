@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 gpui = { version = "=0.3.0", default-features = false }
+corso-changelog = { path = "../corso-changelog" }
+corso-content = { path = "../corso-content" }
 corso-ui = { path = "../corso-ui" }
 
 [dev-dependencies]
