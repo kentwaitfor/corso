@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 gpui = { version = "=0.3.0", default-features = false }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 corso-settings-view = { path = "../corso-settings-view" }
 corso-setup = { path = "../corso-setup" }
 corso-ui = { path = "../corso-ui" }

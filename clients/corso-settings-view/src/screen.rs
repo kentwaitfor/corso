@@ -34,6 +34,7 @@ use crate::daemon::DaemonPage;
 use crate::general::{General, SetupAgain};
 use crate::host::{Host, Reach};
 use crate::hosts::{Hosts, Known, Local, Wish};
+use crate::integrations::{CommandLine, Integrations};
 use crate::list::{back, groups};
 use crate::local_daemon::{Enabled, LocalDaemon, LocalDaemonCard, LocalHost};
 use crate::names;
@@ -44,6 +45,7 @@ use crate::provider_sheet::ProviderSheet;
 use crate::providers::{ProvidersPage, Surface, Wanted};
 use crate::shortcuts::ShortcutsPage;
 use crate::sidebar::Sidebar;
+use crate::skills::SkillsForSetup;
 use crate::terminals::TerminalsPage;
 use crate::tools::{HostStore, ToolsPage};
 use crate::workspaces::WorkspacesPage;
@@ -91,6 +93,7 @@ type MakePage = dyn Fn(&str, &mut App) -> AnyView;
 pub struct SettingsScreen {
     shell: WeakEntity<Shell>,
     general: Entity<General>,
+    integrations: Entity<Integrations>,
     appearance: Entity<Appearance>,
     sidebar: Entity<Sidebar>,
     chat: Entity<Chat>,
@@ -100,6 +103,7 @@ pub struct SettingsScreen {
     hosts: Entity<Hosts>,
     projects: Entity<ProjectPages>,
     tools: Entity<ToolsPage>,
+    skills_in_setup: SkillsForSetup,
     terminals: Entity<TerminalsPage>,
     providers: Entity<ProvidersPage>,
     /// The same for the sheet over a list of models.
@@ -169,6 +173,7 @@ impl SettingsScreen {
         Self {
             shell: shell.downgrade(),
             general,
+            integrations: cx.new(|_| Integrations::new()),
             appearance,
             sidebar,
             chat,
@@ -178,6 +183,7 @@ impl SettingsScreen {
             hosts,
             projects,
             tools: cx.new(|cx| ToolsPage::new(shell, cx)),
+            skills_in_setup: SkillsForSetup::new(shell, cx),
             terminals: cx.new(|_| TerminalsPage::new(shell)),
             providers,
             providers_in_setup,
@@ -194,6 +200,13 @@ impl SettingsScreen {
             list_at: ScrollHandle::new(),
             page_at: ScrollHandle::new(),
         }
+    }
+
+    /// The command that this app can put into the terminals of its computer. Without it, the
+    /// settings say nothing of one.
+    pub fn set_command(&mut self, command: Rc<dyn CommandLine>, cx: &mut Context<Self>) {
+        self.integrations
+            .update(cx, |part, cx| part.set_command(command, cx));
     }
 
     /// What shows notices on this desktop. Without it, the settings say nothing of the system.
@@ -213,9 +226,11 @@ impl SettingsScreen {
             let has_skills = host.as_ref().is_some_and(|host| host.has_skills);
             self.tools
                 .update(cx, |tools, cx| tools.set_online(is_online, has_skills, cx));
+            self.skills_in_setup.set_online(is_online, has_skills, cx);
             self.terminals
                 .update(cx, |page, cx| page.set_online(is_online, cx));
-            self.tell_providers(cx, |page, cx| page.set_online(is_online, cx));
+            let knows = host.as_ref().is_some_and(|host| host.knows_programs);
+            self.tell_providers(cx, |page, cx| page.set_online(is_online, knows, cx));
             let reach = match &host {
                 Some(host) if is_online && host.keeps_profiles => ProfilesReach::Ready,
                 Some(_) if is_online => ProfilesReach::Unsupported,
@@ -292,6 +307,7 @@ impl SettingsScreen {
     pub fn set_host_store(&mut self, store: Option<Rc<dyn HostStore>>, cx: &mut Context<Self>) {
         self.tools
             .update(cx, |tools, cx| tools.set_store(store.clone(), cx));
+        self.skills_in_setup.set_store(store.clone(), cx);
         self.terminals
             .update(cx, |page, cx| page.set_store(store.clone(), cx));
         self.tell_providers(cx, |page, cx| page.set_store(store.clone(), cx));
@@ -348,6 +364,11 @@ impl SettingsScreen {
     /// The list of the providers for the first setup.
     pub fn providers_for_setup(&self) -> AnyView {
         self.providers_in_setup.clone().into()
+    }
+
+    /// The row about the skills of the host, for the last step of the setup.
+    pub fn skills_for_setup(&self) -> SkillsForSetup {
+        self.skills_in_setup.clone()
     }
 
     fn show_in_sheet<const IN_SETUP: bool>(
@@ -614,6 +635,9 @@ impl SettingsScreen {
             self.profiles.update(cx, ProfilesPage::start_over);
             self.show_tools(page == Page::Host(HostPage::Tools), cx);
             self.look_at_local(cx);
+            if page == Page::App(AppPage::General) {
+                self.integrations.update(cx, Integrations::look);
+            }
             self.shortcuts.update(cx, |page, cx| page.stop(cx));
             self.page = Some(page);
             self.page_at = ScrollHandle::new();
@@ -879,7 +903,11 @@ impl SettingsScreen {
     /// Most pages are still missing.
     fn content(&self, page: Page) -> Option<Div> {
         match page {
-            Page::App(AppPage::General) => Some(div().child(self.general.clone())),
+            Page::App(AppPage::General) => Some(
+                div()
+                    .child(self.general.clone())
+                    .child(self.integrations.clone()),
+            ),
             Page::App(AppPage::Appearance) => Some(div().child(self.appearance.clone())),
             Page::App(AppPage::Sidebar) => Some(div().child(self.sidebar.clone())),
             Page::App(AppPage::Chat) => Some(div().child(self.chat.clone())),
@@ -921,6 +949,8 @@ impl Render for SettingsScreen {
         };
         let room = shell.read(cx).room(window);
         let has_hosts = !self.hosts.read(cx).known().is_empty();
+        self.integrations
+            .update(cx, |part, _| part.fit(room.sizing));
         self.general
             .update(cx, |page, _| page.fit(has_hosts, room.sizing));
         self.appearance.update(cx, |appearance, _| {

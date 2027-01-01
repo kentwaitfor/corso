@@ -5,7 +5,7 @@ use corso_client::checkouts::Git;
 use corso_client::checkouts::branches::BranchDetail;
 use corso_client::creation::NewWorkspace;
 use corso_client::references::{Found, readable};
-use corso_hosts::{Connection, Host, place};
+use corso_hosts::{Connection, Host};
 use corso_protocol::{CheckoutWorktree, CreationSnapshotWorkspace};
 use corso_screens::{Answer, Hear, Machine, Workspaces};
 use corso_settings_view::{badge_of, icon_of};
@@ -82,6 +82,8 @@ pub(crate) fn describe(
         label: host.label().to_owned(),
         icon: Some(icon_of(machine)),
         badge: badge_of(looks, machine, name, is_near),
-        address: Some(place(connection)),
+        connection: Some(connection.clone()),
+        is_near,
+        latency: None,
     }
 }

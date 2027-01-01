@@ -6,9 +6,14 @@ mod background_work;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod browser;
 mod changing;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod command_line;
 mod daemon;
 mod diagrams;
 mod download;
+#[cfg(target_os = "macos")]
+mod end;
+mod favorites;
 #[cfg(target_family = "wasm")]
 mod file_input;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -38,6 +43,7 @@ mod profiles;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod programs;
 mod project_config;
+mod provider_programs;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod second_start;
 mod settings;
@@ -148,6 +154,8 @@ fn start(storage: Rc<dyn Storage>, cx: &mut App) {
     menus::init(cx);
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     signals::follow(cx);
+    #[cfg(target_os = "macos")]
+    end::follow(cx);
     let mut kept = Kept::new(storage, choices, cx);
     kept.shelf = storage::shelf(kept.hosts.read(cx).ids());
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]

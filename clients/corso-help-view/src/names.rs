@@ -21,6 +21,24 @@ pub const REPORT: Name = Name::new("app-diagnostic-report");
 pub const COPY: Name = Name::new("app-diagnostic-copy");
 pub const REFRESH: Name = Name::new("app-diagnostic-refresh");
 
+/// The sheet with the notes about each release.
+pub const NEWS: Name = Name::new("changelog-sheet");
+pub const NEWS_PAGE: Name = Name::new("changelog-open-website");
+pub const NO_NEWS: Name = Name::new("changelog-error");
+pub const RETRY_NEWS: Name = Name::new("changelog-retry");
+pub const MORE_NEWS: Name = Name::new("changelog-show-more");
+// Not in Paseo.
+pub const NEWS_LOADING: Name = Name::new("changelog-loading");
+
+pub fn release(version: &str) -> Name {
+    Name::of("changelog-release", version)
+}
+
+/// The button that shows more than the highlights. It has no name in Paseo.
+pub fn all_changes(version: &str) -> Name {
+    Name::of("changelog-all-changes", version)
+}
+
 /// The version of a host's daemon in the menu.
 pub fn host_version(id: &str) -> Name {
     Name::of("sidebar-help-host-version", id)

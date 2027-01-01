@@ -14,7 +14,7 @@ use corso_client::prompts::Draft;
 use corso_client::{Failure, Settings};
 use corso_network::{Client, FollowedSubagents, News, Turn};
 use corso_protocol::{CreationSnapshotWorkspace, WSClientType};
-use corso_usage::list::Wanted;
+use corso_usage::list::{Wanted, Which};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -881,7 +881,7 @@ async fn usage_is_told_one_by_one_and_by_itself() {
     connected.unwrap();
     let (told, mut heard) = tokio::sync::mpsc::unbounded_channel();
     let wanted = Wanted {
-        only: None,
+        which: Which::All,
         is_forced: true,
     };
     let listed = client.list_usage(wanted, move |report| told.send(report.id.0).unwrap());
@@ -927,7 +927,7 @@ async fn an_older_daemon_tells_the_usage_of_its_providers() {
     let (connected, mut socket) = tokio::join!(client.connect(), welcome_with(&listener, features));
     connected.unwrap();
     let wanted = Wanted {
-        only: Some("codex".into()),
+        which: Which::One("codex".into()),
         is_forced: false,
     };
     let listed = client.list_usage(wanted, |_| {});

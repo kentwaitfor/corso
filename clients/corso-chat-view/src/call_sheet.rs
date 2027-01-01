@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use corso_chat::{Group, Item, Told};
+use corso_ui::content::selectable;
 use corso_ui::icon::Icon;
 use corso_ui::sheet::{Closed, Cover};
 use gpui::prelude::*;
@@ -149,7 +150,11 @@ impl ChatView {
 
     fn show_call(&self, id: String, told: Told, window: &mut Window, cx: &mut Context<Self>) {
         let title = (icon(told.sign), told.label.clone());
-        let texts = cx.new(|cx| Texts::new(self.album.clone(), cx));
+        let texts = cx.new(|cx| {
+            let mut texts = Texts::new(self.album.clone(), cx);
+            texts.arrange(&[(&id, None)]);
+            texts
+        });
         self.sheets.call.update(cx, |call, cx| {
             call.scroll.set_offset(Point::default());
             call.shown = Some(Shown { id, told, texts });
@@ -213,7 +218,8 @@ impl Render for Call {
                 },
                 growth: None,
             };
-            details::details(&of, &shown.told, Room::SHEET, window, cx)
+            let details = details::details(&of, &shown.told, Room::SHEET, window, cx);
+            selectable(shown.texts.read(cx).selection(), details, cx)
         });
         let content = scrolling("call", &self.scroll).children(content);
         div().size_full().pb(below).child(content)

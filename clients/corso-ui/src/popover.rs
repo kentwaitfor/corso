@@ -50,7 +50,15 @@ struct Fitting {
     title: SharedString,
     sheet: Entity<Panel>,
     scroll: ScrollHandle,
+    /// Also in a wide window.
+    is_always_sheet: bool,
     _moved: Subscription,
+}
+
+impl Fitting {
+    fn is_sheet(&self, window: &Window) -> bool {
+        self.is_always_sheet || is_compact(window)
+    }
 }
 
 /// Between a menu and its button.
@@ -93,7 +101,7 @@ impl Popover {
         Self::in_sheet(name, title, opens, STOPS, make, cx)
     }
 
-    /// As [`Self::fitting`], but the sheet is no higher than its content.
+    /// As [`Self::fitting`], but always a sheet, which is no higher than its content.
     pub(crate) fn details<V: Render>(
         name: Name,
         title: impl Into<SharedString>,
@@ -112,9 +120,11 @@ impl Popover {
         make: impl Fn(&mut Window, &mut Context<V>) -> V + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
+        let is_always_sheet = matches!(stops, Stops::Content(_));
         let sheet = cx.new(|cx| Panel::new(stops, cx));
         let shape = Shape::Fitting(Fitting {
             title: title.into(),
+            is_always_sheet,
             _moved: cx.observe(&sheet, |_, _, cx| cx.notify()),
             sheet,
             scroll: ScrollHandle::new(),
@@ -190,7 +200,7 @@ impl Popover {
         if self.opening.close(window, cx) {
             match &self.shape {
                 // Its content is still to see while it goes.
-                Shape::Fitting(own) if is_compact(window) => own.sheet.update(cx, Panel::close),
+                Shape::Fitting(own) if own.is_sheet(window) => own.sheet.update(cx, Panel::close),
                 Shape::Fitting(own) => {
                     own.sheet.update(cx, Panel::hide);
                     self.content = None;
@@ -324,7 +334,7 @@ impl Render for Popover {
         };
         let named = |part| Name::of(self.name.as_str(), part);
         if let Shape::Fitting(fitting) = &self.shape
-            && is_compact(window)
+            && fitting.is_sheet(window)
         {
             if !self.is_open() && !fitting.sheet.read(cx).is_shown() {
                 self.content = None;

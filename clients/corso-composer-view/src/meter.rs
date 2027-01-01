@@ -13,7 +13,7 @@ use corso_ui::names::Named;
 use corso_ui::pointer::Pointer;
 use corso_ui::theme::{ActiveTheme, radius};
 use gpui::prelude::*;
-use gpui::{App, Div, Pixels, Role, Stateful, Svg, Window, div, px, svg};
+use gpui::{AnyElement, App, Div, Pixels, Role, Stateful, Svg, Window, div, px, svg};
 
 use crate::names;
 use crate::sizes::{Sizes, is_compact};
@@ -28,15 +28,20 @@ const WIDE: Pixels = px(300.);
 /// How much of a window they leave free then.
 const FREE: Pixels = px(24.);
 
+/// Draws how much of the plan of the agent's account is used, with its own room above it. `None` if
+/// the host can't tell that.
+pub type DrawUsage = Rc<dyn Fn(Around, &App) -> Option<AnyElement>>;
+
 pub(crate) fn draw(
     context: Context,
     session: &Rc<[Metric]>,
+    usage: Option<&DrawUsage>,
     sizes: Sizes,
     window: &Window,
     cx: &App,
 ) -> HoverCard {
     let is_pressed = is_compact(window) || Pointer::of(cx).is_finger();
-    let session = session.clone();
+    let (session, usage) = (session.clone(), usage.cloned());
     HoverCard::new(
         names::METER,
         names::METER_DETAILS,
@@ -48,7 +53,10 @@ pub(crate) fn draw(
                 meter.active(move |style| style.bg(pressed))
             })
         },
-        move |around, window, cx| details(context, &session, around, window, cx).into_any_element(),
+        move |around, window, cx| {
+            let usage = usage.as_ref().and_then(|draw| draw(around, cx));
+            details(context, &session, usage, around, window, cx).into_any_element()
+        },
     )
 }
 
@@ -99,21 +107,30 @@ fn circle(size: f32, part: f32) -> Svg {
     circle.absolute().inset_0().size_full()
 }
 
-fn details(context: Context, session: &[Metric], around: Around, window: &Window, cx: &App) -> Div {
+fn details(
+    context: Context,
+    session: &[Metric],
+    usage: Option<AnyElement>,
+    around: Around,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let summary = summary(context, session, around, window, cx);
     let list = (!session.is_empty())
         .then(|| metrics::list(session.iter().cloned(), cx).into_any_element());
+    let is_plain = list.is_none() && usage.is_none();
+    let own = div().flex().flex_col().child(summary).children(list);
     let all = div().flex().flex_col();
-    let all = match around {
-        Around::Sheet => all.gap_4(),
-        Around::Card if list.is_none() => all.px_2().py_1(),
+    let (all, own) = match around {
+        Around::Sheet => (all, own.gap_4()),
+        Around::Card if is_plain => (all.px_2().py_1(), own),
         Around::Card => {
             // The width of the card is with its line.
             let width = WIDE.min(window.viewport_size().width - FREE) - px(2.);
-            all.w(width).p_3().gap_3()
+            (all.w(width).p_3(), own.gap_3())
         }
     };
-    all.child(summary).children(list)
+    all.child(own).children(usage)
 }
 
 fn summary(context: Context, session: &[Metric], around: Around, window: &Window, cx: &App) -> Div {

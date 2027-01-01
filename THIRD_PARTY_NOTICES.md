@@ -136,7 +136,9 @@ These parts of this repository are derived from Paseo. All of them were changed 
 | `clients/corso-hosts/tests/original-forms.jsonl` | What Paseo's form for a direct connection made of 400 random stories, recorded from its source |
 | `clients/corso-diagnostics/src`, `clients/corso-app/src/daemon/report.rs` | Written in Rust after the report of Paseo's app about itself, with its texts |
 | `clients/corso-diagnostics/tests/original-reports.jsonl` | Written by Paseo's code from made-up hosts, with `clients/compare/record-diagnostics.mjs` |
-| `clients/corso-help-view/src` | Written in Rust after the help menu, the phone's sheet beside it and the report of Paseo's app, with their texts |
+| `clients/corso-help-view/src` | Written in Rust after the help menu, the phone's sheet beside it, the report and the notes about each release in Paseo's app, with their texts |
+| `clients/corso-changelog/src`, `clients/corso-changelog/tests/read.rs` | Written in Rust after the reader for the changelog in Paseo's app and its tests |
+| `clients/corso-changelog/tests/original-structure.json` | Paseo's own cases for that, `scripts/test-support/changelog-structure.json` |
 | `clients/corso-usage/src`, `clients/corso-usage/tests` | Written in Rust after the rules of Paseo's app for the usage of accounts and their tests, with their texts |
 | `clients/corso-usage/icons` | The icons of accounts in Paseo's client package. See [Icons of AI providers](#icons-of-ai-providers) |
 | `clients/corso-usage-view/src`, `clients/corso-usage-view/tests`, `clients/corso-app/src/usage.rs` | Written in Rust after the usage of accounts in Paseo's app and its tests, with their texts, sizes and test IDs |

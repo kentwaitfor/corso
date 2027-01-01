@@ -100,6 +100,7 @@ fn fields() -> Fields {
             label: "Local".into(),
             address: None,
         }),
+        note: None,
     };
     Fields {
         projects: vec![project("other"), project("repo")],

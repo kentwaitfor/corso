@@ -4,18 +4,20 @@ pub mod local;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::time::Duration;
 
 use corso_hosts::{Appearance, Connection, Direct, Endpoint, Machine, ServerId};
 use corso_settings::Device;
 use corso_settings::host::{Change, HostSettings, Metadata, RESUME_PROMPT, Resume, Runtime, Tools};
+use corso_settings::installation::{Installation, Newer, News, Stage, Update};
 use corso_settings::project::{File, ReadProblem, Revision, SaveProblem};
 use corso_settings::providers::{Chosen, Model, Provider, Status};
 use corso_settings::skills::{Saved, Selection, Skills, State};
 use corso_settings::terminals::Profile;
 use corso_settings_view::{
-    AppPage, Choices, Host, HostPage, HostStore, Known, Leave, Page, Project, ProjectStore,
+    AppPage, Choices, Hear, Host, HostPage, HostStore, Known, Leave, Page, Project, ProjectStore,
     Projects, Reach, SettingsScreen, Speed, Tell, Updates, Way, names,
 };
 use corso_shortcuts::Platform;
@@ -25,7 +27,7 @@ use corso_ui::shortcuts::pretend;
 use corso_ui::storage::Memory;
 use corso_ui::window_buttons::WindowButtons;
 use gpui::prelude::*;
-use gpui::{Context, Entity, Task, Window};
+use gpui::{App as Gpui, Context, Entity, Task, Window};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -64,11 +66,16 @@ pub fn looks() -> Vec<Look> {
     looks
 }
 
+/// How long a slow daemon takes.
+pub const SLOW: Duration = Duration::from_secs(5);
+
 /// The daemon with its own settings and the skills.
 pub struct Settings {
     pub changes: RefCell<Vec<Change>>,
     /// Why the next change can't be made.
     pub refusal: Cell<Option<&'static str>>,
+    /// The daemon takes its time for each change.
+    pub is_slow: Cell<bool>,
     pub skills: RefCell<Skills>,
     /// What was agreed to with each selection.
     pub agreed: RefCell<Vec<Vec<String>>>,
@@ -76,6 +83,22 @@ pub struct Settings {
     pub looked: RefCell<Vec<String>>,
     /// Whether each restart was to close the terminals.
     pub restarts: RefCell<Vec<bool>>,
+    pub programs: Programs,
+}
+
+type Hearing = dyn Fn(News, &mut Gpui);
+
+/// The programs of the providers.
+#[derive(Default)]
+pub struct Programs {
+    pub installation: RefCell<Option<Result<Installation, String>>>,
+    pub newer: RefCell<Option<Result<Newer, String>>>,
+    /// What was asked, with whether the daemon was to look again.
+    pub asked: RefCell<Vec<(&'static str, bool)>>,
+    /// Why the next update does not start.
+    pub refusal: Cell<Option<&'static str>>,
+    /// Those that hear of updates.
+    pub hear: RefCell<Vec<Weak<Hearing>>>,
 }
 
 impl Default for Settings {
@@ -98,10 +121,12 @@ impl Default for Settings {
         Self {
             changes: RefCell::default(),
             refusal: Cell::default(),
+            is_slow: Cell::default(),
             skills: skills.into(),
             agreed: RefCell::default(),
             looked: RefCell::default(),
             restarts: RefCell::default(),
+            programs: Programs::default(),
         }
     }
 }
@@ -116,11 +141,18 @@ impl Settings {
 }
 
 impl HostStore for Settings {
-    fn change(&self, change: Change, _: &gpui::App) -> Task<Result<(), String>> {
+    fn change(&self, change: Change, cx: &gpui::App) -> Task<Result<(), String>> {
         if let Some(why) = self.refusal.take() {
             return Task::ready(Err(why.into()));
         }
         self.changes.borrow_mut().push(change);
+        if self.is_slow.get() {
+            let timer = cx.background_executor().timer(SLOW);
+            return cx.background_executor().spawn(async move {
+                timer.await;
+                Ok(())
+            });
+        }
         Task::ready(Ok(()))
     }
 
@@ -141,6 +173,41 @@ impl HostStore for Settings {
     fn look_again(&self, provider: &str, _: &gpui::App) -> Task<Result<(), String>> {
         self.looked.borrow_mut().push(provider.into());
         Task::ready(Ok(()))
+    }
+
+    fn installation(
+        &self,
+        _: &str,
+        again: bool,
+        _: &gpui::App,
+    ) -> Task<Result<Option<Installation>, String>> {
+        self.programs.asked.borrow_mut().push(("version", again));
+        Task::ready(self.programs.installation.borrow().clone().transpose())
+    }
+
+    fn newer(&self, _: &str, again: bool, _: &gpui::App) -> Task<Result<Option<Newer>, String>> {
+        self.programs.asked.borrow_mut().push(("newer", again));
+        Task::ready(self.programs.newer.borrow().clone().transpose())
+    }
+
+    fn start_update(&self, id: &str, _: &gpui::App) -> Task<Result<Option<Update>, String>> {
+        self.programs.asked.borrow_mut().push(("update", false));
+        Task::ready(match self.programs.refusal.take() {
+            Some(why) => Err(why.into()),
+            None => {
+                let update = Update::new(id.into(), Stage::Running, vec![], false);
+                Ok(Some(update))
+            }
+        })
+    }
+
+    fn follow_updates(&self, _: &str, hear: Hear, cx: &gpui::App) -> Task<()> {
+        self.programs.hear.borrow_mut().push(Rc::downgrade(&hear));
+        cx.spawn(async move |_| {
+            // As long as somebody waits for it.
+            let _hear = hear;
+            std::future::pending::<()>().await;
+        })
     }
 
     fn skills(&self, _: &gpui::App) -> Task<Result<Skills, String>> {
@@ -512,6 +579,7 @@ pub fn host(has_mcp_server: bool) -> Host {
         reach: Reach::Online,
         has_mcp_server,
         has_skills: true,
+        knows_programs: true,
         keeps_profiles: true,
         keeps_terminals: true,
         updates: Updates::No,

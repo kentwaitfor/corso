@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use crate::color::Color;
+use crate::font;
 
 /// What the user chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -701,6 +702,8 @@ impl ActiveTheme for App {
 pub fn init(preference: Preference, cx: &mut App) {
     let name = preference.resolve(cx.window_appearance());
     let theme = name.theme();
+    let sizes = FontSizes::default();
+    font::set_sizes(sizes.base, sizes.sm);
     cx.set_global(Active {
         preference,
         name,
@@ -740,6 +743,7 @@ pub(crate) fn follow_system(window: &Window, cx: &mut App) {
 /// They stay when the theme changes.
 pub fn set_font_sizes(sizes: FontSizes, cx: &mut App) {
     if cx.theme().font_sizes != sizes {
+        font::set_sizes(sizes.base, sizes.sm);
         cx.global_mut::<Active>().theme.font_sizes = sizes;
         cx.refresh_windows();
     }

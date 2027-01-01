@@ -20,6 +20,6 @@ pub use environment::environment;
 #[cfg(unix)]
 pub use home::{Home, NoHome};
 pub use lock::{Instance, Lock, Pid};
-pub use machine::{Launcher, Machine, Unreadable};
+pub use machine::{Launcher, Machine, NotLeft, Unreadable};
 pub use own::{NotStopped, OwnDaemon, Stopped, running};
 pub use start::{Address, NotStarted, Ready};

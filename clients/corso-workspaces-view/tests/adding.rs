@@ -56,6 +56,7 @@ fn home(target: Target) -> Home {
             icon: Icon::Server,
             link,
             way: None,
+            note: None,
         },
         projects: vec!["/src/repo".into()],
         last_location: None,

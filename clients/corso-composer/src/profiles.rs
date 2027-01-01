@@ -1,6 +1,7 @@
 //! Profiles are named sets of choices for an agent: a provider, and maybe a model, a mode, a level
 //! of thinking and options. The daemon keeps them for all who use it.
 
+mod favorites;
 mod form;
 pub mod roster;
 
@@ -18,6 +19,7 @@ use crate::controls::models::{Model, selectable, usual};
 use crate::controls::{mode_label, thinking_label};
 use crate::switching::{Staged, find, usual_mode};
 
+pub use favorites::Favorites;
 pub use form::{Choice as FormChoice, Field, Form, Row, RowValue};
 
 /// A profile that the user can pick.
