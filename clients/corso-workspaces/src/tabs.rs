@@ -20,6 +20,7 @@ use crate::explorer::ExplorerView;
 use crate::key::WorkspaceKey;
 use crate::paned_tabs::{Closes, PanedTabs};
 use crate::panes::{PaneId, Panes};
+use crate::side_pane::Wish;
 use crate::state::State;
 use crate::subagents::Row;
 use crate::tab_sheets::TabSheet;
@@ -381,21 +382,57 @@ impl Tabs {
     /// The tab of an agent as it is now, for [`Self::reopen`]. `is_archived` says whether the agent is
     /// archived when it closes.
     pub fn closed(&self, id: &str, was: Option<&Agent>, is_archived: bool) -> ClosedTab {
+        let subject = Subject::Agent(id.into());
         ClosedTab {
-            agent: id.into(),
             is_archived,
             was: was.cloned().map(Arc::new),
-            place: self.paned.place_of(&Subject::Agent(id.into())),
+            place: self.paned.place_of(&subject),
+            spot: None,
+            subject,
         }
+    }
+
+    /// The same of something else. `None` if it can't come back, or is only to see in a sheet.
+    pub fn closed_other(&self, subject: &Subject) -> Option<ClosedTab> {
+        if !subject.can_come_back() || self.is_in_sheet(subject) {
+            return None;
+        }
+        let spot = match subject {
+            Subject::File(path) => {
+                let (path, lines) = (path.clone(), self.lines(path));
+                Some(Wish::File(FileSpot { path, lines }))
+            }
+            Subject::Changes(own) => Some(Wish::Changes(self.changed.get(own).cloned())),
+            _ => None,
+        };
+        Some(ClosedTab {
+            is_archived: false,
+            was: None,
+            place: Some(self.paned.place_of(subject)?),
+            spot,
+            subject: subject.clone(),
+        })
+    }
+
+    /// Whether a tab or a sheet shows this already, so that it need not come back.
+    pub fn is_to_see(&self, subject: &Subject) -> bool {
+        let sheets = self.sheets.iter().map(TabSheet::subject);
+        self.paned
+            .all()
+            .chain(sheets)
+            .any(|own| own.is_alike(subject))
     }
 
     /// Goes to it, where it was before. It stays even if the agent is still archived.
     pub fn reopen(&mut self, tab: &ClosedTab) {
-        let own = Subject::Agent(tab.agent.clone());
+        let own = &tab.subject;
         if let Some(place) = &tab.place {
-            self.paned.put_back(&own, place);
+            self.paned.put_back(own, place);
         }
-        self.go_to(own);
+        self.go_to(own.clone());
+        if let Some(spot) = &tab.spot {
+            self.point(own, spot);
+        }
     }
 
     /// This agent is about to be archived. Until the daemon says so, it gets no tab by itself.
@@ -888,6 +925,40 @@ mod tests {
         assert_eq!(tabs.selected(), Some(&of("a")));
         tabs.follow(left(&[]).iter(), true);
         assert!(is_as_new(&tabs));
+    }
+
+    #[test]
+    fn what_shows_the_same_again_comes_back_where_the_user_was_in_it() {
+        let mut tabs = tabs();
+        let file = Subject::File("a.rs".into());
+        let commit = Subject::Commit("0123456".into());
+        tabs.go_to_file(&FileSpot::new("a.rs", Some(7), Some(9)).unwrap());
+        tabs.go_to(commit.clone());
+        let closed = tabs.closed_other(&file).unwrap();
+        tabs.close(std::slice::from_ref(&file));
+        assert_eq!(tabs.lines("a.rs"), None);
+        assert!(!tabs.is_to_see(&file));
+        tabs.reopen(&closed);
+        assert_eq!(tabs.open(), [file.clone(), commit]);
+        assert_eq!(tabs.selected(), Some(&file));
+        assert_eq!(
+            tabs.lines("a.rs"),
+            Some(Lines {
+                start: 7,
+                end: Some(9)
+            })
+        );
+        for gone in [
+            Subject::Terminal("t".into()),
+            Subject::Draft("d".into()),
+            Subject::Browser("b".into()),
+        ] {
+            tabs.go_to(gone.clone());
+            assert_eq!(tabs.closed_other(&gone), None, "{gone:?}");
+        }
+        // Each tab with all changes shows the same.
+        tabs.go_to(Subject::CHANGES);
+        assert!(tabs.is_to_see(&tabs.new_changes()));
     }
 
     #[test]

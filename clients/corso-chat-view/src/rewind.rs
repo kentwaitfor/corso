@@ -160,6 +160,20 @@ impl ChatView {
         cx.notify();
     }
 
+    /// The last prompt and its ID, if the agent can go back to before it now.
+    pub fn last_prompt(&self) -> Option<(&str, &Prompt)> {
+        let open = &self.feed.open;
+        if !open.is_synced || open.has_newer || !open.sending.is_empty() {
+            return None;
+        }
+        let rows = &open.chat.rows;
+        let mut latest = rows.live.iter().rev().chain(rows.settled.iter().rev());
+        let row = latest.find(|row| matches!(row.content, Content::Prompt(_)))?;
+        let found = target(row, open.chat.coverage.as_ref())?;
+        // Pictures alone are not enough here.
+        (!found.1.text.trim().is_empty()).then_some(found)
+    }
+
     fn rewind(&mut self, mode: Mode, cx: &mut Context<Self>) {
         if self.rewind.pending.is_some() {
             return;

@@ -60,8 +60,10 @@ impl CommitList {
     }
 
     pub fn set_mono(&mut self, mono: SharedString, cx: &mut Context<Self>) {
-        self.mono = mono;
-        cx.notify();
+        if self.mono != mono {
+            self.mono = mono;
+            cx.notify();
+        }
     }
 
     pub fn is_open(&self) -> bool {
