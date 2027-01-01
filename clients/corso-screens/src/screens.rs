@@ -283,6 +283,7 @@ impl Screens {
                     cx.observe_global_in::<Reading>(window, |screens, window, cx| {
                         screens.reading = Reading::of(cx);
                         screens.show_chats(window, cx);
+                        screens.show_terminals(window, cx);
                         screens.show_subagent_chats(window, cx);
                         screens.show_files(window, cx);
                         cx.notify();
@@ -930,6 +931,7 @@ impl Screens {
         // If two come at once, the one in the explorer keeps the keyboard.
         let mut alive: Vec<_> = alive.into_iter().collect();
         alive.sort_by_key(|(_, (.., dock))| *dock);
+        let scrollback = self.reading.scrollback;
         for (id, (is_open, is_shown, dock)) in alive {
             let Some(host) = self.hosts.at(id.host()) else {
                 continue;
@@ -938,7 +940,8 @@ impl Screens {
             let abilities = told.is_connected.then_some(told.terminals);
             let pane = self.terminals.entry(id).or_insert_with_key(|key| {
                 let daemon = host.daemon.clone();
-                let pane = cx.new(|cx| TerminalPane::new(key.id().as_str(), daemon, cx));
+                let pane =
+                    cx.new(|cx| TerminalPane::new(key.id().as_str(), daemon, scrollback, cx));
                 cx.subscribe(&pane, Self::hear_terminal).detach();
                 let key = key.clone();
                 cx.subscribe(&pane, move |screens, _, _: &TookKeyboard, _| {
@@ -959,6 +962,7 @@ impl Screens {
                     pane.folder.clone_from(&folder);
                 }
                 pane.is_near = told.workspaces.opens_folders;
+                pane.set_scrollback(scrollback, window, cx);
                 pane.follow(abilities, place, takes_focus, window, cx);
             });
         }

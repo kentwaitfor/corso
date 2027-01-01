@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use corso_ui::card::line;
 use corso_ui::device::Device;
-use corso_ui::font::{choose, code, family, forgotten_code, interface, line_height, lines};
+use corso_ui::font::{
+    choose, code, family, forgotten_code, interface, line_height, lines, wanted_for_code,
+};
 use corso_ui::shell;
 use corso_ui::theme::{ActiveTheme, FontSizes, Preference, set_font_sizes};
 use gpui::prelude::*;
@@ -77,6 +79,12 @@ fn main() {
         }
         assert_ne!(interface(cx), code(cx));
         assert_eq!(forgotten_code(cx), interface(cx), "as on Paseo's desktop");
+        // Terminals have a list of their own, and only leave it for what the user wants.
+        assert!(wanted_for_code(cx).is_empty());
+        let (before, wanted) = (code(cx), ["missing".to_owned()]);
+        choose(&[], &wanted, cx);
+        assert_eq!(wanted_for_code(cx), wanted);
+        assert_eq!(code(cx), before);
     })
     .expect("the window is open");
 }

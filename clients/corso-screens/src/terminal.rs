@@ -29,7 +29,7 @@ use corso_terminal_view::view::{TerminalEvent, TerminalView};
 use corso_ui::color::Color;
 use corso_ui::device::PhoneApp;
 use corso_ui::drop_zone::DropZone;
-use corso_ui::font::line_height;
+use corso_ui::font::{self, line_height};
 use corso_ui::layout::Viewport;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::menu::{Entry, Item, Menu, MenuEvent, Opens};
@@ -47,7 +47,6 @@ use crate::search::Search;
 use crate::whereabouts::TookKeyboard;
 
 /// How many lines above the screen are kept. The user can't choose it yet.
-const HISTORY: u32 = 10_000;
 /// Until the terminal is drawn for the first time.
 const SIZE: Size = Size::new(24, 80).expect("both are more than zero");
 
@@ -73,6 +72,7 @@ pub(crate) struct TerminalPane {
     looking: Option<Task<()>>,
     daemon: Rc<dyn Daemon>,
     session: Session,
+    scrollback: u32,
     /// `None` without a connection. A new one starts empty, until the daemon sends what is there.
     view: Option<(Entity<View>, [Subscription; 2])>,
     /// What the daemon sends comes for as long as this is there.
@@ -86,7 +86,7 @@ pub(crate) struct TerminalPane {
     pub(crate) keys: KeyBar,
     /// The size is to count once the keyboard of the phone has arrived or left.
     claims_soon: Option<Task<()>>,
-    _others: [Subscription; 2],
+    _others: [Subscription; 3],
 }
 
 /// What the menu of the right button does.
@@ -98,7 +98,12 @@ enum Act {
 }
 
 impl TerminalPane {
-    pub(crate) fn new(id: &str, daemon: Rc<dyn Daemon>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        id: &str,
+        daemon: Rc<dyn Daemon>,
+        scrollback: u32,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let colors = default_colors(&cx.theme().colors.terminal);
         Self {
             folder: None,
@@ -106,7 +111,8 @@ impl TerminalPane {
             leads: HashMap::new(),
             looking: None,
             daemon,
-            session: Session::new(TerminalId(id.into()), colors, HISTORY),
+            session: Session::new(TerminalId(id.into()), colors, scrollback),
+            scrollback,
             view: None,
             attached: None,
             place: Place::default(),
@@ -118,6 +124,7 @@ impl TerminalPane {
             claims_soon: None,
             _others: [
                 theme::on_change(cx, Self::follow_theme),
+                font::on_change(cx, Self::follow_font),
                 cx.on_release(|pane, cx| {
                     pane.files.cancel(cx);
                 }),
@@ -145,7 +152,7 @@ impl TerminalPane {
                 files::say_failed("Host is not connected", cx);
             }
         } else if self.view.is_none() {
-            self.view = Some(Self::draw_anew(window, cx));
+            self.view = Some(Self::draw_anew(self.scrollback, window, cx));
             let held = self.keys.held;
             self.change_view(cx, |view, _| view.hold(held));
         }
@@ -172,11 +179,33 @@ impl TerminalPane {
         }
     }
 
-    fn draw_anew(window: &mut Window, cx: &mut Context<Self>) -> (Entity<View>, [Subscription; 2]) {
+    /// The terminal is drawn anew for it, with what the daemon still has of it.
+    pub(crate) fn set_scrollback(&mut self, lines: u32, window: &Window, cx: &mut Context<Self>) {
+        if self.scrollback == lines {
+            return;
+        }
+        self.scrollback = lines;
+        self.session.set_history(lines);
+        if let Some((view, _)) = self.view.take() {
+            if view.focus_handle(cx).is_focused(window) {
+                // The new one gets the keyboard.
+                self.has_focused = None;
+            }
+            let orders = self.session.connected(None);
+            self.obey(orders, cx);
+            cx.notify();
+        }
+    }
+
+    fn draw_anew(
+        scrollback: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<View>, [Subscription; 2]) {
         let theme = cx.theme();
         let palette = palette(&theme.colors.terminal, PhoneApp::is_here(cx));
-        let font = TerminalFont::new(None, Some(theme.font_sizes.code.into()), cx);
-        let engine = SharedEngine::new(SIZE, HISTORY as usize);
+        let engine = SharedEngine::new(SIZE, scrollback as usize);
+        let font = terminal_font(cx);
         let is_app = PhoneApp::is_here(cx);
         let view = cx.new(|cx| {
             let view = TerminalView::new(engine, palette, font, window, cx);
@@ -532,6 +561,15 @@ impl TerminalPane {
         self.change_view(cx, |view, cx| view.set_palette(palette, cx));
         let orders = self.session.set_colors(colors);
         self.obey(orders, cx);
+        // The size belongs to the theme.
+        self.follow_font(cx);
+    }
+
+    fn follow_font(&mut self, cx: &mut Context<Self>) {
+        if self.view.is_some() {
+            let font = terminal_font(cx);
+            self.change_view(cx, |view, cx| view.set_font(font, cx));
+        }
     }
 
     /// What to say below the terminal.
@@ -542,6 +580,11 @@ impl TerminalPane {
             State::Failed(why) => Some(why),
         }
     }
+}
+
+fn terminal_font(cx: &App) -> TerminalFont {
+    let size = cx.theme().font_sizes.code;
+    TerminalFont::new(font::wanted_for_code(cx), Some(size.into()), cx)
 }
 
 impl Render for TerminalPane {
