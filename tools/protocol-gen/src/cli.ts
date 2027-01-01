@@ -1,11 +1,11 @@
-// Regenerates crates/paseo-protocol/src/generated from the pinned @getpaseo/protocol package.
+// Regenerates crates/corso-protocol/src/generated from the pinned @getpaseo/protocol package.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { buildIr } from "./load.ts";
 import { writeRust } from "./rust.ts";
 
-const out = new URL("../../../crates/paseo-protocol/src/generated/", import.meta.url).pathname;
+const out = new URL("../../../crates/corso-protocol/src/generated/", import.meta.url).pathname;
 const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).dependencies[
   "@getpaseo/protocol"
 ];

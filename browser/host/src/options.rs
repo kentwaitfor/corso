@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub const USAGE: &str = "Usage: paseo-browser-host <folder for its data> \
+pub const USAGE: &str = "Usage: corso-browser-host <folder for its data> \
     [--surfaces-to <port, on a Mac>] [--only-local] [--net-log <file>]";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

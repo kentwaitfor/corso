@@ -1,0 +1,106 @@
+[package]
+name = "corso-app"
+description = "The app for macOS, Linux, iOS and browsers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+# Shaders are compiled when it starts, because compiling them ahead needs a download for Xcode.
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+jiff = { version = "0.2.46", features = ["js"] }
+corso-archive = { path = "../corso-archive" }
+corso-changes = { path = "../corso-changes" }
+corso-client = { path = "../corso-client" }
+corso-command-center-contents = { path = "../corso-command-center-contents" }
+corso-content = { path = "../corso-content" }
+corso-composer = { path = "../corso-composer" }
+corso-diagnostics = { path = "../corso-diagnostics" }
+corso-editors = { path = "../corso-editors" }
+corso-help-view = { path = "../corso-help-view" }
+corso-hosts = { path = "../corso-hosts" }
+corso-hosts-view = { path = "../corso-hosts-view" }
+corso-network = { path = "../corso-network" }
+corso-notifications = { path = "../corso-notifications" }
+corso-profiles-view = { path = "../corso-profiles-view" }
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-pull-request = { path = "../corso-pull-request" }
+corso-screens = { path = "../corso-screens" }
+corso-settings = { path = "../corso-settings" }
+corso-settings-view = { path = "../corso-settings-view" }
+corso-setup = { path = "../corso-setup" }
+corso-setup-view = { path = "../corso-setup-view" }
+corso-shortcuts = { path = "../corso-shortcuts" }
+corso-terminal = { path = "../corso-terminal" }
+corso-ui = { path = "../corso-ui" }
+corso-usage = { path = "../corso-usage" }
+corso-usage-view = { path = "../corso-usage-view" }
+corso-workspaces = { path = "../corso-workspaces" }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+web-time = "1.1"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+corso-mermaid = { path = "../corso-mermaid" }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync"] }
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dependencies]
+corso-own-daemon = { path = "../corso-own-daemon" }
+corso-second-start = { path = "../corso-second-start" }
+corso-shell-environment = { path = "../corso-shell-environment" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+corso-system-notifications = { path = "../corso-system-notifications" }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+gpui_platform_web = { version = "=0.3.0", default-features = false }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Blob", "Document", "File", "FileList", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "Location", "MediaQueryList", "Navigator", "Storage", "Url", "Window", "console"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+gpui_platform_ios = "=0.3.0"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+  "UIAccessibility",
+  "UIActivity",
+  "UIActivityViewController",
+  "UIApplication",
+  "UIPopoverPresentationController",
+  "UIPresentationController",
+  "UIResponder",
+  "UIView",
+  "UIViewController",
+  "UIWindow",
+  "block2",
+] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+corso-browser-program = { path = "../corso-browser-program" }
+corso-editor-launcher = { path = "../corso-editor-launcher" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSApplication", "NSResponder", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "settings"] }
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", default-features = false, features = ["test-support"] }
+corso-ui = { path = "../corso-ui", features = ["driver"] }
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dev-dependencies]
+tokio = { version = "1", features = ["net", "time"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+getrandom = "0.4"
+corso-relay = { path = "../../crates/corso-relay" }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

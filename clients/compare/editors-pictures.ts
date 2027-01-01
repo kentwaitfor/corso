@@ -1,6 +1,6 @@
 // Takes pictures of the button of Paseo's app that opens a workspace in an editor. The app only has editors in its
 // desktop app, so this gives the web app a made-up one with all logos. Nothing is opened.
-// `paseo-editors-view/examples/editors-pictures.rs` draws the same in the port.
+// `corso-editors-view/examples/editors-pictures.rs` draws the same in the port.
 //
 //   node editors-pictures.ts <folder with the logos> <folder for the pictures>
 

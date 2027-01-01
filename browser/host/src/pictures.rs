@@ -5,8 +5,8 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
+use corso_browser_link::{Buffer, PageId, PixelArea};
 use memmap2::MmapMut;
-use paseo_browser_link::{Buffer, PageId, PixelArea};
 
 /// One is shown, one is on its way, and one is free to draw in.
 const COUNT: u8 = 3;
@@ -41,7 +41,7 @@ impl Pictures {
         let mut buffers = Vec::new();
         for index in 0..COUNT {
             let file = folder().join(format!(
-                "paseo-browser-{}-{}-{set}-{index}",
+                "corso-browser-{}-{}-{set}-{index}",
                 std::process::id(),
                 page.0
             ));

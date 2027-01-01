@@ -1,5 +1,5 @@
 // Plays random stories with the parts of the original app that bring older rows into a chat, and writes down what they do.
-// The Rust client has to do the same: see paseo-chat/tests/older.rs.
+// The Rust client has to do the same: see corso-chat/tests/older.rs.
 //
 //   node record-older.mjs <Paseo's source, at the version of the port> <file> [--stories 100] [--seed 1]
 

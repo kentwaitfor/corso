@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 import { withChats } from "./original-chat.ts";
 
-const SAMPLES = path.join(import.meta.dirname, "../paseo-ui/tests/markdown");
+const SAMPLES = path.join(import.meta.dirname, "../corso-ui/tests/markdown");
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { themes: { type: "string", default: "light" } },

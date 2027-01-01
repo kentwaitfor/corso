@@ -1,7 +1,6 @@
 // After Paseo 0.22.4, packages/server/src/server/daemon-e2e/agent-rpc-durability.e2e.test.ts.
 // The daemon's private socket comes from its own file, and Codex is the provider. Paseo also counts how often the daemon
 // reads all agents for one lookup. That cannot be seen from outside, so it is left out.
-// The test marked (phase 7) needs connected hosts.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import os from "node:os";
@@ -213,7 +212,7 @@ test("daemon WebSocket handles fetch_workspace_request and two-page filtered dis
 });
 
 test(
-  "MCP discovery enforces compact output, cross-workspace search, inspect_workspace, and >200 remote parity (phase 7)",
+  "MCP discovery enforces compact output, cross-workspace search, inspect_workspace, and >200 remote parity",
   { timeout: 30_000 },
   async () => {
     const localFixture = seedDiscoveryFixture();

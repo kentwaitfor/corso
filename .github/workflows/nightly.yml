@@ -116,8 +116,8 @@ jobs:
       - name: Allow Chromium's sandbox
         # Ubuntu allows it only to programs that such a file names. The sandbox itself stays on.
         run: |
-          node browser/build.mjs --apparmor | sudo tee /etc/apparmor.d/paseo-browser-host
-          sudo apparmor_parser --replace /etc/apparmor.d/paseo-browser-host
+          node browser/build.mjs --apparmor | sudo tee /etc/apparmor.d/corso-browser-host
+          sudo apparmor_parser --replace /etc/apparmor.d/corso-browser-host
       - name: Build and test the program that runs Chromium
         run: node scripts/check.mjs all --only browser-test
 

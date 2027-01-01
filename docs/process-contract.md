@@ -8,12 +8,18 @@ running 0.22.4 daemon. The port matches all of it except the points under "Where
 
 ## Where the port differs
 
-- Data folder `~/.paseo-rs` and address `127.0.0.1:6869`, in place of `~/.paseo` and `127.0.0.1:6767`.
-- Its own start command. Paseo's app starts a fixed script inside its own package, so the existing desktop
-  app cannot start the port. It can connect to a port daemon that is already running.
+- Data folder `~/.corso` in place of `~/.paseo`. `CORSO_HOME` names another and wins over `PASEO_HOME`. The daemon passes
+  its folder on as `PASEO_HOME`. [Names](names.md) has the rest. Its processes are called `Corso Supervisor` and `Corso Daemon`.
+- Address `127.0.0.1:6869`, in place of `127.0.0.1:6767`.
+- `corso-daemon start`, `stop`, `restart` and `status` take the place of the same commands of `paseo daemon`, for a
+  daemon on this machine only: `--host` and `PASEO_HOST` are refused, and `--format` has no `yaml`. Without a command,
+  `corso-daemon` does what `paseo daemon run` does.
+- `paseo daemon stop`, `restart` and `status` work with the port if `--home` or `PASEO_HOME` names its data folder.
+  `paseo daemon start` starts Paseo's own daemon, also on that folder. Paseo's app starts a fixed script inside its own
+  package too, so it cannot start the port. It can connect to a port daemon that is already running.
 - The messages between supervisor and worker are private to the daemon. The port may use another form, but
   must keep the behaviour described here.
-- `paseo-daemon import` copies projects and chats from Paseo's data folder, or from the one after `--from`. It only
+- `corso-daemon import` copies projects and chats from Paseo's data folder, or from the one after `--from`. It only
   reads there, asks before it copies, and adds only what the port does not have. Both daemons must be stopped.
   A copied workspace uses the same code folder as before, so archiving it in one app can delete the folder for both.
   Don't use one chat in both apps at the same time.
@@ -165,15 +171,16 @@ Found from `PASEO_HOME`, or `~/.paseo`. It is private to the user.
 | `agents/<folder>/<id>.json` | One file for each agent |
 | `agent-requests/`, `creations/`, `schedules/` | Work in progress and schedules |
 | `projects/` | `projects.json`, `workspaces.v2.json`, labels, icons |
-| `uploads/`, `paseo-attachments/`, `desktop-attachments/`, `plans/`, `workspaces/`, `worktrees/` | Files users can read back |
+| `uploads/`, `corso-attachments/`, `desktop-attachments/`, `plans/`, `workspaces/`, `worktrees/` | Files users can read back |
 | `plugins/`, `plugin-settings/`, `cache/`, `runtime/` | Plugins, provider catalog, helper processes |
 | `terminal-worker/`, `terminal-worker.log` | Terminal workers, with their secrets |
 | `hosts.json`, `push-tokens.json` | Connected hosts and notification tokens |
+| `machine-key.json`, `machines.json` | Only in the port: its own key for other daemons, and the machines that may connect with theirs |
 | `daemon.log` | The log. It rotates |
 
 Clients may never read `local-credential*`, `daemon-keypair.json*`, `hub-relationship*`,
-`hub-credentials.json*`, `hosts.json*` or `terminal-worker/`, not even as the owner. Other files outside the
-"read back" row need owner rights.
+`hub-credentials.json*`, `hosts.json*` or `terminal-worker/`, not even as the owner. In the port the same holds for
+`machine-key.json*` and `machines.json*`. Other files outside the "read back" row need owner rights.
 
 The log is one JSON object on each line, at level `info`. `PASEO_LOG_FORMAT` and `log.file.path` change that.
 Authorization and WebSocket protocol headers are blanked. A failed start writes a fatal line there and to

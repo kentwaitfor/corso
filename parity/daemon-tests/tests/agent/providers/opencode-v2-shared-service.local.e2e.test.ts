@@ -8,10 +8,11 @@
 import { OpenCode } from "@opencode/client";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, request as requestHttp } from "node:http";
-import { createServer as createTcpServer, type AddressInfo } from "node:net";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { freePort } from "../../../../src/daemon.ts";
 import { createDaemonTestContext, type DaemonTestContext } from "../../../support/daemon-test-context.ts";
 import type { DaemonClient } from "../../../support/daemon-client.ts";
 import { LiveAgent } from "../../../support/live-agent.ts";
@@ -26,7 +27,7 @@ import {
 
 const withOpenCode = Boolean(process.env.PARITY_OPENCODE);
 /** Paseo's plugin, letter by letter. */
-const PLUGIN = path.join(import.meta.dirname, "../../../../../crates/paseo-daemon/src/adapters/opencode/plugin");
+const PLUGIN = path.join(import.meta.dirname, "../../../../../crates/corso-opencode/src/plugin");
 
 type NewAgent = Parameters<DaemonClient["createAgent"]>[0];
 /** Where the OpenCode server runs: named by the user, found running, or started by Paseo. */
@@ -49,14 +50,6 @@ interface FixtureOptions {
   proxyFailureStatus?: number;
   /** Rules in the user's own OpenCode configuration. */
   permissions?: { action: string; resource: string; effect: "allow" | "ask" | "deny" }[];
-}
-
-async function freePort(): Promise<number> {
-  const server = createTcpServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }
 
 async function installPlugin(configDirectory: string): Promise<void> {

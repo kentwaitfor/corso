@@ -1,0 +1,13 @@
+[package]
+name = "corso-browser"
+description = "The browser tabs of the clients: their addresses, what their pages tell, and what is kept of them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corso-browser-link = { path = "../corso-browser-link" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"

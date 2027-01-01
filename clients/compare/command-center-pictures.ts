@@ -2,7 +2,7 @@
 //
 //   node command-center-pictures.ts <folder>
 //
-// The example `command-center-pictures` of paseo-command-center-view draws ours with the same names.
+// The example `command-center-pictures` of corso-command-center-view draws ours with the same names.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -17,8 +17,8 @@ if (!folder) throw new Error("Usage: node command-center-pictures.ts <folder>");
 mkdirSync(folder, { recursive: true });
 
 const read = (name: string) => JSON.parse(readFileSync(path.join(import.meta.dirname, "..", name), "utf8"));
-const { now, projects, workspaces } = read("paseo-workspaces-view/tests/original-places.json");
-const { branches, archived, looks } = read("paseo-command-center-view/tests/looks.json");
+const { now, projects, workspaces } = read("corso-workspaces-view/tests/original-places.json");
+const { branches, archived, looks } = read("corso-command-center-view/tests/looks.json");
 for (const own of workspaces) if (branches[own.id]) own.gitRuntime = { currentBranch: branches[own.id] };
 
 /** Only the workspaces are made up. The daemon answers everything else. `null` is no answer at all. */

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Starts Paseo's own command with the Node of this package, for our daemon. `command/index.mjs` is made by `bundle.mjs`.
+set -eu
+
+# A link, such as ~/.local/bin/corso, leads into the package.
+script=$0
+while [ -L "$script" ]; do
+  target=$(readlink "$script")
+  case "$target" in
+    /*) script=$target ;;
+    *) script=$(dirname -- "$script")/$target ;;
+  esac
+done
+folder=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd -P)
+
+# On a Mac, programs are in a folder of their own.
+programs=$folder/..
+if [ -d "$folder/../../MacOS" ]; then
+  programs=$folder/../../MacOS
+fi
+PASEO_CLI=$folder/corso PASEO_NODE_ENV=production exec "$programs/node" --disable-warning=DEP0040 \
+  "$folder/../command/index.mjs" "$@"

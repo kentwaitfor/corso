@@ -19,7 +19,7 @@ The port's version mirrors the Paseo version it matches, with a suffix for the p
   `0.22.4-alpha.1`, `0.22.4-alpha.2`, `0.22.4-alpha.10`, `0.22.4-beta.1`, `0.22.4-rc.1`, `0.22.4`, `0.22.5-alpha.1`.
 - The version doesn't show whether an update breaks something. The changelog says so, under "Breaking".
 
-Write the project's name with the version, as in "paseo-rust-gpui 0.22.4-alpha.1", so that nobody takes it for Paseo's.
+Write the project's name with the version, as in "Corso 0.22.4-alpha.1", so that nobody takes it for Paseo's.
 
 ## Pull requests
 
@@ -39,3 +39,22 @@ Only the maintainer decides to release.
    tags, and a published version is never changed. A mistake gets a new version.
 5. Make a GitHub release from the tag, with the same text as the changelog. Mark it as a pre-release while the version
    has a suffix.
+
+## Trying a package
+
+`node scripts/package.mjs` makes the packages of the desktop app, Corso, for the machine that it runs on, in
+`target/package`: a disk image on a Mac with one of Apple's chips, and a `.deb` and a `.tar.gz` on Linux. On Linux it
+needs `dpkg-dev`. They are not signed, so they are for trying only. `node scripts/try-package.mjs <folder>` starts the
+daemon of one with a made-up home folder.
+
+A program needs at least the C library that it was built with. So the Linux packages that people get have to be made on
+Ubuntu 22.04, as Paseo's are, and the script warns on a newer system. GitHub has free runners for that, also with arm64.
+
+With `--daemon`, the script makes only the folder `target/package/corso-daemon`: the daemon with everything that it
+needs, without the app. The parts belong side by side. `corso-daemon` in it starts the daemon.
+
+The command `corso` is Paseo's own command, which `tools/corso-command` changes in a few places while it is bundled.
+When Paseo's version changes, the script stops if one of those places is not there any more.
+
+A crate that brings no license text stops the script. Take the text from the crate's own repository, at the commit that
+its package names, and add it to `licenses`.

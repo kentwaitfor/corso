@@ -1,0 +1,28 @@
+[package]
+name = "corso-settings-view"
+description = "Draws the settings of the clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+corso-highlight = { path = "../../crates/corso-highlight" }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-client = { path = "../corso-client" }
+corso-composer = { path = "../corso-composer" }
+corso-composer-view = { path = "../corso-composer-view" }
+corso-hosts = { path = "../corso-hosts" }
+corso-notifications = { path = "../corso-notifications" }
+corso-profiles-view = { path = "../corso-profiles-view" }
+corso-settings = { path = "../corso-settings" }
+corso-shortcuts = { path = "../corso-shortcuts" }
+corso-text-match = { path = "../corso-text-match" }
+corso-ui = { path = "../corso-ui" }
+serde_json = "1"
+
+[dev-dependencies]
+corso-protocol = { path = "../../crates/corso-protocol" }
+corso-ui = { path = "../corso-ui", features = ["driver"] }
+serde = { version = "1", features = ["derive"] }

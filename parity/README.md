@@ -15,7 +15,7 @@ Node 22.18 or later and git are needed. The terminal scenario expects `$` as the
 
 ```sh
 npm ci
-npm run check -- --daemon ../target/debug/paseo-daemon   # a new daemon against the recordings
+npm run check -- --daemon ../target/debug/corso-daemon   # a new daemon against the recordings
 npm run check                                            # the original against its own recordings
 npm test                                                 # the checker itself, and the process contract
 npm run capture                                          # record the original again
@@ -23,7 +23,7 @@ npm run check -- --runs 10                               # repeat the whole set
 npm run speed                                            # start time, reply times and memory
 npm run long-conversations -- --data <data> --daemon <program> --out <file>   # see below
 npm run app-speed -- --app <path to the Paseo program>    # the desktop app itself, macOS only
-npm run port-speed -- --app ../clients/target/release/paseo-app   # the port's app, see below
+npm run port-speed -- --app ../clients/target/release/corso-app   # the port's app, see below
 npm run screens -- web-wide                              # also web-phone; add --only <name> for one
 npm run screens -- desktop --app <path to the Paseo program>
 ```
@@ -50,8 +50,9 @@ with itself, which shows how much the numbers vary on their own. Add `--skip-ter
 The top of `src/speed.ts` lists the other options.
 
 `npm run port-speed` measures the port's app as `app-speed` measures the original: until the first picture and until the
-list of workspaces, memory, the time between pictures while a long answer arrives, and how long a letter takes to show.
-The app has to be built with `cargo build --release -p paseo-app --features paseo-ui/measure` in `clients`, because no
+list of workspaces, memory, the time between pictures while a long answer arrives and while a person scrolls, and how long
+a letter takes to show.
+The app has to be built with `cargo build --release -p corso-app --features corso-ui/measure` in `clients`, because no
 other build answers the questions of the test. Its window has to stay in front, so start nothing else meanwhile. The
 result goes to `speed/`. If the original was measured on the same kind of processor, the two are compared: no middle
 value of the port may be higher than the highest one of the original. Measure both on the same day.

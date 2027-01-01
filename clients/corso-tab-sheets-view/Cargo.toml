@@ -1,0 +1,22 @@
+[package]
+name = "corso-tab-sheets-view"
+description = "Shows over a narrow window what a wide one shows in tabs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+corso-ui = { path = "../corso-ui" }
+corso-workspaces = { path = "../corso-workspaces" }
+corso-workspaces-view = { path = "../corso-workspaces-view" }
+
+[dev-dependencies]
+# On Linux there is only a font system together with a kind of window.
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["wayland", "x11"] }
+corso-ui = { path = "../corso-ui", features = ["driver"] }
+
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+corso-client = { path = "../corso-client" }
+serde_json = "1"

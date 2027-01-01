@@ -2,8 +2,9 @@
 // Builds the program that runs Chromium, and puts Chromium's files beside it. On a Mac both become an app bundle.
 //
 //   node browser/build.mjs
-//   --into <folder>    put it there and not in browser/target/paseo-browser-host
+//   --into <folder>    put it there and not in browser/target/corso-browser-host
 //   --test             also run its tests, which start the real Chromium
+//   --clipboard        with --test on a Mac: also run those that replace what the person has copied
 //   --apparmor         only print the file that Ubuntu needs in /etc/apparmor.d to allow its sandbox
 
 import { execFileSync } from "node:child_process";
@@ -16,7 +17,7 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 
 const TARGET = path.join(import.meta.dirname, "target");
-const PROGRAM = "paseo-browser-host";
+const PROGRAM = "corso-browser-host";
 const FRAMEWORK = "Chromium Embedded Framework.framework";
 
 /** CEF, which is Chromium as a library, built by its own project. New ones come out about every week. */
@@ -126,12 +127,13 @@ const infoPlist = (name, identifier) => `<?xml version="1.0" encoding="UTF-8"?>
 `;
 
 /** Chromium starts a helper of its own for each kind of work, and finds it by its name. */
-const HELPERS = ["", " (Alerts)", " (GPU)", " (Plugin)", " (Renderer)"];
+// Chromium has one more, for notifications. It is not confined, and pages get no notifications.
+const HELPERS = ["", " (GPU)", " (Plugin)", " (Renderer)"];
 
 /** The same as `assemble` for a Mac, which finds libraries and helpers only in the folders of an app bundle. */
 async function bundle(cef, folder) {
   const app = path.join(folder, `${PROGRAM}.app`);
-  const identifier = "io.github.kentwaitfor.paseo-rust-gpui.browser-host";
+  const identifier = "io.github.kentwaitfor.corso.browser-host";
   // One that still runs keeps its old files this way.
   await rm(app, { recursive: true, force: true });
   const add = async (place, name, from, id) => {
@@ -144,7 +146,7 @@ async function bundle(cef, folder) {
   await cp(path.join(cef, "Release", FRAMEWORK), path.join(inside, FRAMEWORK), { recursive: true, verbatimSymlinks: true });
   for (const kind of HELPERS) {
     const name = `${PROGRAM} Helper${kind}`;
-    await add(path.join(inside, `${name}.app`), name, "paseo-browser-helper", `${identifier}.helper`);
+    await add(path.join(inside, `${name}.app`), name, "corso-browser-helper", `${identifier}.helper`);
   }
   const resources = path.join(app, "Contents/Resources");
   await mkdir(resources);
@@ -168,6 +170,7 @@ async function main() {
     options: {
       into: { type: "string", default: path.join(TARGET, PROGRAM) },
       test: { type: "boolean", default: false },
+      clipboard: { type: "boolean", default: false },
       apparmor: { type: "boolean", default: false },
     },
   });
@@ -179,15 +182,21 @@ async function main() {
   const platform = CEF[process.platform]?.[process.arch];
   if (!platform) throw new Error(`There is no way yet to build it for ${process.platform} on ${process.arch}.`);
   const cef = await unpack(platform);
-  const cargo = (...args) =>
+  const cargo = (args, cwd = import.meta.dirname) =>
     run("cargo", args, {
-      cwd: import.meta.dirname,
+      cwd,
       env: { ...process.env, CEF_PATH: cef, CARGO_TARGET_DIR: TARGET, PASEO_BROWSER_HOST: programIn(folder) },
     });
-  cargo("build", "--locked", "--release");
+  cargo(["build", "--locked", "--release"]);
   console.log(`Built ${await (process.platform === "darwin" ? bundle : assemble)(cef, folder)}`);
   // Each test starts a Chromium of its own.
-  if (options.test) cargo("test", "--locked", "--release", "--", "--test-threads=4");
+  if (options.test) {
+    cargo(["test", "--locked", "--release", "--", "--test-threads=4"]);
+    // These share one clipboard, so they can't run side by side.
+    if (options.clipboard) cargo(["test", "--locked", "--release", "--", "--ignored", "--test-threads=1"]);
+    const clients = path.join(import.meta.dirname, "..", "clients");
+    cargo(["test", "--locked", "-p", "corso-browser-program", "--test", "real", "--", "--ignored"], clients);
+  }
 }
 
 try {

@@ -137,7 +137,7 @@ export async function startLocalDaemon(
 }
 
 export function withoutPaseo(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("PASEO_")));
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !/^(PASEO|CORSO)_/.test(key)));
 }
 
 function run(args: string[], env: NodeJS.ProcessEnv, cwd: string | undefined, timeout: number): Promise<CliResult> {

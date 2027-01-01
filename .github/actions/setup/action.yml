@@ -7,6 +7,9 @@ inputs:
   base:
     description: Commit to compare with. Only the caches that the changed files call for are loaded.
     default: ""
+  only:
+    description: Names of the checks that will run, separated by commas, if not all that the changed files call for
+    default: ""
   caches:
     description: Names of the caches, if there is no base
     default: ""
@@ -51,12 +54,13 @@ runs:
       shell: bash
       env:
         BASE: ${{ inputs.base }}
+        ONLY: ${{ inputs.only }}
         CACHES: ${{ inputs.caches }}
         DAEMON: ${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
         CLIENTS: ${{ hashFiles('clients/Cargo.lock', 'clients/Cargo.toml') }}
         NPM: ${{ hashFiles('parity/package-lock.json', 'tools/*/package-lock.json') }}
       run: |
-        if [[ -n $BASE ]]; then CACHES="$(node scripts/check.mjs changed --base "$BASE" --caches)"; fi
+        if [[ -n $BASE ]]; then CACHES="$(node scripts/check.mjs changed --base "$BASE" ${ONLY:+--only "$ONLY"} --caches)"; fi
         echo "Build caches: ${CACHES:-none}"
         rust="$RUNNER_OS-$RUNNER_ARCH-$(rustc --version | cut -d' ' -f2)"
         {

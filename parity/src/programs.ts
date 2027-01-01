@@ -46,8 +46,10 @@ export function refuseRealOnes(env: Readonly<Record<string, string | undefined>>
     throw new Error(`Not started, to protect what belongs to the user: ${why}`);
   };
   if (!env.HOME || resolved(env.HOME) === resolved(REAL_HOME)) refuse("HOME is not a folder of the tests");
-  const own = env.PASEO_HOME && path.relative(resolved(REAL_HOME), resolved(env.PASEO_HOME));
-  if (own && /^\.paseo/.test(own)) refuse("PASEO_HOME is the user's");
+  for (const name of ["PASEO_HOME", "CORSO_HOME"]) {
+    const own = env[name] && path.relative(resolved(REAL_HOME), resolved(env[name]));
+    if (own && /^\.(paseo|corso)/.test(own)) refuse(`${name} is the user's`);
+  }
   for (const address of [env.PASEO_LISTEN, env.PASEO_HOST]) {
     const port = address?.match(/(?:^|:)(\d+)\/?$/)?.[1];
     if (port && USUAL_PORTS.includes(port)) refuse(`${port} is the port of the user's Paseo`);

@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread::{panicking, sleep, spawn};
 use std::time::{Duration, Instant};
 
-use paseo_browser_link::{
+use corso_browser_link::{
     Ask, Buffer, Memory, PageAsk, PageId, PageTell, ScriptId, Tell, View, receive, send,
 };
 use serde_json::Value;
@@ -63,8 +63,8 @@ pub struct Program {
 
 #[cfg(target_os = "macos")]
 struct Surfaces {
-    inbox: paseo_browser_surfaces::Inbox,
-    of_pages: Vec<(PageId, u32, Vec<paseo_browser_surfaces::Surface>)>,
+    inbox: corso_browser_surfaces::Inbox,
+    of_pages: Vec<(PageId, u32, Vec<corso_browser_surfaces::Surface>)>,
 }
 
 #[derive(Clone)]
@@ -84,6 +84,11 @@ impl Picture {
             self.bytes[start],
         ]
     }
+
+    pub fn is_clear(&self, x: u32, y: u32) -> bool {
+        let start = (y * self.width + x) as usize * 4;
+        self.bytes[start..start + 4] == [0; 4]
+    }
 }
 
 impl Program {
@@ -98,7 +103,7 @@ impl Program {
     /// On a Mac it gives surfaces, as in the app.
     #[cfg(target_os = "macos")]
     pub fn start_from(path: &Path, options: &[&str]) -> Self {
-        let inbox = paseo_browser_surfaces::Inbox::open().unwrap();
+        let inbox = corso_browser_surfaces::Inbox::open().unwrap();
         let name = inbox.name().to_owned();
         Self::start_plain(path, &[&["--surfaces-to", &name], options].concat(), inbox)
     }
@@ -111,7 +116,7 @@ impl Program {
     pub fn start_plain(
         path: &Path,
         options: &[&str],
-        #[cfg(target_os = "macos")] inbox: paseo_browser_surfaces::Inbox,
+        #[cfg(target_os = "macos")] inbox: corso_browser_surfaces::Inbox,
     ) -> Self {
         let data = folder();
         let log = File::create(data.join("log")).unwrap();
@@ -210,6 +215,24 @@ impl Program {
         })
     }
 
+    /// Whether such a message has come already.
+    pub fn now(&mut self, page: PageId, is_it: impl Fn(&PageTell) -> bool) -> bool {
+        while let Ok(tell) = self.told.try_recv() {
+            self.take(tell);
+        }
+        self.kept
+            .iter()
+            .any(|tell| matches!(tell, Tell::Page { page: of, tell } if *of == page && is_it(tell)))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn has_told(&mut self, is_it: impl Fn(&Tell) -> bool) -> bool {
+        while let Ok(tell) = self.told.try_recv() {
+            self.take(tell);
+        }
+        self.kept.iter().any(is_it)
+    }
+
     /// Read pictures as the app does, and keep the rest.
     fn take(&mut self, tell: Tell) {
         match tell {
@@ -238,7 +261,7 @@ impl Program {
                 let set = last.map_or(0, |(_, set, _)| set + 1);
                 let surfaces = (0..count).map(|index| {
                     let buffer = Buffer { set, index };
-                    let label = paseo_browser_surfaces::Label { page, buffer };
+                    let label = corso_browser_surfaces::Label { page, buffer };
                     self.surfaces
                         .inbox
                         .take(label, self.child.id(), LONG)
@@ -381,7 +404,7 @@ impl Program {
             assert!(Instant::now() < end, "program {left} is still there");
             sleep(Duration::from_millis(20));
         }
-        let name = format!("paseo-browser-{}-", self.child.id());
+        let name = format!("corso-browser-{}-", self.child.id());
         let memory = if cfg!(target_os = "linux") {
             "/dev/shm".into()
         } else {
@@ -428,7 +451,8 @@ impl Drop for Program {
 }
 
 /// Serves this page at every path. Gives the port.
-pub fn serve(page: &'static str) -> u16 {
+pub fn serve(page: impl Into<String>) -> u16 {
+    let page = page.into();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     spawn(move || {
@@ -436,6 +460,7 @@ pub fn serve(page: &'static str) -> u16 {
             let Ok(mut connection) = connection else {
                 continue;
             };
+            let page = page.clone();
             spawn(move || {
                 let mut start = [0; 4096];
                 let _ = connection.read(&mut start);

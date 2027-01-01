@@ -1,5 +1,5 @@
 // Runs Paseo's web app and ours beside each other, both with the same daemon, and does the same things in both. Needs
-// Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p paseo-app` in clients. No window opens on the user's
+// Linux, Xvfb and xdotool, `npm ci` in parity, and `cargo build -p corso-app` in clients. No window opens on the user's
 // screen.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { BROWSER_KEEPS_AWAY } from "../../parity/src/sandbox.ts";
 const { chromium } = await import(import.meta.resolve("../../parity/node_modules/playwright/index.mjs"));
 
 const SCALE = 2;
-const APP = path.join(import.meta.dirname, "../target/debug/paseo-app");
+const APP = path.join(import.meta.dirname, "../target/debug/corso-app");
 
 type Size = { width: number; height: number };
 
@@ -34,8 +34,17 @@ export class SideBySide {
     this.#undo = undo;
   }
 
-  /** Opens a workspace in both, or none. Pictures go into the folder. */
-  static async open(world: World, workspace: string | null, folder: string, size: Size): Promise<SideBySide> {
+  /**
+   * Opens a workspace in both, or none. Pictures go into the folder. Ours finds the daemon by itself, unless it already
+   * `knows` it, as one that wants a password has to be.
+   */
+  static async open(
+    world: World,
+    workspace: string | null,
+    folder: string,
+    size: Size,
+    knows = false,
+  ): Promise<SideBySide> {
     await mkdir(folder, { recursive: true });
     const undo: (() => unknown)[] = [];
     try {
@@ -43,7 +52,7 @@ export class SideBySide {
       undo.push(() => browser.close());
       const page = await browser.newPage({ viewport: size, deviceScaleFactor: SCALE });
       const endpoint = `127.0.0.1:${world.daemon.port}`;
-      await page.addInitScript(remember, endpoint);
+      await page.addInitScript(remember, [JSON.stringify([knownHost(endpoint)]), CREATED]);
 
       // A screen that nobody sees, under a number that is free.
       const screen = `${size.width * SCALE}x${size.height * SCALE}x24`;
@@ -57,6 +66,9 @@ export class SideBySide {
       if (workspace !== null) {
         const last = JSON.stringify({ serverId: "srv_parity", workspaceId: workspace });
         await writeFile(path.join(data, "paseo:last-workspace-route-selection.json"), last);
+      }
+      if (knows) {
+        await writeFile(path.join(data, "@paseo:daemon-registry.json"), JSON.stringify([knownHost(endpoint)]));
       }
       const own = { PASEO_LOCAL_DAEMON: endpoint, PASEO_APP_DATA: data, GPUI_X11_SCALE_FACTOR: String(SCALE) };
       const env = { ...process.env, DISPLAY: display, WAYLAND_DISPLAY: "", ...own };
@@ -109,9 +121,9 @@ export class SideBySide {
     );
   }
 
-  /** Moves the mouse in both to where the original has something. */
-  async point(id: string): Promise<{ x: number; y: number }> {
-    const box = await this.page.getByTestId(id).first().boundingBox();
+  /** Moves the mouse in both to where the original has something, the first of that name or the last (-1). */
+  async point(id: string, at: 0 | -1 = 0): Promise<{ x: number; y: number }> {
+    const box = await this.page.getByTestId(id).filter({ visible: true }).nth(at).boundingBox();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await this.page.mouse.move(x, y);
     this.ours("xdotool", "mousemove", String(Math.round(x * SCALE)), String(Math.round(y * SCALE)));
@@ -119,10 +131,31 @@ export class SideBySide {
     return { x, y };
   }
 
-  async click(id: string, button: "left" | "right" = "left"): Promise<void> {
-    const { x, y } = await this.point(id);
+  async click(id: string, button: "left" | "right" = "left", at: 0 | -1 = 0): Promise<void> {
+    const { x, y } = await this.point(id, at);
     await this.page.mouse.click(x, y, { button });
     this.ours("xdotool", "click", button === "left" ? "1" : "3");
+    await delay(300);
+  }
+
+  /** Drags the first thing of this name to this far from the end of the last one of another. */
+  async drag(id: string, to: string, end: number): Promise<void> {
+    const from = await this.point(id);
+    const box = await this.page.getByTestId(to).filter({ visible: true }).nth(-1).boundingBox();
+    const [x, y] = [box.x + box.width - end, box.y + box.height / 2];
+    await this.page.mouse.down();
+    this.ours("xdotool", "mousedown", "1");
+    for (const part of [0.1, 0.5, 1]) {
+      const [left, top] = [from.x + (x - from.x) * part, from.y + (y - from.y) * part];
+      await this.page.mouse.move(left, top, { steps: 5 });
+      this.ours("xdotool", "mousemove", String(Math.round(left * SCALE)), String(Math.round(top * SCALE)));
+      await delay(200);
+    }
+  }
+
+  async drop(): Promise<void> {
+    await this.page.mouse.up();
+    this.ours("xdotool", "mouseup", "1");
     await delay(300);
   }
 
@@ -162,18 +195,23 @@ function actAsDesktop(): void {
   Object.assign(window, { paseoDesktop: bridge });
 }
 
-/** Runs in the page before the app: it knows the daemon and has seen the introduction. */
-function remember(endpoint: string): void {
-  const time = "2026-01-01T00:00:00.000Z";
+const CREATED = "2026-01-01T00:00:00.000Z";
+
+/** How an app keeps the daemon that it knows. */
+function knownHost(endpoint: string) {
   const connection = { id: `direct:${endpoint}`, type: "directTcp", endpoint };
-  const host = {
+  return {
     serverId: "srv_parity",
     label: "parity-host",
     connections: [connection],
     preferredConnectionId: connection.id,
-    createdAt: time,
-    updatedAt: time,
+    createdAt: CREATED,
+    updatedAt: CREATED,
   };
-  localStorage.setItem("@paseo:daemon-registry", JSON.stringify([host]));
-  localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: time }));
+}
+
+/** Runs in the page before the app: it knows the daemon and has seen the introduction. */
+function remember([hosts, completedAt]: [string, string]): void {
+  localStorage.setItem("@paseo:daemon-registry", hosts);
+  localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt }));
 }

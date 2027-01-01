@@ -2,8 +2,8 @@
  * Measures the port's desktop app as `app-speed.ts` measures the original: start time, memory, frames while an answer
  * streams in, and typing. Then it compares both, if the original was measured on the same kind of processor.
  *
- *   cd clients && cargo build --release -p paseo-app --features paseo-ui/measure
- *   npm run port-speed -- --app <path to clients/target/release/paseo-app> [--repeats 7]
+ *   cd clients && cargo build --release -p corso-app --features corso-ui/measure
+ *   npm run port-speed -- --app <path to clients/target/release/corso-app> [--repeats 7]
  *
  * The app gets a folder of its own and a test daemon, which is the original for both apps. Leave its window in front
  * and the machine idle.
@@ -17,7 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
-  createAgent, gapsOf, QUIET_MS, type Sample, type Summary, summaryOf, TYPED, typingOf, usage, WORD_EVERY_MS, WORDS,
+  createAgent, gapsOf, QUIET_MS, type Sample, scrollOf, type Summary, summaryOf, TYPED, typingOf, usage, WORD_EVERY_MS, WORDS,
 } from "./app-speed-parts.ts";
 import { captureFolder, originalDaemon } from "./daemon.ts";
 import { withoutProviders } from "./programs.ts";
@@ -40,7 +40,7 @@ if (!values.app) {
 }
 const executable = path.resolve(values.app);
 
-/** The app answers each wish with one line. `clients/paseo-ui/src/measure.rs` lists them. */
+/** The app answers each wish with one line. `clients/corso-ui/src/measure.rs` lists them. */
 class App {
   readonly process: ChildProcess;
   readonly startedAt = Date.now();
@@ -114,6 +114,12 @@ async function measure(world: World, client: DaemonClient, workspaceId: string, 
     const frames = await app.ask<number[]>("stop", "frames");
     const after = await app.usage();
     await app.ask("wait assistant-message", "shown");
+    await delay(1_000);
+    const still = await app.usage();
+    await app.ask("frames", "counts");
+    await app.ask("scroll agent-chat-scroll", "scrolled");
+    const scrolled = await app.ask<number[]>("stop", "frames");
+    const scrollCpuMs = (await app.usage()).cpuMs - still.cpuMs;
     const typed = await app.ask<number[]>(`type ${TYPED}`, "typed");
     return {
       firstPaintMs: paintedAt - app.startedAt,
@@ -123,6 +129,7 @@ async function measure(world: World, client: DaemonClient, workspaceId: string, 
       ...gapsOf(frames),
       streamCpuMs: after.cpuMs - before.cpuMs,
       memoryAfterStreamMb: after.memoryMb,
+      ...scrollOf(scrolled, scrollCpuMs),
       ...typingOf(typed),
     };
   } finally {

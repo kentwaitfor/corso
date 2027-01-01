@@ -16,13 +16,25 @@ Node 22.19 or later is needed. `parity` has the original daemon and its client, 
 (cd .. && npm ci)
 npm ci
 (cd ../relay && npm ci)                   # only for the tests of the relay
-(cd ../../crates/paseo-daemon/claude-helper && npm ci)
-cargo build --locked -p paseo-daemon --manifest-path ../../Cargo.toml
+(cd ../../crates/corso-claude/claude-helper && npm ci)
+node ../../crates/corso-plugins/plugin-host/install.mjs   # only for the tests of plugins
+cargo build --locked -p corso-daemon --manifest-path ../../Cargo.toml
 npm test                                  # both daemons, and a list of what fails on each
 npm test -- agent-basics                  # only the files with this in their path
 npm test -- --original                    # only the original, to check the tests themselves
 npm test -- --daemon <program>            # another daemon
 ```
+
+A run of all files against one daemon takes about 7 minutes with eight cores. Up to six files run side by side. The
+slowest one takes about 4 minutes, so splitting files would not make a run shorter.
+
+`plugin-examples` needs Paseo's source, because its example plugins are not copied here. It takes the copy that
+[`../browser-tests`](../browser-tests) makes, or the folder in `PARITY_PASEO_SOURCE`, and is skipped without both. It runs the
+examples on the original and on the other daemon at once and compares what clients see. If something differs,
+`PARITY_EXAMPLES_OUTPUT` names a folder for both results, so that they can be compared as files.
+
+If pull requests are stacked, run `node scripts/check.mjs` on each, but all files only on the last one, which contains the
+others. On the others, run the files about what they change.
 
 On a Mac, `npm test` runs everything in `sandbox.mjs`: the tests reach nothing but localhost, and not your own Paseo or
 provider sign-ins.
@@ -47,6 +59,8 @@ relay for each daemon, and all other daemons have it off.
 - A home folder, a data folder and a port of its own, all temporary. Your own Paseo is not touched.
 - A `PATH` with stand-ins for the provider programs in front of the system's folders. Your own `codex` and `claude` are
   hidden, so no test can use a sign-in or a paid model. A provider without a stand-in is not installed for the daemon.
+- Proxy settings that lead to a closed port, in `support/closed-network.ts`. A real `codex`, `opencode` or `claude` of a test
+  uses them, so it reaches only this machine.
 
 | Provider | Program | Replies |
 | --- | --- | --- |
@@ -92,6 +106,22 @@ network and files stay as they are, and the daemon does not run as root.
 With `timelinePlugin`, the daemon gets the plugin in `stand-ins/timeline-plugin`. It is a provider that puts any entry in
 a timeline.
 
+## Made-up actions
+
+`crates/corso-daemon/tests/random.rs` makes up series of actions, such as creating an agent, switching a branch or restarting
+the daemon. `random/play.ts` plays each one on Paseo and on the Rust daemon, with the stand-ins above, and compares what a
+client can read after every action. When the two differ, the test looks for the shortest series that still shows it.
+Some actions don't wait for the one before them to end. Two clients are connected, and what they hear is compared too.
+
+```sh
+cargo test -p corso-daemon --test random -- --ignored --nocapture                              # as in the checks
+DAEMON_RANDOM_SEED=2 DAEMON_RANDOM_CASES=200 cargo test -p corso-daemon --test random -- --ignored --nocapture
+```
+
+A failure prints its series as a line of JSON. Give that line to `PARITY_DAEMON=<program> node random/play.ts` to play it
+again. With `PARITY_ITSELF=1`, Paseo is compared with itself, which shows whether a difference is only chance.
+`random/masks.ts` says what does not count, such as ids and times.
+
 ## Rules for moving a test
 
 - Keep the scenario and every assertion. Change only the setup, and say at the top of the file what changed.
@@ -123,12 +153,12 @@ To start a daemon, use `Daemon` in [`../src/daemon.ts`](../src/daemon.ts), or `W
 
 ```sh
 cd parity && npm ci
-(cd ../crates/paseo-daemon/claude-helper && npm ci)
-(cd .. && cargo build -p paseo-daemon)
+(cd ../crates/corso-claude/claude-helper && npm ci)
+(cd .. && cargo build -p corso-daemon)
 cd daemon-tests
-claude=$(ls ../../crates/paseo-daemon/claude-helper/node_modules/@anthropic-ai/claude-agent-sdk-*/claude)
+claude=$(ls ../../crates/corso-claude/claude-helper/node_modules/@anthropic-ai/claude-agent-sdk-*/claude)
 node sandbox.mjs "$(which node)" try.mjs claude "$claude"                                      # the original daemon
-node sandbox.mjs "$(which node)" try.mjs claude "$claude" ../../target/debug/paseo-daemon      # the Rust daemon
+node sandbox.mjs "$(which node)" try.mjs claude "$claude" ../../target/debug/corso-daemon      # the Rust daemon
 ```
 
 For Codex, give `try.mjs codex` the path of a `codex` program. Version 0.180.0 was tried.

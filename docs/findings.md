@@ -160,3 +160,24 @@ The original on an Apple M2 Pro with 16 GB, seven repeats, using the mock provid
 
 The daemon's memory adds up two processes, so memory they share is counted twice. The app's counts it once. Other
 programs were using part of the processor when the app was measured, so measure again if the port comes close.
+
+### The port's app beside the original
+
+Both on the same Mac with Apple silicon on 1 January 2027, one after the other, seven repeats each, with the original
+daemon and the mock provider. The numbers are middle values.
+
+| Desktop app | Original | Port |
+| --- | --- | --- |
+| First paint | 575 ms | 268 ms |
+| Workspace list shown | 820 ms | 277 ms |
+| Memory when idle | 326 MB | 263 MB |
+| Memory after a 1,500-word reply | 777 MB | 273 MB |
+| Processor time during that reply | 4,480 ms | 1,980 ms |
+| Time between frames during that reply, 95% within | 18.3 ms | 16.7 ms |
+| Longest time between frames while scrolling | 33.3 ms | 16.7 ms |
+| Processor time while scrolling | 1,230 ms | 480 ms |
+| From a key until its letter is drawn, half within | 12.6 ms | 14.1 ms |
+| From a key until its letter is drawn, 95% within | 19.0 ms | 18.0 ms |
+
+Typing is equally fast: the middle value changes by a few milliseconds from run to run, and in the run before this one
+the port was ahead with 10.5 ms to 13 ms. The saved results in `parity/speed` are still those from the other Mac.

@@ -1,5 +1,5 @@
 // Plays random stories to the original client, and writes down what it did. The Rust client then
-// has to do the same: see paseo-client/tests/original.rs.
+// has to do the same: see corso-client/tests/original.rs.
 //
 //   node record.mjs <file> [--stories 100] [--seed 1] [--lists | --files]
 //

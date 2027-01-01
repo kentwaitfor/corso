@@ -1,5 +1,5 @@
 // Opens the help menu and the diagnostics of the original app, saves pictures and writes down where everything is. The
-// Rust client has to look the same: see `help-pictures.rs` and the tests of `paseo-help-view`. No window opens, and no
+// Rust client has to look the same: see `help-pictures.rs` and the tests of `corso-help-view`. No window opens, and no
 // provider starts.
 //
 //   node help-pictures.ts <folder>

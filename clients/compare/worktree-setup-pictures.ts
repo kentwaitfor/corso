@@ -1,6 +1,6 @@
 // Takes pictures of the panel about a worktree's setup in Paseo's web app, and writes down what is in them. The setups
 // are made up, and told in place of the daemon, so nothing is run.
-// `paseo-workspaces-view/examples/worktree-setup-pictures.rs` draws the same in the port.
+// `corso-workspaces-view/examples/worktree-setup-pictures.rs` draws the same in the port.
 //
 //   node worktree-setup-pictures.ts <folder> [pattern of names]
 
