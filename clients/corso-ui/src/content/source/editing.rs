@@ -308,14 +308,23 @@ impl Source {
         self.changed(cx);
     }
 
+    /// An edit that does not put the caret anywhere. It only goes along with the text.
+    pub(super) fn edit_along(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let now = (self.clock)(cx);
+        self.buffer.edit(edit, now);
+        self.changed_by(false, cx);
+    }
+
     /// The person changed the text.
     pub(super) fn changed(&mut self, cx: &mut Context<Self>) {
+        self.changed_by(true, cx);
+    }
+
+    /// `selects` says whether the caret was put somewhere, and did not only go along.
+    fn changed_by(&mut self, selects: bool, cx: &mut Context<Self>) {
         let changes = self.follow_steps();
         self.settle_caret(false, cx);
-        let update = Update {
-            changes,
-            selects: true,
-        };
+        let update = Update { changes, selects };
         self.tell_vim(update, cx);
         self.announce(cx);
     }

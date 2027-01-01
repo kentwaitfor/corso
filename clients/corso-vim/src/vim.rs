@@ -199,6 +199,13 @@ impl Vim {
         self.shown = None;
     }
 
+    /// What the editor looks for from now on with its own keys, if that is something else than when it last asked.
+    pub fn take_search(&mut self) -> Option<&Pattern> {
+        std::mem::take(&mut self.tells_search)
+            .then_some(self.searched.as_deref())
+            .flatten()
+    }
+
     // Time.
 
     /// When to call [`Self::tick`].
