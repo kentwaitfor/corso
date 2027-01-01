@@ -9,7 +9,7 @@ use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// What a profile is known by. It stays when the profile gets another name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
 pub struct ProfileSlug(String);
 
@@ -391,6 +391,6 @@ mod tests {
     fn each_has_a_place_of_its_own() {
         assert_eq!(ProfileSlug::default().partition(), None);
         let slug = ProfileSlug::read("work-2").unwrap();
-        assert_eq!(slug.partition().unwrap().as_str(), "profile-work-2");
+        assert_eq!(slug.partition().unwrap().name().as_str(), "profile-work-2");
     }
 }

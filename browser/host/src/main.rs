@@ -16,6 +16,7 @@ mod page;
 mod pages;
 mod partitions;
 mod pictures;
+mod proxy;
 mod questions;
 mod quiet;
 mod refused;

@@ -6,13 +6,13 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_tunnel_frames::{LARGEST, Reason};
 use rustix::net::{Shutdown, shutdown};
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, timeout};
 
 use super::destination::resolve;
-use super::frames::{LARGEST, Reason};
 
 /// The least time that the last addresses of a name get.
 const LAST_CHANCE: Duration = Duration::from_millis(100);

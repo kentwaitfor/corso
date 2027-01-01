@@ -59,7 +59,11 @@ pub(crate) struct OpenPath {
     pub(crate) is_beside: bool,
 }
 
+/// Somebody pressed an address.
+pub(crate) struct OpenPage(pub(crate) String);
+
 impl EventEmitter<OpenPath> for TerminalPane {}
+impl EventEmitter<OpenPage> for TerminalPane {}
 impl EventEmitter<TookKeyboard> for TerminalPane {}
 
 pub(crate) struct TerminalPane {
@@ -238,7 +242,7 @@ impl TerminalPane {
             TerminalEvent::Resize(resize) => self.session.resized(*resize),
             TerminalEvent::Pressed => self.session.used(),
             TerminalEvent::Open(page) => {
-                cx.open_url(page);
+                cx.emit(OpenPage(page.clone()));
                 return;
             }
             TerminalEvent::LookUp(paths) => {

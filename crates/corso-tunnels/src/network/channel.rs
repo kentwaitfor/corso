@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use corso_tunnel_frames::{Frame, LARGEST, Reason, StreamId, Told};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, mpsc};
@@ -18,7 +19,6 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
 use super::connection::{self, News, Work, reason_of, said};
-use super::frames::{Frame, LARGEST, Reason, StreamId, Told};
 
 /// More credit than this is a mistake of the client.
 const MOST_CREDIT: usize = 0x7fff_ffff;
@@ -272,7 +272,7 @@ impl Tunnel {
     fn take(&mut self, frame: Frame) -> Result<(), End> {
         match frame {
             Frame::Ping(bytes) => self.outgoing.tell(&Told::Pong(bytes)),
-            Frame::Pong => Ok(()),
+            Frame::Pong(_) => Ok(()),
             Frame::Open { stream, host, port } => self.open(stream, host.to_owned(), port),
             Frame::Data { stream, data } => self.data(stream, data),
             Frame::Credit { stream, bytes } => self.credit(stream, bytes),
@@ -280,7 +280,7 @@ impl Tunnel {
                 self.half_close(stream);
                 Ok(())
             }
-            Frame::Close(stream) => self.forget(stream),
+            Frame::Close { stream, .. } => self.forget(stream),
             Frame::Opened => {
                 let why = "Unexpected Opened frame from client";
                 Err(End::Closed(Close::new(1002, why)))

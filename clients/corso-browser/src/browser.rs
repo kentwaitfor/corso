@@ -83,6 +83,13 @@ impl Browser {
         self
     }
 
+    /// One that a page opened comes the same way as that page.
+    #[must_use]
+    pub fn with_routing(mut self, routing: Option<Routing>) -> Self {
+        self.routing_mode = routing;
+        self
+    }
+
     pub fn profile(&self) -> &ProfileSlug {
         &self.profile
     }

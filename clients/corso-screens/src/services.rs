@@ -37,6 +37,9 @@ impl Screens {
         if !self.browsing.is_possible(cx) {
             return self.follow_link(url, window, cx);
         }
+        if self.is_over_there(url, cx) {
+            return self.new_browser(Some(url), window, cx);
+        }
         let chosen = cx.try_global::<Services>().map(|own| own.chosen);
         match chosen.unwrap_or(ServiceUrls::Ask) {
             ServiceUrls::InApp => self.new_browser(Some(url), window, cx),

@@ -55,6 +55,7 @@ use crate::workspace_archives::ArchivesWorkspaces;
 use crate::background_work::BackgroundWork;
 use crate::center::SearchesArchive;
 use crate::setups::{PreparesWorktrees, SetupAbilities};
+use crate::through::LeadsPages;
 use crate::unreachable::Reach;
 use crate::workspaces::{Machine, Workspaces};
 
@@ -114,6 +115,7 @@ pub trait Daemon:
     + ImportsSessions
     + KnowsArchived
     + LabelsWorkspaces
+    + LeadsPages
     + PreparesWorktrees
     + RemovesProjects
     + SearchesArchive

@@ -37,8 +37,8 @@ use corso_protocol::{
     UploadedFileAttachment,
 };
 use corso_screens::{
-    Answer, Available, Daemon, Delivery, FromTerminal, Hear, History, Screens, SendBehavior,
-    SendKey, Sending, Setup, Switched, Told, Waited, Withdrawn, names,
+    Answer, Available, Daemon, Delivery, FromTerminal, Hear, History, PageLead, Screens,
+    SendBehavior, SendKey, Sending, Setup, Switched, Told, Waited, Withdrawn, names,
 };
 use corso_terminal::profiles::{Launch, Profile};
 use corso_terminal::session::Abilities;
@@ -212,6 +212,8 @@ mod syncing;
 mod tasks;
 #[path = "screens/terminal_keys.rs"]
 mod terminal_keys;
+#[path = "screens/through.rs"]
+mod through;
 #[path = "screens/two_windows.rs"]
 mod two_windows;
 #[path = "screens/unreachable.rs"]
@@ -254,6 +256,8 @@ struct Asked {
     /// How often it was read.
     setups_read: Cell<usize>,
     icons: icons::Given,
+    /// How web pages come through its computer.
+    page_lead: Cell<PageLead>,
     is_broken: Cell<bool>,
     /// What a provider says about the next choice.
     notice: Cell<Option<Notice>>,
@@ -288,6 +292,8 @@ struct Asked {
     refuses: RefCell<Option<String>>,
     /// The workspace of an agent that is in no list.
     works_in: RefCell<Option<String>>,
+    /// It does not say where an imported session belongs.
+    imports_into_none: Cell<bool>,
 }
 
 impl Default for Asked {
@@ -297,6 +303,10 @@ impl Default for Asked {
             page: Default::default(),
             background_work: Default::default(),
             icons: Default::default(),
+            page_lead: Cell::new(PageLead {
+                is_near: true,
+                ..PageLead::default()
+            }),
             archive: Default::default(),
             notes: Rc::default(),
             focuses: RefCell::default(),
@@ -329,6 +339,7 @@ impl Default for Asked {
             inspects_later: Rc::default(),
             revision: RefCell::default(),
             works_in: RefCell::default(),
+            imports_into_none: Cell::default(),
         }
     }
 }

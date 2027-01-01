@@ -50,7 +50,7 @@ mod workspaces;
 pub use choices::Choices;
 pub use general::SetupAgain;
 pub use host::{Host, Reach, Updates};
-pub use host_look::{badge_of, icon_of};
+pub use host_look::{badge_of, icon_of, ink_of};
 pub use hosts::{Known, Problem, Speed, Way};
 pub use integrations::{CommandLine, command_row, turn_command};
 pub use local_daemon::{Found, LocalDaemon, LocalHost, Log, NoStart, Process, Stage};

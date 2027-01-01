@@ -5,8 +5,8 @@ use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::loader::spinner_of;
 use corso_ui::names::Named;
-use corso_ui::pointer::Pointer;
 use corso_ui::shortcut::{Keyboard, Shortcut};
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use corso_workspaces::adding::{Notice, Page, Row, Way};
 use gpui::prelude::*;
@@ -136,7 +136,7 @@ impl AddProject {
             Way::Clone => Icon::GitHub,
             Way::Existing | Way::NewFolder => Icon::Folder,
         };
-        let has_keyboard = !Pointer::of(cx).is_finger();
+        let has_keyboard = has_keyboard(cx);
         let mark = is_active.then(|| {
             if has_keyboard {
                 let (_, line) = lines(window);

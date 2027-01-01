@@ -84,7 +84,7 @@ pub fn browsing(memory: &Rc<Memory>) -> (App, Program) {
     let mut app = App::open_with(|view| {
         Driver::open_on(device, WIDE, Preference::Auto, move |window, cx| {
             corso_screens::init(cx);
-            corso_screens::browse_with(start, cx);
+            corso_screens::browse_with(start, None, cx);
             view(window, cx)
         })
     });

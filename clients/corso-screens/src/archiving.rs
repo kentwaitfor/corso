@@ -1,4 +1,4 @@
-//! Agents are archived when their tab closes, and come back with it.
+//! Agents are archived when their tab closes, and come back with it. Other tabs come back too.
 
 use std::time::Duration;
 
@@ -31,8 +31,8 @@ pub(crate) struct Undo {
 }
 
 impl Screens {
-    /// The agents among the tabs that are about to close.
-    pub(crate) fn closed_agents(
+    /// Those of the tabs that are about to close and can come back.
+    pub(crate) fn closed_tabs(
         &self,
         key: &WorkspaceKey,
         closed: &[(Subject, Loss)],
@@ -40,14 +40,14 @@ impl Screens {
         let Some(tabs) = self.tabs.get(key) else {
             return vec![];
         };
-        let agent = |(tab, loss): &(Subject, Loss)| match tab {
+        let closed_tab = |(tab, loss): &(Subject, Loss)| match tab {
             Subject::Agent(id) => {
                 let is_archived = matches!(loss, Loss::Agent { .. });
                 Some(tabs.closed(id, self.agent(&key.agent(&**id)), is_archived))
             }
-            _ => None,
+            _ => tabs.closed_other(tab),
         };
-        closed.iter().filter_map(agent).collect()
+        closed.iter().filter_map(closed_tab).collect()
     }
 
     /// Their tabs are gone already.
@@ -63,24 +63,27 @@ impl Screens {
             return;
         };
         self.closed.push(key, closed.iter().cloned());
-        let archived: Vec<_> = closed.iter().filter(|tab| tab.is_archived).collect();
+        let archived = closed.iter().filter(|tab| tab.is_archived);
+        let archived: Vec<_> = archived
+            .filter_map(|tab| Some((tab.agent()?, tab)))
+            .collect();
         if archived.is_empty() {
             return;
         }
         if let Some(tabs) = self.tabs.get_mut(key) {
-            archived.iter().for_each(|tab| tabs.leave(&tab.agent));
+            archived.iter().for_each(|(agent, _)| tabs.leave(agent));
         }
-        let wishes = archived.iter().map(|tab| ArchiveWish {
+        let wishes = archived.iter().map(|(agent, tab)| ArchiveWish {
             at_once: !is_one,
             was: tab.was.clone(),
-            ..ArchiveWish::new(&tab.agent, Wanted::Archived)
+            ..ArchiveWish::new(*agent, Wanted::Archived)
         });
         let answers = match is_one {
             true => wishes.map(|wish| daemon.archive(wish)).collect(),
             false => daemon.archive_all(wishes.collect()),
         };
-        for (tab, answer) in archived.iter().zip(answers) {
-            self.follow_archiving(key, &tab.agent, answer, is_one, window, cx);
+        for ((agent, _), answer) in archived.iter().zip(answers) {
+            self.follow_archiving(key, agent, answer, is_one, window, cx);
         }
         let count = archived.len();
         self.undo = Some(Undo {
@@ -180,7 +183,8 @@ impl Screens {
     }
 
     fn was_not_archived(&mut self, key: &WorkspaceKey, agent: &str, cx: &mut Context<Self>) {
-        self.closed.forget(key, agent);
+        let subject = Subject::Agent(agent.into());
+        self.closed.forget(key, &subject);
         if let Some(tabs) = self.tabs.get_mut(key) {
             tabs.stays(agent);
         }
@@ -188,7 +192,7 @@ impl Screens {
             return;
         };
         let count = undo.tabs.len();
-        undo.tabs.retain(|tab| tab.agent != agent);
+        undo.tabs.retain(|tab| tab.subject != subject);
         if undo.tabs.len() == count {
             return;
         }
@@ -206,7 +210,7 @@ impl Screens {
             return;
         };
         for tab in &undo.tabs {
-            self.closed.forget(&undo.workspace, &tab.agent);
+            self.closed.forget(&undo.workspace, &tab.subject);
         }
         for tab in undo.tabs {
             if !self.is_back(&undo.workspace, &tab) {
@@ -226,7 +230,7 @@ impl Screens {
     fn reopen_last_of(&mut self, key: &WorkspaceKey, window: &mut Window, cx: &mut Context<Self>) {
         while let Some(tab) = self.closed.pop(key) {
             let is_in = |undo: &mut Undo| {
-                undo.workspace == *key && undo.tabs.iter().any(|own| own.agent == tab.agent)
+                undo.workspace == *key && undo.tabs.iter().any(|own| own.subject == tab.subject)
             };
             if let Some(undo) = self.undo.take_if(is_in) {
                 toast::dismiss(undo.message, cx);
@@ -244,14 +248,14 @@ impl Screens {
         let Some(tabs) = self.tabs.get(key) else {
             return true;
         };
-        let is_open = tabs.has(&Subject::Agent(tab.agent.clone()));
-        if !tab.is_archived {
+        let is_open = tabs.is_to_see(&tab.subject);
+        let Some(id) = tab.agent().filter(|_| tab.is_archived) else {
             return is_open;
-        }
-        let own = key.agent(&*tab.agent);
+        };
+        let own = key.agent(id);
         let agent = self.agent(&own);
         let is_active = |agent: &Agent| agent.said.archived_at.iter().flatten().next().is_none();
-        let is_archiving = tabs.is_leaving(&tab.agent) || self.hosts.archiving(&own).is_some();
+        let is_archiving = tabs.is_leaving(id) || self.hosts.archiving(&own).is_some();
         !is_archiving && agent.is_some_and(is_active) || is_open && agent.is_none_or(is_active)
     }
 
@@ -267,17 +271,17 @@ impl Screens {
         if let Some(tabs) = self.tabs.get_mut(key) {
             tabs.reopen(&tab);
         }
-        if !tab.is_archived {
+        let Some(agent) = tab.agent().filter(|_| tab.is_archived).map(str::to_owned) else {
             return;
-        }
+        };
         let Some(daemon) = self.hosts.daemon(&key.host) else {
             return;
         };
         let answer = daemon.archive(ArchiveWish {
             was: tab.was,
-            ..ArchiveWish::new(&tab.agent, Wanted::Active)
+            ..ArchiveWish::new(&agent, Wanted::Active)
         });
-        let (key, agent) = (key.clone(), tab.agent);
+        let key = key.clone();
         cx.spawn_in(window, async move |screens, cx| {
             let answer = answer.await;
             // The app may be closing.

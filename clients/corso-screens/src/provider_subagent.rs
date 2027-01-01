@@ -115,7 +115,7 @@ impl Screens {
                 ChatEvent::Search { run, .. } => {
                     view.update(cx, |view, cx| view.found(*run, None, cx));
                 }
-                ChatEvent::OpenPage(url) => screens.follow_link(url, window, cx),
+                ChatEvent::OpenPage(url) => screens.open_address(url, window, cx),
                 ChatEvent::OpenAgent(sender) => screens.open_sender(sender, own.host(), window, cx),
             },
         )

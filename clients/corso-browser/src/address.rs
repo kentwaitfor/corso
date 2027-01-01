@@ -3,7 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use url::Url;
+use url::{Host, Url};
 
 /// Where a tab is, always with a scheme. It need not be an address that the tab can go to: see [`Address::refused`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -70,6 +70,20 @@ impl Address {
         };
         let is_allowed = matches!(url.scheme(), "http" | "https") || url.as_str() == Self::BLANK;
         (!is_allowed).then(|| Refused::Scheme(format!("{}:", url.scheme())))
+    }
+
+    /// Whether a link leads to the computer that it is followed from.
+    pub fn is_near(url: &str) -> bool {
+        let Ok(url) = Url::parse(url) else {
+            return false;
+        };
+        let is_near = match url.host() {
+            Some(Host::Domain(name)) => name == "localhost" || name.ends_with(".localhost"),
+            Some(Host::Ipv4(host)) => host.is_loopback(),
+            Some(Host::Ipv6(host)) => host.is_loopback(),
+            None => false,
+        };
+        is_near && matches!(url.scheme(), "http" | "https")
     }
 
     /// The name of its host, or all of it if it has none.
@@ -147,6 +161,22 @@ mod tests {
         assert_eq!(meant("example.com:80"), "example.com:80");
         assert_eq!(meant("localhost:port"), "localhost:port");
         assert_eq!(meant("  "), "https://example.com");
+    }
+
+    #[test]
+    fn the_computer_of_the_page_has_many_names() {
+        for near in ["LOCALHOST:3000", "a.localhost", "127.8.9.1", "[::1]:5"] {
+            assert!(Address::is_near(&format!("https://{near}/a")), "{near}");
+        }
+        for other in [
+            "https://example.com",
+            "http://192.168.0.8",
+            "ws://localhost",
+            "http://localhost.example.com",
+            "localhost:3000",
+        ] {
+            assert!(!Address::is_near(other), "{other}");
+        }
     }
 
     #[test]
