@@ -590,6 +590,27 @@ fn a_word_is_selected_with_a_key() {
 }
 
 #[test]
+fn a_sign_belongs_to_a_word_if_the_language_says_so() {
+    for (path, selected, left) in [
+        ("a.pl", "$one", "1:1"),
+        ("a.r", "one.two", "1:2"),
+        ("a.txt", "one", "1:6"),
+    ] {
+        let mut person = Person::opens(path, "$one.two\n");
+        person.click(&names::EDITOR);
+        person.presses("ctrl-home right right ctrl-d");
+        assert_eq!(person.selected(), selected, "{path}");
+        // Also in a text that came from the disk later.
+        person.others(Some("$one.two\n\n"));
+        person.presses("ctrl-home end ctrl-left");
+        if path == "a.pl" {
+            person.presses("ctrl-left ctrl-left");
+        }
+        assert_eq!(person.cursor(), left, "{path}");
+    }
+}
+
+#[test]
 fn the_caret_goes_to_another_line_over_wrapped_rows() {
     let mut person = Person::opens("a.md", &format!("one\n{}\ntwo\n", "word ".repeat(300)));
     person.click(&names::FILE_SOURCE);

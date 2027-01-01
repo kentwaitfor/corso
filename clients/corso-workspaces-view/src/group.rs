@@ -6,6 +6,7 @@ use corso_ui::icon::Icon;
 use corso_ui::loader::spinner_of;
 use corso_ui::names::{Name, Named};
 use corso_ui::theme::{ActiveTheme, Theme, radius};
+use corso_ui::tight::tight;
 use corso_workspaces::{Group, GroupKey};
 use gpui::prelude::*;
 use gpui::{
@@ -50,8 +51,9 @@ pub(crate) fn header(
     };
     let text = div()
         .min_w_0()
-        .truncate()
-        .child(SharedString::from(title.clone()));
+        .flex()
+        .overflow_hidden()
+        .child(tight(title.clone()).shortens());
     let element = div()
         .group(backdrop.item.clone())
         .named(name.clone())

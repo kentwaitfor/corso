@@ -15,8 +15,9 @@ use gpui::{
     Window, div,
 };
 
-use crate::fields::{Drawn, Secret, draw_secret, secret};
+use crate::fields::{Drawn, draw_secret, secret};
 use crate::names;
+use corso_ui::secret::Secret;
 
 /// What the user does about it. The sheet waits until it is told how that went.
 #[derive(Debug, Clone, PartialEq, Eq)]

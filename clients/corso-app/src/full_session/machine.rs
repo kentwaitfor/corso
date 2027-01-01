@@ -79,6 +79,7 @@ impl Machine {
         // The system's temporary folder can be a link, and the daemon tells where that leads.
         let folder = folder.canonicalize().unwrap();
         let (port, claim) = free_port();
+        let nobody = claim.local_addr().unwrap().to_string();
         let machine = Self {
             folder,
             port,
@@ -91,10 +92,11 @@ impl Machine {
         let off = PROVIDERS.map(|id| (id.to_owned(), json!({ "enabled": false })));
         let off = serde_json::Map::from_iter(off);
         // `start` leaves out what variables say about the address, and would take the usual port. The relay is off anyway
-        // unless something turns it on.
+        // unless something turns it on, and then it is looked for where nobody answers.
+        let relay = json!({ "enabled": false, "endpoint": nobody, "useTls": false });
         let settings = json!({
             "version": 1,
-            "daemon": { "listen": format!("127.0.0.1:{port}"), "relay": { "enabled": false } },
+            "daemon": { "listen": format!("127.0.0.1:{port}"), "relay": relay },
             "features": { "dictation": { "enabled": false }, "voiceMode": { "enabled": false } },
             "agents": { "providers": off },
             "pluginsEnabled": false,

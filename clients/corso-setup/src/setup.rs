@@ -1,21 +1,36 @@
 //! When the setup opens, and its steps.
 
-/// Paseo also has a step for pairing a phone. It is not there yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Appearance,
     Providers,
     Projects,
     Orchestration,
+    Phone,
 }
 
-impl Step {
-    pub const ALL: [Self; 4] = [
-        Self::Appearance,
-        Self::Providers,
-        Self::Projects,
-        Self::Orchestration,
-    ];
+/// Which steps there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steps {
+    All,
+    /// The app is on a phone itself, where pairing one makes no sense.
+    WithoutPhone,
+}
+
+impl Steps {
+    pub const fn list(self) -> &'static [Step] {
+        const ALL: [Step; 5] = [
+            Step::Appearance,
+            Step::Providers,
+            Step::Projects,
+            Step::Orchestration,
+            Step::Phone,
+        ];
+        match self {
+            Self::All => &ALL,
+            Self::WithoutPhone => ALL.split_at(4).0,
+        }
+    }
 }
 
 /// What is known of the daemon that the setup is for.
@@ -33,13 +48,18 @@ pub struct Visit(u32);
 /// Where the user is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Open {
+    steps: Steps,
     at: usize,
     visit: Visit,
 }
 
 impl Open {
     pub const fn step(self) -> Step {
-        Step::ALL[self.at]
+        self.steps.list()[self.at]
+    }
+
+    pub const fn steps(self) -> &'static [Step] {
+        self.steps.list()
     }
 
     /// The first one is 0.
@@ -56,7 +76,7 @@ impl Open {
     }
 
     pub const fn is_last(self) -> bool {
-        self.at + 1 == Step::ALL.len()
+        self.at + 1 == self.steps.list().len()
     }
 }
 
@@ -94,20 +114,20 @@ impl Setup {
 
     /// It decides once. A daemon that later loses its projects does not open it, and one that gets
     /// its first one does not close it.
-    pub fn look_at(&mut self, host: Host) {
+    pub fn look_at(&mut self, host: Host, steps: Steps) {
         if self.state != State::Deciding || !host.is_connected {
             return;
         }
         match host.has_projects {
             None => {}
             Some(true) => self.state = State::Hidden,
-            Some(false) => self.go(0),
+            Some(false) => self.go(steps, 0),
         }
     }
 
     /// Opens it at its first step, also for somebody who was done with it.
-    pub fn reopen(&mut self) {
-        self.go(0);
+    pub const fn reopen(&mut self, steps: Steps) {
+        self.go(steps, 0);
     }
 
     /// Goes on from the visit that the caller saw, and completes the setup after the last step.
@@ -119,7 +139,7 @@ impl Setup {
                 if open.is_last() {
                     self.complete();
                 } else {
-                    self.go(open.at + 1);
+                    self.go(open.steps, open.at + 1);
                 }
             }
             State::Deciding | State::Hidden | State::Open(_) => {}
@@ -130,7 +150,7 @@ impl Setup {
         if let State::Open(open) = self.state
             && !open.is_first()
         {
-            self.go(open.at - 1);
+            self.go(open.steps, open.at - 1);
         }
     }
 
@@ -138,9 +158,9 @@ impl Setup {
         let State::Open(open) = self.state else {
             return;
         };
-        let place = Step::ALL.iter().position(|own| *own == step);
+        let place = open.steps().iter().position(|own| *own == step);
         if let Some(place) = place.filter(|place| *place != open.at) {
-            self.go(place);
+            self.go(open.steps, place);
         }
     }
 
@@ -150,9 +170,10 @@ impl Setup {
         self.state = State::Hidden;
     }
 
-    const fn go(&mut self, at: usize) {
+    const fn go(&mut self, steps: Steps, at: usize) {
         self.visits += 1;
         self.state = State::Open(Open {
+            steps,
             at,
             visit: Visit(self.visits),
         });

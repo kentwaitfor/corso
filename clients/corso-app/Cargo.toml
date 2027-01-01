@@ -17,6 +17,8 @@ corso-client = { path = "../corso-client" }
 corso-command-center-contents = { path = "../corso-command-center-contents" }
 corso-content = { path = "../corso-content" }
 corso-composer = { path = "../corso-composer" }
+corso-devices = { path = "../corso-devices" }
+corso-devices-view = { path = "../corso-devices-view" }
 corso-diagnostics = { path = "../corso-diagnostics" }
 corso-editors = { path = "../corso-editors" }
 corso-help-view = { path = "../corso-help-view" }
@@ -51,6 +53,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync"] }
 corso-own-daemon = { path = "../corso-own-daemon" }
 corso-second-start = { path = "../corso-second-start" }
 corso-shell-environment = { path = "../corso-shell-environment" }
+rustix = { version = "1.1.7", features = ["system"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 corso-system-notifications = { path = "../corso-system-notifications" }
@@ -71,6 +74,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
   "UIActivity",
   "UIActivityViewController",
   "UIApplication",
+  "UIDevice",
   "UIPopoverPresentationController",
   "UIPresentationController",
   "UIResponder",
@@ -91,7 +95,7 @@ rustix = { version = "1.1.7", features = ["system"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSApplication", "NSResponder", "NSWorkspace"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSProcessInfo", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

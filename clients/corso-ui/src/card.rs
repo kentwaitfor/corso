@@ -523,15 +523,53 @@ pub fn folding_row(row: Folding, sizing: Sizing, theme: &Theme, window: &Window)
         arrow.into_any_element(),
     ]);
     let row = round(row, (true, nested.is_none()));
-    let line = colors.border;
-    let nested = nested.map(|nested| {
-        let nested = nested.into_iter();
-        div()
-            .map(|nested| round(nested, (false, true)))
-            .bg(colors.surface0)
-            .children(nested.map(|row| div().border_t_1().border_color(line).child(row)))
-    });
+    let nested = nested.map(|nested| nested_rows(nested, true, theme));
     div().child(row).children(nested)
+}
+
+/// What a row shows below itself while it is open. `is_last` tells that no other row follows in the
+/// card.
+pub fn nested_rows(nested: Vec<AnyElement>, is_last: bool, theme: &Theme) -> Div {
+    let line = theme.colors.border;
+    let nested = nested.into_iter();
+    round(div(), (false, is_last))
+        .bg(theme.colors.surface0)
+        .children(nested.map(|row| div().border_t_1().border_color(line).child(row)))
+}
+
+/// What a nested row says in place of a control.
+pub fn nested_value(
+    value: impl Into<SharedString>,
+    theme: &Theme,
+    window: &Window,
+) -> Stateful<Div> {
+    let value = value.into();
+    let size = theme.font_sizes.sm;
+    div()
+        .named(text_name(&value))
+        .text_size(size)
+        .line_height(line(size, window))
+        .text_color(theme.colors.foreground_muted)
+        .child(value)
+}
+
+/// A word about what it stands beside, in a frame of its own.
+pub fn badge(label: impl Into<SharedString>, theme: &Theme, window: &Window) -> Div {
+    let label = label.into();
+    let size = theme.font_sizes.sm;
+    div()
+        .flex()
+        .items_center()
+        .rounded(radius::FULL)
+        .border_1()
+        .border_color(theme.colors.border)
+        .bg(theme.colors.surface3)
+        .px(px(6.))
+        .py(px(1.))
+        .text_size(size)
+        .line_height(line(size, window))
+        .text_color(theme.colors.foreground_muted)
+        .child(div().named(text_name(&label)).child(label))
 }
 
 /// How tall the rows are and how much room is around what they hold.
@@ -595,6 +633,8 @@ pub struct Detail {
     pub icon: Option<AnyElement>,
     /// Before the summary.
     pub control: Option<AnyElement>,
+    /// Between them. A press there is one on the row.
+    pub badge: Option<AnyElement>,
     /// What is chosen there.
     pub summary: Option<SharedString>,
     pub summary_icon: Option<AnyElement>,
@@ -620,6 +660,7 @@ pub fn detail_row(
         hint,
         icon,
         control,
+        badge,
         summary,
         summary_icon,
         spoken,
@@ -673,6 +714,7 @@ pub fn detail_row(
         .flex_shrink(1.)
         .min_w_0()
         .when(has_hint, |end| end.max_w(relative(0.5)))
+        .children(badge.map(|badge| div().flex_none().mr_2().child(badge)))
         .children(summary_icon.map(|icon| div().flex_none().mr(px(6.)).child(icon)))
         .children(summary)
         .children(arrow);

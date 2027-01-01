@@ -3,11 +3,14 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 #[cfg(target_os = "linux")]
-use std::{process::Command, sync::LazyLock};
+use std::sync::LazyLock;
 
 use crate::content::formula;
 
 use gpui::{App, Font, Global, Pixels, SharedString, Window, font, px};
+
+#[cfg(target_os = "linux")]
+mod desktop;
 
 /// The system's own, as in the original.
 #[cfg(not(target_family = "wasm"))]
@@ -251,19 +254,8 @@ pub fn family() -> SharedString {
 #[cfg(target_os = "linux")]
 pub fn family() -> SharedString {
     static SYSTEM: LazyLock<SharedString> =
-        LazyLock::new(|| system_family().unwrap_or_else(|| FAMILY.into()));
+        LazyLock::new(|| desktop::family().unwrap_or_else(|| FAMILY.into()));
     SYSTEM.clone()
-}
-
-#[cfg(target_os = "linux")]
-fn system_family() -> Option<SharedString> {
-    let mut ask = Command::new("fc-match");
-    let answer = ask
-        .args(["-f", "%{family[0]}", "system-ui"])
-        .output()
-        .ok()?;
-    let family = String::from_utf8(answer.stdout).ok()?;
-    (answer.status.success() && !family.is_empty()).then(|| family.into())
 }
 
 /// Whether lines have the heights that were measured in a browser on a Mac. They hold for the
@@ -312,9 +304,41 @@ pub(crate) fn reach_of(font: &Font, size: Pixels, window: &Window) -> (Pixels, P
     )
 }
 
+/// How much lower a browser writes than GPUI in a line that is too low for the letters. A browser
+/// works with whole pixels of the screen, so it leaves out more above them than below. `exact` is
+/// how far GPUI's letters reach above and below, and `reach` is from [`reach_of`].
+pub(crate) fn sinks(
+    line: Pixels,
+    exact: (Pixels, Pixels),
+    reach: (Pixels, Pixels),
+    scale: f32,
+) -> Pixels {
+    if exact.0 + exact.1 <= line {
+        return px(0.);
+    }
+    let beside = f32::from(line - reach.0 - reach.1) / 2.;
+    let theirs = px((beside * scale).floor() / scale) + reach.0;
+    let ours = (line - exact.0 - exact.1) / 2. + exact.0;
+    theirs - ours
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where Chromium puts the letters of Noto Sans CJK JP.
+    #[test]
+    fn letters_stand_where_a_browser_puts_them() {
+        for (size, line, stands) in [(13., 16., 13.), (20., 23., 20.), (14., 18., 15.)] {
+            let exact = (px(size * 1.16), px(size * 0.288));
+            let reach = (exact.0.round(), exact.1.round());
+            let ours = (px(line) - exact.0 - exact.1) / 2. + exact.0;
+            let sinks = sinks(px(line), exact, reach, 1.);
+            assert!((ours + sinks - px(stands)).abs() < px(0.01), "{size}");
+        }
+        let fits = (px(12.1), px(3.1));
+        assert_eq!(sinks(px(16.), fits, (px(12.), px(3.)), 1.), px(0.));
+    }
 
     /// The names of the families in a font file, from its `name` table.
     fn families(file: &[u8]) -> Vec<String> {

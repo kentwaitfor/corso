@@ -156,9 +156,7 @@ impl Screens {
         match &hosts[..] {
             [] => {
                 // Without the shell nobody can add anything.
-                let _ = self
-                    .shell
-                    .update(cx, |_, cx| cx.emit(Asked::DirectConnection));
+                let _ = self.shell.update(cx, |_, cx| cx.emit(Asked::AddHost));
             }
             [only] => {
                 let host = HostId(only.id.clone());

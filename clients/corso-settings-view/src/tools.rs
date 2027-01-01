@@ -17,6 +17,7 @@ use corso_ui::theme::ActiveTheme;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, Entity, SharedString, Task, WeakEntity, Window, div};
 
+use crate::host_sheet::HostSheet;
 use crate::names;
 use crate::prompt_sheet::PromptSheet;
 use crate::skills::SkillsCard;
@@ -77,6 +78,7 @@ pub trait HostStore {
 /// The page with all three.
 pub(crate) struct ToolsPage {
     shell: WeakEntity<Shell>,
+    editing: HostSheet<PromptSheet>,
     store: Option<Rc<dyn HostStore>>,
     settings: HostSettings,
     is_online: bool,
@@ -93,6 +95,7 @@ impl ToolsPage {
     pub(crate) fn new(shell: &Entity<Shell>, cx: &mut Context<Self>) -> Self {
         Self {
             shell: shell.downgrade(),
+            editing: HostSheet::default(),
             store: None,
             settings: HostSettings::default(),
             is_online: false,
@@ -124,6 +127,7 @@ impl ToolsPage {
 
     pub(crate) fn set_online(&mut self, is_online: bool, has_skills: bool, cx: &mut Context<Self>) {
         self.is_online = is_online;
+        self.editing.host_is(is_online, cx);
         self.skills.update(cx, |skills, cx| {
             skills.set_online(is_online, has_skills, cx)
         });
@@ -163,15 +167,14 @@ impl ToolsPage {
         cx.notify();
     }
 
-    fn edit_prompt(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(store) = self.store.clone() else {
             return;
         };
         let before = self.settings.system_prompt.clone();
         let sheet = cx.new(|cx| PromptSheet::new(before, store, window, cx));
-        let _ = self.shell.update(cx, |shell, cx| {
-            shell.open_sheet(names::PROMPT_SHEET, sheet, window, cx);
-        });
+        self.editing
+            .open(names::PROMPT_SHEET, sheet, &self.shell, window, cx);
     }
 
     fn prompt(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {

@@ -5,6 +5,7 @@
 mod changes;
 mod chat;
 mod connection;
+mod devices;
 mod line;
 mod machine;
 mod workspace;

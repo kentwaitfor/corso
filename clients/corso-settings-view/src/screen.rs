@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use corso_client::providers::Catalog;
+use corso_devices_view::{DeviceStore, Devices, Reach as DevicesReach, pair_button};
 use corso_hosts::{Connection, Look, Route, ServerId, place};
 use corso_profiles_view::{ProfilesPage, Reach as ProfilesReach};
 use corso_settings::host::HostSettings;
@@ -33,7 +34,7 @@ use crate::confirm::{Act, Confirm};
 use crate::daemon::DaemonPage;
 use crate::general::{General, SetupAgain};
 use crate::host::{Host, Reach};
-use crate::hosts::{Hosts, Known, Local, Wish};
+use crate::hosts::{Hosts, Known, Local, Wish, draw_problem};
 use crate::integrations::{CommandLine, Integrations};
 use crate::list::{back, groups};
 use crate::local_daemon::{Enabled, LocalDaemon, LocalDaemonCard, LocalHost};
@@ -114,6 +115,7 @@ pub struct SettingsScreen {
     providers_in_setup: Entity<ProvidersPage>,
     profiles: Entity<ProfilesPage>,
     workspaces: Entity<WorkspacesPage>,
+    devices: Entity<Devices>,
     daemon: Entity<DaemonPage>,
     make_usage: Option<Rc<MakePage>>,
     /// That of a host, while it is to see.
@@ -193,6 +195,7 @@ impl SettingsScreen {
             provider_in_sheet: cx.new(|_| ProvidersPage::new(shell, Surface::Sheet)),
             profiles,
             workspaces: cx.new(|cx| WorkspacesPage::new(shell, cx)),
+            devices: cx.new(|cx| Devices::new(shell, cx)),
             daemon: cx.new(|cx| DaemonPage::new(shell, local.clone(), cx)),
             local,
             local_host: LocalHost::Unknown,
@@ -249,6 +252,14 @@ impl SettingsScreen {
                 .update(cx, |page, cx| page.set_reach(reach, cx));
             self.workspaces
                 .update(cx, |page, cx| page.set_online(is_online, cx));
+            let access = host.as_ref().map(|host| host.access).unwrap_or_default();
+            let reach = match host.as_ref().map(|host| host.reach) {
+                Some(Reach::Online) => DevicesReach::Online,
+                Some(Reach::Connecting) => DevicesReach::Connecting,
+                Some(Reach::Offline) | None => DevicesReach::Offline,
+            };
+            self.devices
+                .update(cx, |page, cx| page.set_access(access, reach, cx));
             self.host = host;
             self.tell_daemon(cx);
             cx.notify();
@@ -325,6 +336,12 @@ impl SettingsScreen {
         self.daemon.update(cx, |page, cx| page.set_store(store, cx));
     }
 
+    /// Who tells the devices of the host.
+    pub fn set_device_store(&mut self, store: Option<Rc<dyn DeviceStore>>, cx: &mut Context<Self>) {
+        self.devices
+            .update(cx, |page, cx| page.set_store(store, cx));
+    }
+
     pub fn set_host_settings(&mut self, settings: HostSettings, cx: &mut Context<Self>) {
         self.terminals
             .update(cx, |page, cx| page.set_settings(&settings, cx));
@@ -335,6 +352,8 @@ impl SettingsScreen {
             .update(cx, |page, cx| page.set_settings(&settings, cx));
         self.tools
             .update(cx, |tools, cx| tools.set_settings(settings, cx));
+        self.devices
+            .update(cx, |page, cx| page.expect_other_offer(cx));
     }
 
     /// All that the host tells about its providers. Whoever chooses a model does so from these.
@@ -501,7 +520,7 @@ impl SettingsScreen {
         }
     }
 
-    fn known(&self, id: &ServerId, cx: &Context<Self>) -> Option<Known> {
+    fn known(&self, id: &ServerId, cx: &App) -> Option<Known> {
         let hosts = self.hosts.read(cx).known();
         hosts.iter().find(|host| host.id == *id).cloned()
     }
@@ -642,7 +661,7 @@ impl SettingsScreen {
         self.providers.update(cx, |page, cx| page.open(None, cx));
         if self.page != Some(page) {
             self.profiles.update(cx, ProfilesPage::start_over);
-            self.show_tools(page == Page::Host(HostPage::Tools), cx);
+            self.show(Some(page), cx);
             self.look_at_local(cx);
             if page == Page::App(AppPage::General) {
                 self.integrations.update(cx, Integrations::look);
@@ -654,9 +673,13 @@ impl SettingsScreen {
         }
     }
 
-    fn show_tools(&self, is_shown: bool, cx: &mut Context<Self>) {
+    /// Tells the pages which one is to see.
+    fn show(&self, page: Option<Page>, cx: &mut Context<Self>) {
+        let is = |own| page == Some(Page::Host(own));
         self.tools
-            .update(cx, |tools, cx| tools.set_shown(is_shown, cx));
+            .update(cx, |tools, cx| tools.set_shown(is(HostPage::Tools), cx));
+        self.devices
+            .update(cx, |page, cx| page.set_shown(is(HostPage::Devices), cx));
         self.daemon.update(cx, |page, cx| page.start_over(cx));
         self.notifications
             .update(cx, |page, cx| page.start_over(cx));
@@ -664,7 +687,7 @@ impl SettingsScreen {
 
     /// As the settings open: with the list, or in a wide window with the first page.
     pub fn start_over(&mut self, cx: &mut Context<Self>) {
-        self.show_tools(false, cx);
+        self.show(None, cx);
         self.look_at_local(cx);
         self.profiles.update(cx, ProfilesPage::start_over);
         self.shortcuts.update(cx, |page, cx| page.stop(cx));
@@ -695,7 +718,7 @@ impl SettingsScreen {
             self.providers.update(cx, |page, cx| page.open(None, cx));
         } else if is_compact && self.page.take().is_some() {
             self.profiles.update(cx, ProfilesPage::start_over);
-            self.show_tools(false, cx);
+            self.show(None, cx);
             self.shortcuts.update(cx, |page, cx| page.stop(cx));
             cx.notify();
         } else {
@@ -763,7 +786,7 @@ impl SettingsScreen {
             }
             Some(page) => (
                 page.label(),
-                column(self.content(page), None).into_any_element(),
+                column(self.content(page, window, cx), None).into_any_element(),
             ),
         };
         let at = match self.page {
@@ -785,6 +808,10 @@ impl SettingsScreen {
         let add = self.shows_profiles().then(|| {
             let page = &self.profiles;
             ProfilesPage::add_button(page, room.sizing, window, cx)
+        });
+        let add = add.flatten().or_else(|| {
+            let pair = self.pair_button(room, window, cx);
+            pair.map(IntoElement::into_any_element)
         });
         let (left, right) = room.buttons_beside;
         let insets = room.insets;
@@ -811,7 +838,7 @@ impl SettingsScreen {
                                 .child(title),
                         ),
                     )
-                    .children(add.flatten().map(|add| {
+                    .children(add.map(|add| {
                         // The header moves the window.
                         let stop = |_: &_, _: &mut _, cx: &mut App| cx.stop_propagation();
                         div().on_mouse_down(MouseButton::Left, stop).child(add)
@@ -875,15 +902,24 @@ impl SettingsScreen {
         // The pages of one host, one project and one provider have titles of their own.
         let has_own = self.shows_host(cx) || self.shows_project(cx) || self.shows_provider(cx);
         let title = (!has_own).then(|| {
-            div().flex().mb_6().ml_1().child(
-                div()
-                    .named(names::DETAIL_TITLE)
-                    .truncate()
-                    .text_size(size)
-                    .line_height(line(size, window))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(page.label()),
-            )
+            let pair = self.pair_button(room, window, cx);
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .mb_6()
+                .ml_1()
+                .child(
+                    div()
+                        .named(names::DETAIL_TITLE)
+                        .truncate()
+                        .text_size(size)
+                        .line_height(line(size, window))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(page.label()),
+                )
+                .children(pair)
         });
         let detail = div()
             .named(names::DETAIL)
@@ -903,14 +939,27 @@ impl SettingsScreen {
                     .track_scroll(&self.page_at)
                     .child(scrolled(
                         &self.page_at,
-                        column(self.content(page), title).pb(px(16. + room.insets.bottom)),
+                        column(self.content(page, window, cx), title)
+                            .pb(px(16. + room.insets.bottom)),
                     )),
             );
         div().size_full().flex().child(list).child(detail)
     }
 
+    /// Lets another device in, on the page with the devices.
+    fn pair_button(&self, room: &Room, window: &Window, cx: &App) -> Option<Control> {
+        let is_shown = self.page == Some(Page::Host(HostPage::Devices));
+        is_shown.then(|| pair_button(&self.devices, room.sizing, window, cx))
+    }
+
     /// Most pages are still missing.
-    fn content(&self, page: Page) -> Option<Div> {
+    fn content(&self, page: Page, window: &Window, cx: &App) -> Option<Div> {
+        let with_problem = |page: AnyView| {
+            let known = self.host.as_ref();
+            let known = known.and_then(|host| self.known(&host.id, cx));
+            let problem = known.and_then(|known| draw_problem(&known, &self.shell, window, cx));
+            div().children(problem).child(page)
+        };
         match page {
             Page::App(AppPage::General) => Some(
                 div()
@@ -932,7 +981,8 @@ impl SettingsScreen {
             Page::Host(HostPage::Tools) => Some(div().child(self.tools.clone())),
             Page::Host(HostPage::Providers) => Some(div().child(self.providers.clone())),
             Page::Host(HostPage::AgentProfiles) => Some(div().child(self.profiles.clone())),
-            Page::Host(HostPage::Workspaces) => Some(div().child(self.workspaces.clone())),
+            Page::Host(HostPage::Workspaces) => Some(with_problem(self.workspaces.clone().into())),
+            Page::Host(HostPage::Devices) => Some(with_problem(self.devices.clone().into())),
             Page::Host(HostPage::Terminals) => Some(div().child(self.terminals.clone())),
             Page::Host(HostPage::Daemon) => Some(div().child(self.daemon.clone())),
             Page::Host(HostPage::Usage) => {
