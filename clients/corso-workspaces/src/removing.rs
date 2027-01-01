@@ -1,5 +1,7 @@
 //! Removing a project from the daemon, and what the user has to agree to before.
 
+use std::iter::Sum;
+
 use corso_client::directory::{Agent, Turn, Workspaces};
 use corso_protocol::WorkspaceArchiveWarning;
 
@@ -37,6 +39,17 @@ impl Impact {
             impact.running += usize::from(!matches!(agent.turn, Turn::Idle { .. }));
         }
         impact
+    }
+}
+
+/// Of the same project on several daemons.
+impl Sum for Impact {
+    fn sum<I: Iterator<Item = Self>>(all: I) -> Self {
+        all.fold(Self::default(), |sum, own| Self {
+            workspaces: sum.workspaces + own.workspaces,
+            agents: sum.agents + own.agents,
+            running: sum.running + own.running,
+        })
     }
 }
 

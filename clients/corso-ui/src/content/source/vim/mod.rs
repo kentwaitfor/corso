@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use corso_content::source::buffer::{Kind, Step};
-use corso_vim::{Change, Dialog, KeyPress, Mode, Pattern, Press, Selected, Shared, Update, Vim};
+use corso_vim::{
+    Change, Dialog, Expression, KeyPress, Mode, Pattern, Press, Selected, Shared, Update, Vim,
+};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Focusable, Global, Keystroke, Subscription, Task, Window};
 
@@ -202,7 +204,11 @@ impl Source {
                 .paste(shared, &mut hand, &pasting, &super::editing::plain(&text));
             hand.finish();
         }
+        let sought = on.vim.take_search().map(Expression::from);
         self.keys = Keys::On(on);
+        if let Some(sought) = sought {
+            self.look_for_expression(sought, cx);
+        }
         self.announce(cx);
         Some(result)
     }

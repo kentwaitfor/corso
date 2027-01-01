@@ -3,7 +3,7 @@
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, MouseButton, Pixels, Role, SharedString, Stateful, Window, div, px};
 
-use crate::button::{Place, icon_button};
+use crate::button::{Place, button_around, icon_button};
 use crate::control::{Control, Ring, Tooltip};
 use crate::floating::Side;
 use crate::font::line_height;
@@ -93,6 +93,22 @@ pub fn menu_button(
 ) -> Control {
     let color = theme.colors.foreground_extra_muted;
     icon_button((name, label), icon, color, Place::Block, sizing, theme).highlighted(is_open, theme)
+}
+
+/// Like [`toolbar_button`] without its tooltip, for the form beside a list, where icons are as bright as texts.
+pub fn form_button(
+    (name, label): (Name, impl Into<SharedString>),
+    sign: Icon,
+    sizing: Sizing,
+    theme: &Theme,
+) -> Control {
+    let glyph = match (sign, sizing) {
+        (Icon::X, Sizing::Pointer) => icon::MD,
+        _ => Place::Block.glyph(sizing),
+    };
+    let drawing = sign.draw(glyph, sizing);
+    let drawing = drawing.text_color(theme.colors.foreground_muted);
+    button_around((name, label), drawing, Place::Block, sizing, theme)
 }
 
 /// In place of a button that is at work, and does nothing else meanwhile.

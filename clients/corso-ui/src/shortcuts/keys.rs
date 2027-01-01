@@ -13,7 +13,7 @@ use gpui::{
     KeystrokeEvent, Modifiers, WeakEntity, Window,
 };
 
-use super::{Numbers, ShortcutStore, numbers, platform, pressed};
+use super::{Numbers, ShortcutStore, notice, numbers, platform, pressed};
 
 /// What is around whatever has the focus, by the names of the key contexts.
 pub const TERMINAL: &str = "Terminal";
@@ -130,6 +130,7 @@ pub(super) fn init(cx: &mut App) {
         time: Box::new(move |cx| cx.background_executor().now() - started),
     });
     cx.intercept_keystrokes(|event, window, cx| {
+        notice(event.keystroke.modifiers, cx);
         if hear(event, window, cx) {
             cx.stop_propagation();
         }
@@ -337,6 +338,7 @@ pub(crate) fn hear_key(event: &KeyDownEvent, _: &mut Window, cx: &mut App) {
 
 /// The root of the window has to call this when other modifiers are held.
 pub(crate) fn hold(now: Modifiers, window: &mut Window, cx: &mut App) {
+    notice(now, cx);
     Numbers::of(cx).update(cx, |numbers, cx| numbers.hold(now, cx));
     for own in answering(window, cx) {
         own.hold(now, window, cx);

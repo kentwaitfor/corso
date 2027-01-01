@@ -122,6 +122,11 @@ impl Daemons {
                 let Some(link) = daemons.links.get_mut(&id) else {
                     return;
                 };
+                let has_left = link.finder.active().is_some() && !link.finder.is_going(&way);
+                if own && has_left {
+                    // The client went another way in the meantime, and answered from there.
+                    took = Err(Failed::Unreachable);
+                }
                 let then = link.finder.heard(now, &way, took, in_use(&link.client));
                 daemons.go(id, then, window, cx);
                 daemons.tell_settings(cx);

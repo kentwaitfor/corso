@@ -1,9 +1,16 @@
 //! Lua, after CodeMirror's `lua` mode.
 
-use crate::stream::{Kind, Line, Mode, is_digit, is_word, regex};
+use crate::stream::{Kind, Line, Mode, UNIT, is_digit, is_word, regex};
+
+#[derive(Default)]
+pub struct Lua {
+    state: State,
+    /// How many blocks and brackets are open. Too many ends count too.
+    depth: isize,
+}
 
 #[derive(Clone, Copy, Default)]
-pub enum Lua {
+enum State {
     #[default]
     Normal,
     /// In long brackets with this many equals signs.
@@ -19,11 +26,27 @@ impl Mode for Lua {
         if line.eat_space() {
             return None;
         }
-        match *self {
-            Lua::Normal => self.normal(line),
-            Lua::Brackets { level, kind } => self.brackets(line, level, kind),
-            Lua::Quoted(quote) => self.quoted(line, quote),
+        let kind = match self.state {
+            State::Normal => self.normal(line),
+            State::Brackets { level, kind } => self.brackets(line, level, kind),
+            State::Quoted(quote) => self.quoted(line, quote),
+        };
+        if !matches!(kind, Some(Kind::Comment | Kind::String)) {
+            self.depth += match &*line.current().to_ascii_lowercase() {
+                "function" | "if" | "repeat" | "do" | "(" | "{" => 1,
+                "end" | "until" | ")" | "}" => -1,
+                _ => 0,
+            };
         }
+        kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        // Any word that starts like these counts, as in the original.
+        let after = after.to_ascii_lowercase();
+        let closing = ["end", "until", ")", "}", "else"];
+        let closes = closing.iter().any(|word| after.starts_with(word));
+        Some(UNIT * (self.depth - isize::from(closes)))
     }
 }
 
@@ -106,14 +129,14 @@ impl Lua {
     }
 
     fn brackets(&mut self, line: &mut Line, level: usize, kind: Kind) -> Option<Kind> {
-        *self = Lua::Brackets { level, kind };
+        self.state = State::Brackets { level, kind };
         let mut signs = None;
         while let Some(c) = line.next() {
             signs = match (signs, c) {
                 (None, ']') => Some(0),
                 (Some(signs), '=') => Some(signs + 1),
                 (Some(signs), ']') if signs == level => {
-                    *self = Lua::Normal;
+                    self.state = State::Normal;
                     break;
                 }
                 _ => None,
@@ -130,10 +153,10 @@ impl Lua {
             }
             is_escaped = !is_escaped && c == '\\';
         }
-        *self = if is_escaped {
-            Lua::Quoted(quote)
+        self.state = if is_escaped {
+            State::Quoted(quote)
         } else {
-            Lua::Normal
+            State::Normal
         };
         Some(Kind::String)
     }

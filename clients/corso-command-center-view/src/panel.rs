@@ -12,11 +12,10 @@ use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::names::Named;
-use corso_ui::pointer::Pointer;
 use corso_ui::scroller::sideways;
 use corso_ui::segments::{Pill, pills, pills_in_line};
 use corso_ui::shell::{FocusNext, FocusPrevious};
-use corso_ui::shortcuts::COMMAND_CENTER;
+use corso_ui::shortcuts::{COMMAND_CENTER, has_keyboard};
 use corso_ui::system_view::{covers, shades};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::tight::tight;
@@ -410,7 +409,7 @@ impl<T: Looks> CenterView<T> {
         draw: impl FnOnce(&Drawing<'_, T>) -> R,
     ) -> R {
         let chooser = &open.center.chooser;
-        let shows_keys = !Pointer::of(cx).is_finger();
+        let shows_keys = has_keyboard(cx);
         let shortcuts = self.shortcuts.read(cx);
         let keys = |action| {
             let keys = shortcuts.keys_of(action, self.platform);

@@ -17,7 +17,7 @@ use crate::stream::Tokens;
 
 pub use brackets::Brackets;
 pub use comments::Comments;
-pub use indenting::{Break, Indent};
+pub use indenting::{Break, Indent, Indenter};
 pub use parts::{Element, Part};
 
 /// How much is read before it asks whether to go on.

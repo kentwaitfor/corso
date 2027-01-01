@@ -1,6 +1,6 @@
 //! Ruby, after CodeMirror's `ruby` mode.
 
-use crate::stream::{Kind, Line, Mode, is_digit, is_word, regex, words};
+use crate::stream::{Kind, Line, Mode, UNIT, is_digit, is_word, regex, words};
 
 pub struct Ruby {
     /// The parts of the code around the next token.
@@ -10,6 +10,8 @@ pub struct Ruby {
     blocks: Vec<Block>,
     last: Last,
     is_in_parameters: bool,
+    /// Whether the last line ends with an operator or a backslash.
+    goes_on: bool,
 }
 
 #[derive(Clone)]
@@ -34,7 +36,8 @@ struct Quoted {
 }
 
 enum Block {
-    Indented(isize),
+    /// How far its first line is indented, and its bracket, or else it starts with a word.
+    Indented(isize, Option<char>),
     /// Code in a string that itself ends with a brace.
     Paused,
 }
@@ -56,9 +59,10 @@ impl Default for Ruby {
         Self {
             inside: Vec::new(),
             indented: 0,
-            blocks: vec![Block::Indented(-2)],
+            blocks: vec![Block::Indented(-UNIT, None)],
             last: Last::Other,
             is_in_parameters: false,
+            goes_on: false,
         }
     }
 }
@@ -131,8 +135,7 @@ impl Mode for Ruby {
                     starts_block |= line.column() == line.indentation();
                 } else if word == "do" {
                     let around = self.blocks.last();
-                    starts_block |=
-                        matches!(around, Some(Block::Indented(around)) if *around < self.indented);
+                    starts_block |= matches!(around, Some(Block::Indented(around, _)) if *around < self.indented);
                 }
             }
         }
@@ -143,11 +146,36 @@ impl Mode for Ruby {
             self.is_in_parameters = !self.is_in_parameters;
         }
         if starts_block {
-            self.blocks.push(Block::Indented(self.indented));
+            self.blocks.push(Block::Indented(self.indented, mark));
         } else if ends_block && self.blocks.len() > 1 {
             self.blocks.pop();
         }
+        if line.is_at_end() {
+            self.goes_on = mark == Some('\\') || kind == Some(Kind::Operator);
+        }
         kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        let Some(Block::Indented(around, bracket)) = self.blocks.last() else {
+            return None;
+        };
+        if !self.inside.is_empty() {
+            return None;
+        }
+        let closes = match bracket {
+            Some('(') => after.starts_with(')'),
+            Some('[') => after.starts_with(']'),
+            Some(_) => after.starts_with('}'),
+            None if self.blocks.len() == 1 => false,
+            None => {
+                let units: Vec<u16> = after.encode_utf16().collect();
+                let words = regex!(r"^(?:end|until|else|elsif|when|rescue)\b");
+                words.find(&units).is_some()
+            }
+        };
+        let steps = isize::from(!closes) + isize::from(self.goes_on);
+        Some(around + steps * UNIT)
     }
 }
 

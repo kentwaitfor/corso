@@ -567,6 +567,7 @@ fn cover_windows(cx: &mut App) {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt;
+    use std::process::{Child, Command};
     use std::time::Instant;
 
     use gpui::TestAppContext;
@@ -575,7 +576,8 @@ pub(crate) mod tests {
     use crate::daemon::finding_tests::way_of_version;
     use crate::windows::tests as app_tests;
 
-    /// It says where it can be reached, and ends after a signal. Nobody listens at that port.
+    /// It says where it can be reached, and ends after a signal, or once its folder is gone. Nobody listens at that
+    /// port.
     pub(crate) const DAEMON: &str = r#"
 [ "$1" = stop ] && exit 0
 at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
@@ -584,8 +586,17 @@ printf '{"pid":%s,"startedAt":"%s","hostname":"box","uid":1,"listen":"127.0.0.1:
     $$ "$at" > "$PASEO_HOME/new"
 trap 'exit 0' TERM
 mv "$PASEO_HOME/new" "$PASEO_HOME/paseo.pid"
-while :; do sleep 0.1; done
+while [ -d "$PASEO_HOME" ]; do sleep 0.1; done
 "#;
+
+    /// One that starts only once there is a file `go` beside it.
+    pub(crate) fn slow_daemon() -> String {
+        // To stop it, it is called again, and that must not wait: the app may be gone by then, and the folder too.
+        let wait = r#"while [ ! -e "$(dirname "$0")/go" ]; do [ -d "$PASEO_HOME" ] || exit 1; sleep 0.05; done"#;
+        let start = "at=$(date";
+        assert!(DAEMON.contains(start));
+        DAEMON.replace(start, &format!("{wait}\n{start}"))
+    }
 
     pub(crate) struct Folder(pub(crate) PathBuf);
 
@@ -665,6 +676,44 @@ while :; do sleep 0.1; done
 
     fn is_over(local: &Entity<Local>, app: &TestAppContext) -> bool {
         local.read_with(app, |local, _| local.start == Start::Over)
+    }
+
+    /// Otherwise a test that fails, or that is faster than what it started, leaves something running.
+    #[test]
+    fn what_a_test_starts_ends_with_its_folder() {
+        let started = |folder: &Folder, more: &[&str]| {
+            let home = folder.home().path().to_owned();
+            fs::create_dir_all(&home).unwrap();
+            let mut program = Command::new(folder.0.join("daemon"));
+            program.env("PASEO_HOME", home).args(more).spawn().unwrap()
+        };
+        let ends = |program: &mut Child| {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while program.try_wait().unwrap().is_none() {
+                if Instant::now() > deadline {
+                    program.kill().unwrap();
+                    panic!("it goes on");
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let folder = Folder::new("gone");
+        folder.write(DAEMON);
+        let mut running = started(&folder, &[]);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !folder.lock().exists() {
+            assert!(Instant::now() < deadline, "it does not start");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        folder.write(&slow_daemon());
+        let mut waiting = started(&folder, &[]);
+        ends(&mut started(&folder, &["stop"]));
+        for program in [&mut running, &mut waiting] {
+            assert!(program.try_wait().unwrap().is_none());
+        }
+        drop(folder);
+        ends(&mut running);
+        ends(&mut waiting);
     }
 
     #[test]

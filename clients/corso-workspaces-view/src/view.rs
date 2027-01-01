@@ -73,8 +73,8 @@ pub enum ListEvent {
     /// `None` for one without a project.
     NewWorkspace(Option<ProjectKey>),
     AddProject,
-    /// The user has not agreed to it yet. With its name.
-    RemoveProject(ProjectHome, String),
+    /// From all its daemons. The user has not agreed to it yet. With its name.
+    RemoveProject(Vec<ProjectHome>, String),
     OpenProjectSettings(ProjectHome),
     /// Opens another window with the project in this folder.
     OpenWindow(String),
@@ -600,11 +600,10 @@ impl ListView {
             }
             ProjectAction::OpenWindow => own.near_folder.clone().map(ListEvent::OpenWindow),
             ProjectAction::OpenFolder => own.near_folder.clone().map(ListEvent::OpenFolder),
-            // The app has one daemon at a time.
-            ProjectAction::Remove => own.homes.first().map(|home| {
+            ProjectAction::Remove => {
                 let name = own.title.clone().unwrap_or_default();
-                ListEvent::RemoveProject(home.clone(), name)
-            }),
+                Some(ListEvent::RemoveProject(own.homes.clone(), name))
+            }
         };
         if let Some(event) = event {
             cx.emit(event);

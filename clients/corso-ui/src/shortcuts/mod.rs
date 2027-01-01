@@ -37,6 +37,7 @@ pub(crate) fn init(cx: &mut App) {
         is_mac: Keyboard::of(cx) == Keyboard::Mac,
         is_desktop: cfg!(not(target_family = "wasm")),
     }));
+    cx.set_global(WasSeen(false));
     store::init(cx);
     numbers::init(cx);
     keys::init(cx);
@@ -53,9 +54,24 @@ pub fn pretend(platform: Platform, cx: &mut App) {
     cx.set_global(Runs(platform));
 }
 
-/// Whether there is a keyboard that shortcuts are for. Paseo guesses it from what people point with.
+/// Whether somebody held a modifier here, which a keyboard on the screen has no use for.
+struct WasSeen(bool);
+
+impl Global for WasSeen {}
+
+/// Whether there is a keyboard that shortcuts are for. As Paseo does, this guesses it from what people point with, and
+/// learns it from the first key with a modifier.
 pub fn has_keyboard(cx: &App) -> bool {
-    !Pointer::of(cx).is_finger()
+    !Pointer::of(cx).is_finger() || cx.global::<WasSeen>().0
+}
+
+/// A phone can lose its keyboard again, so there it only counts what people point with.
+fn notice(held: Modifiers, cx: &mut App) {
+    let is_known = has_keyboard(cx) || cfg!(target_os = "ios");
+    if !is_known && (held.control || held.alt || held.shift || held.platform) {
+        cx.set_global(WasSeen(true));
+        cx.refresh_windows();
+    }
 }
 
 /// Modifiers without another key.

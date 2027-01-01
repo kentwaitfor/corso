@@ -11,10 +11,10 @@ use corso_ui::form::{self, State};
 use corso_ui::icon::Icon;
 use corso_ui::layout::{Sizing, Viewport};
 use corso_ui::names::{Name, Named};
-use corso_ui::pointer::Pointer;
 use corso_ui::segments::{Segment, segments};
 use corso_ui::sheet::{Done, Filling};
 use corso_ui::shortcut::{Keyboard, Shortcut};
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::text_field::{Help, Kind, TextField, TextFieldEvent};
 use corso_ui::theme::ActiveTheme;
@@ -207,7 +207,7 @@ impl AddProject {
 
     /// The keyboard of a phone would hide the list.
     fn start_typing(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if !Pointer::of(cx).is_finger() {
+        if has_keyboard(cx) {
             self.field.update(cx, |field, cx| field.focus(window, cx));
         }
     }
@@ -553,7 +553,7 @@ impl Filling for AddProject {
                 .child(problem)
                 .into_any_element()
         });
-        let has_keyboard = !Pointer::of(cx).is_finger();
+        let has_keyboard = has_keyboard(cx);
         let left: Option<AnyElement> = problem.or_else(|| {
             let hints = has_keyboard.then(|| Self::draw_hints(!page.rows.is_empty(), window, cx));
             (!is_narrow).then(|| hints.unwrap_or_else(div).into_any_element())
