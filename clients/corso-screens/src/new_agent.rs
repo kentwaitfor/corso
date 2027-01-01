@@ -64,6 +64,10 @@ impl NewAgents {
         self.all.get(draft).map(|new| &new.own)
     }
 
+    pub(crate) fn boxes(&self) -> impl Iterator<Item = (&String, &Entity<MessageBox>)> {
+        self.all.iter().map(|(draft, new)| (draft, &new.own))
+    }
+
     /// Their boxes, each with the key of its draft.
     pub(crate) fn drafted(&self) -> impl Iterator<Item = (String, Entity<MessageBox>)> {
         self.all.iter().map(|(draft, new)| {

@@ -107,6 +107,7 @@ impl ChangesPane {
                 repository.ignore_spaces(ignores_spaces, cx);
             }
             repository.watch(self.place, is_seen, cx);
+            repository.watch_commits(self.place, is_seen && self.layout.shows_commits, cx);
         });
     }
 
@@ -245,7 +246,15 @@ impl ChangesPane {
                 });
                 self.arrange(window, cx);
             }
-            PanelEvent::Arranged(layout) => self.layout = layout.clone(),
+            PanelEvent::Arranged(layout) => {
+                let shows_commits = layout.shows_commits;
+                if self.layout.shows_commits != shows_commits {
+                    self.repository.update(cx, |repository, cx| {
+                        repository.watch_commits(self.place, shows_commits, cx);
+                    });
+                }
+                self.layout = layout.clone();
+            }
             PanelEvent::Refresh => {
                 self.repository
                     .update(cx, |repository, cx| repository.refresh(cx));

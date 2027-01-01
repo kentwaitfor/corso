@@ -51,7 +51,7 @@ impl MessageBox {
             .aria_label(command.clone())
             .min_h(LEAST)
             .w_full()
-            .font_family(font::code(cx))
+            .font_family(font::forgotten_code(cx))
             .text_size(size)
             .line_height(size * 1.4)
             .text_color(theme.colors.foreground_muted)

@@ -14,7 +14,7 @@ use corso_ui::shell::{Asked, Explorer, ExplorerMoved, Screen, Shell, covered_end
 use corso_ui::theme::{ActiveTheme, Preference, Scheme, ThemeName, prefer};
 use corso_ui::window_buttons::WindowButtons;
 use gpui::prelude::*;
-use gpui::{AnyView, Bounds, Context, Pixels, Size, Window, div, point, px, size};
+use gpui::{AnyView, Bounds, Context, FocusHandle, Pixels, Size, Window, div, point, px, size};
 
 const PHONE: Size<Pixels> = size(px(390.), px(844.));
 const DESKTOP: Size<Pixels> = size(px(1200.), px(800.));
@@ -180,6 +180,77 @@ fn everything_keeps_clear_of_the_window_buttons_of_macos() {
         &mut driver,
         &[(names::SIDEBAR_TOP_CAPSULE, [246., 53., 128., 48.])],
     );
+}
+
+/// Computed from the original's source too. In full screen macOS hides its buttons.
+#[test]
+fn the_title_keeps_clear_of_the_sidebars_button_on_macos() {
+    let (mut driver, _) = exploring(DESKTOP, WindowButtons::System, false);
+    let left_of_title = |driver: &mut Driver| driver.find(&TITLE).unwrap().left();
+    assert_eq!(left_of_title(&mut driver), px(332.));
+    driver.click(&names::MENU_BUTTON);
+    assert_places(&mut driver, &[(names::MENU_BUTTON, [82., 5.5, 26., 26.])]);
+    assert_eq!(left_of_title(&mut driver), px(116.));
+
+    driver.update(|window, _| window.toggle_fullscreen());
+    driver.wait(Duration::ZERO);
+    assert_places(&mut driver, &[(names::MENU_BUTTON, [4., 4.5, 26., 26.])]);
+    assert_eq!(left_of_title(&mut driver), px(38.));
+}
+
+/// Measured in the original. The explorer's button is at the corner of the window.
+#[test]
+fn a_narrow_header_beside_the_sidebar_is_as_low_as_the_others_on_macos() {
+    let (mut driver, _) = exploring(size(px(700.), px(600.)), WindowButtons::System, false);
+    let whole = place(300., 0., 400., 36.);
+    assert_eq!(driver.find(&names::HEADER), Some(whole));
+    // From after the gap behind a button that is missing here up to that of the explorer.
+    let title = driver.find(&TITLE).unwrap();
+    assert_eq!((title.left(), title.top()), (px(320.), px(0.)));
+    assert_eq!((title.right(), title.bottom()), (px(670.), px(35.)));
+}
+
+/// Something to type in, as far as the focus is concerned.
+struct Field(FocusHandle);
+
+impl Render for Field {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().track_focus(&self.0)
+    }
+}
+
+/// As in a browser. The keys go elsewhere then, and the message box tells how to get back.
+#[test]
+fn a_press_on_a_button_of_the_sidebars_takes_the_focus() {
+    let made = Rc::new(RefCell::new(None));
+    let out = Rc::clone(&made);
+    let mut driver = Driver::open(DESKTOP, Preference::Auto, move |window, cx| {
+        let mut shell = Shell::new(window, cx);
+        let field = cx.focus_handle();
+        out.replace(Some(field.clone()));
+        let screen = Screen {
+            header: Some(cx.new(|_| Filling(TITLE)).into()),
+            actions: None,
+            body: cx.new(|_| Field(field)).into(),
+        };
+        shell.show(screen, cx);
+        let explorer = Explorer {
+            tabs: cx.new(|_| Filling(FILE_TABS)).into(),
+            body: cx.new(|_| Filling(FILES)).into(),
+            is_open: true,
+            width: 320.,
+        };
+        shell.show_explorer(Some(explorer), cx);
+        shell.start(cx);
+        shell
+    });
+    let field = made.take().expect("it was made");
+    for button in [names::MENU_BUTTON, names::EXPLORER_TOGGLE] {
+        driver.update(|window, cx| field.focus(window, cx));
+        driver.click(&button);
+        let has_field = driver.update(|window, _| field.is_focused(window));
+        assert!(!has_field, "{}", button.as_str());
+    }
 }
 
 /// The original does the same with the same movements, and also starts only after 6 points.
