@@ -90,6 +90,7 @@ pub const SIDEBAR_USAGE: Name = Name::new("sidebar-usage");
 pub const SIDEBAR_USAGE_ICON: Name = Name::new("sidebar-usage-icon");
 pub const SIDEBAR_ADD_PROJECT: Name = Name::new("sidebar-add-project");
 pub const SIDEBAR_HOSTS: Name = Name::new("sidebar-hosts-trigger");
+pub const SIDEBAR_ADD_HOST: Name = Name::new("sidebar-host-add");
 pub const SIDEBAR_SCHEDULES: Name = Name::new("sidebar-schedules");
 pub const SIDEBAR_ARCHIVED: Name = Name::new("sidebar-archived");
 pub const SIDEBAR_HELP: Name = Name::new("sidebar-help");
@@ -111,6 +112,11 @@ pub const DIFFS: Name = Name::new("git-diff-scroll");
 
 /// Starts a comment on a line. Not in Paseo, where it has only a label.
 pub const DIFF_COMMENT: Name = Name::new("review-comment-add");
+
+/// In the list that the sidebar opens.
+pub fn listed_host(id: &str) -> Name {
+    Name::of("sidebar-host-row", id)
+}
 
 /// The bar with a file's name, in a page of changes.
 pub fn diff_header(file: usize) -> Name {

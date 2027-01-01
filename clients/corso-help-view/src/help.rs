@@ -6,12 +6,13 @@ use corso_ui::button::{Place, icon_button};
 use corso_ui::control::{Press, Tooltip};
 use corso_ui::floating::Side;
 use corso_ui::footer::{self, FooterAction, Rest};
+use corso_ui::host_icon::Reach;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::menu::{Entry, Fact, Item, Menu, MenuEvent, Opens};
 use corso_ui::names::{
-    SIDEBAR_ADD_PROJECT, SIDEBAR_FOOTER_OVERFLOW, SIDEBAR_HELP, SIDEBAR_MORE, SIDEBAR_SCHEDULES,
-    SIDEBAR_USAGE_ICON,
+    SIDEBAR_ADD_HOST, SIDEBAR_ADD_PROJECT, SIDEBAR_FOOTER_OVERFLOW, SIDEBAR_HELP, SIDEBAR_MORE,
+    SIDEBAR_SCHEDULES, SIDEBAR_USAGE_ICON, listed_host,
 };
 use corso_ui::pointer::{Pointer, sizing};
 use corso_ui::theme::{ActiveTheme, icon};
@@ -31,7 +32,7 @@ pub(crate) const ISSUE: &str = concat!(
 const TOUCH_ICON: gpui::Pixels = px(18.);
 
 /// What the user chose that others have to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wish {
     Shortcuts,
     News,
@@ -40,26 +41,29 @@ pub enum Wish {
     Archived,
     Schedules,
     AddProject,
-    Hosts,
+    AddHost,
+    /// To see the list of hosts in the settings.
+    ManageHosts,
+    /// To see the settings of the host with this ID.
+    OpenHost(String),
     Settings,
 }
 
 impl Wish {
-    /// The help is a menu of its own.
+    /// The help and the hosts are menus of their own.
     fn of(action: FooterAction) -> Option<Self> {
         Some(match action {
             FooterAction::AddProject => Wish::AddProject,
             FooterAction::Usage => Wish::Usage,
-            FooterAction::Hosts => Wish::Hosts,
             FooterAction::Schedules => Wish::Schedules,
             FooterAction::Archived => Wish::Archived,
             FooterAction::Settings => Wish::Settings,
-            FooterAction::Help => return None,
+            FooterAction::Help | FooterAction::Hosts => return None,
         })
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Choice {
     Wish(Wish),
     /// Opens a page in the browser.
@@ -97,6 +101,15 @@ pub struct HostVersion {
     pub version: Version,
 }
 
+/// A host in the list of those whose settings can be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedHost {
+    pub id: String,
+    pub label: SharedString,
+    pub machine: Icon,
+    pub reach: Reach,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Spot {
     Footer,
@@ -110,6 +123,7 @@ pub struct HelpButton {
     spot: Spot,
     menu: Entity<Menu<Choice>>,
     hosts: Vec<HostVersion>,
+    listed: Vec<ListedHost>,
     /// Whether the sidebar shows it already.
     has_usage: bool,
     /// What finds no room in the footer.
@@ -150,7 +164,7 @@ impl HelpButton {
 
     fn new(spot: Spot, menu: Entity<Menu<Choice>>, cx: &mut Context<Self>) -> Self {
         cx.subscribe(&menu, |_, _, event, cx| match event {
-            MenuEvent::Chosen(Choice::Wish(wish)) => cx.emit(*wish),
+            MenuEvent::Chosen(Choice::Wish(wish)) => cx.emit(wish.clone()),
             MenuEvent::Chosen(Choice::Page(page)) => cx.open_url(page),
             // The button looks different while it is open.
             MenuEvent::Opened | MenuEvent::Closed => cx.notify(),
@@ -160,6 +174,7 @@ impl HelpButton {
             spot,
             menu,
             hosts: Vec::new(),
+            listed: Vec::new(),
             has_usage: true,
             rest: Vec::new(),
         };
@@ -171,6 +186,14 @@ impl HelpButton {
     pub fn show_hosts(&mut self, hosts: Vec<HostVersion>, cx: &mut Context<Self>) {
         if self.hosts != hosts {
             self.hosts = hosts;
+            self.fill(cx);
+        }
+    }
+
+    /// The hosts in the menu with what finds no room in the footer, in this order.
+    pub fn list_hosts(&mut self, hosts: Vec<ListedHost>, cx: &mut Context<Self>) {
+        if self.listed != hosts {
+            self.listed = hosts;
             self.fill(cx);
         }
     }
@@ -279,6 +302,9 @@ impl HelpButton {
             let (name, label) = (action.name(), action.label());
             let item = match Wish::of(*action) {
                 Some(wish) => Item::new(name, label, Choice::Wish(wish)),
+                None if *action == FooterAction::Hosts => {
+                    Item::submenu(name, label, self.all_hosts())
+                }
                 None => Item::submenu(name, label, self.help(cx)),
             };
             let item = item.icon_of(action.icon(), icon::SM);
@@ -289,6 +315,30 @@ impl HelpButton {
             Entry::from(item)
         };
         self.rest.iter().map(item).collect()
+    }
+
+    fn all_hosts(&self) -> Vec<Entry<Choice>> {
+        let hosts = self.listed.iter().map(|host| {
+            let choice = Choice::Wish(Wish::OpenHost(host.id.clone()));
+            let item = Item::new(listed_host(&host.id), host.label.clone(), choice);
+            item.host(host.machine, host.reach).into()
+        });
+        let item = |name, label: &'static str, icon, wish| {
+            let item = Item::new(name, label, Choice::Wish(wish)).icon_of(icon, icon::SM);
+            Entry::from(item)
+        };
+        hosts
+            .chain((!self.listed.is_empty()).then_some(Entry::Separator))
+            .chain([
+                item(SIDEBAR_ADD_HOST, "Add host", Icon::Plus, Wish::AddHost),
+                item(
+                    names::MANAGE_HOSTS,
+                    "Manage hosts",
+                    Icon::Settings,
+                    Wish::ManageHosts,
+                ),
+            ])
+            .collect()
     }
 
     fn more(&self, cx: &App) -> Vec<Entry<Choice>> {
