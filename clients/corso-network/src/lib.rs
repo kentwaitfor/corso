@@ -64,4 +64,6 @@ pub use subagents::FollowedSubagents;
 pub use terminals::{NewTerminal, WorkspaceTerminals};
 pub use usage::{UsageNews, tells_of_usage};
 pub use web::{LoadError, load};
+#[cfg(not(target_family = "wasm"))]
+pub use web::{Pieces, stream};
 pub use website_icon::website_icon;

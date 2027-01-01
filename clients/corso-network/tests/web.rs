@@ -1,7 +1,7 @@
 //! Files from the web, all of them from a server on this machine.
 #![cfg(not(target_family = "wasm"))]
 
-use corso_network::{LoadError, load};
+use corso_network::{LoadError, load, stream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -104,4 +104,51 @@ async fn half_a_file_is_none() {
     let (place, _) = server(vec![half.into()]).await;
     let loaded = load(&format!("http://{place}/")).await;
     assert!(matches!(loaded, Err(LoadError::Failed(_))), "{loaded:?}");
+}
+
+#[tokio::test]
+async fn a_large_file_comes_in_pieces() {
+    let pieces =
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\npic\r\n4\r\nture\r\n0\r\n\r\n";
+    let (place, _) = server(vec![redirect("/there"), pieces.into()]).await;
+    let mut pieces = stream(&format!("http://{place}/"));
+    let mut all = Vec::new();
+    while let Some(piece) = pieces.next().await.unwrap() {
+        all.extend(piece);
+    }
+    assert_eq!(all, b"picture");
+}
+
+#[tokio::test]
+async fn a_large_file_is_nothing_that_the_server_calls_an_error() {
+    let (place, _) = server(vec![answer("404 Not Found", "sorry")]).await;
+    let mut pieces = stream(&format!("http://{place}/"));
+    assert_eq!(pieces.next().await, Err(LoadError::Status(404)));
+    assert_eq!(pieces.next().await, Ok(None));
+}
+
+#[tokio::test]
+async fn a_large_file_that_ends_early_is_an_error() {
+    let cut = "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\npic";
+    let (place, _) = server(vec![cut.into()]).await;
+    let mut pieces = stream(&format!("http://{place}/"));
+    assert_eq!(pieces.next().await, Ok(Some(b"pic".to_vec())));
+    assert!(matches!(pieces.next().await, Err(LoadError::Failed(_))));
+}
+
+#[tokio::test]
+async fn a_large_file_stops_when_nobody_wants_it_any_more() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let place = listener.local_addr().unwrap();
+    let mut pieces = stream(&format!("http://{place}/"));
+    let (mut server, _) = listener.accept().await.unwrap();
+    server
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\npic")
+        .await
+        .unwrap();
+    assert_eq!(pieces.next().await, Ok(Some(b"pic".to_vec())));
+    drop(pieces);
+    // The connection ends, though the server waits.
+    let mut rest = Vec::new();
+    server.read_to_end(&mut rest).await.unwrap();
 }
