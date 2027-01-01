@@ -178,8 +178,7 @@ impl Source {
             Command::Indent(Ahead) => commands::indent_more(&text, selection),
             Command::Indent(Back) => commands::indent_less(&text, selection),
             Command::IndentAnew => {
-                let indent = |place| self.line_indent(place, Break::None, cx);
-                commands::indent_lines(&text, selection, indent)
+                commands::indent_lines(&text, selection, self.indents(Break::None, cx))
             }
             Command::MoveLines(to) => commands::move_lines(&text, selection, to),
             Command::CopyLines(stays) => Some(commands::copy_lines(&text, selection, stays)),
