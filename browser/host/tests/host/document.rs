@@ -135,3 +135,34 @@ fn a_link_leads_to_no_file() {
         picture.at(50, 50) == LIME
     });
 }
+
+/// Some of it is refused because of its frame, and the rest as for every page.
+#[test]
+fn a_document_may_do_nothing_that_has_to_be_asked_for() {
+    let mut program = Program::start(&[]);
+    let html = "<!doctype html><body><script>
+        const refused = async (act) => {
+            try { const given = await act(); return given === false || given === 'denied' } catch { return true }
+        };
+        (async () => {
+            const all = await Promise.all([
+                () => new Promise((done, fails) => navigator.geolocation.getCurrentPosition(done, fails)),
+                () => navigator.mediaDevices.getUserMedia({ audio: true }),
+                () => navigator.mediaDevices.getDisplayMedia(),
+                () => navigator.clipboard.readText(),
+                () => navigator.wakeLock.request('screen'),
+                () => navigator.requestMIDIAccess(),
+                () => Notification.requestPermission(),
+                () => navigator.storage.persist(),
+                () => document.requestStorageAccess(),
+                () => getScreenDetails(),
+                () => queryLocalFonts(),
+                () => navigator.usb.requestDevice({ filters: [] }),
+            ].map(refused));
+            document.body.style.background = all.every(Boolean) ? '#0f0' : '#f00';
+        })()</script>";
+    show(&mut program, html);
+    program.see(ONE, "that all of it was refused", |picture| {
+        picture.at(300, 250) == LIME
+    });
+}
