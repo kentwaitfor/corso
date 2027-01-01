@@ -8,6 +8,9 @@ mod folder;
 mod launched;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod links;
+mod listed;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod listed_tests;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 mod local;
 #[cfg(all(test, unix))]
@@ -206,6 +209,8 @@ pub(crate) struct Connected {
     connection: RefCell<Connection>,
     /// Whether the app can look at its folders by itself.
     is_near: Cell<bool>,
+    /// How long it took to answer before the regular checks tell it.
+    measured: Cell<Option<Duration>>,
     pub(crate) client: Client,
     directory: FollowedDirectory,
     config: FollowedConfig,
@@ -1009,7 +1014,7 @@ impl Connected {
         let known = self.known.borrow();
         let kind = self.kind.borrow();
         let server = status.server.as_ref();
-        let trip = status.round_trip;
+        let trip = status.round_trip.or(self.measured.get());
         let can = |feature: &str| server.is_some_and(|server| server.can(feature));
         Told {
             machine: Machine {
@@ -1173,6 +1178,7 @@ fn follow_host(
         tried_again: Cell::default(),
         connection: RefCell::new(link.connection.clone()),
         is_near: Cell::new(is_near),
+        measured: Cell::default(),
         client: client.clone(),
         directory: client.directory(),
         config: client.daemon_config(),
@@ -2265,9 +2271,12 @@ impl Daemons {
                 self.dial(form, attempt, window, cx);
             }
             Target::Relay { link, password } => {
-                let Ok(offer) = link.parse::<Offer>() else {
-                    form.update(cx, |form, cx| form.fail("Invalid pairing link", cx));
-                    return;
+                let offer = match link.parse::<Offer>() {
+                    Ok(offer) => offer,
+                    Err(why) => {
+                        form.update(cx, |form, cx| form.fail(why.to_string(), cx));
+                        return;
+                    }
                 };
                 self.pair(form, &offer, password, agreed, window, cx);
             }

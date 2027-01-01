@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use corso_help_view::{Diagnostics, HelpButton, News, ReleaseNotes, Wish, names};
+use corso_help_view::{Diagnostics, HelpButton, ListedHost, News, ReleaseNotes, Wish, names};
 use corso_settings_view::Choices;
 use corso_shortcuts::Action;
 use corso_ui::shell::{Asked, Menus, Shell};
@@ -12,6 +12,7 @@ use gpui::prelude::*;
 use gpui::{App, Entity, Task, WeakEntity, Window};
 
 use crate::daemon::{Daemons, report};
+use crate::host_list;
 
 /// Paseo's, because this app follows its versions and has no releases of its own yet.
 const CHANGELOG: &str = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
@@ -28,7 +29,10 @@ pub(crate) fn follow(
     let footer = cx.new(HelpButton::in_footer);
     let rest = cx.new(HelpButton::in_full_footer);
     let phone = cx.new(HelpButton::on_phone);
+    let [hosts, phone_hosts] = host_list::buttons(shell, daemons, window, cx);
     let menus = Menus {
+        hosts: Some(hosts.into()),
+        phone_hosts: Some(phone_hosts.into()),
         help: Some(footer.clone().into()),
         rest: Some(HelpButton::rest_of_footer(&rest)),
         more: Some(phone.clone().into()),
@@ -78,6 +82,12 @@ fn hear(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let (list, known) = (shell.clone(), daemons.clone());
+    let of_hosts = move |wish: host_list::Wish, window: &mut Window, cx: &mut App| {
+        if let Some(shell) = list.upgrade() {
+            wish.fulfill(&shell, &known, window, cx);
+        }
+    };
     window
         .subscribe(button, cx, move |_, wish, window, cx| match wish {
             Wish::Diagnostics => {
@@ -106,15 +116,29 @@ fn hear(
             Wish::Usage => {
                 let _ = shell.update(cx, |_, cx| cx.emit(Asked::Usage));
             }
+            Wish::OpenHost(id) => of_hosts(host_list::Wish::Open(id.clone()), window, cx),
+            Wish::AddHost => of_hosts(host_list::Wish::Add, window, cx),
+            Wish::ManageHosts => of_hosts(host_list::Wish::Manage, window, cx),
             // There is nothing yet that could open.
-            Wish::Hosts | Wish::Schedules => {}
+            Wish::Schedules => {}
         })
         .detach();
 }
 
 fn show_hosts(button: &Entity<HelpButton>, daemons: &Entity<Daemons>, cx: &mut App) {
-    let hosts = daemons.read(cx).versions(cx);
-    button.update(cx, |button, cx| button.show_hosts(hosts, cx));
+    let versions = daemons.read(cx).versions(cx);
+    let listed = daemons.read(cx).listed(cx).into_iter();
+    let listed = listed.map(|host| ListedHost {
+        id: host.id,
+        label: host.label,
+        machine: host.icon,
+        reach: host.link,
+    });
+    let listed = listed.collect();
+    button.update(cx, |button, cx| {
+        button.show_hosts(versions, cx);
+        button.list_hosts(listed, cx);
+    });
 }
 
 fn show_usage(button: &Entity<HelpButton>, choices: &Entity<Choices>, cx: &mut App) {
