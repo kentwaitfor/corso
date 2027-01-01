@@ -1,4 +1,4 @@
-//! What the user chose for chats and files, and where they open.
+//! What the user chose for chats, files and terminals, and where they open.
 
 use corso_chat_view::Shows;
 use gpui::{App, Global};
@@ -13,6 +13,8 @@ pub struct Reading {
     pub has_outline: bool,
     /// In the editor for files.
     pub has_vim_keys: bool,
+    /// How many lines a terminal keeps above the screen.
+    pub scrollback: u32,
     /// What opens in a pane at the side.
     pub beside: Beside,
 }
@@ -23,6 +25,7 @@ impl Default for Reading {
             shows: Shows::default(),
             has_outline: true,
             has_vim_keys: false,
+            scrollback: 10_000,
             beside: Beside::default(),
         }
     }

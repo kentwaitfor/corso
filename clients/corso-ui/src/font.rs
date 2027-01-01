@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use crate::content::formula;
 
-use gpui::{App, Font, Global, Pixels, SharedString, Window, font, px};
+use gpui::{App, Context, Font, Global, Pixels, SharedString, Subscription, Window, font, px};
 
 #[cfg(target_os = "linux")]
 mod desktop;
@@ -109,6 +109,8 @@ struct Families {
     installed: Vec<String>,
     interface: SharedString,
     code: SharedString,
+    /// What the user wants code to have, whether the device has it or not.
+    wanted: Vec<String>,
 }
 
 impl Global for Families {}
@@ -134,6 +136,7 @@ pub(crate) fn init(cx: &mut App) {
     let families = Families {
         interface: family(),
         code,
+        wanted: vec![],
         installed,
     };
     cx.set_global(families);
@@ -141,16 +144,30 @@ pub(crate) fn init(cx: &mut App) {
 
 /// Takes the first family of each list that the device has, and the app's own if it has none. Text
 /// in a family that is missing would stop the app.
-pub fn choose(interface: &[String], code: &[String], cx: &mut App) {
+pub fn choose(interface: &[String], wanted: &[String], cx: &mut App) {
     let interface = first(interface, cx).unwrap_or_else(family);
-    let code = code_of(code, cx);
+    let code = code_of(wanted, cx);
     let families = cx.global::<Families>();
-    if families.interface != interface || families.code != code {
+    if families.interface != interface || families.code != code || families.wanted != wanted {
         CHOSEN.set(Some(interface.clone()));
         let families = cx.global_mut::<Families>();
         (families.interface, families.code) = (interface, code);
+        families.wanted = wanted.to_vec();
         cx.refresh_windows();
     }
+}
+
+/// The families that the user wants for code, with the best one first. Empty if nobody chose any.
+pub fn wanted_for_code(cx: &App) -> &[String] {
+    &cx.global::<Families>().wanted
+}
+
+/// Calls this whenever the user chooses other families.
+pub fn on_change<V: 'static>(
+    cx: &mut Context<V>,
+    act: impl FnMut(&mut V, &mut Context<V>) + 'static,
+) -> Subscription {
+    cx.observe_global::<Families>(act)
 }
 
 /// The family that code would have with this list.

@@ -55,6 +55,7 @@ fn reading(settings: &Settings) -> Reading {
         },
         has_outline: settings.has_outline,
         has_vim_keys: settings.has_vim_keys,
+        scrollback: settings.scrollback.lines(),
         beside: Beside {
             explorer_files: settings.side_pane.explorer_files,
             changes: settings.side_pane.diffs,
