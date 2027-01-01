@@ -52,9 +52,7 @@ impl Daemons {
         } else if !waiting.has_asked {
             waiting.has_asked = true;
             // Without the shell there is no window any more.
-            let _ = self
-                .shell
-                .update(cx, |_, cx| cx.emit(Asked::DirectConnection));
+            let _ = self.shell.update(cx, |_, cx| cx.emit(Asked::AddHost));
         }
     }
 

@@ -152,6 +152,15 @@ const RUBY_FILES: &[&str] = &[
 ];
 
 impl Language {
+    /// Signs that an editor takes for letters of a word.
+    pub const fn signs_in_words(self) -> &'static str {
+        match self {
+            Self::Perl => "$",
+            Self::R => ".",
+            _ => "",
+        }
+    }
+
     /// Whether an editor indents a line anew when this was just typed in it. `before` goes from the start of the line
     /// to the caret.
     pub fn indents_anew(self, before: &str) -> bool {

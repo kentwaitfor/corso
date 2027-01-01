@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use futures_util::{sink, stream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpSocket};
+use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -337,10 +337,8 @@ async fn refuses_what_does_not_fit() {
 
 #[tokio::test]
 async fn says_why_there_is_no_connection() {
-    // It is taken but nobody listens there, so no other test can do so meanwhile.
-    let held = TcpSocket::new_v4().unwrap();
-    held.bind(([127, 0, 0, 1], 0).into()).unwrap();
-    let port = held.local_addr().unwrap().port();
+    // The system gives this port to nobody, so no other test can listen there meanwhile.
+    let port = 1;
     let mut client = Client::new(Limits::default());
     client.say(open(1, "127.0.0.1", port));
     let message = format!("connect ECONNREFUSED 127.0.0.1:{port}");

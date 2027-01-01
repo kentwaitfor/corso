@@ -176,6 +176,8 @@ struct OpenSheet {
 /// What the user wants, and the shell can't do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asked {
+    /// To choose how to add a daemon.
+    AddHost,
     /// To type where a daemon is.
     DirectConnection,
     /// To paste a link that pairs the app with a daemon.
