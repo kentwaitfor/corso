@@ -80,9 +80,10 @@ impl BrowserPane {
 
     /// Gives the page the files that are dragged over it.
     pub(crate) fn takes_files(&self, page: impl IntoElement, cx: &Context<Self>) -> gpui::Div {
-        div()
-            .relative()
-            .size_full()
+        // Over the page, which on a Mac lets nothing below it have the mouse.
+        let catcher = div()
+            .absolute()
+            .inset_0()
             .on_drag_move(
                 cx.listener(|pane, event: &DragMoveEvent<ExternalPaths>, window, cx| {
                     use_the_mouse(window, cx);
@@ -107,8 +108,8 @@ impl BrowserPane {
                     let drag = FileDrag::Drop { at };
                     pane.ask(PageAsk::DragFiles { drag }, cx);
                 }
-            }))
-            .child(page)
+            }));
+        div().relative().size_full().child(page).child(catcher)
     }
 
     /// They are somewhere else now, or nobody drags them any more.
