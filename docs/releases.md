@@ -68,3 +68,31 @@ When Paseo's version changes, the script stops if one of those places is not the
 
 A crate that brings no license text stops the script. Take the text from the crate's own repository, at the commit that
 its package names, and add it to `licenses`.
+
+## The key for the browser
+
+The browser with Chromium is a download of its own, and the app takes only what a signed list names.
+[A decision](adr/2026-12-26-show-web-pages-with-chromium-on-desktops.md) says why. Whoever has the key that signs the
+list can bring a program to everybody who uses the browser. So it is in the keychain of one Mac, and never in this
+repository, on GitHub, in a log or in a message. `clients/corso-browser-download/keys.txt` has its public half, which
+everybody may see.
+
+1. On the Mac that will sign, run `node scripts/browser-list.mjs make-key`. It makes the key, puts it into the keychain
+   and prints only the public half. It never replaces a key that is there already.
+2. Add the public half as a line to `keys.txt`, in a pull request.
+
+**Make a backup at once.** Without the key, no app that people already have takes a new browser any more. Do it yourself
+in the Terminal app, and not through an agent, because an agent's commands and what they print are kept:
+
+1. Run `security find-generic-password -a corso -s corso-browser-list -w | pbcopy`. It prints nothing, and the key is
+   copied.
+2. Open your password manager, make a new entry called "Corso browser list key", paste the key as its password, and
+   save.
+3. Run `pbcopy < /dev/null`, so that the key is not on the clipboard any more. If you use a program that remembers what
+   you copied, remove it there too.
+
+To put it on another Mac, run `security add-generic-password -a corso -s corso-browser-list -w` there, and paste the key
+when it asks. `node scripts/browser-list.mjs public-key` then has to print the line in `keys.txt`.
+
+To change the key, add the new public half and keep the old one until the apps that know only the old one are gone. If
+somebody else may have the key, remove its line in a new release of the app at once.
