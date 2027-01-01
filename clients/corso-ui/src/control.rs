@@ -230,10 +230,35 @@ struct Latest(WeakFocusHandle);
 
 impl Global for Latest {}
 
+/// The control that gets the ring although the mouse was used last, or nothing at all.
+struct Ringed(WeakFocusHandle);
+
+impl Global for Ringed {}
+
+/// Draws the ring around the control that has the focus now. A browser does that where the focus
+/// comes to a page that nobody touched yet.
+pub(crate) fn ring_focused(window: &Window, cx: &mut App) {
+    if let Some(focus) = window.focused(cx) {
+        cx.set_global(Ringed(focus.downgrade()));
+    }
+}
+
 /// Whether the focus is on a control, and not on something to read or to type in. Ask this only
 /// after everything has heard that the focus moved.
 pub fn has_focus(window: &Window, cx: &App) -> bool {
     let latest = cx.try_global::<Latest>();
+    let latest = latest.and_then(|latest| latest.0.upgrade());
+    latest.is_some_and(|control| control.is_focused(window))
+}
+
+/// The control that got the ring last.
+struct WithRing(WeakFocusHandle);
+
+impl Global for WithRing {}
+
+/// Whether the control with the focus has the ring.
+pub fn has_ring(window: &Window, cx: &App) -> bool {
+    let latest = cx.try_global::<WithRing>();
     let latest = latest.and_then(|latest| latest.0.upgrade());
     latest.is_some_and(|control| control.is_focused(window))
 }
@@ -273,10 +298,14 @@ impl State {
                 cx.on_focus(&focus, window, |state: &mut Self, window, cx| {
                     cx.set_global(Latest(state.focus.downgrade()));
                     cx.defer_in(window, |state, window, cx| {
-                        state.has_keyboard = window.last_input_was_keyboard();
+                        state.has_keyboard =
+                            state.is_ringed(cx) || window.last_input_was_keyboard();
                         if state.has_keyboard {
+                            cx.set_global(WithRing(state.focus.downgrade()));
                             state.stage.update(cx, Stage::show);
                             state.tell(window, cx);
+                        } else if cx.has_global::<WithRing>() {
+                            cx.remove_global::<WithRing>();
                         }
                         cx.notify();
                     });
@@ -285,6 +314,9 @@ impl State {
                     cx.defer_in(window, |state, window, cx| {
                         if std::mem::take(&mut state.has_keyboard) {
                             state.tell(window, cx);
+                        }
+                        if state.is_ringed(cx) {
+                            cx.remove_global::<Ringed>();
                         }
                         state.stage.update(cx, Stage::leave);
                         cx.notify();
@@ -298,6 +330,11 @@ impl State {
             anchor: None,
             heard: None,
         }
+    }
+
+    fn is_ringed(&self, cx: &App) -> bool {
+        let ringed = cx.try_global::<Ringed>().and_then(|own| own.0.upgrade());
+        ringed.as_ref() == Some(&self.focus)
     }
 
     fn tell(&self, window: &mut Window, cx: &mut Context<Self>) {

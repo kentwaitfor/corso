@@ -2265,9 +2265,12 @@ impl Daemons {
                 self.dial(form, attempt, window, cx);
             }
             Target::Relay { link, password } => {
-                let Ok(offer) = link.parse::<Offer>() else {
-                    form.update(cx, |form, cx| form.fail("Invalid pairing link", cx));
-                    return;
+                let offer = match link.parse::<Offer>() {
+                    Ok(offer) => offer,
+                    Err(why) => {
+                        form.update(cx, |form, cx| form.fail(why.to_string(), cx));
+                        return;
+                    }
                 };
                 self.pair(form, &offer, password, agreed, window, cx);
             }
