@@ -130,7 +130,7 @@ fn the_app_hears_the_console_only_from_when_it_wants_to() {
 }
 
 /// A field that says what happens to it.
-const FIELD: &str = "<!doctype html><title>Field</title><body style='margin:0'>
+const FIELD: &str = "<!doctype html><title>Field</title><body style='margin:0;padding-top:60px'>Name
 <input style='position:absolute;left:0;top:0;width:200px;height:50px'>
 <script>
     const heard = [];
@@ -140,11 +140,18 @@ const FIELD: &str = "<!doctype html><title>Field</title><body style='margin:0'>
     }
 </script>";
 
+/// Ends once the page has painted its text.
+const PAINTED: &str = "new Promise((done) => new PerformanceObserver((list) =>
+    list.getEntriesByName('first-contentful-paint').length && done(true)
+).observe({ type: 'paint', buffered: true }))";
+
 /// As an agent does it, while nobody uses the window of the page.
 #[test]
 fn a_page_is_pressed_and_written_in_without_a_person() {
     let mut program = Program::start(&[]);
     program.open_fully(ONE, &format!("http://127.0.0.1:{}/", serve(FIELD)));
+    // Until then, Chromium drops each key and click for the page, but not text. So does the one in Paseo.
+    assert_eq!(program.run(ONE, PAINTED), Ok(json!(true)));
     let heard = "heard.splice(0)";
     let (mouse, key) = ("Input.dispatchMouseEvent", "Input.dispatchKeyEvent");
     let on = json!({ "enabled": true });
