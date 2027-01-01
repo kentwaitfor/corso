@@ -44,8 +44,15 @@ Only the maintainer decides to release.
 
 `node scripts/package.mjs` makes the packages of the desktop app, Corso, for the machine that it runs on, in
 `target/package`: a disk image on a Mac with one of Apple's chips, and a `.deb` and a `.tar.gz` on Linux. On Linux it
-needs `dpkg-dev`. They are not signed, so they are for trying only. `node scripts/try-package.mjs <folder>` starts the
-daemon of one with a made-up home folder.
+needs `dpkg-dev`. Without the next part nothing is signed, and the packages are for trying only.
+`node scripts/try-package.mjs <folder>` starts the daemon of one with a made-up home folder.
+
+macOS opens a downloaded app only if Apple knows who made it and has checked it. `scripts/sign-mac.mjs` does both when
+two variables of the environment are set. They never belong in a file of this repository:
+
+- `CORSO_SIGNING_IDENTITY` is the "Developer ID Application" certificate in the keychain. With `-`, the app is signed
+  without one, to try on the same Mac whether it still runs with Apple's hardened runtime.
+- `CORSO_NOTARY_PROFILE` is the name under which `xcrun notarytool store-credentials` keeps a login in the keychain.
 
 A program needs at least the C library that it was built with. So the Linux packages that people get have to be made on
 Ubuntu 22.04, as Paseo's are, and the script warns on a newer system. GitHub has free runners for that, also with arm64.
