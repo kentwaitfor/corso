@@ -1,5 +1,6 @@
 //! The host whose pages the list offers.
 
+use corso_devices::Access;
 use corso_hosts::{Machine, ServerId};
 use corso_ui::color::Color;
 pub use corso_ui::host_icon::Reach;
@@ -27,6 +28,8 @@ pub struct Host {
     /// Whether its terminals go on while it restarts.
     pub keeps_terminals: bool,
     pub updates: Updates,
+    /// What this app may do about the devices that are connected.
+    pub access: Access,
 }
 
 /// How a daemon of another version than the app gets the same one.

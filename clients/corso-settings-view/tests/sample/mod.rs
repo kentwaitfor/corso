@@ -8,6 +8,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 
+use corso_devices::Access;
 use corso_hosts::{Appearance, Connection, Direct, Endpoint, Machine, ServerId};
 use corso_settings::Device;
 use corso_settings::host::{Change, HostSettings, Metadata, RESUME_PROMPT, Resume, Runtime, Tools};
@@ -583,6 +584,7 @@ pub fn host(has_mcp_server: bool) -> Host {
         keeps_profiles: true,
         keeps_terminals: true,
         updates: Updates::No,
+        access: Access::default(),
     }
 }
 

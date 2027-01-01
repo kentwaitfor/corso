@@ -179,3 +179,12 @@ fn the_page_adds_a_project_to_its_own_host() {
     app.add_beta();
     assert_eq!(app.made_on(), Some(HostId(SECOND.into())));
 }
+
+#[test]
+fn whoever_adds_a_host_is_asked_how() {
+    let mut app = open_page(WIDE);
+    app.meet_second();
+    let asked = app.hear_shell();
+    app.pick(&fields::HOST, &fields::ADD_HOST);
+    assert_eq!(asked.take(), [corso_ui::shell::Asked::AddHost]);
+}

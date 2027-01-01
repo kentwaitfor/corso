@@ -61,7 +61,11 @@ fn a_workspace_in_a_worktree_commits_and_pushes_its_own_branch() {
             .filter_map(|line| line.strip_prefix("worktree "))
             .nth(1);
         let place = PathBuf::from(place.expect("a second worktree"));
-        let branch = app.machine.git(&place, "branch --show-current");
+        // The daemon gives the branch a random name first, and a better one while the agent works.
+        let branch = "emit-2-coalesced-agent-stream-updates";
+        app.until(branch, |app| {
+            app.machine.git(&place, "branch --show-current") == branch
+        });
         app.click(&shell::EXPLORER_TOGGLE);
         fs::write(place.join("new.txt"), "new\n").unwrap();
         app.until_there(&pressed(&changes::file(0)));

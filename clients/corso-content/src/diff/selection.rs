@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::clusters::word_at;
+use super::clusters::{Words, word_at};
 use super::document::{Arrangement, Cell, Document, HEADER, PADDING};
 use crate::changes::Kind;
 
@@ -124,7 +124,7 @@ impl Document {
     /// The word that a letter belongs to.
     pub fn word(&self, position: Position, letter: usize) -> Option<Range<Position>> {
         let (_, text) = self.cell(position)?;
-        let word = word_at(text, letter);
+        let word = word_at(text, letter, Words::default());
         let at = |at| Position { at, ..position };
         Some(at(word.start)..at(word.end))
     }

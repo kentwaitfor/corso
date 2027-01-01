@@ -11,6 +11,7 @@ pub mod search;
 mod text;
 mod wrapping;
 
+pub use crate::diff::Words;
 pub use document::{Anchor, Document, Hit, Mark, Placed, Setting, Spot, Wrap};
 pub use text::Text;
 pub use wrapping::Spaces;
