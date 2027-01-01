@@ -696,6 +696,10 @@ impl<A: Clone + PartialEq + 'static> Menu<A> {
                     .flex()
                     .text_size(theme.font_sizes.base)
                     .line_height(LINE)
+                    // In a browser, the smaller letters push the line apart by one pixel of a sharp screen.
+                    .when(code.is_some() && window.scale_factor() >= 2., |line| {
+                        line.pb(px(0.5))
+                    })
                     .text_color(color)
                     .child(tight(label).shortens())
                     .children(code.map(|code| {
@@ -706,7 +710,7 @@ impl<A: Clone + PartialEq + 'static> Menu<A> {
                             // Small letters stand on the same line as the others.
                             .relative()
                             .top(px(1.))
-                            .font_family(font::code(cx))
+                            .font_family(font::forgotten_code(cx))
                             .text_size(theme.font_sizes.sm)
                             .text_color(colors.foreground_muted)
                             .child(tight(code).shortens())

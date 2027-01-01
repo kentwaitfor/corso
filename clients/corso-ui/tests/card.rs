@@ -237,5 +237,15 @@ fn a_row_opens_something_or_takes_a_choice() {
     // Rows of a sheet are as tall as a finger needs, and taller ones hold a hint.
     let mut height = |name: &Name| f32::from(own.driver.find(name).unwrap().size.height);
     assert_eq!([height(&DETAIL), height(&choice(0))], [44., 44.]);
-    assert_eq!([height(&choice(1)), height(&PLAIN)], [52., 68.]);
+}
+
+/// Measured in the original, in a browser with such a screen.
+#[test]
+fn a_line_is_finer_on_a_sharp_screen() {
+    let mut own = Try::open(Sample::default());
+    for (scale, heights) in [(2., [50.5, 66.5]), (1., [52., 68.])] {
+        own.driver.set_scale(scale);
+        let mut height = |name: &Name| f32::from(own.driver.find(name).unwrap().size.height);
+        assert_eq!([height(&choice(1)), height(&PLAIN)], heights, "{scale}");
+    }
 }

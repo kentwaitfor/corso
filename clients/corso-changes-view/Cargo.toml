@@ -14,6 +14,7 @@ corso-content = { path = "../corso-content" }
 corso-git-actions = { path = "../corso-git-actions" }
 corso-protocol = { path = "../../crates/corso-protocol" }
 corso-review = { path = "../corso-review" }
+corso-shortcuts = { path = "../corso-shortcuts" }
 corso-ui = { path = "../corso-ui" }
 
 [dev-dependencies]

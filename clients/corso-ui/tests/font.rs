@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use corso_ui::card::line;
 use corso_ui::device::Device;
-use corso_ui::font::{choose, family, interface, line_height, lines};
+use corso_ui::font::{choose, code, family, forgotten_code, interface, line_height, lines};
 use corso_ui::shell;
 use corso_ui::theme::{ActiveTheme, FontSizes, Preference, set_font_sizes};
 use gpui::prelude::*;
@@ -75,6 +75,8 @@ fn main() {
             choose(&[family().into()], &[], cx);
             letters_fit(window, cx);
         }
+        assert_ne!(interface(cx), code(cx));
+        assert_eq!(forgotten_code(cx), interface(cx), "as on Paseo's desktop");
     })
     .expect("the window is open");
 }
