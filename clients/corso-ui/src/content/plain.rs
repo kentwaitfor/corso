@@ -11,16 +11,19 @@ use gpui::{
     Subscription, Window, px, size,
 };
 
-use super::face::{Face, FaceKind};
+use super::face::{Face, FaceKind, Fonts};
 use super::listing::with_fonts;
 use super::page::{Area, Page, Placed, SetText};
 use super::paint::Painter;
-use super::passage::{Builder, Look, Passage, Setting, Side, Spaces};
+use super::passage::{Builder, Line, Look, Passage, Setting, Side, Spaces};
 use super::picture::Pictures;
 use super::selection::{Place, Seen, Selection};
 use super::style::{Choices, Density, Style};
 use crate::color::Color;
 use crate::theme::ActiveTheme;
+
+/// Stands for what has no room.
+const MORE: &str = "…";
 
 /// How a text looks.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,6 +39,7 @@ pub struct Plain {
     kind: FaceKind,
     lettering: Lettering,
     choices: Choices,
+    most_lines: Option<usize>,
     shaped: Option<Shaped>,
     place: Place,
     selection: Option<(Entity<Selection>, Subscription)>,
@@ -49,6 +53,36 @@ struct Shaped {
     scale: f32,
     passage: Rc<Passage>,
     space: f32,
+    /// What is seen of it in the last width that has no room for all lines.
+    shortened: Option<(f32, Rc<Passage>)>,
+}
+
+impl Shaped {
+    /// The text up to this line, and "…" in place of the rest. The line loses letters if there is no
+    /// room for that.
+    fn shorten(&mut self, last: &Line, width: f32, fonts: &Fonts) -> Rc<Passage> {
+        if let Some((known, passage)) = &self.shortened
+            && *known == width
+        {
+            return passage.clone();
+        }
+        let more = f32::from(fonts.shape(MORE, self.look.face).width);
+        let (start, text) = (last.range.start, &self.passage.text);
+        let letters = text[start..last.text_end].char_indices();
+        let ends = letters.map(|(at, letter)| start + at + letter.len_utf8());
+        let has_room = |end: &usize| self.passage.x(*end) - self.passage.x(start) + more <= width;
+        let end = ends.rev().find(has_room).unwrap_or(start);
+        let mut builder = Builder::new(Spaces::Keep { is_colored: false });
+        builder.text(&text[..end], self.look, Spot::default());
+        let rest = Spot {
+            at: text.len(),
+            ..Spot::default()
+        };
+        builder.text(MORE, self.look, rest);
+        let passage = Rc::new(builder.shape(fonts));
+        self.shortened = Some((width, passage.clone()));
+        passage
+    }
 }
 
 impl Plain {
@@ -58,6 +92,7 @@ impl Plain {
             kind: FaceKind::Text,
             lettering,
             choices,
+            most_lines: None,
             shaped: None,
             place: Place::default(),
             selection: None,
@@ -68,6 +103,13 @@ impl Plain {
     #[must_use]
     pub const fn code(mut self) -> Self {
         self.kind = FaceKind::Code;
+        self
+    }
+
+    /// Ends with "…" where it has more lines. Whoever selects the "…" has all that is not seen, too.
+    #[must_use]
+    pub const fn at_most(mut self, lines: usize) -> Self {
+        self.most_lines = Some(lines);
         self
     }
 
@@ -129,7 +171,7 @@ impl Plain {
         }
     }
 
-    fn shaped(&mut self, style: &Style, window: &Window) -> &Shaped {
+    fn shaped(&mut self, style: &Style, window: &Window) -> &mut Shaped {
         let look = Look {
             face: self.face(),
             color: self.lettering.color.into(),
@@ -153,6 +195,7 @@ impl Plain {
                 scale,
                 passage: Rc::new(builder.shape(fonts)),
                 space: fonts.shape(" ", look.face).width.into(),
+                shortened: None,
             })
         }))
     }
@@ -168,14 +211,24 @@ impl Plain {
             line_height: Some(self.lettering.line_height.into()),
             side: Side::Left,
         };
+        let most = self.most_lines;
         let shaped = self.shaped(style, window);
-        let (lines, reach) = with_fonts(style, window, |fonts| {
+        let (passage, lines, reach) = with_fonts(style, window, |fonts| {
+            let reach = fonts.reach(setting.face);
             let lines = shaped.passage.lines(width, setting, fonts);
-            (lines, fonts.reach(setting.face))
+            let last = most.filter(|most| lines.len() > *most);
+            match last.and_then(|most| lines.get(most.checked_sub(1)?)) {
+                Some(last) => {
+                    let passage = shaped.shorten(last, width, fonts);
+                    let lines = passage.lines(width, setting, fonts);
+                    (passage, lines, reach)
+                }
+                None => (shaped.passage.clone(), lines, reach),
+            }
         });
         let height = lines.last().map_or(0., |line| line.top + line.height);
         let text = SetText {
-            passage: shaped.passage.clone(),
+            passage,
             lines,
             x: 0.,
             y: 0.,

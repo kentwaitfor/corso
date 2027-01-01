@@ -247,12 +247,13 @@ impl FileView {
         }
         self.choices = choices.clone();
         let (form, code) = (self.form(), self.code_choices());
+        let family = self.forgotten();
         if let Body::Text(text) = &mut self.body {
             if let Some((source, _)) = &text.source {
                 source.update(cx, |source, cx| source.set_look(form, code, cx));
             }
             if let Some(preview) = &mut text.preview {
-                preview.set_look(choices, self.is_compact, cx);
+                preview.set_look(choices, &family, self.is_compact, cx);
             }
         }
         cx.notify();
@@ -732,9 +733,7 @@ impl FileView {
 impl FileView {
     fn text(&self, text: &Text, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let shown = match (&text.preview, &text.source) {
-            (Some(preview), _) if self.shows_preview() => {
-                preview.draw(&self.forgotten(), self.is_compact, window, cx)
-            }
+            (Some(preview), _) if self.shows_preview() => preview.draw(self.is_compact, window, cx),
             (_, Some((source, _))) => source.clone().into_any_element(),
             (_, None) => div().into_any_element(),
         };
@@ -801,12 +800,13 @@ impl Render for FileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let area = window.viewport_size();
         self.is_compact = Viewport::new(area.width.into(), area.height.into()).is_compact();
+        let family = self.forgotten();
         if let Body::Text(Text {
             preview: Some(preview),
             ..
         }) = &mut self.body
         {
-            preview.set_look(self.choices.clone(), self.is_compact, cx);
+            preview.set_look(self.choices.clone(), &family, self.is_compact, cx);
             preview.start(window, cx);
         }
         if std::mem::take(&mut self.wants_find) {
