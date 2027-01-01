@@ -8,6 +8,7 @@ use corso_ui::control::{Control, Press, Ring, Tooltip};
 use corso_ui::floating::Side;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
+use corso_ui::link::outside;
 use corso_ui::names::{Name, Named};
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use gpui::prelude::*;
@@ -181,7 +182,7 @@ pub(crate) fn link_saying(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let mut link = outward(name, (label, spoken), page.into(), window, cx);
+    let mut link = outside(name, (label, spoken), page, window, cx);
     if let Some(more) = more {
         let mut tip = Tooltip::new(more, Side::Top);
         tip.delay = Duration::ZERO;
@@ -189,38 +190,4 @@ pub(crate) fn link_saying(
     }
     // As far from the edge as the title is on the other side.
     div().mr_1().child(link).into_any_element()
-}
-
-/// Leads out of the app, to a page that somebody else may have named.
-pub(crate) fn outward(
-    name: Name,
-    (label, spoken): (&'static str, &'static str),
-    page: SharedString,
-    window: &Window,
-    cx: &App,
-) -> Control {
-    const DOCS: &str = "docs-link";
-    let theme = cx.theme();
-    let size = theme.font_sizes.sm;
-    let (muted, foreground) = (theme.colors.foreground_muted, theme.colors.foreground);
-    let arrow = Icon::ArrowUpRight
-        .draw(icon::XS, Sizing::Pointer)
-        .text_color(muted)
-        .group_hover(DOCS, move |icon| icon.text_color(foreground));
-    let link = div()
-        .named(name.clone())
-        .group(DOCS)
-        .role(Role::Link)
-        .aria_label(spoken)
-        .flex()
-        .items_center()
-        .gap_1()
-        .text_size(size)
-        .line_height(line(size, window))
-        .text_color(muted)
-        .hover(move |link| link.text_color(foreground))
-        .child(label)
-        .child(arrow);
-    Control::new(name, link, Ring::Around(radius::BASE))
-        .on_click(Box::new(move |_, _, cx| cx.open_url(&page)))
 }

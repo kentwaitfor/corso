@@ -34,5 +34,6 @@ pub const fn step(step: Step) -> Name {
         Step::Providers => "onboarding-step-providers",
         Step::Projects => "onboarding-step-projects",
         Step::Orchestration => "onboarding-step-orchestration",
+        Step::Phone => "onboarding-step-phone",
     })
 }

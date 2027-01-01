@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 
+use corso_devices_view::{Devices, ways_for_setup};
 use corso_settings_view::{Choices, SkillsForSetup, command_row, theme_tiles};
-use corso_setup::{Failure, Host, Open, Setup, State, Step, Suggestion, Suggestions, Visit};
+use corso_setup::{Failure, Host, Open, Setup, State, Step, Steps, Suggestion, Suggestions, Visit};
 use corso_ui::ago::ago;
 use corso_ui::card::rows;
 use corso_ui::content::Picture;
@@ -65,6 +66,10 @@ pub struct FirstSetup {
     tick: Option<Task<()>>,
     wanted: Wanted,
     is_applying: bool,
+    /// How a phone gets to the host.
+    devices: Entity<Devices>,
+    /// Whether the window is as narrow as a phone.
+    is_narrow: bool,
     /// The last step that was open. It is still to see while the sheet leaves.
     shown: Option<Open>,
     /// It did not open by itself.
@@ -83,8 +88,14 @@ impl FirstSetup {
         was_completed: bool,
         choices: Entity<Choices>,
         providers: AnyView,
-        skills: SkillsForSetup,
+        (skills, devices): (SkillsForSetup, Entity<Devices>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe_window_bounds(window, |this, window, _| {
+            this.is_narrow = is_compact(window);
+        })
+        .detach();
         Self {
             setup: Setup::new(was_completed),
             choices,
@@ -99,6 +110,8 @@ impl FirstSetup {
                 command: None,
             },
             is_applying: false,
+            devices,
+            is_narrow: is_compact(window),
             shown: None,
             was_asked_for: false,
             is_running: false,
@@ -118,7 +131,7 @@ impl FirstSetup {
     /// Hears what is known of the daemon, and opens if it is new.
     pub fn look_at(&mut self, host: Host, cx: &mut Context<Self>) {
         let was_open = self.is_open();
-        self.setup.look_at(host);
+        self.setup.look_at(host, self.steps());
         if !was_open && self.is_open() {
             self.begin(cx);
         }
@@ -126,7 +139,7 @@ impl FirstSetup {
 
     /// Opens it at its first step.
     pub fn reopen(&mut self, cx: &mut Context<Self>) {
-        self.setup.reopen();
+        self.setup.reopen(self.steps());
         self.was_asked_for = true;
         self.begin(cx);
     }
@@ -134,6 +147,14 @@ impl FirstSetup {
     /// Goes to a step of the open setup.
     pub fn go_to(&mut self, step: Step, cx: &mut Context<Self>) {
         self.change(|setup| setup.go_to(step), cx);
+    }
+
+    const fn steps(&self) -> Steps {
+        if self.is_narrow {
+            Steps::WithoutPhone
+        } else {
+            Steps::All
+        }
     }
 
     fn begin(&mut self, cx: &mut Context<Self>) {
@@ -307,6 +328,7 @@ impl FirstSetup {
             Step::Providers => self.providers.clone().into_any_element(),
             Step::Projects => self.projects(sizing, window, cx),
             Step::Orchestration => self.orchestration(sizing, window, cx).into_any_element(),
+            Step::Phone => ways_for_setup(&self.devices, sizing, window, cx).into_any_element(),
         };
         div()
             .named(names::PANE)
@@ -449,9 +471,9 @@ impl Filling for FirstSetup {
     }
 
     fn subtitle(&self, _: Sizing, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let at = self.shown?.index() + 1;
-        let text = format!("Step {at} of {}", Step::ALL.len());
-        Some(sheet::subtitle(text, window, cx))
+        let open = self.shown?;
+        let (at, all) = (open.index() + 1, open.steps().len());
+        Some(sheet::subtitle(format!("Step {at} of {all}"), window, cx))
     }
 
     fn body(

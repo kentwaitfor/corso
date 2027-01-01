@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use corso_devices_view::Devices;
 use corso_settings::Device;
 use corso_settings_view::{Choices, SkillsForSetup};
 use corso_setup::{Step, Suggestion};
@@ -42,10 +43,15 @@ fn main() {
         ("projects-suggested", Step::Projects, false),
         ("projects-added", Step::Projects, true),
         ("orchestration", Step::Orchestration, false),
+        ("mobile", Step::Phone, false),
     ];
     for (wide, area) in [("wide", (1200., 800.)), ("phone", (390., 844.))] {
         for theme in [ThemeName::Light, ThemeName::Dark] {
             for (state, step, has_projects) in looks {
+                // A phone is not asked to connect a phone.
+                if wide == "phone" && step == Step::Phone {
+                    continue;
+                }
                 let file = folder.join(format!("{wide}-{theme:?}-{state}.png").to_lowercase());
                 let area = size(px(area.0), px(area.1));
                 let shell = move |window: &mut Window, cx: &mut Context<Shell>| {
@@ -53,10 +59,13 @@ fn main() {
                     shell.start(cx);
                     let choices =
                         cx.new(|_| Choices::load(Device::Desk, Rc::new(Memory::default())));
-                    let skills = SkillsForSetup::new(&cx.entity(), cx);
+                    let screen = cx.entity();
+                    let skills = SkillsForSetup::new(&screen, cx);
                     let setup = cx.new(|cx| {
                         let list = cx.new(|_| Empty).into();
-                        let mut own = FirstSetup::new(false, choices, list, skills);
+                        let devices = cx.new(|cx| Devices::new(&screen, cx));
+                        let parts = (skills, devices);
+                        let mut own = FirstSetup::new(false, choices, list, parts, window, cx);
                         own.reopen(cx);
                         own.go_to(step, cx);
                         if state == "projects-suggested" {

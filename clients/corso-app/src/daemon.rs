@@ -68,7 +68,8 @@ use corso_network::{
 use corso_protocol::{
     ActiveTurnBehavior, AgentAttachmentText, AgentPermissionResponse, AgentRewindMode,
     AgentSnapshotPayload, FetchAgentRequestMessage, ListCommandsResponsePayloadCommandsItem,
-    SessionInboundMessage, SessionOutboundMessage, SubscribeTerminalRequest, TerminalDefaultColors,
+    SessionEventSubscription, SessionEventsSetSubscriptionRequest, SessionInboundMessage,
+    SessionOutboundMessage, SubscribeTerminalRequest, TerminalDefaultColors,
     UploadedFileAttachment, WSClientType,
 };
 use corso_screens::SetupAbilities;
@@ -99,6 +100,7 @@ use gpui::{
 use jiff::Zoned;
 use web_time::Instant;
 
+use crate::devices::RemoteDevices;
 use crate::download;
 use crate::favorites;
 use crate::host_config::{providers as host_providers, settings as host_settings};
@@ -179,6 +181,10 @@ fn client_id(storage: &dyn Storage) -> ClientId {
     })
 }
 
+fn for_hello(password: &Password) -> Option<hello::Password> {
+    hello::Password::new(password.reveal().into())
+}
+
 fn introduction(storage: &dyn Storage, password: Option<&Password>) -> Introduction {
     let id = client_id(storage);
     let kind = if cfg!(target_os = "ios") {
@@ -187,10 +193,10 @@ fn introduction(storage: &dyn Storage, password: Option<&Password>) -> Introduct
         WSClientType::Browser
     };
     let mut introduction = Introduction::new(id, kind);
-    introduction.password =
-        password.and_then(|password| hello::Password::new(password.reveal().into()));
+    introduction.password = password.and_then(for_hello);
     introduction.abilities.archived_subagents = true;
     introduction.app_version = Some(env!("CARGO_PKG_VERSION").into());
+    introduction.about = Some(crate::identity::of_this_device());
     introduction
 }
 
@@ -1104,7 +1110,7 @@ struct Link {
     finder: WayFinder,
     /// On its way to a better connection.
     going: Task<()>,
-    _listen: [Task<()>; 3],
+    _listen: [Task<()>; 4],
 }
 
 impl Link {
@@ -1636,12 +1642,14 @@ impl Daemons {
                 }
             }
         });
-        // How long the daemon takes to answer is told by no news.
+        // How long the daemon takes to answer is told by no news, and neither is what it says anew
+        // about itself.
         let watched = client.clone();
         let measure = cx.spawn(async move |daemons, cx| {
-            let mut known = watched.status().round_trip;
-            while let Some(status) = watched.until(|status| status.round_trip != known).await {
-                known = status.round_trip;
+            let told = |status: &Status| (status.round_trip, status.server.clone());
+            let mut known = told(&watched.status());
+            while let Some(status) = watched.until(|status| told(status) != known).await {
+                known = told(&status);
                 if daemons
                     .update(cx, |daemons, cx| daemons.tell_settings(cx))
                     .is_err()
@@ -1650,6 +1658,15 @@ impl Daemons {
                 }
             }
         });
+        // Without this, the daemon tells what is new about itself only after the next connection. The
+        // client reads it by itself.
+        let mut asked = client.subscribe(SessionEventsSetSubscriptionRequest {
+            r#type: Default::default(),
+            request_id: String::new(),
+            events: vec![SessionEventSubscription::StatusServerInfo],
+            notifications: None,
+        });
+        let keep_asking = cx.spawn(async move |_, _| while asked.next().await.is_some() {});
         let link = Link {
             is_known: self.hosts.read(cx).at(&connection).is_some(),
             client,
@@ -1660,7 +1677,12 @@ impl Daemons {
             said: None,
             finder: WayFinder::default(),
             going: Task::ready(()),
-            _listen: [listen, measure, Self::keep_finding(id, window, cx)],
+            _listen: [
+                listen,
+                measure,
+                keep_asking,
+                Self::keep_finding(id, window, cx),
+            ],
         };
         self.links.insert(id, link);
         id
@@ -1765,6 +1787,16 @@ impl Daemons {
                 && link.client.status().state != State::Connected;
             stays && !is_old
         });
+        // One that is connected stays, and says it the next time.
+        for link in self.links.values_mut() {
+            let host = registry.at(&link.connection);
+            let password = host.map(|host| host.password().cloned());
+            if let Some(password) = password.filter(|own| *own != link.password) {
+                let told = password.as_ref().and_then(for_hello);
+                link.client.set_password(told);
+                link.password = password;
+            }
+        }
         let hosts = registry.all().to_vec();
         if hosts.is_empty() {
             if self.shown.take().is_some() {
@@ -1961,6 +1993,7 @@ impl Daemons {
             if self.pages.is_none() {
                 self.settings.update(cx, |settings, cx| {
                     settings.set_host_store(None, cx);
+                    settings.set_device_store(None, cx);
                     settings.set_project_store(None, cx);
                     let page = settings.profiles();
                     page.update(cx, |page, cx| page.set_store(None, cx));
@@ -1973,8 +2006,10 @@ impl Daemons {
     fn follow_config(&self, client: Client, cx: &mut Context<Self>) -> Task<()> {
         let mut config = client.daemon_config();
         let store = Rc::new(Remote(client.clone()));
+        let devices = RemoteDevices::store(&client, &self.hosts);
         self.settings.update(cx, |settings, cx| {
             settings.set_host_store(Some(store), cx);
+            settings.set_device_store(Some(devices), cx);
         });
         let settings = self.settings.downgrade();
         cx.spawn(async move |_, cx| {
@@ -2496,6 +2531,7 @@ fn host(known: &corso_hosts::Host, link: &Link) -> Host {
         keeps_profiles: has("agentProfiles") && has("agentConfigApply"),
         keeps_terminals: has("terminalsSurviveRestart"),
         updates,
+        access: server.map(crate::devices::access).unwrap_or_default(),
     }
 }
 
@@ -2654,7 +2690,7 @@ mod tests {
             is_known: true,
             finder: WayFinder::default(),
             going: Task::ready(()),
-            _listen: [(); 3].map(|()| Task::ready(())),
+            _listen: [(); 4].map(|()| Task::ready(())),
         };
         let known = &hosts.hosts()[0];
         assert_eq!(known_host(known, Some(&link)).version, None);

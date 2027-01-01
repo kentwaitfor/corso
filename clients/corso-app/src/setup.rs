@@ -3,10 +3,13 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use corso_client::connection::State;
 use corso_client::daemon_config::unchanged;
 use corso_client::directory::Progress;
 use corso_client::projects::NewProject;
-use corso_network::Client;
+use corso_devices::Access;
+use corso_devices_view::{Devices, Reach};
+use corso_network::{Client, Status};
 use corso_protocol::{
     MutableDaemonConfig, MutableDaemonConfigPatch, MutableDaemonConfigPatchMcp,
     MutableDaemonToolsConfigPatch, ProjectSuggestion, ProjectSuggestionsRequest,
@@ -22,7 +25,8 @@ use gpui::prelude::*;
 use gpui::{AnyView, App, AsyncApp, Context, Entity, SharedString, Task, WeakEntity, Window};
 
 use crate::adding::reason;
-use crate::hosts::now;
+use crate::devices::{RemoteDevices, access};
+use crate::hosts::{Hosts, now};
 use crate::icons::folder_icon;
 use crate::project_config::projects;
 
@@ -36,6 +40,9 @@ const SUGGESTS: &str = "projectSuggestions";
 pub(crate) struct Guide {
     shell: WeakEntity<Shell>,
     setup: Entity<FirstSetup>,
+    /// How a phone gets to the daemon.
+    devices: Entity<Devices>,
+    hosts: Entity<Hosts>,
     storage: Rc<dyn Storage>,
     client: Option<Client>,
     skills: SkillsForSetup,
@@ -47,6 +54,8 @@ pub(crate) struct Guide {
     /// Asks for suggestions while the setup is open.
     suggesting: Option<Task<()>>,
     _projects: Option<Task<()>>,
+    /// Whether the daemon is there, and what it lets this app do.
+    _reach: Option<Task<()>>,
 }
 
 impl Guide {
@@ -54,6 +63,7 @@ impl Guide {
         shell: &Entity<Shell>,
         choices: Entity<Choices>,
         (providers, skills): (AnyView, SkillsForSetup),
+        hosts: Entity<Hosts>,
         storage: Rc<dyn Storage>,
         window: &mut Window,
         cx: &mut App,
@@ -61,13 +71,19 @@ impl Guide {
         let record = storage.read(RECORD).and_then(|text| Record::read(&text));
         // As in Paseo, a phone app is set up from a computer.
         let is_done = cfg!(target_os = "ios") || record.is_some();
-        let setup = cx.new(|_| FirstSetup::new(is_done, choices, providers, skills.clone()));
+        let devices = cx.new(|cx| Devices::new(shell, cx));
+        let setup = {
+            let parts = (skills.clone(), devices.clone());
+            cx.new(|cx| FirstSetup::new(is_done, choices, providers, parts, window, cx))
+        };
         let shell = shell.downgrade();
         cx.new(|cx| {
             cx.subscribe_in(&setup, window, Self::hear).detach();
             Self {
                 shell,
                 setup,
+                devices,
+                hosts,
                 storage,
                 client: None,
                 skills,
@@ -76,6 +92,7 @@ impl Guide {
                 pictured: HashSet::new(),
                 suggesting: None,
                 _projects: None,
+                _reach: None,
             }
         })
     }
@@ -103,6 +120,7 @@ impl Guide {
         let mut directory = client.directory();
         // The last step needs its settings.
         drop(client.daemon_config());
+        self._reach = Some(self.follow_reach(&client, cx));
         self.client = Some(client);
         self.pictured.clear();
         if self.setup.read(cx).is_open() {
@@ -122,6 +140,30 @@ impl Guide {
                 next = directory.changed().await;
             }
         }));
+    }
+
+    fn follow_reach(&self, client: &Client, cx: &mut Context<Self>) -> Task<()> {
+        let store = RemoteDevices::store(client, &self.hosts);
+        self.devices
+            .update(cx, |devices, cx| devices.set_store(Some(store), cx));
+        let devices = self.devices.downgrade();
+        let client = client.clone();
+        cx.spawn(async move |_, cx| {
+            let mut seen = reach(&client.status());
+            loop {
+                let (reach_now, access) = seen;
+                let told = devices.update(cx, |devices, cx| {
+                    devices.set_access(access, reach_now, cx);
+                });
+                if told.is_err() {
+                    break;
+                }
+                let Some(status) = client.until(|status| reach(status) != seen).await else {
+                    break;
+                };
+                seen = reach(&status);
+            }
+        })
     }
 
     fn look(&mut self, projects: Vec<SharedString>, progress: &Progress, cx: &mut Context<Self>) {
@@ -315,6 +357,16 @@ async fn folders_of(client: &Client, provider: &str) -> Vec<Suggestion> {
         last_used: own.last_activity_at,
     };
     found.unwrap_or_default().into_iter().map(read).collect()
+}
+
+/// Whether the daemon is there, and what it lets this app do.
+fn reach(status: &Status) -> (Reach, Access) {
+    let access = status.server.as_deref().map(access).unwrap_or_default();
+    let reach = match status.state {
+        State::Connected => Reach::Online,
+        _ => Reach::Offline,
+    };
+    (reach, access)
 }
 
 /// False if it can't be installed or removed. A command that somebody else put there may stay.

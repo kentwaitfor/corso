@@ -131,3 +131,30 @@ fn it_tells_all_that_nobody_else_should_read() {
         ]
     );
 }
+
+/// The cases of the original's `daemon-password-form-model.test.ts`.
+#[test]
+fn a_new_password_is_kept_where_a_way_needs_it() {
+    let socket = r#"{ "type": "directSocket", "path": "/tmp/paseo.sock" }"#;
+    let near = r#"{ "type": "directTcp", "endpoint": "127.0.0.1:1" }"#;
+    let relay = r#"{ "type": "relay", "relayEndpoint": "relay:443", "daemonPublicKeyB64": "pk" }"#;
+    let later = format!(r#"{near}, {{ "type": "later" }}"#);
+    let both = format!("{near}, {relay}");
+    let cases = [
+        (socket, true, false),
+        (near, true, false),
+        (&both, true, true),
+        (&later, true, true),
+        (near, false, true),
+    ];
+    for (ways, takes_file, is_kept) in cases {
+        let kept = format!(r#"[{{ "serverId": "one", "connections": [{ways}] }}]"#);
+        let mut registry = Registry::read(&kept, NOW).unwrap();
+        let id = ServerId::new("one").unwrap();
+        registry.password_changed(&id, Password::new("made up"), takes_file, NOW);
+        let password = registry.hosts()[0].password();
+        assert_eq!(password.is_some(), is_kept, "{ways} {takes_file}");
+        registry.password_changed(&id, None, false, NOW);
+        assert!(registry.hosts()[0].password().is_none());
+    }
+}

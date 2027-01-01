@@ -1111,6 +1111,8 @@ dependencies = [
  "corso-composer",
  "corso-composer-view",
  "corso-content",
+ "corso-devices",
+ "corso-devices-view",
  "corso-diagnostics",
  "corso-editor-launcher",
  "corso-editors",
@@ -1154,6 +1156,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
+ "rustix",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
@@ -1458,6 +1461,28 @@ dependencies = [
  "icu_segmenter",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "corso-devices"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-protocol",
+ "jiff",
+ "serde_json",
+]
+
+[[package]]
+name = "corso-devices-view"
+version = "0.22.4-alpha.1"
+dependencies = [
+ "corso-devices",
+ "corso-protocol",
+ "corso-ui",
+ "gpui",
+ "gpui_platform",
+ "jiff",
+ "serde_json",
 ]
 
 [[package]]
@@ -1827,6 +1852,8 @@ dependencies = [
  "corso-client",
  "corso-composer",
  "corso-composer-view",
+ "corso-devices",
+ "corso-devices-view",
  "corso-highlight",
  "corso-hosts",
  "corso-notifications",
@@ -1855,6 +1882,7 @@ dependencies = [
 name = "corso-setup-view"
 version = "0.22.4-alpha.1"
 dependencies = [
+ "corso-devices-view",
  "corso-settings",
  "corso-settings-view",
  "corso-setup",

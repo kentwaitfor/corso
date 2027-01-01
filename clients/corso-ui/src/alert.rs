@@ -11,9 +11,11 @@ use crate::names::{Name, Named};
 use crate::theme::{ActiveTheme, icon, radius};
 
 const AMBER: Color = Color::hex(0xf59e0b);
+const BLUE: Color = Color::hex(0x93c5fd);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    Info,
     Success,
     Warning,
     Error,
@@ -31,7 +33,7 @@ pub struct Alert {
     name: Name,
     kind: Kind,
     size: Size,
-    title: SharedString,
+    title: Option<SharedString>,
     text: SharedString,
     body: Option<AnyElement>,
     actions: Vec<AnyElement>,
@@ -48,7 +50,7 @@ impl Alert {
             name,
             kind,
             size,
-            title: title.into(),
+            title: Some(title.into()),
             text: text.into(),
             body: None,
             actions: vec![],
@@ -62,6 +64,14 @@ impl Alert {
         self
     }
 
+    /// Without a title. The text stands beside the icon.
+    pub fn untitled(name: Name, look: (Kind, Size), text: impl Into<SharedString>) -> Self {
+        Self {
+            title: None,
+            ..Self::new(name, look, "", text)
+        }
+    }
+
     /// Buttons below the text.
     #[must_use]
     pub fn actions(mut self, actions: Vec<AnyElement>) -> Self {
@@ -72,6 +82,7 @@ impl Alert {
     pub fn draw(self, window: &Window, cx: &App) -> Stateful<Div> {
         let theme = cx.theme();
         let (color, glyph) = match self.kind {
+            Kind::Info => (BLUE, Icon::Info),
             Kind::Success => (theme.colors.signals.status_success, Icon::CircleCheck),
             Kind::Warning => (AMBER, Icon::TriangleAlert),
             Kind::Error => (theme.colors.destructive, Icon::CircleX),
@@ -81,27 +92,31 @@ impl Alert {
             Size::Medium => icon::MD,
         };
         let size = theme.font_sizes.base;
-        let title = div()
-            .named(crate::card::text_name(&self.title))
-            .flex_1()
-            .min_w_0()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(color)
-            .child(self.title.clone());
+        let spoken = self.title.clone().unwrap_or_else(|| self.text.clone());
+        let muted = theme.colors.foreground_muted;
+        let words = |text: SharedString, color: Color| {
+            div()
+                .named(crate::card::text_name(&text))
+                .text_color(color)
+                .child(text)
+        };
+        let (first, text) = match self.title {
+            Some(title) => {
+                let title = words(title, color).font_weight(FontWeight::MEDIUM);
+                let text = (!self.text.is_empty()).then(|| words(self.text, muted));
+                (title, text)
+            }
+            None => (words(self.text, muted), None),
+        };
+        let first = first.flex_1().min_w_0();
         let lead = div()
             .flex()
             .items_center()
             .gap_3()
             .child(glyph.draw(glyph_size, Sizing::Pointer).text_color(color))
-            .child(title);
+            .child(first);
         let actions =
             (!self.actions.is_empty()).then(|| div().mt_2().flex().gap_2().children(self.actions));
-        let text = (!self.text.is_empty()).then(|| {
-            div()
-                .named(crate::card::text_name(&self.text))
-                .text_color(theme.colors.foreground_muted)
-                .child(self.text)
-        });
         let body = self.body;
         let more = (text.is_some() || body.is_some() || actions.is_some()).then(|| {
             let more = div().ml(glyph_size + px(12.));
@@ -110,7 +125,7 @@ impl Alert {
         div()
             .named(self.name)
             .role(Role::Alert)
-            .aria_label(self.title)
+            .aria_label(spoken)
             .flex_none()
             .map(|frame| match self.size {
                 Size::Small => frame.py_3().px_4(),
@@ -120,7 +135,7 @@ impl Alert {
             .border_1()
             .border_color(match self.kind {
                 Kind::Success => theme.colors.border,
-                Kind::Warning | Kind::Error => color.alpha(0.5),
+                Kind::Info | Kind::Warning | Kind::Error => color.alpha(0.5),
             })
             .flex()
             .flex_col()
