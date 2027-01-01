@@ -1,12 +1,13 @@
 //! The usage in the sidebar, in its dialog and among the settings, used as a person would. The
 //! cases follow the original's own tests in a browser.
 
+mod agent;
 mod sample;
 
 use std::time::Duration;
 
 use corso_ui::names::SIDEBAR_USAGE;
-use corso_usage::list::Wanted;
+use corso_usage::list::{Wanted, Which};
 use corso_usage::{Pin, Pinned, ReportId};
 use corso_usage_view::{Lines, Setting, names};
 use gpui::{point, px};
@@ -43,7 +44,7 @@ fn id(id: &str) -> ReportId {
 
 fn all(is_forced: bool) -> Wanted {
     Wanted {
-        only: None,
+        which: Which::All,
         is_forced,
     }
 }
@@ -107,7 +108,7 @@ fn a_card_is_asked_for_again_by_itself() {
     on.click(&refresh);
     let asked = on.daemons.asked.borrow()[before..].to_vec();
     let one = Wanted {
-        only: Some(id("alpha:a")),
+        which: Which::One(id("alpha:a")),
         is_forced: true,
     };
     assert_eq!(asked, [(FIRST.to_owned(), one)]);

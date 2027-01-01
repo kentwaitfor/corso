@@ -16,9 +16,10 @@ use corso_usage::hosts::Host;
 use corso_usage::list::Wanted;
 use corso_usage::{Preferences, Report};
 use corso_usage_view::{
-    Hosts, KnownHost, Lines, Setting, Told, Usage, UsageDialog, UsageEvent, UsagePage, UsageRow,
-    UsageRowEvent, names,
+    Account, AgentUsage, Hosts, KnownHost, Lines, Setting, Told, Usage, UsageDialog, UsageEvent,
+    UsagePage, UsageRow, UsageRowEvent, names,
 };
+use corso_workspaces::AgentKey;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
@@ -285,6 +286,19 @@ pub(crate) fn follow(
     let usage = cx.new(|_| Usage::new(ways, preferences, is_shown));
     let row = cx.new(|cx| UsageRow::new(usage.clone(), lines(&**storage), cx));
     shell.update(cx, |shell, cx| shell.draw_usage(row.clone().into(), cx));
+    let of_agents = usage.clone();
+    daemons.update(cx, |daemons, cx| {
+        let draw = move |agent: &AgentKey, scope: Option<&str>, around, cx: &App| {
+            let account = Account {
+                host: agent.host().0.clone(),
+                agent: agent.id().to_string(),
+                scope: scope.map(Into::into),
+            };
+            let usage = AgentUsage::new(&of_agents, account, around, cx)?;
+            Some(usage.into_any_element())
+        };
+        daemons.draw_usage(Rc::new(draw), cx);
+    });
     let pages = usage.clone();
     settings.update(cx, |settings, cx| {
         let make = move |host: &str, cx: &mut App| {

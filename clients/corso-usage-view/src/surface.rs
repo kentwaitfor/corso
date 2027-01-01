@@ -456,11 +456,11 @@ impl Surface {
             card: Card::of(report, preferences.display, now),
             refresh: self.refreshes.get(&report.id).copied().unwrap_or_default(),
             has_pins,
-            grip: self.grip(report, ids, has_focus, sizing, cx),
+            grip: Some(self.grip(report, ids, has_focus, sizing, cx)),
             sizing,
         };
         let presses = Presses {
-            refresh: Box::new(refresh),
+            refresh: Some(Box::new(refresh)),
             toggle: &toggle,
             is_pinned: &|pin| pins.contains(pin),
         };
@@ -526,7 +526,7 @@ impl Surface {
     }
 }
 
-const fn ended(has_worked: bool) -> Refresh {
+pub(crate) const fn ended(has_worked: bool) -> Refresh {
     if has_worked {
         Refresh::Idle
     } else {

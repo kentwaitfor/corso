@@ -1,4 +1,4 @@
-//! Saves pictures of the help menu, the report about the app and the screen for a failed start. No window opens.
+//! Saves pictures of the help menu, the report about the app, the news and the screen for a failed start. No window opens.
 //!
 //!   cargo run -p corso-help-view --example help-pictures -- <folder>
 
@@ -7,7 +7,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use corso_help_view::{
-    Diagnostics, FailedStart, HelpButton, HostVersion, Log, Stage, Version, names,
+    Diagnostics, FailedStart, HelpButton, HostVersion, Log, News, ReleaseNotes, Stage, Version,
+    names,
 };
 use corso_ui::driver::{Step, picture, picture_after};
 use corso_ui::pointer::Pointer;
@@ -16,10 +17,13 @@ use corso_ui::storage::storage;
 use corso_ui::theme::{Preference, ThemeName};
 use corso_ui::window_buttons::WindowButtons;
 use gpui::prelude::*;
-use gpui::{Context, Task, Window, point, px, size};
+use gpui::{App, Context, Task, Window, point, px, size};
 
 const WAIT: Step = Step::Wait(Duration::from_secs(1));
 const REPORT: &str = include_str!("../tests/report.txt");
+const CHANGELOG: &str = include_str!("../tests/changelog.md");
+/// The button for them in the news, in a wide window.
+const ALL_CHANGES: (f32, f32) = (370., 300.);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
@@ -28,6 +32,9 @@ enum Look {
     Menu,
     Collecting,
     Report,
+    News,
+    AllNews,
+    NoNews,
 }
 
 fn main() {
@@ -46,6 +53,9 @@ fn main() {
         ("menu", Look::Menu),
         ("collecting", Look::Collecting),
         ("report", Look::Report),
+        ("news", Look::News),
+        ("news-all", Look::AllNews),
+        ("news-failed", Look::NoNews),
     ];
     for (wide, area) in [
         ("wide", (1200., 800.)),
@@ -56,7 +66,8 @@ fn main() {
         for theme in [ThemeName::Light, ThemeName::Dark] {
             for (state, look) in looks {
                 let file = folder.join(format!("{wide}-{theme:?}-{state}.png").to_lowercase());
-                let has_sheet = matches!(look, Look::Collecting | Look::Report);
+                let has_sheet = !matches!(look, Look::Plain | Look::More | Look::Menu);
+                let has_news = matches!(look, Look::News | Look::AllNews | Look::NoNews);
                 let shell = move |window: &mut Window, cx: &mut Context<Shell>| {
                     if wide == "tablet" {
                         cx.set_global(Pointer::Finger);
@@ -90,7 +101,13 @@ fn main() {
                         more: Some(more.into()),
                     };
                     shell.show_menus(menus, cx);
-                    if has_sheet {
+                    if has_news {
+                        let text = (look != Look::NoNews).then(|| CHANGELOG.to_owned());
+                        let load = Rc::new(move |_: &mut App| Task::ready(text.clone()));
+                        let notes = cx.new(|_| ReleaseNotes::new(load));
+                        let news = cx.new(|cx| News::new(notes, "0.22.4", cx));
+                        shell.open_sheet(names::NEWS, news, window, cx);
+                    } else if has_sheet {
                         let sheet = cx.new(|cx| {
                             let mut sheet = Diagnostics::new(Rc::new(|_, _| Task::ready(())), cx);
                             sheet.progress("client", "Client", Stage::Done, cx);
@@ -122,7 +139,9 @@ fn main() {
                         steps.extend(click(195., 813.));
                     }
                     Look::Menu => steps.extend(click(269., 780.)),
-                    Look::Plain | Look::Collecting | Look::Report => {}
+                    Look::AllNews if wide == "phone" => steps.extend(click(80., 420.)),
+                    Look::AllNews => steps.extend(click(ALL_CHANGES.0, ALL_CHANGES.1)),
+                    _ => {}
                 }
                 picture_after(&steps, &file, area, Preference::Always(theme), shell);
             }

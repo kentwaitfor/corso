@@ -1,14 +1,20 @@
-//! The menus for help in the sidebar, and the report about the app over its window.
+//! The menus for help in the sidebar. The report about the app and the notes about each release open
+//! over its window.
 
-use corso_help_view::{Diagnostics, HelpButton, Wish, names};
+use std::rc::Rc;
+
+use corso_help_view::{Diagnostics, HelpButton, News, ReleaseNotes, Wish, names};
 use corso_settings_view::Choices;
 use corso_shortcuts::Action;
 use corso_ui::shell::{Asked, Menus, Shell};
 use corso_ui::shortcuts;
 use gpui::prelude::*;
-use gpui::{App, Entity, WeakEntity, Window};
+use gpui::{App, Entity, Task, WeakEntity, Window};
 
 use crate::daemon::{Daemons, report};
+
+/// Paseo's, because this app follows its versions and has no releases of its own yet.
+const CHANGELOG: &str = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
 
 /// Puts the menus into the sidebar, and opens the report when the user asks for it.
 pub(crate) fn follow(
@@ -18,6 +24,7 @@ pub(crate) fn follow(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let notes = cx.new(|_| ReleaseNotes::new(Rc::new(load_changelog)));
     let footer = cx.new(HelpButton::in_footer);
     let rest = cx.new(HelpButton::in_full_footer);
     let phone = cx.new(HelpButton::on_phone);
@@ -29,7 +36,8 @@ pub(crate) fn follow(
     shell.update(cx, |shell, cx| shell.show_menus(menus, cx));
 
     for button in [footer, rest, phone] {
-        hear(shell.downgrade(), &button, daemons.clone(), window, cx);
+        let parts = (daemons.clone(), notes.clone());
+        hear(shell.downgrade(), &button, parts, window, cx);
         show_hosts(&button, daemons, cx);
         show_usage(&button, choices, cx);
         // The shell keeps the buttons.
@@ -51,18 +59,22 @@ pub(crate) fn follow(
 
     let daemons = daemons.clone();
     window
-        .subscribe(shell, cx, move |shell, asked: &Asked, window, cx| {
-            if *asked == Asked::Diagnostics {
-                open_report(&shell, &daemons, window, cx);
-            }
-        })
+        .subscribe(
+            shell,
+            cx,
+            move |shell, asked: &Asked, window, cx| match asked {
+                Asked::Diagnostics => open_report(&shell, &daemons, window, cx),
+                Asked::News => open_news(&shell, &notes, window, cx),
+                _ => {}
+            },
+        )
         .detach();
 }
 
 fn hear(
     shell: WeakEntity<Shell>,
     button: &Entity<HelpButton>,
-    daemons: Entity<Daemons>,
+    (daemons, notes): (Entity<Daemons>, Entity<ReleaseNotes>),
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -71,6 +83,11 @@ fn hear(
             Wish::Diagnostics => {
                 if let Some(shell) = shell.upgrade() {
                     open_report(&shell, &daemons, window, cx);
+                }
+            }
+            Wish::News => {
+                if let Some(shell) = shell.upgrade() {
+                    open_news(&shell, &notes, window, cx);
                 }
             }
             Wish::AddProject => {
@@ -103,6 +120,24 @@ fn show_hosts(button: &Entity<HelpButton>, daemons: &Entity<Daemons>, cx: &mut A
 fn show_usage(button: &Entity<HelpButton>, choices: &Entity<Choices>, cx: &mut App) {
     let has_usage = choices.read(cx).settings().sidebar_footer.shows_usage();
     button.update(cx, |button, cx| button.show_usage(has_usage, cx));
+}
+
+fn open_news(
+    shell: &Entity<Shell>,
+    notes: &Entity<ReleaseNotes>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let news = cx.new(|cx| News::new(notes.clone(), env!("CARGO_PKG_VERSION"), cx));
+    shell.update(cx, |shell, cx| {
+        shell.open_sheet(names::NEWS, news, window, cx);
+    });
+}
+
+/// Not through a daemon: the notes are about the app, and are there without any.
+fn load_changelog(cx: &mut App) -> Task<Option<String>> {
+    let loading = corso_network::load(CHANGELOG);
+    cx.spawn(async move |_| String::from_utf8(loading.await.ok()?).ok())
 }
 
 fn open_report(

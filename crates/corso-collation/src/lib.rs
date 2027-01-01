@@ -28,6 +28,15 @@ pub fn by_language(a: &str, b: &str) -> Ordering {
         .then_with(|| capitals(a).cmp(&capitals(b)))
 }
 
+/// Compares two names as JavaScript does with the `base` sensitivity. Capitals and accents do not count.
+pub fn by_letters(a: &str, b: &str) -> Ordering {
+    let letters = |name: &str| -> Vec<u32> {
+        let all = name.chars().flat_map(char::to_lowercase);
+        all.filter_map(|letter| weigh(letter).letter).collect()
+    };
+    letters(a).cmp(&letters(b))
+}
+
 /// Compares two names as JavaScript does with `numeric` and the `base` sensitivity. A number in a name
 /// counts as a whole, and capitals and accents do not count.
 pub fn by_number(a: &str, b: &str) -> Ordering {
@@ -113,6 +122,13 @@ mod tests {
         assert_eq!(by_language("é", "é"), Ordering::Equal);
         assert_eq!(by_language("e\u{301}a", "eb"), Ordering::Less);
         assert_eq!(by_language("ä", "á"), Ordering::Greater);
+    }
+
+    #[test]
+    fn accents_and_capitals_can_count_for_nothing() {
+        assert_eq!(by_letters("École", "ecole"), Ordering::Equal);
+        assert_eq!(by_letters("é", "f"), Ordering::Less);
+        assert_eq!(by_letters("a10", "a2"), Ordering::Less);
     }
 
     #[test]

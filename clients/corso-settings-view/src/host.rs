@@ -20,6 +20,8 @@ pub struct Host {
     pub has_mcp_server: bool,
     /// Whether it can install the skills that come with Paseo.
     pub has_skills: bool,
+    /// Whether it knows the programs of its providers and can update them.
+    pub knows_programs: bool,
     /// Whether it keeps agent profiles.
     pub keeps_profiles: bool,
     /// Whether its terminals go on while it restarts.

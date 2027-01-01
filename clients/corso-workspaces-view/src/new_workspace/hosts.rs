@@ -31,6 +31,8 @@ pub struct Daemon {
     pub icon: Icon,
     pub link: Link,
     pub way: Option<Way>,
+    /// At the end of its row: how long it takes to answer, or why it does not.
+    pub note: Option<SharedString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,10 +112,17 @@ pub(crate) fn connection_line(way: &Way, theme: &Theme) -> Div {
         .children(address)
 }
 
-/// At the end of the row of a daemon that is not there.
-pub(crate) fn offline(theme: &Theme) -> Div {
-    let color = theme.colors.foreground_extra_muted;
-    small(theme).text_color(color).child("Offline")
+/// At the end of the row of a daemon.
+pub(crate) fn note(host: &Daemon, theme: &Theme) -> Option<Div> {
+    let is_offline = host.link == Link::Offline;
+    let note = host.note.clone();
+    let note = note.or_else(|| is_offline.then(|| "Offline".into()))?;
+    let color = if is_offline {
+        theme.colors.foreground_extra_muted
+    } else {
+        theme.colors.foreground_muted
+    };
+    Some(small(theme).flex_none().text_color(color).child(note))
 }
 
 /// One of the list. `hosts` are all of them.
@@ -160,7 +169,7 @@ pub(crate) fn draw(
         .flex()
         .items_center()
         .gap_2()
-        .children(is_offline.then(|| offline(theme)))
+        .children(note(host, theme))
         .children(
             look.is_chosen
                 .then(|| check.text_color(colors.foreground_muted)),

@@ -14,7 +14,18 @@ pub const DESCRIPTION: Name = Name::new("onboarding-description");
 pub const PANE: Name = Name::new("onboarding-pane");
 
 pub const ADD_PROJECT: Name = Name::new("onboarding-add-project");
+/// The switch of a folder that is offered as a project.
+pub fn suggestion(root: &str) -> Name {
+    Name::of("project-suggestion", root)
+}
+
+pub const SUGGESTIONS: Name = Name::new("project-suggestions");
+pub const NO_SUGGESTIONS: Name = Name::new("project-suggestions-empty");
+/// In place of the suggestions that may still come.
+pub const READING: Name = Name::new("project-suggestions-skeleton");
 pub const TOOLS: Name = Name::new("onboarding-enable-tools");
+/// Not in Paseo.
+pub const COMMAND_LINE: Name = Name::new("onboarding-command-line");
 
 /// A step in the list.
 pub const fn step(step: Step) -> Name {

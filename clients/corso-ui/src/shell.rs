@@ -198,6 +198,8 @@ pub enum Asked {
     Diagnostics,
     /// What accounts have used.
     Usage,
+    /// What is new in each release.
+    News,
 }
 
 /// The user wants the settings of the provider with this ID, over what is open.

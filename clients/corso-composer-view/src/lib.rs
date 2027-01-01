@@ -21,5 +21,6 @@ pub use controls::ProfileAct;
 pub use controls::look::{color_of, draw_look};
 pub use controls::{ModelPicked, ModelPicker, mode_icon, option_icon};
 pub use message_box::{BoxEvent, Enlarge, Feed, Launching, MessageBox, Purpose};
+pub use meter::DrawUsage;
 pub use references::{ReferenceEvent, References, Repository};
 pub use sizes::BESIDE_BOX;

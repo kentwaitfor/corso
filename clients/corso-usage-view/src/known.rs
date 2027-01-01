@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use corso_ui::icon::Icon;
 use corso_usage::hosts::{Choice, Host};
-use corso_usage::list::{self, FRESH, Wanted};
+use corso_usage::list::{self, FRESH, Wanted, Which};
 use corso_usage::{Preferences, Report};
 use gpui::{App, Context, EventEmitter, Task};
 use jiff::Timestamp;
@@ -98,6 +98,24 @@ pub(crate) enum View {
     },
 }
 
+/// The account that an agent uses.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Account {
+    pub host: String,
+    pub agent: String,
+    /// Another one means another account. An older host does not tell it.
+    pub scope: Option<String>,
+}
+
+/// What the details of an agent have to show.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum AgentView {
+    Nothing,
+    Loading,
+    Error(String),
+    Ready(Vec<Report>),
+}
+
 /// What others have to keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UsageEvent {
@@ -114,6 +132,8 @@ pub struct Usage {
     preferences: Preferences,
     is_in_sidebar: bool,
     reports: HashMap<String, Reports>,
+    /// As long as the app runs, so that they are there at once the next time.
+    of_agents: HashMap<Account, Reports>,
 }
 
 impl EventEmitter<UsageEvent> for Usage {}
@@ -128,6 +148,7 @@ impl Usage {
             preferences,
             is_in_sidebar,
             reports: HashMap::new(),
+            of_agents: HashMap::new(),
         }
     }
 
@@ -160,9 +181,14 @@ impl Usage {
 
     /// A host told this by itself.
     pub fn pushed(&mut self, host: &str, report: Report, cx: &mut Context<Self>) {
-        if let Some(all) = self.reports.get_mut(host).and_then(|own| own.all.as_mut()) {
-            list::pushed(all, report);
-            cx.notify();
+        let of_agents = self.of_agents.iter_mut();
+        let of_agents = of_agents.filter(|(own, _)| own.host == host);
+        let lists = self.reports.get_mut(host).into_iter();
+        for own in lists.chain(of_agents.map(|(_, own)| own)) {
+            if let Some(all) = own.all.as_mut() {
+                list::pushed(all, report.clone());
+                cx.notify();
+            }
         }
     }
 
@@ -354,7 +380,7 @@ impl Usage {
             });
         };
         let wanted = Wanted {
-            only: None,
+            which: Which::All,
             is_forced,
         };
         self.ways.list(id, wanted, Box::new(told), cx)
@@ -408,7 +434,7 @@ impl Usage {
         cx: &mut Context<Self>,
     ) {
         let wanted = Wanted {
-            only: Some(report.id.clone()),
+            which: Which::One(report.id.clone()),
             is_forced: true,
         };
         let answer = self.ways.list(host, wanted, Box::new(|_, _| {}), cx);
@@ -419,6 +445,120 @@ impl Usage {
             // Without it nobody wants to know any more.
             let _ = this.update(cx, |this, cx| {
                 if let Some(all) = this.reports_of(&host).all.as_mut() {
+                    take_one(all, &report, answer);
+                }
+                cx.notify();
+                cx.defer(move |cx| done(has_worked, cx));
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn agent_view(&self, account: &Account) -> AgentView {
+        if !self.tells(&account.host) {
+            return AgentView::Nothing;
+        }
+        let Some(own) = self.of_agents.get(account) else {
+            return AgentView::Loading;
+        };
+        // Reports from before would look like all there is now.
+        if let Some(why) = &own.error {
+            return AgentView::Error(why.clone());
+        }
+        match &own.all {
+            Some(all) if all.is_empty() => AgentView::Nothing,
+            Some(all) => AgentView::Ready(all.clone()),
+            None => AgentView::Loading,
+        }
+    }
+
+    /// The user opened the details of an agent. It asks only once.
+    pub(crate) fn look_at_agent(&mut self, account: &Account, cx: &mut Context<Self>) {
+        if !self.tells(&account.host) {
+            return;
+        }
+        let own = self.of_agents.entry(account.clone()).or_default();
+        if own.loaded_at.is_none() {
+            own.error = None;
+        }
+        let tried = own.all.clone().unwrap_or_default();
+        let (this, asked) = (cx.weak_entity(), account.clone());
+        let told = move |report: Report, cx: &mut App| {
+            // Without it nobody wants to know any more.
+            let _ = this.update(cx, |this, cx| {
+                if let Some(own) = this.of_agents.get_mut(&asked) {
+                    list::take(&mut own.all, report);
+                    cx.notify();
+                }
+            });
+        };
+        let wanted = Wanted {
+            which: Which::OfAgent(account.agent.clone()),
+            is_forced: false,
+        };
+        let answer = self.ways.list(&account.host, wanted, Box::new(told), cx);
+        let asked = account.clone();
+        let work = cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            // Without it nobody wants to know any more.
+            let _ = this.update(cx, |this, cx| {
+                let now = cx.background_executor().now();
+                let Some(own) = this.of_agents.get_mut(&asked) else {
+                    return;
+                };
+                match answer {
+                    Ok(complete) => {
+                        own.all = Some(list::settle(own.all.take(), complete));
+                        own.loaded_at = Some(now);
+                        own.error = None;
+                    }
+                    Err(why) => {
+                        if let Some(all) = own.all.as_mut() {
+                            list::failed(all, &tried);
+                        }
+                        own.error = Some(why);
+                    }
+                }
+                cx.notify();
+            });
+        });
+        own.fetching = Some(work);
+        cx.notify();
+    }
+
+    /// The user closed the details of an agent. What is still on its way is not wanted any more.
+    pub(crate) fn leave_agent(&mut self, account: &Account) {
+        if account.scope.is_none() {
+            // It may use another account the next time.
+            self.of_agents.remove(account);
+        } else if let Some(own) = self.of_agents.get_mut(account) {
+            own.fetching = None;
+        }
+    }
+
+    /// The user wants one report of an agent again.
+    pub(crate) fn refresh_of_agent(
+        &self,
+        account: &Account,
+        report: Report,
+        done: impl FnOnce(bool, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let wanted = Wanted {
+            which: Which::OfAgent(account.agent.clone()),
+            is_forced: true,
+        };
+        let answer = self
+            .ways
+            .list(&account.host, wanted, Box::new(|_, _| {}), cx);
+        let account = account.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            let has_worked = answer.is_ok();
+            // Without it nobody wants to know any more.
+            let _ = this.update(cx, |this, cx| {
+                let own = this.of_agents.get_mut(&account);
+                if let Some(all) = own.and_then(|own| own.all.as_mut()) {
                     take_one(all, &report, answer);
                 }
                 cx.notify();
