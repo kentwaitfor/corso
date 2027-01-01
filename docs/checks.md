@@ -52,6 +52,9 @@ because it fills the build caches.
   `crates/corso-screen` runs both theirs and the daemon's. `client-lint` also builds them for the browser if Rust's `wasm32-unknown-unknown` target is
   installed. On GitHub's Linux machines it installs the libraries that GPUI needs, `libfontconfig-dev`,
   `libxkbcommon-dev` and `libxkbcommon-x11-dev`. `client-original` compares the clients with the original client and daemon.
+- `client-daemon` uses the whole app with our own daemon, from the first project to a push, and with a lost connection and a
+  restart of the daemon. A change to either calls for it. Each test has a home folder and a port of its own, and the agent
+  is a made-up one, so it needs no account.
 - `plugin-host` installs the Node program for plugins and runs plugins in it, on Paseo's own code.
 - `daemon-random` plays the same made-up actions on the original daemon and on ours, and compares what a client can read.
   It always makes up the same 24 series. For a longer run by hand, see [the daemon tests](../parity/daemon-tests/README.md).
