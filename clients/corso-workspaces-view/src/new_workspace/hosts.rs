@@ -4,6 +4,7 @@ pub use corso_ui::host_icon::Reach as Link;
 use corso_ui::host_icon::host_icon;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
+use corso_ui::names::Name;
 use corso_ui::picker::{Choice, Look};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use gpui::prelude::*;
@@ -39,6 +40,16 @@ pub struct Daemon {
 pub(crate) enum Pick {
     Host(String),
     Add,
+}
+
+/// All of them, and a way to add one.
+pub(crate) fn rows(hosts: &[Daemon], name: fn(&str) -> Name, add: Name) -> Vec<Choice<Pick>> {
+    let all = hosts.iter().map(|host| {
+        let pick = Pick::Host(host.id.clone());
+        Choice::new(pick, host.label.clone()).named(name(&host.id))
+    });
+    let add = Choice::new(Pick::Add, "Add host").named(add);
+    all.chain([add.after_line(!hosts.is_empty())]).collect()
 }
 
 /// The machine, with how the connection to it is in the corner. The field with the name `group` is
@@ -135,7 +146,7 @@ pub(crate) fn draw(
 ) -> AnyElement {
     let theme = cx.theme();
     let Pick::Host(id) = &choice.value else {
-        return add(choice, look, !hosts.is_empty(), theme).into_any_element();
+        return add(choice, look, theme).into_any_element();
     };
     let Some(host) = hosts.iter().find(|host| host.id == *id) else {
         return div().into_any_element();
@@ -182,7 +193,7 @@ pub(crate) fn draw(
         .into_any_element()
 }
 
-fn add(choice: &Choice<Pick>, look: Look, has_line: bool, theme: &Theme) -> Div {
+fn add(choice: &Choice<Pick>, look: Look, theme: &Theme) -> Div {
     let colors = &theme.colors;
     let plus = Icon::Plus.draw(icon::MD, Sizing::Pointer);
     let label = div()
@@ -193,10 +204,8 @@ fn add(choice: &Choice<Pick>, look: Look, has_line: bool, theme: &Theme) -> Div 
         .line_height(LINE)
         .text_color(colors.foreground)
         .child(choice.label.clone());
-    let line = has_line.then(|| div().h(px(1.)).my_1().bg(colors.border));
-    let row = row(look, theme)
+    row(look, theme)
         .items_center()
         .child(lead().child(plus.text_color(colors.foreground_muted)))
-        .child(label);
-    div().children(line).child(row)
+        .child(label)
 }

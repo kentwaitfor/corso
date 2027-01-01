@@ -26,6 +26,8 @@ pub struct Choice<T> {
     pub also_found_by: Option<SharedString>,
     /// It stays above the others, behind a line.
     pub is_pinned: bool,
+    /// A line is above it, which is not part of it.
+    pub has_line: bool,
     /// It has a check mark, also if it is not what is picked now.
     pub is_checked: bool,
     /// Muted and before the label, such as the number of a pull request.
@@ -52,6 +54,7 @@ impl<T> Choice<T> {
             id: None,
             also_found_by: None,
             is_pinned: false,
+            has_line: false,
             is_checked: false,
             prefix: None,
             note: None,
@@ -100,6 +103,12 @@ impl<T> Choice<T> {
     #[must_use]
     pub fn pinned(mut self) -> Self {
         self.is_pinned = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn after_line(mut self, has_line: bool) -> Self {
+        self.has_line = has_line;
         self
     }
 

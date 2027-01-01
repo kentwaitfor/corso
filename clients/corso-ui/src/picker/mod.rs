@@ -20,9 +20,9 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AnyView, App, Bounds, Context, Div, Empty, Entity, EventEmitter, Focusable,
-    FontFeatures, FontWeight, KeyDownEvent, Keystroke, Pixels, Role, ScrollHandle, SharedString,
-    Stateful, Subscription, Window, div, px,
+    AnyElement, AnyView, App, Bounds, Context, Div, Empty, Entity, EventEmitter, FocusHandle,
+    Focusable, FontFeatures, FontWeight, KeyDownEvent, Keystroke, Pixels, Role, ScrollHandle,
+    SharedString, Stateful, Subscription, Window, div, px,
 };
 
 pub use self::choices::{Choice, Finds};
@@ -37,6 +37,7 @@ use crate::pointer::sizing;
 pub use crate::popup::Opens;
 use crate::popup::{INNER_RADIUS, IS_NATIVE, Opening, backdrop, frame, is_compact};
 use crate::sheet::{Gone, Leave, Panel, Stops, header, panel, search_field, search_row};
+use crate::shell::{FocusNext, FocusPrevious};
 use crate::text_field::{Kind, TextField, TextFieldEvent};
 use crate::theme::{ActiveTheme, Theme, icon};
 
@@ -77,6 +78,15 @@ type Draw<T> = Rc<dyn Fn(&Choice<T>, Look, &Window, &App) -> AnyElement>;
 
 type DrawIcon<T> = Rc<dyn Fn(&Choice<T>, &Window, &App) -> Option<AnyElement>>;
 
+type DrawBeside = Rc<dyn Fn(&Window, &App) -> Control>;
+
+/// A button at the end of the row of one choice, which is no part of that.
+struct Beside<T> {
+    of: T,
+    draw: DrawBeside,
+    focus: FocusHandle,
+}
+
 /// Somebody typed this into the search of a [`Picker`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Searched(pub String);
@@ -102,6 +112,7 @@ pub struct Picker<T> {
     nothing_found: SharedString,
     draw_choice: Option<Draw<T>>,
     draw_icon: Option<DrawIcon<T>>,
+    beside: Option<Beside<T>>,
     /// It is as high as this, whatever is in it.
     height: Option<Pixels>,
     /// Below the search.
@@ -164,6 +175,7 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
             nothing_found: "No options match your search.".into(),
             draw_choice: None,
             draw_icon: None,
+            beside: None,
             height: None,
             toolbar: None,
             choices: Vec::new(),
@@ -216,6 +228,23 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
         draw: impl Fn(&Choice<T>, &Window, &App) -> Option<AnyElement> + 'static,
     ) -> Self {
         self.draw_icon = Some(Rc::new(draw));
+        self
+    }
+
+    /// Puts a button beside the choice `of` this value. The Tab key goes there and back, and Return
+    /// presses it then. What it does has to close the picker.
+    #[must_use]
+    pub fn beside(
+        mut self,
+        of: T,
+        draw: impl Fn(&Window, &App) -> Control + 'static,
+        cx: &App,
+    ) -> Self {
+        self.beside = Some(Beside {
+            of,
+            draw: Rc::new(draw),
+            focus: cx.focus_handle(),
+        });
         self
     }
 
@@ -433,13 +462,36 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
         }
     }
 
+    /// As long as its choice is in the list.
+    fn shown_beside(&self) -> Option<&Beside<T>> {
+        let beside = self.beside.as_ref()?;
+        let mut shown = self.shown.iter();
+        let is_there = shown.any(|index| self.choices[*index].value == beside.of);
+        is_there.then_some(beside)
+    }
+
+    /// Nothing else can have the keyboard than the list and the button beside a choice.
+    fn hear_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let beside = self.shown_beside().map(|beside| &beside.focus);
+        if let Some(beside) = beside.filter(|beside| !beside.is_focused(window)) {
+            return beside.focus(window, cx);
+        }
+        match &self.searching {
+            Some(searching) => searching.field.read(cx).focus_handle(cx).focus(window, cx),
+            None => self.opening.focus().focus(window, cx),
+        }
+    }
+
     /// True if the key was for the list.
     fn hear_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let count = self.shown.len();
+        let is_beside = self.shown_beside();
+        let is_beside = is_beside.is_some_and(|beside| beside.focus.is_focused(window));
         match key.key.as_str() {
             "escape" => self.close(window, cx),
-            // Nothing else in the list can have the keyboard.
-            "tab" => {}
+            "tab" => self.hear_tab(window, cx),
+            // They press the button.
+            "enter" | "space" if is_beside => return false,
             "up" | "down" if count == 0 => {}
             "down" => self.go(Some(self.active.map_or(0, |place| (place + 1) % count))),
             "up" => {
@@ -564,6 +616,31 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
             .children(content(choice, icon, is_marked, sizing, window, cx))
     }
 
+    /// A choice with what is around it.
+    fn draw_entry(&self, place: usize, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let choice = &self.choices[self.shown[place]];
+        let row = self.draw_choice(place, window, cx);
+        let beside = self.beside.as_ref();
+        let beside = beside.filter(|beside| beside.of == choice.value);
+        if beside.is_none() && !choice.has_line {
+            return row.into_any_element();
+        }
+        let line = div().h(px(1.)).my_1().bg(cx.theme().colors.border);
+        let beside =
+            beside.map(|beside| (beside.draw)(window, cx).focus_handle(beside.focus.clone()));
+        div()
+            .flex_none()
+            .children(choice.has_line.then_some(line))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(row.flex_1().min_w_0())
+                    .children(beside),
+            )
+            .into_any_element()
+    }
+
     fn draw_list(&self, in_sheet: bool, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let line_at = self.line_at();
@@ -616,7 +693,7 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
                     .bg(theme.colors.border_accent)
             });
             list.children(line)
-                .child(self.draw_choice(place, window, cx))
+                .child(self.draw_entry(place, window, cx))
         })
     }
 
@@ -649,6 +726,8 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
             .flex()
             .flex_col()
             .on_key_down(cx.listener(Self::hear_key_down))
+            .on_action(cx.listener(|own, _: &FocusNext, window, cx| own.hear_tab(window, cx)))
+            .on_action(cx.listener(|own, _: &FocusPrevious, window, cx| own.hear_tab(window, cx)))
             .child(self.draw_title(leave, window, cx))
             .children(self.draw_toolbar(cx.theme()))
             .child(self.draw_list(true, window, cx))
@@ -677,6 +756,8 @@ impl<T: Clone + PartialEq + 'static> Picker<T> {
             .max_h(room.min(self.height.unwrap_or(MOST_HEIGHT)))
             .when_some(self.height, |frame, height| frame.h(room.min(height)))
             .on_key_down(cx.listener(Self::hear_key_down))
+            .on_action(cx.listener(|own, _: &FocusNext, window, cx| own.hear_tab(window, cx)))
+            .on_action(cx.listener(|own, _: &FocusPrevious, window, cx| own.hear_tab(window, cx)))
             .children(search)
             .children(self.draw_toolbar(theme))
             .child(self.draw_list(false, window, cx))
