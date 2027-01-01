@@ -327,6 +327,9 @@ fn too_long(look: &Look) -> Option<Range<f32>> {
 
 fn wrong(look: &Look) -> Vec<String> {
     let (mut driver, app) = started(look.size);
+    // The script lets Playwright enlarge the page. Its lines are then as high as on this screen, and
+    // those on a sharp one differ by up to a point: see `a_line_is_finer_on_a_sharp_screen`.
+    driver.set_scale(1.);
     if let Some(page) = look.page() {
         driver.update(|_, cx| app.screen.update(cx, |screen, cx| screen.open(page, cx)));
     }

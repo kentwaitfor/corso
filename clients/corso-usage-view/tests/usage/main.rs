@@ -49,6 +49,14 @@ fn all(is_forced: bool) -> Wanted {
     }
 }
 
+/// As high as in the original, also while nothing is pinned.
+#[test]
+fn the_row_of_the_sidebar_has_its_place() {
+    let mut on = Try::open(DESK, Daemons::new(&[]));
+    let row = on.driver.find(&SIDEBAR_USAGE).expect("a row");
+    assert_eq!(row.size.height, px(28.));
+}
+
 #[test]
 fn what_is_pinned_shows_in_the_sidebar_and_follows_the_dialog() {
     let mut on = Try::open(DESK, Daemons::new(&[claude(), codex()]));

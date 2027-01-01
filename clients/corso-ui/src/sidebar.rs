@@ -218,7 +218,9 @@ pub(crate) fn toggle(
                 .draw(Place::Header.glyph(sizing), sizing)
                 .text_color(color),
         );
-    Control::new(names::MENU_BUTTON, button, Ring::Inside(radius::MD)).tooltip(toggle_tooltip(side))
+    Control::new(names::MENU_BUTTON, button, Ring::Inside(radius::MD))
+        .takes_focus()
+        .tooltip(toggle_tooltip(side))
 }
 
 /// On Linux, Paseo writes another key here than the one that works.
@@ -251,6 +253,7 @@ pub(crate) fn compact_toggle(open: bool, press: Press, theme: &Theme) -> Control
                 .children([line(16.), line(16.), line(8.)]),
         );
     Control::new(names::MENU_BUTTON, button, Ring::Inside(radius::FULL))
+        .takes_focus()
         .tooltip(toggle_tooltip(Side::Right))
 }
 

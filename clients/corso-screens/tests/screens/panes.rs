@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use corso_client::chats::{self, OpenChat, ShownChat, Status};
 use corso_composer_view::names as composer;
-use corso_ui::names::Name;
+use corso_ui::names::{self as shell, Name};
 use corso_ui::storage::Storage;
 use corso_workspaces::{GroupId, PaneId};
 use corso_workspaces_view::names as list;
@@ -259,4 +259,24 @@ fn a_narrow_window_has_one_pane() {
     app.driver.resize(WIDE);
     assert!(app.is_there(&left()) && app.is_there(&right()));
     assert!(app.told_once("view a b"));
+}
+
+/// Its keys lead to the box of the pane that the user is in.
+#[test]
+fn only_the_box_of_the_own_pane_tells_how_to_get_there() {
+    let mut app = two_chats();
+    app.load_all(&["a", "b"]);
+    assert!(!app.is_there(&composer::FOCUS_HINT), "the caret is in one");
+    app.driver.click(&shell::MENU_BUTTON);
+    app.settle();
+    let hint = app.place(&composer::FOCUS_HINT).center();
+    assert!(
+        app.place(&left()).contains(&hint),
+        "the focus went to the button"
+    );
+
+    let beside = app.within(&right());
+    app.driver.click_at(beside);
+    app.settle();
+    assert!(!app.is_there(&composer::FOCUS_HINT));
 }

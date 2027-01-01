@@ -251,6 +251,8 @@ pub struct Center {
     pub header: Header,
     /// With the part that the system covers.
     pub header_height: f32,
+    /// It is in the place of the window's title, so a narrow one is as low as the full one.
+    pub header_is_titlebar: bool,
     pub header_floats: bool,
     pub tabs_width: f32,
     /// The actions of a workspace go into the system's bar instead of the header.
@@ -494,6 +496,7 @@ pub fn arrange(viewport: &Viewport, intent: &Intent) -> Layout {
             },
             header,
             header_height,
+            header_is_titlebar: header_as_titlebar,
             header_floats: compact && intent.floats_header,
             tabs_width: (center_width - covered_tabs).max(0.),
             actions_in_bar: viewport.has_bar_at_end,
