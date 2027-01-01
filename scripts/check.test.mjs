@@ -7,7 +7,7 @@ const ALWAYS = ["private-details", "upstream-map"];
 /** Without the checks that every change calls for. */
 const names = (changed, options) => all(changed, options).filter((name) => !ALWAYS.includes(name));
 const CLIENT_TESTS = ["client-test-units", "client-test-a-to-m", "client-test-the-rest"];
-const CLIENT = ["client-format", "client-lint", ...CLIENT_TESTS, "client-original"];
+const CLIENT = ["client-format", "client-lint", ...CLIENT_TESTS, "client-original", "client-daemon"];
 
 test("every change is searched for private details and for files without a place in the map", () => {
   assert.deepEqual(all(["docs/port-plan.md"]), ALWAYS);
@@ -27,7 +27,7 @@ test("saved pictures and speed results need no other check", () => {
 });
 
 test("a crate outside the protocol leaves wire-schema and the other checks of parity alone", () => {
-  assert.deepEqual(names(["crates/daemon/src/main.rs"]), ["format", "lint", "test", "daemon-random"]);
+  assert.deepEqual(names(["crates/daemon/src/main.rs"]), ["format", "lint", "test", "daemon-random", "client-daemon"]);
 });
 
 test("the protocol crate and the lock file also call for wire-schema", () => {
@@ -35,7 +35,7 @@ test("the protocol crate and the lock file also call for wire-schema", () => {
   assert.deepEqual(names(["crates/corso-protocol/src/lib.rs"]), [...expected, ...CLIENT]);
   assert.ok(CLIENT.every((name) => names(["crates/corso-screen/src/lib.rs"]).includes(name)));
   // A new version of a library can also change how plugins run.
-  assert.deepEqual(names(["Cargo.lock"]), expected.toSpliced(3, 0, "plugin-host"));
+  assert.deepEqual(names(["Cargo.lock"]), [...expected.toSpliced(3, 0, "plugin-host"), "client-daemon"]);
 });
 
 test("the plugins and what they are built on call for the Node program for plugins", () => {
@@ -115,7 +115,7 @@ test("on GitHub every check that builds the clients first gets the libraries tha
   const before = process.env.GITHUB_ACTIONS;
   process.env.GITHUB_ACTIONS = "true";
   try {
-    for (const name of ["client-lint", ...CLIENT_TESTS, "client-original"]) {
+    for (const name of ["client-lint", ...CLIENT_TESTS, "client-original", "client-daemon"]) {
       const { commands } = CHECKS_IN_ORDER.find((check) => check.name === name);
       assert.match(commands({}).at(0).at(-1), /libfontconfig-dev/, name);
     }
@@ -128,8 +128,8 @@ test("on GitHub every check that builds the clients first gets the libraries tha
 test("a run loads only the build caches that its checks can use", () => {
   const caches = (changed) => cachesOf(choose(changed, { system: "linux" })).join(" ");
   assert.equal(caches(["docs/port-plan.md"]), "");
-  assert.equal(caches(["crates/corso-daemon/src/main.rs"]), "daemon npm");
-  assert.equal(caches(["clients/corso-ui/src/lib.rs"]), "clients npm");
+  assert.equal(caches(["crates/corso-daemon/src/main.rs"]), "clients daemon npm");
+  assert.equal(caches(["clients/corso-ui/src/lib.rs"]), "clients daemon npm");
   assert.equal(caches(["parity/src/rules.ts"]), "daemon npm");
   assert.equal(caches(null), "clients daemon npm");
 });
