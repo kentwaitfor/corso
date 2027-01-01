@@ -122,7 +122,7 @@ impl Tabs {
         }
     }
 
-    fn point(&mut self, subject: &Subject, wish: &Wish) {
+    pub(crate) fn point(&mut self, subject: &Subject, wish: &Wish) {
         match (wish, subject) {
             (Wish::File(file), _) => self.point_at(file),
             (Wish::Changes(Some(file)), Subject::Changes(own)) => {

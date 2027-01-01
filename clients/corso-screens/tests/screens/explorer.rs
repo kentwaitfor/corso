@@ -15,6 +15,7 @@ use corso_ui::question;
 use corso_ui::tree::pressed;
 use corso_workspaces::ExplorerView;
 
+use super::archiving::REOPEN;
 use super::files::{file_tab, with_files};
 use super::*;
 
@@ -539,6 +540,28 @@ fn changes_open_in_a_tab_and_compare_the_same() {
     assert_eq!(app.of_explorer(), ["changes nothing"]);
     app.driver.click(&shell::EXPLORER_TOGGLE);
     assert_eq!(app.of_explorer(), ["changes Uncommitted"]);
+}
+
+#[test]
+fn files_and_changes_that_were_closed_come_back() {
+    let mut app = beside(WIDE);
+    app.driver.click(&shell::EXPLORER_TOGGLE);
+    app.driver.click(&explorer_tab(ExplorerView::Files));
+    app.driver.wait(Duration::from_millis(500));
+    app.driver.click(&pressed(&file::row(1)));
+    let (own, other) = (file_tab("a.rs"), Subject::CHANGES);
+    assert!(app.is_there(&own));
+    app.driver.hover(&own);
+    app.driver
+        .click(&list::close_tab(&Subject::File("a.rs".into())));
+    assert!(!app.is_there(&own));
+    app.driver.press(REOPEN);
+    app.driver.wait(Duration::ZERO);
+    assert!(app.is_there(&own));
+    // Nothing else closed, and it is there.
+    app.driver.press(REOPEN);
+    assert!(app.is_there(&own));
+    assert!(!app.is_there(&list::tab(&other)));
 }
 
 #[test]
