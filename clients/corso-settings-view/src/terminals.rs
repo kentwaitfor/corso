@@ -16,12 +16,14 @@ use corso_ui::theme::{ActiveTheme, icon};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, WeakEntity, Window, div};
 
+use crate::host_sheet::HostSheet;
 use crate::names;
 use crate::profile_sheet::ProfileSheet;
 use crate::tools::{HostStore, unavailable};
 
 pub(crate) struct TerminalsPage {
     shell: WeakEntity<Shell>,
+    editing: HostSheet<ProfileSheet>,
     store: Option<Rc<dyn HostStore>>,
     has_hooks: bool,
     /// None until the daemon told them.
@@ -34,6 +36,7 @@ impl TerminalsPage {
     pub(crate) fn new(shell: &Entity<Shell>) -> Self {
         Self {
             shell: shell.downgrade(),
+            editing: HostSheet::default(),
             store: None,
             has_hooks: false,
             profiles: None,
@@ -58,6 +61,7 @@ impl TerminalsPage {
 
     pub(crate) fn set_online(&mut self, is_online: bool, cx: &mut Context<Self>) {
         self.is_online = is_online;
+        self.editing.host_is(is_online, cx);
         cx.notify();
     }
 
@@ -72,7 +76,7 @@ impl TerminalsPage {
         }
     }
 
-    fn edit(&self, id: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit(&mut self, id: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(store) = self.store.clone() else {
             return;
         };
@@ -82,9 +86,8 @@ impl TerminalsPage {
             return;
         }
         let sheet = cx.new(|cx| ProfileSheet::new(profile, store, window, cx));
-        let _ = self.shell.update(cx, |shell, cx| {
-            shell.open_sheet(names::PROFILE_SHEET, sheet, window, cx);
-        });
+        self.editing
+            .open(names::PROFILE_SHEET, sheet, &self.shell, window, cx);
     }
 
     fn remove(&self, profile: &Profile, window: &mut Window, cx: &mut Context<Self>) {

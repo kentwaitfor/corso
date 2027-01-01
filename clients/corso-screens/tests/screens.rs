@@ -1087,6 +1087,20 @@ impl App {
         app
     }
 
+    /// What the shell asks the app for from now on.
+    fn hear_shell(&mut self) -> Rc<RefCell<Vec<corso_ui::shell::Asked>>> {
+        let asked = Rc::new(RefCell::new(vec![]));
+        let heard = asked.clone();
+        self.driver.update(|window, cx| {
+            let shell = window.root::<Shell>().flatten().expect("the shell");
+            cx.subscribe(&shell, move |_, asked: &corso_ui::shell::Asked, _| {
+                heard.borrow_mut().push(*asked);
+            })
+            .detach();
+        });
+        asked
+    }
+
     /// All of them answer in the same way.
     fn add_host(&mut self, host: &HostId) {
         let (screens, daemon) = (self.screens.clone(), self.asked.clone());

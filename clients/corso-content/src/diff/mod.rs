@@ -14,7 +14,7 @@ mod selection;
 pub(crate) mod shaping;
 
 pub use anchor::{Anchor, Held};
-pub use clusters::word_at;
+pub use clusters::{Words, word_at};
 pub use counts::compact;
 pub use document::{
     Arrangement, BORDER, Cell, Content, Document, HEADER, LineId, PADDING, Row, Section, Setting,

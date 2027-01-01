@@ -9,6 +9,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use crate::javascript::trim;
+use crate::route::is_loopback;
 use crate::{
     About, Appearance, DaemonKey, Endpoint, Look, Offer, Password, Question, RelayRoute, Relayed,
     RemoteSsh,
@@ -118,6 +119,15 @@ impl Connection {
     /// The daemon at the other end runs on this machine.
     pub fn is_socket(&self) -> bool {
         matches!(self, Self::Socket(_))
+    }
+
+    /// Whether no other machine can use it.
+    pub fn is_local_only(&self) -> bool {
+        match self {
+            Self::Tcp(direct) => is_loopback(&direct.endpoint),
+            Self::Socket(_) => true,
+            Self::Relay(_) | Self::Ssh(_) => false,
+        }
     }
 
     /// Whether both lead to the same place in the same way.
@@ -389,6 +399,24 @@ impl Registry {
     /// Also if the daemon did not take it yet, as in Paseo.
     pub fn set_password(&mut self, id: &ServerId, password: Password, now: &str) {
         self.change(id, now, |host| host.password = Some(password));
+    }
+
+    /// Keeps the password that the daemon has from now on. `takes_file` tells that the daemon lets
+    /// this app in by a file of the same machine. Then only other ways to it need the password.
+    pub fn password_changed(
+        &mut self,
+        id: &ServerId,
+        password: Option<Password>,
+        takes_file: bool,
+        now: &str,
+    ) {
+        let stays_here = self.unread_ways(id).all(|way| way == "directPipe");
+        self.change(id, now, |host| {
+            let is_local = stays_here && host.connections.iter().all(Connection::is_local_only);
+            if !takes_file || !is_local {
+                host.password = password;
+            }
+        });
     }
 
     fn change(&mut self, id: &ServerId, now: &str, apply: impl FnOnce(&mut Host)) {

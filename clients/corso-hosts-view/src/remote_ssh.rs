@@ -15,9 +15,10 @@ use gpui::{
     Context, Div, Entity, EventEmitter, SharedString, Subscription, TextInputAction, Window, div,
 };
 
-use crate::fields::{Drawn, Secret, draw_secret, labelled, secret, text_field};
+use crate::fields::{Drawn, draw_secret, labelled, secret, text_field};
 use crate::refusal::{SSH, draw_refusal};
 use crate::{Back, Connect, Connecting, names};
+use corso_ui::secret::Secret;
 
 pub struct AddRemoteSsh {
     machine: Entity<TextField>,

@@ -222,6 +222,7 @@ fn fill(
         &shell,
         choices.clone(),
         for_setup,
+        kept.hosts.clone(),
         storage.clone(),
         window,
         cx,

@@ -15,6 +15,7 @@ mod general;
 mod heading;
 mod host;
 mod host_look;
+mod host_sheet;
 mod hosts;
 mod instructions_sheet;
 mod integrations;

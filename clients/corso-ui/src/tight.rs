@@ -9,7 +9,7 @@ use gpui::{
 use std::ops::Range;
 
 use crate::color::Color;
-use crate::font::reach_of;
+use crate::font::{reach_of, sinks};
 
 /// A short text on one line. GPUI makes its own texts up to a point wider, and what is beside them
 /// moves.
@@ -136,12 +136,22 @@ impl Shaped {
         runs
     }
 
+    /// See [`sinks`].
+    fn sinks(&self, window: &Window) -> Pixels {
+        let Some(first) = self.runs.first() else {
+            return px(0.);
+        };
+        let exact = (self.line.ascent, self.line.descent.abs());
+        let reach = reach_of(&first.font, self.font_size, window);
+        sinks(self.height, exact, reach, window.scale_factor())
+    }
+
     fn paint_backgrounds(&self, parts: &[Part], place: Bounds<Pixels>, window: &mut Window) {
         let Some(first) = self.runs.first() else {
             return;
         };
-        let (above, below) = reach_of(&first.font, self.font_size, window);
-        let top = place.top() + (self.height - above - below) / 2.;
+        let reach = reach_of(&first.font, self.font_size, window);
+        let (top, bottom) = behind(place, self.height, reach);
         for part in parts {
             let Some(background) = part.background else {
                 continue;
@@ -149,12 +159,22 @@ impl Shaped {
             let x = |at: usize| place.left() + self.line.x_for_index(at.min(self.len));
             let (left, right) = (x(part.range.start), x(part.range.end));
             if left < right {
-                let place =
-                    Bounds::from_corners(point(left, top), point(right, top + above + below));
+                let place = Bounds::from_corners(point(left, top), point(right, bottom));
                 window.paint_quad(fill(place, background));
             }
         }
     }
+}
+
+/// Where the background of letters starts and ends. In the original, nothing of it leaves the line.
+fn behind(
+    place: Bounds<Pixels>,
+    line: Pixels,
+    (above, below): (Pixels, Pixels),
+) -> (Pixels, Pixels) {
+    let top = place.top() + (line - above - below) / 2.;
+    let bottom = top + above + below;
+    (top.max(place.top()), bottom.min(place.top() + line))
 }
 
 impl Element for Tight {
@@ -228,16 +248,36 @@ impl Element for Tight {
         // Where there is not even room for "…", nothing of it goes beyond.
         let has_room = !self.shortens || shaped.line.width <= bounds.size.width + px(0.5);
         let mask = (!has_room).then_some(ContentMask { bounds });
+        let origin = bounds.origin + point(px(0.), shaped.sinks(window));
         window.with_content_mask(mask, |window| {
             // Without its letters there is only an empty place.
-            let _ = shaped.line.paint(
-                bounds.origin,
-                shaped.height,
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
+            let _ = shaped
+                .line
+                .paint(origin, shaped.height, TextAlign::Left, None, window, cx);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As Chromium draws them with Noto Sans CJK JP, and the last one with DejaVu Sans.
+    #[test]
+    fn a_background_stays_in_its_line() {
+        for (line, reach, drawn) in [
+            (20., (16., 4.), (0., 20.)),
+            (18., (16., 4.), (0., 18.)),
+            (16., (14., 3.), (0., 16.)),
+            (29., (23., 6.), (0., 29.)),
+            (18., (13., 3.), (1., 17.)),
+        ] {
+            let place = Bounds::new(point(px(5.), px(40.)), size(px(9.), px(line)));
+            let (top, bottom) = behind(place, px(line), (px(reach.0), px(reach.1)));
+            assert_eq!(
+                (top - px(40.), bottom - px(40.)),
+                (px(drawn.0), px(drawn.1))
+            );
+        }
     }
 }
