@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use corso_ui::card::line;
 use corso_ui::control::{Control, Ring};
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
@@ -460,6 +461,7 @@ impl Render for UsageRow {
             .items_center()
             .rounded(radius::LG)
             .text_size(theme.font_sizes.base)
+            .line_height(line(theme.font_sizes.base, window))
             .text_color(muted)
             .hover(move |row| row.bg(hovered).text_color(foreground))
             .active(move |row| row.bg(pressed))

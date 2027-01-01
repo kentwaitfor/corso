@@ -480,6 +480,19 @@ impl Screens {
         self.boxes.all.get(&agent).cloned()
     }
 
+    /// Tells each box whether the user is with it or in another pane.
+    pub(crate) fn tell_aside(&self, cx: &mut Context<Self>) {
+        let agents = self.boxes.all.iter();
+        let agents = agents.map(|(agent, own)| (Writes::To(agent.clone()), own));
+        let drafts = self.new_agents.boxes();
+        let drafts = drafts.map(|(draft, own)| (Writes::First(draft.clone()), own));
+        for (writes, own) in agents.chain(drafts) {
+            let is_in_sheet = matches!(&writes, Writes::To(agent) if self.is_in_sheet(agent));
+            let is_aside = !is_in_sheet && self.place_of(&writes).is_none();
+            own.update(cx, |own, cx| own.set_aside(is_aside, cx));
+        }
+    }
+
     /// What the box offers would lie over the sidebar of a phone.
     pub(crate) fn cover_box(&mut self, is_covered: bool, cx: &mut Context<Self>) {
         if is_covered == self.boxes.covered.is_some() {

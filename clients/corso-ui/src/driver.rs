@@ -314,6 +314,14 @@ impl Driver {
         self.window.run_until_parked();
     }
 
+    /// As on another screen. It starts on a sharp one, with two pixels for each point.
+    pub fn set_scale(&mut self, scale: f32) {
+        let window = self.window.update(|window, _| window.window_handle());
+        self.window
+            .simulate_window_scale_factor_change(window, scale);
+        self.window.run_until_parked();
+    }
+
     /// Nothing of the window is to see any more, or something of it is again.
     pub fn hide(&mut self, is_hidden: bool) {
         self.window.simulate_visibility_change(match is_hidden {

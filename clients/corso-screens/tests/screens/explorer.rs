@@ -441,10 +441,18 @@ fn changes_are_followed_while_somebody_sees_them() {
     app.show_checkout(in_git());
     app.driver.click(&shell::EXPLORER_TOGGLE);
     app.driver.click(&explorer_tab(ExplorerView::Changes));
-    assert!(
-        app.of_explorer()
-            .ends_with(&["changes All".into(), "commits".into()])
-    );
+    // The commits are only listed once somebody opens their list, so their number is not known before.
+    assert_eq!(app.of_explorer().last().unwrap(), "changes All");
+    assert!(!app.is_there(&changes::COMMIT_COUNT));
+    app.driver.click(&changes::COMMITS);
+    assert_eq!(app.of_explorer(), ["commits"]);
+    app.show_checkout(commits());
+    assert!(app.is_there(&changes::COMMIT_COUNT));
+    app.driver.click(&changes::COMMITS);
+    assert_eq!(app.of_explorer(), ["no commits"]);
+    assert!(app.is_there(&changes::COMMIT_COUNT), "it is still known");
+    app.driver.click(&changes::COMMITS);
+    assert_eq!(app.of_explorer(), ["commits"]);
     app.show_checkout(changed_files());
     assert!(app.is_there(&pressed(&changes::file(0))));
 
@@ -528,9 +536,9 @@ fn changes_open_in_a_tab_and_compare_the_same() {
     app.driver.hover(&tab);
     app.driver.click(&list::close_tab(&Subject::CHANGES));
     assert!(!app.is_there(&tab));
-    assert_eq!(app.of_explorer(), ["changes nothing", "no commits"]);
+    assert_eq!(app.of_explorer(), ["changes nothing"]);
     app.driver.click(&shell::EXPLORER_TOGGLE);
-    assert_eq!(app.of_explorer(), ["changes Uncommitted", "commits"]);
+    assert_eq!(app.of_explorer(), ["changes Uncommitted"]);
 }
 
 #[test]
@@ -545,7 +553,8 @@ fn a_commit_shows_its_files_in_a_tab() {
     assert!(app.is_there(&changes::COMMIT_BAR));
     let asked = app.of_explorer();
     let files = [format!("a.rs in {SHA}"), format!("b.png in {SHA}")];
-    assert_eq!(asked, files, "each once");
+    assert_eq!(asked[0], "commits", "since their list is open");
+    assert_eq!(asked[1..], files, "each once");
 
     // What a commit changed stays the same, but the daemon may have more of the other by now.
     app.driver.click(&list::tab(&Subject::CHANGES));

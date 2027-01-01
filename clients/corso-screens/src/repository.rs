@@ -77,6 +77,8 @@ pub(crate) struct Repository {
     comparison: Comparison,
     ignores_spaces: bool,
     watchers: BTreeSet<Watcher>,
+    /// Those of them in which the list of commits is open.
+    lists: BTreeSet<Watcher>,
     progress: BTreeMap<ActionKind, checkouts::Progress>,
     /// How this repository is usually shipped, and where it is.
     ship: (Option<String>, Ship),
@@ -115,6 +117,7 @@ impl Repository {
             comparison,
             ignores_spaces: false,
             watchers: BTreeSet::new(),
+            lists: BTreeSet::new(),
             progress: BTreeMap::new(),
             ship: (None, Ship::default()),
             has_shipped: false,
@@ -183,6 +186,15 @@ impl Repository {
         self.look(cx);
     }
 
+    /// A closed list asks for nothing. What it knew before stays.
+    pub(crate) fn watch_commits(&mut self, watcher: Watcher, sees: bool, cx: &mut App) {
+        match sees {
+            true => self.lists.insert(watcher),
+            false => self.lists.remove(&watcher),
+        };
+        self.look(cx);
+    }
+
     pub(crate) fn ignore_spaces(&mut self, ignores: bool, cx: &mut App) {
         self.ignores_spaces = ignores;
         self.look(cx);
@@ -191,14 +203,14 @@ impl Repository {
     fn look(&self, cx: &mut App) {
         let shows_changes =
             |watcher: &Watcher| matches!(watcher, Watcher::Explorer | Watcher::Tab(_));
-        let lists_commits = |watcher: &Watcher| *watcher != Watcher::Request;
         let look = Look {
             comparison: self.comparison,
             ignores_spaces: self.ignores_spaces,
         };
         let look = self.watchers.iter().any(shows_changes).then_some(look);
         self.checkout.look(look, cx);
-        let lists_commits = self.watchers.iter().any(lists_commits);
+        let lists_commits =
+            self.watchers.contains(&Watcher::Commit) || !self.lists.is_disjoint(&self.watchers);
         self.checkout.list_commits(lists_commits, cx);
         let sees_request = self.watchers.contains(&Watcher::Request);
         self.checkout.follow_activity(sees_request, cx);

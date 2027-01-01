@@ -17,6 +17,7 @@ use gpui::{
 pub use corso_content::links::SettingsPage;
 
 use crate::activity::{self, Active};
+use crate::button::Place;
 use crate::content;
 use crate::control::Press;
 use crate::device::Device;
@@ -1258,9 +1259,17 @@ impl Shell {
                 .ml(px(-8.))
                 .into_any_element(),
             )
+        } else if buttons == WindowButtons::System && layout.center_corners.left {
+            // The room for the button that stays beside the window's own.
+            let room = div().size(Place::Header.size(layout.sizing)).flex_none();
+            Some(room.ml(px(-8.)).into_any_element())
+        } else if compact {
+            // Paseo keeps the empty place of the button, and the gap after it.
+            Some(div().into_any_element())
         } else {
             None
         };
+        let in_titlebar = layout.center.header_is_titlebar;
         let actions = self.screen.as_ref().and_then(|own| own.actions.clone());
         let actions = actions.filter(|_| !compact);
         let on_phones = self.on_phones.clone().filter(|_| compact);
@@ -1285,10 +1294,14 @@ impl Shell {
             moves_window(div())
                 .named(names::HEADER)
                 .w_full()
-                .when(!compact, gpui::Styled::border_b_1)
-                .when(has_line, |header| header.border_color(theme.colors.border))
+                .when(!compact || in_titlebar, gpui::Styled::border_b_1)
+                .when(has_line && !compact, |header| {
+                    header.border_color(theme.colors.border)
+                })
                 .h(px(layout.center.header_height))
-                .pt(px(insets.top + if compact { 8. } else { 0. }))
+                .pt(px(
+                    insets.top + if compact && !in_titlebar { 8. } else { 0. }
+                ))
                 .pl(px(insets.left + left + 12.))
                 .pr(px(insets.right + right + 12.))
                 .child(line),

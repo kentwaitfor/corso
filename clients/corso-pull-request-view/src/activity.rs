@@ -354,10 +354,7 @@ impl Panel {
             .bg(colors.surface1)
             .child(
                 look.small(title.clone())
-                    // Paseo means it to be that of code, but its web page and its desktop app forget it.
-                    .when(cfg!(target_os = "ios"), |path| {
-                        path.font_family(font::code(cx))
-                    })
+                    .font_family(font::forgotten_code(cx))
                     .text_color(colors.foreground),
             )
             .children(resolved)
