@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use corso_content::source::Text;
 use corso_content::source::buffer::Selection;
-use corso_content::source::commands::{self, Indent};
+use corso_content::source::commands::{self, Indent, Width};
 use corso_content::source::comments::Comments;
 use corso_highlight::{Brackets, Break, Language, Syntax};
 use gpui::{App, Context};
@@ -86,11 +86,29 @@ impl Source {
         self.coding.marked = found.map(|brackets| (text, caret, brackets));
     }
 
-    pub(super) fn line_indent(&mut self, place: usize, breaks: Break, cx: &App) -> Option<Indent> {
-        match self.syntax(cx)?.indent(place, breaks) {
-            corso_highlight::Indent::Same => None,
-            corso_highlight::Indent::After { code, steps } => Some(Indent { like: code, steps }),
+    /// How far the line is indented that starts at a place, for one line after the other.
+    pub(super) fn indents(
+        &mut self,
+        breaks: Break,
+        cx: &App,
+    ) -> impl FnMut(usize) -> Option<Width> + use<'_> {
+        let syntax = self.syntax(cx);
+        let mut by_line = syntax.and_then(Syntax::indenter);
+        move |place| {
+            if let Some(by_line) = &mut by_line {
+                return by_line.columns(place, breaks).map(Width::Columns);
+            }
+            match syntax?.indent(place, breaks) {
+                corso_highlight::Indent::Same => None,
+                corso_highlight::Indent::After { code, steps } => {
+                    Some(Width::Like(Indent { like: code, steps }))
+                }
+            }
         }
+    }
+
+    pub(super) fn line_indent(&mut self, place: usize, breaks: Break, cx: &App) -> Option<Width> {
+        self.indents(breaks, cx)(place)
     }
 
     /// How comments are written at each place.

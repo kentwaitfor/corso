@@ -516,6 +516,33 @@ fn new_lines_are_indented_by_the_language() {
 }
 
 #[test]
+fn lines_of_ruby_are_indented_by_its_words() {
+    let mut person = Person::opens("a.rb", "x");
+    person.click(&names::EDITOR);
+    person.presses("ctrl-a");
+    for (line, caret) in [("def a", "2:3"), ("if b ||", "3:7"), ("c", "4:5")] {
+        person.types(line);
+        person.presses("enter");
+        assert_eq!(person.cursor(), caret, "after {line}");
+    }
+    person.types("end");
+    let after = "def a\n  if b ||\n      c\n  end";
+    assert_eq!(person.text(), after);
+
+    // The lines after the first go by how it is indented by then.
+    person.presses("ctrl-a");
+    person.types("  def a\nb\n    end\n");
+    let indented = "def a\n  b\nend\n";
+    person.presses("ctrl-a ctrl-alt-\\");
+    assert_eq!(person.text(), indented);
+    person.presses("ctrl-z");
+    person.file(|file, cx| file.set_vim_keys(true, cx));
+    person.click(&names::EDITOR);
+    person.types("gg=G");
+    assert_eq!(person.text(), indented);
+}
+
+#[test]
 fn lines_are_commented_out_and_back() {
     let code = "const a = (\n  <p>\n    one\n  </p>\n);\n";
     let mut person = Person::opens("a.tsx", code);

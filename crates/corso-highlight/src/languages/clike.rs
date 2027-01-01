@@ -3,12 +3,14 @@
 use std::collections::HashSet;
 use std::marker::PhantomData;
 
-use crate::stream::{Kind, Line, Mode, Pattern, is_digit, is_word, regex, words};
+use crate::stream::{
+    Around, Blocks, Kind, Line, Mode, Pattern, UNIT, closing, is_digit, is_word, regex, words,
+};
 
 pub struct Clike<F> {
     state: State,
     last: Last,
-    brackets: Vec<Bracket>,
+    blocks: Blocks,
     /// The strings around the current code, for Dart.
     around: Vec<DartString>,
     family: PhantomData<F>,
@@ -19,7 +21,7 @@ impl<F> Default for Clike<F> {
         Self {
             state: State::Code,
             last: Last::Other,
-            brackets: Vec::new(),
+            blocks: Blocks::default(),
             around: Vec::new(),
             family: PhantomData,
         }
@@ -57,13 +59,11 @@ enum Last {
     /// A name after it is a definition.
     Definition,
     Dot,
+    /// A closing brace or parenthesis.
+    Closing,
+    Operator,
+    Variable,
     Other,
-}
-
-struct Bracket {
-    end: char,
-    /// Whether something comes after it in the same line. It is not known right after the bracket.
-    has_more: Option<bool>,
 }
 
 /// One of the languages.
@@ -78,6 +78,16 @@ pub trait Family: Sized {
 
     fn is_operator(c: char) -> bool {
         "+-*&%=<>!?|/".contains(c)
+    }
+
+    /// The keywords that start a statement in another one. Without any, statements are not indented.
+    fn statements() -> Option<&'static HashSet<&'static str>> {
+        None
+    }
+
+    /// How far a line is indented, if the language has a way of its own for it.
+    fn indent(_mode: &Clike<Self>, _after: &str) -> Option<isize> {
+        None
     }
 
     /// What a name is, if nothing else is known about it.
@@ -103,22 +113,19 @@ fn annotation(line: &mut Line, has_dots: bool) -> Option<Kind> {
 struct Found {
     mark: Option<char>,
     is_defining: bool,
+    starts_statement: bool,
 }
 
 impl<F: Family> Mode for Clike<F> {
     fn token(&mut self, line: &mut Line) -> Option<Kind> {
-        if line.is_at_start()
-            && let Some(bracket) = self.brackets.last_mut()
-        {
-            bracket.has_more.get_or_insert(false);
+        if line.is_at_start() {
+            self.blocks.last_mut().has_more.get_or_insert(false);
+            self.blocks.indented = line.indentation().cast_signed();
         }
         if line.eat_space() {
             return None;
         }
-        let is_known = self
-            .brackets
-            .last()
-            .is_none_or(|bracket| bracket.has_more.is_some());
+        let is_known = self.blocks.last().has_more.is_some();
         let mut found = Found::default();
         let mut kind = match self.state {
             State::Code => self.code(line, &mut found),
@@ -127,24 +134,10 @@ impl<F: Family> Mode for Clike<F> {
         if matches!(kind, Some(Kind::Comment | Kind::Meta)) {
             return kind;
         }
-        if let Some(bracket) = self.brackets.last_mut().filter(|_| !is_known) {
-            bracket.has_more = Some(true);
+        if !is_known {
+            self.blocks.last_mut().has_more = Some(true);
         }
-        let end = match found.mark {
-            Some('{') => Some('}'),
-            Some('[') => Some(']'),
-            Some('(') => Some(')'),
-            _ => None,
-        };
-        if let Some(end) = end {
-            self.brackets.push(Bracket {
-                end,
-                has_more: None,
-            });
-        } else {
-            self.brackets
-                .pop_if(|bracket| Some(bracket.end) == found.mark);
-        }
+        self.follow(line, &found);
         if kind == Some(Kind::Variable) {
             kind = Some(match self.last {
                 Last::Definition => Kind::Definition,
@@ -154,14 +147,85 @@ impl<F: Family> Mode for Clike<F> {
         self.last = match (kind, found.mark) {
             _ if found.is_defining => Last::Definition,
             (Some(Kind::Definition), _) => Last::Definition,
+            (Some(Kind::Operator), _) => Last::Operator,
+            (Some(Kind::Variable), _) => Last::Variable,
             (None, Some('.')) => Last::Dot,
+            (None, Some('}' | ')')) => Last::Closing,
             _ => Last::Other,
         };
         kind
     }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        if !matches!(self.state, State::Code) {
+            return None;
+        }
+        if let Some(indented) = F::indent(self, after) {
+            return Some(indented);
+        }
+        let last = self.blocks.last();
+        let closes = matches!(last.around, Around::Bracket(end) if after.starts_with(end));
+        let skips = last.around.is_statement() && after.starts_with('}');
+        let mut outwards = self.blocks.outwards().skip(usize::from(skips));
+        let block = outwards.next()?;
+        if block.around.is_statement() {
+            return Some(block.indented + if after.starts_with('{') { 0 } else { UNIT });
+        }
+        if block.has_more == Some(true) {
+            return Some(block.column.cast_signed() + isize::from(!closes));
+        }
+        if closes {
+            return Some(block.indented);
+        }
+        let is_switch = outwards
+            .next()
+            .is_some_and(|outer| outer.around == Around::Statement { is_switch: true });
+        let is_case = ["case", "default"].iter().any(|word| {
+            let rest = after.strip_prefix(word);
+            rest.is_some_and(|rest| !rest.starts_with(is_word))
+        });
+        let is_in_case = is_switch && !is_case && block.around != Around::Bracket(')');
+        Some(block.indented + UNIT + if is_in_case { UNIT } else { 0 })
+    }
 }
 
 impl<F: Family> Clike<F> {
+    /// Goes in and out of blocks.
+    fn follow(&mut self, line: &Line, found: &Found) {
+        let blocks = &mut self.blocks;
+        let around = blocks.around();
+        let ends = match found.mark {
+            Some(';' | ':') => true,
+            Some(',') => line.sees(regex!(r"^\s*(?:\/\/.*)?$")),
+            _ => false,
+        };
+        if ends {
+            blocks.pop_statements();
+        } else if let Some(end) = found.mark.and_then(closing) {
+            let last = blocks.last();
+            let indented = if around.is_statement() {
+                last.indented
+            } else {
+                blocks.indented
+            };
+            blocks.push(Around::Bracket(end), indented, line.column());
+        } else if found.mark == Some('}') {
+            blocks.close_brace();
+        } else if found
+            .mark
+            .is_some_and(|mark| around == Around::Bracket(mark))
+        {
+            blocks.pop();
+        } else if F::statements().is_some()
+            && (matches!(around, Around::Everything | Around::Bracket('}'))
+                || around.is_statement() && found.starts_statement)
+        {
+            let indented = blocks.indented;
+            let is_switch = line.current() == "switch";
+            blocks.push(Around::Statement { is_switch }, indented, line.column());
+        }
+    }
+
     fn code(&mut self, line: &mut Line, found: &mut Found) -> Option<Kind> {
         let c = line.next()?;
         if let Some(kind) = F::special(self, line, c) {
@@ -193,6 +257,7 @@ impl<F: Family> Clike<F> {
         line.eat_while(is_name);
         let word = line.current();
         let word = word.as_str();
+        found.starts_statement = F::statements().is_some_and(|words| words.contains(word));
         Some(if F::keywords().contains(word) {
             found.is_defining = F::defining().contains(word);
             Kind::Keyword
@@ -407,8 +472,11 @@ impl Family for Scala {
             }
             '=' => {
                 // The arrow of a function that starts in the line of its brace.
-                let bracket = mode.brackets.last_mut()?;
-                if bracket.end != '}' || bracket.has_more != Some(true) || !line.eat('>') {
+                let bracket = mode.blocks.last_mut();
+                if bracket.around != Around::Bracket('}')
+                    || bracket.has_more != Some(true)
+                    || !line.eat('>')
+                {
                     return None;
                 }
                 bracket.has_more = None;
@@ -463,6 +531,24 @@ impl Family for Kotlin {
         ))
     }
 
+    fn indent(mode: &Clike<Self>, after: &str) -> Option<isize> {
+        let (last, block) = (mode.last, mode.blocks.last());
+        let is_block = block.around == Around::Bracket('}');
+        if last == Last::Closing && after.is_empty() {
+            return Some(mode.blocks.indented);
+        }
+        let goes_on = match last {
+            Last::Operator => after != "}" && !is_block,
+            Last::Variable | Last::Closing => after.starts_with('.'),
+            _ => false,
+        };
+        if goes_on {
+            return Some(block.indented + 2 * UNIT);
+        }
+        let step = if after.starts_with('}') { 0 } else { UNIT };
+        (is_block && block.has_more == Some(true)).then_some(block.indented + step)
+    }
+
     fn special(mode: &mut Clike<Self>, line: &mut Line, c: char) -> Option<Option<Kind>> {
         match c {
             '@' => Some(annotation(line, false)),
@@ -509,6 +595,10 @@ impl Family for Dart {
 
     fn number() -> &'static Pattern {
         regex!(i r"^(?:0x[a-f\d_]+|(?:[\d_]+\.?[\d_]*|\.[\d_]+)(?:e[-+]?[\d_]+)?)")
+    }
+
+    fn statements() -> Option<&'static HashSet<&'static str>> {
+        Some(words!("try catch finally do else for if switch while"))
     }
 
     fn special(mode: &mut Clike<Self>, line: &mut Line, c: char) -> Option<Option<Kind>> {

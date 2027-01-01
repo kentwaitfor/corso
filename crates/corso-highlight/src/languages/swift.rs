@@ -1,6 +1,6 @@
 //! Swift, after CodeMirror's `swift` mode.
 
-use crate::stream::{Kind, Line, Mode, regex, words};
+use crate::stream::{Kind, Line, Mode, UNIT, regex, words};
 
 #[derive(Default)]
 pub struct Swift {
@@ -8,6 +8,15 @@ pub struct Swift {
     inside: Vec<Inside>,
     /// Whether the next name is a definition.
     is_defining: bool,
+    /// How far this line is indented, or the one of the last bracket that closed.
+    indented: usize,
+    brackets: Vec<Bracket>,
+}
+
+struct Bracket {
+    indented: usize,
+    /// The column after it, if something else than its end comes there in the same line.
+    content: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -26,7 +35,32 @@ impl Mode for Swift {
         if matches!(kind, None | Some(Kind::Comment)) {
             self.is_defining = was_defining;
         }
+        if kind == Some(Kind::Punctuation) {
+            let sign = line.current();
+            if sign.starts_with(['(', '[', '{']) {
+                let is_last = line.sees(regex!(r"^\s*($|\/[\/\*]|[)}\]])"));
+                self.brackets.push(Bracket {
+                    indented: self.indented,
+                    content: (!is_last).then(|| line.column() + 1),
+                });
+            } else if sign.starts_with([')', ']', '}'])
+                && let Some(bracket) = self.brackets.pop()
+            {
+                self.indented = bracket.indented;
+            }
+        }
         kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        let Some(bracket) = self.brackets.last() else {
+            return Some(0);
+        };
+        let closes = after.starts_with([')', ']', '}']);
+        Some(match bracket.content {
+            Some(content) => content.cast_signed() - isize::from(closes),
+            None => bracket.indented.cast_signed() + if closes { 0 } else { UNIT },
+        })
     }
 }
 
@@ -58,6 +92,9 @@ impl Swift {
     }
 
     fn code(&mut self, line: &mut Line, was_defining: bool) -> Option<Kind> {
+        if line.is_at_start() {
+            self.indented = line.indentation();
+        }
         if line.eat_space() {
             return None;
         }

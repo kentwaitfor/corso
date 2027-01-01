@@ -9,6 +9,8 @@ pub struct Line<'a> {
     pub pos: usize,
     /// Where the current token starts.
     pub start: usize,
+    /// How far the line is indented by now, if that changed.
+    pub indented: Option<usize>,
 }
 
 const TAB_SIZE: usize = 4;
@@ -38,6 +40,7 @@ impl<'a> Line<'a> {
             text,
             pos: 0,
             start: 0,
+            indented: None,
         }
     }
 
@@ -185,6 +188,9 @@ impl<'a> Line<'a> {
     }
 
     pub fn indentation(&self) -> usize {
+        if let Some(indented) = self.indented {
+            return indented;
+        }
         let spaces = self
             .text
             .iter()
