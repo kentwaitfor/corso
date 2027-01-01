@@ -14,6 +14,7 @@ use corso_ui::shell::{Asked, Shell};
 use gpui::px;
 use serde_json::{Value, json};
 
+use super::center::entry;
 use super::new_agents::NEW_AGENT;
 use super::settings::{leave_settings, open_settings};
 use super::{App, agent, directory, folder, from, host};
@@ -254,4 +255,50 @@ fn who_does_not_remove_a_profile_can_go_on_with_it() {
     app.settle();
     assert!(app.asked.take().is_empty());
     assert_eq!(app.saved_name(), "Own!");
+}
+
+#[test]
+fn a_profile_can_be_chosen_in_the_command_center() {
+    let mut app = App::with_profiles(two_profiles());
+    app.look_for("apply profile");
+    app.driver.click(&entry("agent:apply-profile"));
+    app.settle();
+    assert!(app.is_there(&entry("agent:profiles:far")));
+    app.take_entry("agent:profiles:own");
+    let chosen = r#"choose Several([Model("small"), Mode("plan")]) for a"#;
+    assert!(app.asked.take().iter().any(|asked| asked == chosen));
+}
+
+#[test]
+fn a_profile_can_be_chosen_in_the_command_center_for_a_new_agent() {
+    let mut app = App::with_profiles(two_profiles());
+    app.driver.press(NEW_AGENT);
+    app.settle();
+    assert_ne!(app.model(), "Select model (large)");
+    app.look_for("apply profile");
+    app.driver.click(&entry("agent:apply-profile"));
+    app.settle();
+    app.take_entry("agent:profiles:far");
+    assert_eq!(app.model(), "Select model (large)");
+}
+
+#[test]
+fn the_mode_and_the_model_can_be_chosen_in_the_command_center() {
+    let mut app = App::with_profiles(two_profiles());
+    let modes = json!({
+        "currentModeId": "plan",
+        "availableModes": [{ "id": "plan", "label": "Plan" }, { "id": "build", "label": "Build" }],
+    });
+    app.tell(vec![agent("a", "one", &modes)]);
+    app.look_for("build");
+    app.take_entry("agent:modes:build");
+    let chosen = r#"choose Mode("build") for a"#;
+    assert!(app.asked.take().iter().any(|asked| asked == chosen));
+
+    app.look_for("switch model");
+    app.driver.click(&entry("agent:switch-model"));
+    app.settle();
+    app.take_entry("agent:models:other:large");
+    assert!(app.is_there(&composer::SWITCH));
+    assert_eq!(app.model(), "Select model (large)");
 }

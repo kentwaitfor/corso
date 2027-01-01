@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use corso_archive::{ArchivedAgent, Latest, LatestWorkspace, Place};
 use corso_client::Failure;
-use corso_client::directory::{ArchiveWish, Wanted};
+use corso_client::chats::Status;
+use corso_client::directory::{Agent, ArchiveWish, Wanted};
 use corso_command_center::{Archived, Entry, Row, RowId, SublistName, Tab, Task as Does, sort};
 use corso_command_center_contents::{
     Answer as Found, Around, Ask, Finder, Host, Hosts, Link, Look,
@@ -14,9 +15,11 @@ use corso_command_center_contents::{
 use corso_command_center_entries::{
     Do, OpenTab, Panel, Paseo, Place as Opens, Root, TabDo, TabKind, Workspace,
 };
-use corso_command_center_entries::{root, workspace};
+use corso_command_center_entries::{agent, rewind, root, workspace};
 use corso_command_center_view::{CenterEvent, CenterView};
+use corso_composer_view::{BoxEvent, MessageBox, ProfileAct};
 use corso_content::links::{full_path, relative_path};
+use corso_protocol::AgentRewindMode;
 use corso_settings::ThemeChoice;
 use corso_shortcuts::Action;
 use corso_ui::shell::Asked;
@@ -24,8 +27,8 @@ use corso_ui::shortcut::Keyboard;
 use corso_ui::shortcuts::{Answers, ShortcutStore, platform, run};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{
-    Action as OfWorkspace, Closing, ExplorerView, FileSpot, Folder, FolderKey, HostId, OpensIn,
-    Subject, Wish, WorkspaceKey,
+    Action as OfWorkspace, AgentKey, Closing, ExplorerView, FileSpot, Folder, FolderKey, HostId,
+    OpensIn, Subject, Wish, WorkspaceKey,
 };
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Subscription, Task, Window};
@@ -403,12 +406,18 @@ impl Screens {
                 can_split: self.has_panes(),
             }));
         }
+        if let Some(own) = self.box_for_center() {
+            all.extend(own.read(cx).open_controls().map_or(vec![], agent));
+        }
+        if let Some((_, own)) = self.rewindable(cx) {
+            all.extend(rewind(&own.said.capabilities));
+        }
         all.retain(|entry| match &entry.task {
             Does::Run(what) => self.can_do(what, window, cx),
             Does::Open(list) => match list.name {
                 SublistName::Files => true,
                 SublistName::Themes => Themes::of(cx).is_some(),
-                _ => false,
+                SublistName::Models | SublistName::Profiles => true,
             },
         });
         sort(&mut all);
@@ -435,6 +444,10 @@ impl Screens {
             | Do::CopyPath
             | Do::CopyBranch
             | Do::ShowSetup
+            | Do::Model { .. }
+            | Do::Profile(_)
+            | Do::Agent(_)
+            | Do::Rewind(_)
             | Do::Tab(TabDo::CopyId | TabDo::CloseLeft | TabDo::CloseRight | TabDo::CloseOthers) => {
                 true
             }
@@ -547,12 +560,76 @@ impl Screens {
                 self.show(window, cx);
             }
             Do::Tab(what) => self.do_with_tab(*what, window, cx),
+            Do::Model { provider, model } => self.ask_box(
+                BoxEvent::Pick {
+                    provider: provider.clone(),
+                    model: model.clone(),
+                },
+                cx,
+            ),
+            Do::Profile(id) => {
+                self.ask_box(BoxEvent::Profile(ProfileAct::Apply(id.clone())), cx);
+            }
+            Do::Agent(choice) => self.ask_box(BoxEvent::Choose(choice.clone()), cx),
+            Do::Rewind(mode) => self.rewind_last(*mode, window, cx),
             // They are not listed.
             _ => {}
         }
     }
 
-    /// While it is open, it lists what Git can do.
+    /// On a phone, the explorer lies over the box.
+    fn box_for_center(&self) -> Option<Entity<MessageBox>> {
+        self.shown_box().filter(|_| !self.explorer_covers)
+    }
+
+    /// The same as if the user had chosen it in the box.
+    fn ask_box(&self, what: BoxEvent, cx: &mut Context<Self>) {
+        if let Some(own) = self.box_for_center() {
+            own.update(cx, |_, cx| cx.emit(what));
+        }
+    }
+
+    /// The agent that the user is with, if it can go back to before its last message now.
+    fn rewindable(&self, cx: &App) -> Option<(AgentKey, &Agent)> {
+        let key = self.shown_agent().filter(|agent| self.has_box(agent))?;
+        let is_ready = self.chat_of(&key)?.status == Status::Ready;
+        let can = is_ready && !self.rewinding.contains(&key);
+        self.chats
+            .get(&key)
+            .filter(|_| can)?
+            .read(cx)
+            .last_prompt()?;
+        let own = self.agent(&key)?;
+        Some((key, own))
+    }
+
+    fn rewind_last(&mut self, mode: AgentRewindMode, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((key, _)) = self.rewindable(cx) else {
+            return;
+        };
+        let chat = self.chats.get(&key).map(|chat| chat.read(cx));
+        let last = chat.and_then(|chat| chat.last_prompt());
+        let Some((message, prompt)) = last.map(|(id, prompt)| (id.to_owned(), prompt.clone()))
+        else {
+            return;
+        };
+        let what = match mode {
+            AgentRewindMode::Conversation => "Rewind conversation…",
+            AgentRewindMode::Files => "Rewind files…",
+            AgentRewindMode::Both => "Rewind conversation and files…",
+        };
+        let toast = toast::show(Toast::new(what).stays_on(), cx);
+        let task = self.rewind(&key, &message, mode, &prompt, window, cx);
+        cx.spawn(async move |_, cx| {
+            if let Some(task) = task {
+                task.await;
+            }
+            cx.update(|cx| toast::dismiss(toast, cx));
+        })
+        .detach();
+    }
+
+    /// While it is open, it lists what Git and the agent can do.
     pub(crate) fn show_center_soon(&self, cx: &mut Context<Self>) {
         if self.finding.waits.is_none() {
             return;

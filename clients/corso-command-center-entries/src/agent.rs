@@ -4,7 +4,8 @@ use corso_command_center::{Entry, Rank, Shown, SublistName};
 use corso_command_center_view::Glyph;
 use corso_composer::controls::{Controls, Shape, ToggleOption};
 use corso_composer::models::{Models, Provider};
-use corso_composer_view::{mode_icon, option_icon};
+use corso_composer::profiles::Profile;
+use corso_composer_view::{mode_icon, option_icon, profile_icon, shades_of};
 use corso_ui::icon::Icon;
 
 use crate::build::{Choice, Made, Section, action};
@@ -18,6 +19,7 @@ const AGENT: Section = Section {
 };
 
 const MODELS: Section = part("models", 0);
+const PROFILES: Section = part("profiles", 0);
 const THINKING: Section = part("thinking", 11);
 const MODES: Section = part("modes", 12);
 const PLAN: Section = part("plan-mode", 13);
@@ -35,6 +37,7 @@ const fn part(name: &'static str, tenths: i32) -> Section {
 /// What one can change about the agent whose message box is there.
 pub fn agent(now: &Controls) -> Vec<Rc<Entry<Paseo>>> {
     let mut entries: Vec<_> = switch_model(now).into_iter().collect();
+    entries.extend(apply_profile(now));
     entries.extend(thinking(now));
     entries.extend(modes(now));
     entries.extend(plan(now));
@@ -96,6 +99,52 @@ fn switch_model(now: &Controls) -> Option<Rc<Entry<Paseo>>> {
     .found_by(&["Model", "switch model change model set model select model"])
     .opens(SublistName::Models, "Search models...", entries);
     Some(AGENT.action(Made { value, ..made }))
+}
+
+/// `None` if there is no profile to choose.
+fn apply_profile(now: &Controls) -> Option<Rc<Entry<Paseo>>> {
+    let profiles = now.models.profiles.as_deref()?;
+    let entries = (0..).zip(profiles).map(|(rank, profile)| {
+        PROFILES.action(Made {
+            subtitle: Some(profile.summary.clone()),
+            ..action(
+                format!("profiles:{}", profile.id),
+                Rank::from(rank),
+                glyph_of(profile),
+                profile.name.clone(),
+                "",
+                Do::Profile(profile.id.clone()),
+            )
+            .always()
+            .found_by(&[&profile.summary])
+        })
+    });
+    let entries: Vec<_> = entries.collect();
+    if entries.is_empty() {
+        return None;
+    }
+    let icon = Glyph::Usual(Icon::Sparkles);
+    let made = action(
+        "apply-profile",
+        Rank::from(1),
+        icon,
+        "Apply profile",
+        "",
+        Do::Nothing,
+    )
+    .always()
+    .found_by(&["Profile", "profile apply profile agent profile preset"])
+    .opens(SublistName::Profiles, "Search profiles...", entries);
+    Some(AGENT.action(made))
+}
+
+/// Unlike elsewhere, one without an icon of its own has a star and not the icon of its provider.
+fn glyph_of(profile: &Profile) -> Glyph {
+    let icon = profile.look.glyph.map_or(Icon::Star, profile_icon);
+    profile.look.hue.map_or(Glyph::Usual(icon), |hue| {
+        let (light, dark) = shades_of(hue);
+        Glyph::Shaded { icon, light, dark }
+    })
 }
 
 /// Choosing what is chosen changes nothing.

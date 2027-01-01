@@ -1271,7 +1271,11 @@ impl Screens {
                 message,
                 mode,
                 prompt,
-            } => self.rewind(agent, message, *mode, prompt, window, cx),
+            } => {
+                if let Some(task) = self.rewind(agent, message, *mode, prompt, window, cx) {
+                    task.detach();
+                }
+            }
             ChatEvent::Search { run, query, cursor } => {
                 let answer = daemon.search(id, query, *cursor);
                 let (view, run) = (view.downgrade(), *run);

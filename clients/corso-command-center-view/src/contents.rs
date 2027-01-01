@@ -5,7 +5,7 @@ use corso_command_center::{App, Archived, Entry, RowId, Workspace};
 use corso_shortcuts::Action;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
-use corso_ui::theme::{Theme, icon, radius};
+use corso_ui::theme::{Scheme, Theme, icon, radius};
 use corso_workspaces::{LabelColor, WorkspaceKey};
 use corso_workspaces_view::{Picture, label_ink};
 use gpui::prelude::*;
@@ -25,6 +25,12 @@ pub enum Glyph {
     Bolder(Icon),
     /// In this color instead of the usual one, such as `0xfc6d26`.
     Colored(Icon, u32),
+    /// The same with a color of its own for each scheme.
+    Shaded {
+        icon: Icon,
+        light: u32,
+        dark: u32,
+    },
     /// A dot in this color, such as `0xffffff`.
     Swatch(u32),
     /// The dot of a label.
@@ -91,6 +97,13 @@ impl Glyph {
             Self::Colored(icon, color) => {
                 let drawing = icon.draw(size, sizing).text_color(rgb(color));
                 return drawing.into_any_element();
+            }
+            Self::Shaded { icon, light, dark } => {
+                let color = match theme.scheme {
+                    Scheme::Light => light,
+                    Scheme::Dark => dark,
+                };
+                return Self::Colored(icon, color).draw(size, sizing, theme);
             }
             Self::Bold(icon) => icon.draw_with(2.2, size),
             Self::Bolder(icon) => icon.draw_with(2.4, size),
