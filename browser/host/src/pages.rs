@@ -8,6 +8,7 @@ use std::rc::Rc;
 use cef::quit_message_loop;
 use corso_browser_link::{Ask, PageAsk, PageId, PageTell, Place, View};
 
+use crate::clearing;
 use crate::clipboard;
 use crate::page::{Kind, Page};
 use crate::partitions;
@@ -28,9 +29,12 @@ pub fn perform(ask: Ask) {
             address,
             view,
             partition,
-        } => open(page, view, Kind::Web, |page| {
-            partitions::open(partition, page, &address)
-        }),
+        } => {
+            let place = partition.as_ref().map(|partition| partition.name().clone());
+            open(page, view, Kind::Web(place), |page| {
+                partitions::open(partition, page, &address)
+            })
+        }
         Ask::OpenDocument {
             page,
             address,
@@ -38,6 +42,8 @@ pub fn perform(ask: Ask) {
         } => open(page, view, Kind::Document, |page| {
             page.open_document(&address)
         }),
+        Ask::Clear { id, profile } => clearing::clear(id, profile, false),
+        Ask::Remove { id, profile } => clearing::clear(id, Some(profile), true),
         Ask::Clipboard { copied } => clipboard::put(copied),
         Ask::Page { page, ask } => {
             let Some(ask) = clipboard::holds(page, ask) else {
@@ -76,7 +82,11 @@ const FIRST_POPUP: u32 = 1 << 31;
 
 /// Makes room for a window that a page opens.
 pub fn popup(opener: &Page, popup_id: c_int, place: Place) -> Rc<Page> {
-    let page = window(opener, place, Kind::Web);
+    let keeps_in = match &opener.kind {
+        Kind::Web(place) => place.clone(),
+        Kind::Document | Kind::Tools(_) => None,
+    };
+    let page = window(opener, place, Kind::Web(keeps_in));
     POPUPS.with_borrow_mut(|popups| popups.insert((opener.id, popup_id), page.id));
     page
 }
@@ -97,6 +107,26 @@ fn window(of: &Page, place: Place, kind: Kind) -> Rc<Page> {
     let page = Rc::new(Page::new(number, view, kind));
     PAGES.with_borrow_mut(|pages| pages.insert(number, page.clone()));
     page
+}
+
+fn all_of(profile: Option<&str>) -> Vec<Rc<Page>> {
+    let is_of = |page: &&Rc<Page>| match &page.kind {
+        Kind::Web(place) => partitions::profile(place) == profile,
+        Kind::Document | Kind::Tools(_) => false,
+    };
+    PAGES.with_borrow(|pages| pages.values().filter(is_of).cloned().collect())
+}
+
+pub fn close_all_of(profile: Option<&str>) {
+    for page in all_of(profile) {
+        page.perform(PageAsk::Close);
+    }
+}
+
+pub fn reload_all_of(profile: Option<&str>) {
+    for page in all_of(profile) {
+        page.perform(PageAsk::Reload { anew: false });
+    }
 }
 
 /// The tools for this page said something to it.

@@ -44,6 +44,40 @@ pub const ERROR: Name = Name::new("browser-error");
 pub const TROUBLE: Name = Name::new("browser-unavailable");
 pub const START_AGAIN: Name = Name::new("browser-start-again");
 
+/// The profiles in the settings.
+pub const PROFILES_CARD: Name = Name::new("settings-browser-profiles-card");
+/// What the title says of itself. Not in Paseo.
+pub const PROFILES_INFO: Name = Name::new("settings-browser-profiles-info");
+pub const CLEAR_DEFAULT: Name = Name::new("settings-browser-profile-clear-default");
+pub const ADD_PROFILE: Name = Name::new("settings-browser-profile-add");
+pub const ROW_MENU: Name = Name::new("settings-browser-profile-menu-content");
+/// The sheet with the name and the color of one.
+pub const PROFILE_SHEET: Name = Name::new("settings-browser-profile-modal");
+pub const SHEET_NAME: Name = Name::new("settings-browser-profile-name-input");
+pub const SHEET_NAME_FRAME: Name = Name::new("settings-browser-profile-name-frame");
+pub const SHEET_PROBLEM: Name = Name::new("settings-browser-profile-name-field-error");
+pub const SHEET_COLORS: Name = Name::new("settings-browser-profile-color-swatches");
+pub const SHEET_CANCEL: Name = Name::new("settings-browser-profile-modal-cancel");
+pub const SHEET_SAVE: Name = Name::new("settings-browser-profile-modal-submit");
+
+pub fn row(slug: &ProfileSlug) -> Name {
+    Name::of("settings-browser-profile-row", slug)
+}
+
+pub fn row_spinner(slug: &ProfileSlug) -> Name {
+    Name::of("settings-browser-profile-spinner", slug)
+}
+
+/// The button that opens the menu of a profile.
+pub fn row_menu(slug: &ProfileSlug) -> Name {
+    Name::of("settings-browser-profile-menu", slug)
+}
+
+/// `act` is "rename", "clear" or "remove".
+pub fn row_act(act: &str, slug: &ProfileSlug) -> Name {
+    Name::of(&format!("settings-browser-profile-{act}"), slug)
+}
+
 pub fn page(id: &BrowserId) -> Name {
     Name::of("browser-webview-clip", id)
 }

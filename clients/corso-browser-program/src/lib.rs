@@ -1,6 +1,7 @@
 //! The program that runs Chromium, as the app sees it. A browser cannot start it, so there it is nothing.
 #![cfg(not(target_family = "wasm"))]
 
+mod leftovers;
 mod pictures;
 #[cfg(target_os = "macos")]
 mod surfaces;
@@ -14,6 +15,7 @@ use async_channel::Receiver;
 use corso_browser::{Engine, Told};
 use corso_browser_link::{self as link, Ask, PageTell, Tell, receive, send};
 
+pub use crate::leftovers::clean;
 use crate::pictures::Memory;
 
 /// What its file is called.

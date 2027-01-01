@@ -1,5 +1,6 @@
 //! Whose cookies and data a page uses.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use corso_browser_link::Partition;
@@ -45,6 +46,11 @@ impl ProfileSlug {
 
     pub fn is_default(&self) -> bool {
         self.0 == DEFAULT
+    }
+
+    /// How the program with the pages knows it. `None` is the one that is always there.
+    pub fn of_program(&self) -> Option<String> {
+        (!self.is_default()).then(|| self.0.clone())
     }
 
     /// Where its pages keep their things. `None` is the place for all that chose nothing.
@@ -177,12 +183,14 @@ impl Profile {
     }
 }
 
-/// Why a profile was not made.
+/// Why a profile was not made or changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileProblem {
     Duplicate,
     Reserved,
     Invalid,
+    /// Somebody has removed it.
+    NotFound,
     /// What was kept cannot be read, and is not written over.
     Unreadable,
 }
@@ -193,6 +201,7 @@ impl ProfileProblem {
             Self::Duplicate => "A profile with this name already exists",
             Self::Reserved => "This name is reserved",
             Self::Invalid => "Use up to 80 characters",
+            Self::NotFound => "Profile not found",
             Self::Unreadable => "Unable to save profile",
         }
     }
@@ -255,12 +264,13 @@ impl Profiles {
         free.unwrap_or(all[self.all().len() % all.len()])
     }
 
-    /// `random` is part of the slug if the name has nothing for one.
+    /// `random` is part of the slug if the name has nothing for one. None of the `retired` slugs comes again.
     pub fn create(
         &mut self,
         typed: &str,
         color: ProfileColor,
         random: &str,
+        retired: &BTreeSet<ProfileSlug>,
     ) -> Result<ProfileSlug, ProfileProblem> {
         let name = ProfileName::new(typed).ok_or(ProfileProblem::Invalid)?;
         let key = name.key();
@@ -276,7 +286,9 @@ impl Profiles {
             folded => folded,
         };
         let base = ProfileSlug::named(&folded).ok_or(ProfileProblem::Reserved)?;
-        let is_free = |slug: &ProfileSlug| profiles.iter().all(|other| other.slug != *slug);
+        let is_free = |slug: &ProfileSlug| {
+            !retired.contains(slug) && profiles.iter().all(|other| other.slug != *slug)
+        };
         let slug = if is_free(&base) {
             base
         } else {
@@ -289,6 +301,40 @@ impl Profiles {
             color,
         });
         Ok(slug)
+    }
+
+    /// Its pages keep what they have.
+    pub fn rename(
+        &mut self,
+        slug: &ProfileSlug,
+        typed: &str,
+        color: ProfileColor,
+    ) -> Result<(), ProfileProblem> {
+        let name = ProfileName::new(typed).ok_or(ProfileProblem::Invalid)?;
+        let key = name.key();
+        if slug.is_default() || key == DEFAULT {
+            return Err(ProfileProblem::Reserved);
+        }
+        let profiles = self.0.as_mut().ok_or(ProfileProblem::Unreadable)?;
+        let (own, others): (Vec<_>, Vec<_>) =
+            profiles.iter_mut().partition(|other| other.slug == *slug);
+        let own = own.into_iter().next().ok_or(ProfileProblem::NotFound)?;
+        if others.iter().any(|other| other.name.key() == key) {
+            return Err(ProfileProblem::Duplicate);
+        }
+        (own.name, own.color) = (name, color);
+        Ok(())
+    }
+
+    pub fn remove(&mut self, slug: &ProfileSlug) -> Result<(), ProfileProblem> {
+        if slug.is_default() {
+            return Err(ProfileProblem::Reserved);
+        }
+        let profiles = self.0.as_mut().ok_or(ProfileProblem::Unreadable)?;
+        let is_own = |other: &Profile| other.slug == *slug;
+        let at = profiles.iter().position(is_own);
+        profiles.remove(at.ok_or(ProfileProblem::NotFound)?);
+        Ok(())
     }
 }
 
@@ -306,7 +352,7 @@ mod tests {
 
     fn create(profiles: &mut Profiles, name: &str) -> Result<String, ProfileProblem> {
         let color = profiles.next_color();
-        let slug = profiles.create(name, color, "1a2b3c4d")?;
+        let slug = profiles.create(name, color, "1a2b3c4d", &BTreeSet::new())?;
         Ok(slug.to_string())
     }
 
@@ -363,6 +409,62 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_gets_another_name_and_keeps_its_place() {
+        let mut profiles = Profiles::read(None);
+        for name in ["Work", "Home"] {
+            create(&mut profiles, name).unwrap();
+        }
+        let work = ProfileSlug::read("work").unwrap();
+        let mut rename = |slug: &ProfileSlug, name: &str| {
+            let renamed = profiles.rename(slug, name, ProfileColor::Teal);
+            let shown = |one: &Profile| format!("{}={}", one.slug(), one.name());
+            let shown: Vec<_> = profiles.all().iter().map(shown).collect();
+            (renamed, shown.join(" "))
+        };
+        let before = "work=Work home=Home".to_owned();
+        for (slug, name, problem) in [
+            (&work, " ", ProfileProblem::Invalid),
+            (&work, "default", ProfileProblem::Reserved),
+            (&ProfileSlug::default(), "Mine", ProfileProblem::Reserved),
+            (&work, "HOME", ProfileProblem::Duplicate),
+            (
+                &ProfileSlug::read("gone").unwrap(),
+                "Home",
+                ProfileProblem::NotFound,
+            ),
+        ] {
+            assert_eq!(rename(slug, name), (Err(problem), before.clone()), "{name}");
+        }
+        // Its own name is no other one's.
+        assert_eq!(
+            rename(&work, "WORK"),
+            (Ok(()), "work=WORK home=Home".into())
+        );
+        assert_eq!(
+            rename(&work, " Office "),
+            (Ok(()), "work=Office home=Home".into())
+        );
+        assert_eq!(profiles.all()[0].color, ProfileColor::Teal);
+    }
+
+    #[test]
+    fn one_that_was_removed_does_not_come_back() {
+        let mut profiles = Profiles::read(None);
+        create(&mut profiles, "Work").unwrap();
+        let work = ProfileSlug::read("work").unwrap();
+        assert_eq!(
+            profiles.remove(&ProfileSlug::default()),
+            Err(ProfileProblem::Reserved)
+        );
+        assert_eq!(profiles.remove(&work), Ok(()));
+        assert_eq!(profiles.remove(&work), Err(ProfileProblem::NotFound));
+        assert!(profiles.all().is_empty());
+        let retired = BTreeSet::from([work]);
+        let again = profiles.create("Work", ProfileColor::Sky, "1a2b3c4d", &retired);
+        assert_eq!(again.unwrap().to_string(), "work-2");
+    }
+
+    #[test]
     fn what_cannot_be_read_stays() {
         let row = r#"{"slug":"work","name":"Work","color":"sky"}"#;
         let kept = |profiles: &str| format!(r#"{{"version":1,"profiles":[{profiles}]}}"#);
@@ -384,6 +486,10 @@ mod tests {
                 create(&mut profiles, "Next"),
                 Err(ProfileProblem::Unreadable)
             );
+            let work = ProfileSlug::read("work").unwrap();
+            let renamed = profiles.rename(&work, "Next", ProfileColor::Sky);
+            assert_eq!(renamed, Err(ProfileProblem::Unreadable));
+            assert_eq!(profiles.remove(&work), Err(ProfileProblem::Unreadable));
         }
     }
 
@@ -391,6 +497,8 @@ mod tests {
     fn each_has_a_place_of_its_own() {
         assert_eq!(ProfileSlug::default().partition(), None);
         let slug = ProfileSlug::read("work-2").unwrap();
-        assert_eq!(slug.partition().unwrap().name().as_str(), "profile-work-2");
+        let partition = slug.partition().unwrap();
+        assert_eq!(partition.name().as_str(), "profile-work-2");
+        assert_eq!(partition.name().profile(), Some("work-2"));
     }
 }

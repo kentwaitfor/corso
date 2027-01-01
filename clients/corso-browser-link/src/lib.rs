@@ -37,6 +37,11 @@ pub struct CaptureId(pub u32);
 #[serde(transparent)]
 pub struct CallId(pub u32);
 
+/// Tells apart what was asked to be cleared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ClearId(pub u32);
+
 /// What the app asks of the program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -68,6 +73,19 @@ pub enum Ask {
     /// Have pages paste this. Only for Linux: on a Mac they use the clipboard of the system.
     Clipboard {
         copied: Copied,
+    },
+    /// Throw away all that the pages of a profile have kept, in each [`Partition`] that it has, and load them again.
+    /// Without one, it is for the profile that is always there. [`Tell::Cleared`] tells of the end.
+    Clear {
+        id: ClearId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
+    },
+    /// The profile is gone. Close its pages, and delete all that they have kept. No page may open there any more.
+    /// [`Tell::Cleared`] tells of the end.
+    Remove {
+        id: ClearId,
+        profile: String,
     },
     /// Close all pages and leave. The end of the input means the same.
     Quit,
@@ -353,6 +371,11 @@ pub enum Tell {
     /// A page has copied this. On a Mac this comes only for pictures, because the system has the rest already.
     Copied {
         copied: Copied,
+    },
+    /// What [`Ask::Clear`] or [`Ask::Remove`] asked for is over. Something may be left if it is not `done`.
+    Cleared {
+        id: ClearId,
+        done: bool,
     },
     Page {
         page: PageId,

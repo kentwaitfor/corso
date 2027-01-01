@@ -5,6 +5,7 @@
 
 mod calls;
 mod capture;
+mod clearing;
 #[cfg(target_os = "linux")]
 mod clipboard;
 mod document;

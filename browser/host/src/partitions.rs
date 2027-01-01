@@ -9,34 +9,38 @@
 //! No other page opens in a place before its keeper has seen that all of it is refused.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io;
 use std::num::NonZeroU16;
 use std::os::raw::c_int;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use cef::*;
 use corso_browser_link::{Partition, PartitionName};
 use serde_json::{Value, json};
 
+use crate::clearing::{self, Clearing};
 use crate::page::Page;
 use crate::unseen::{self, FromHere, Unseen};
 use crate::{pages, proxy, quiet, refused};
 
 /// `None` is the usual place.
-type Place = Option<PartitionName>;
+pub type Place = Option<PartitionName>;
 
 /// Only a page with an address that counts as safe is told what it may do. No request for it leaves this program.
 const ADDRESS: &str = "https://keeper.invalid/";
 const PAGE: &str = "<!doctype html>";
 
 /// The number of the message that asks what pages may do.
-const QUESTION: c_int = 1;
+pub const QUESTION: c_int = 1;
 
 thread_local! {
     static FOLDER: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
+    /// The folders of places that are gone. As long as it runs, Chromium makes them anew.
+    static REMOVED: RefCell<BTreeSet<PathBuf>> = const { RefCell::new(BTreeSet::new()) };
     static KNOWN: RefCell<BTreeMap<Place, State>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -48,15 +52,19 @@ enum State {
         proxy: Option<NonZeroU16>,
         /// So that it stays.
         kept: Option<RequestContext>,
+        /// What has to be thrown away there.
+        clearings: Vec<Arc<Clearing>>,
         keeper: Option<(Browser, Option<Registration>)>,
     },
     Ready {
         context: RequestContext,
         keeper: Browser,
+        /// Keeps the answers to it coming.
+        _answers: Option<Registration>,
         proxy: Option<NonZeroU16>,
     },
-    /// Its keeper closes. After that, it can be tried again.
-    Unusable,
+    /// Its keeper closes. After that, it can be tried again, unless the place goes then, too.
+    Unusable { removed: Option<Arc<Clearing>> },
 }
 
 /// All of them are in this folder. Call it before the first page opens.
@@ -152,7 +160,11 @@ wrap_life_span_handler! {
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             fails(&self.place, "its page closed");
-            KNOWN.with_borrow_mut(|known| known.remove(&self.place));
+            clearing::keeper_is_gone(&self.place);
+            let before = KNOWN.with_borrow_mut(|known| known.remove(&self.place));
+            if let Some(State::Unusable { removed: Some(clearing) }) = before {
+                remove(&self.place, &clearing);
+            }
             pages::leave_if_empty();
         }
     }
@@ -191,11 +203,11 @@ wrap_dev_tools_message_observer! {
             &self,
             _browser: Option<&mut Browser>,
             message_id: c_int,
-            _success: c_int,
+            success: c_int,
             result: Option<&[u8]>,
         ) {
             if message_id != QUESTION {
-                return;
+                return clearing::answered(message_id, success == 1);
             }
             let answer: Value = serde_json::from_slice(result.unwrap_or_default()).unwrap_or_default();
             // Nothing else counts as a yes.
@@ -223,6 +235,7 @@ const fn opening(proxy: Option<NonZeroU16>) -> State {
         proxy,
         kept: None,
         keeper: None,
+        clearings: Vec::new(),
     }
 }
 
@@ -255,7 +268,7 @@ pub fn open(partition: Option<Partition>, page: &Rc<Page>, address: &str) -> boo
             waiting.push((page.clone(), address.into()));
             None
         }
-        Some(State::Unusable) | None => Some(None),
+        Some(State::Unusable { .. }) | None => Some(None),
     });
     match ready {
         Some(Some(context)) => return page.open_in(address, Some(context)),
@@ -304,10 +317,12 @@ fn can_keep(folder: &Path) -> io::Result<()> {
 
 fn is_ready(place: &Place) {
     let keeper = KNOWN.with_borrow(|known| match known.get(place) {
-        Some(State::Opening { keeper, .. }) => keeper.as_ref().map(|(keeper, _)| keeper.clone()),
+        Some(State::Opening { keeper, .. }) => keeper.clone(),
         _ => None,
     });
-    let Some(keeper) = keeper else { return };
+    let Some((keeper, answers)) = keeper else {
+        return;
+    };
     let Some(context) = keeper.host().and_then(|host| host.request_context()) else {
         return fails(place, "its page has no profile");
     };
@@ -319,14 +334,21 @@ fn is_ready(place: &Place) {
     let ready = State::Ready {
         context: context.clone(),
         keeper,
+        _answers: answers,
         proxy,
     };
     let before = KNOWN.with_borrow_mut(|known| known.insert(place.clone(), ready));
-    if let Some(State::Opening { waiting, .. }) = before {
+    if let Some(State::Opening {
+        waiting, clearings, ..
+    }) = before
+    {
         for (page, address) in waiting {
             if !page.open_in(&address, Some(context.clone())) {
                 pages::closed(page.id);
             }
+        }
+        for clearing in clearings {
+            clear(place, &clearing);
         }
     }
     pages::leave_soon_if_asked();
@@ -335,15 +357,23 @@ fn is_ready(place: &Place) {
 /// Closes the pages that wait for the place, and its keeper. Does nothing if it was ready.
 fn fails(place: &Place, why: &str) {
     let before = KNOWN.with_borrow_mut(|known| match known.get(place) {
-        Some(State::Opening { .. }) => known.insert(place.clone(), State::Unusable),
+        Some(State::Opening { .. }) => {
+            known.insert(place.clone(), State::Unusable { removed: None })
+        }
         _ => None,
     });
     let Some(State::Opening {
-        waiting, keeper, ..
+        waiting,
+        keeper,
+        clearings,
+        ..
     }) = before
     else {
         return;
     };
+    for clearing in clearings {
+        clearing.fails();
+    }
     eprintln!("No page opens in {}: {why}.", name(place));
     match keeper.and_then(|(keeper, _)| keeper.host()) {
         // Chromium is still busy with it.
@@ -356,6 +386,87 @@ fn fails(place: &Place, why: &str) {
     pages::leave_soon_if_asked();
 }
 
+/// `None` is the one that is always there.
+pub fn profile(place: &Place) -> Option<&str> {
+    place.as_ref().and_then(PartitionName::profile)
+}
+
+/// All that it has, also those that no page has used since the start.
+pub fn of_profile(wanted: Option<&str>) -> BTreeSet<Place> {
+    let mut places: BTreeSet<_> = KNOWN.with_borrow(|known| known.keys().cloned().collect());
+    let folders = FOLDER
+        .with_borrow(|folder| fs::read_dir(folder))
+        .into_iter()
+        .flatten();
+    let names =
+        folders.filter_map(|folder| PartitionName::of_folder(folder.ok()?.file_name().to_str()?));
+    places.extend(names.map(Some));
+    places.retain(|place| profile(place) == wanted);
+    places
+}
+
+/// Throws away what was kept there, now or once the place is ready.
+pub fn clear(place: &Place, clearing: &Arc<Clearing>) {
+    let ready = KNOWN.with_borrow_mut(|known| match known.get_mut(place) {
+        Some(State::Ready {
+            context, keeper, ..
+        }) => Some((context.clone(), keeper.host())),
+        Some(State::Opening { clearings, .. }) => {
+            clearings.push(clearing.clone());
+            None
+        }
+        Some(State::Unusable { .. }) => {
+            clearing.fails();
+            None
+        }
+        None => {
+            delete(place, clearing);
+            None
+        }
+    });
+    match ready {
+        Some((context, Some(keeper))) => clearing::clear_open(place, &keeper, &context, clearing),
+        Some((_, None)) => clearing.fails(),
+        None => {}
+    }
+}
+
+/// Takes the place away for good. No page opens there any more.
+pub fn remove(place: &Place, clearing: &Arc<Clearing>) {
+    if let Some(name) = place {
+        let folder = FOLDER.with_borrow(|folder| folder.join(name.as_str()));
+        REMOVED.with_borrow_mut(|removed| removed.insert(folder));
+    }
+    let keeper = KNOWN.with_borrow_mut(|known| {
+        let removed = Some(clearing.clone());
+        let before = known.insert(place.clone(), State::Unusable { removed });
+        let keeper = match before {
+            Some(State::Ready { keeper, .. }) => keeper.host(),
+            _ => None,
+        };
+        if keeper.is_none() {
+            known.remove(place);
+        }
+        keeper
+    });
+    match keeper {
+        // It comes back here when that is done.
+        Some(keeper) => unseen::close_soon(&keeper),
+        None => delete(place, clearing),
+    }
+}
+
+fn delete(place: &Place, clearing: &Arc<Clearing>) {
+    match place {
+        Some(name) => {
+            let folder = FOLDER.with_borrow(|folder| folder.join(name.as_str()));
+            clearing::delete(folder, clearing.clone());
+        }
+        // All others are in the folder of this one.
+        None => clearing.fails(),
+    }
+}
+
 /// Closes the keepers. Gives whether there was one. Those that still open close later.
 pub fn close() -> bool {
     // Chromium may close them at once, and calls back then.
@@ -363,7 +474,7 @@ pub fn close() -> bool {
         let keeper = |state: &State| match state {
             State::Opening { keeper, .. } => keeper.as_ref().map(|(keeper, _)| keeper.clone()),
             State::Ready { keeper, .. } => Some(keeper.clone()),
-            State::Unusable => None,
+            State::Unusable { .. } => None,
         };
         known.values().map(keeper).collect()
     });
@@ -373,6 +484,8 @@ pub fn close() -> bool {
     !known.is_empty()
 }
 
-pub fn forget() {
+/// Call this at the end. Gives the folders that have to go after Chromium.
+pub fn forget() -> BTreeSet<PathBuf> {
     KNOWN.take();
+    REMOVED.take()
 }

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use async_channel::{Sender, unbounded};
-use corso_browser::{BrowserId, Engine, Told};
+use corso_browser::{BrowserId, Browsers, Engine, ProfileSlug, Profiles, Told};
 use corso_browser_link::{Ask, Held, Key, PageAsk, PageId, PageTell, Tell};
 use corso_browser_view::{Start, names as browser};
 use corso_new_tab_view::names as new_tab;
@@ -14,12 +14,14 @@ use corso_shortcuts::Action;
 use corso_ui::device::Device;
 use corso_ui::driver::Driver;
 use corso_ui::names::{self, Name};
+use corso_ui::question;
+use corso_ui::shell::Shell;
 use corso_ui::shortcut::Keyboard;
-use corso_ui::storage::storage;
+use corso_ui::storage::{Storage, storage};
 use corso_ui::theme::Preference;
 use corso_workspaces::{Launch, Layouts, Subject, WorkspaceKey};
 use corso_workspaces_view::names as list;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::panes::{kept, right, tab};
 use super::{App, Memory, PHONE, WIDE, agent, agent_tab, host, row};
@@ -293,4 +295,59 @@ fn a_page_has_its_keys_before_the_app() {
     app.page_tells(&program, 1, unused);
     app.driver.wait(Duration::from_secs(1));
     assert!(!app.is_there(&names::SIDEBAR));
+}
+
+#[test]
+fn tabs_go_with_their_profile() {
+    let browser = |id: &str, profile: &str| {
+        json!({
+            "browserId": id, "url": "https://example.com", "title": "", "isLoading": false,
+            "canGoBack": false, "canGoForward": false, "faviconUrl": null, "lastError": null,
+            "createdAt": 1, "profileSlug": profile,
+        })
+    };
+    let memory = kept(
+        &[tab("browser", "w"), tab("agent", "a")],
+        &[tab("browser", "d")],
+    );
+    // Nobody opens this workspace.
+    let mut layouts: Value = serde_json::from_str(&memory.read(Layouts::NAME).unwrap()).unwrap();
+    let all = &mut layouts["state"]["layoutByWorkspace"];
+    all["host:two"] = json!({ "focusedPaneId": "main", "root": { "kind": "pane", "pane": {
+        "id": "main", "tabs": [tab("browser", "v")], "tabIds": [tab("browser", "v")["tabId"]],
+        "focusedTabId": null,
+    } } });
+    memory.write(Layouts::NAME, &layouts.to_string());
+    let browsers = json!({
+        "w": browser("w", "work"), "v": browser("v", "work"), "d": browser("d", "default"),
+    });
+    let browsers = json!({ "state": { "browsersById": browsers }, "version": 0 });
+    memory.write(Browsers::NAME, &browsers.to_string());
+    let work = json!({ "slug": "work", "name": "Work", "color": "teal" });
+    let profiles = json!({ "version": 1, "profiles": [work] });
+    memory.write(Profiles::NAME, &profiles.to_string());
+
+    let (mut app, program) = browsing(&memory);
+    assert_eq!(app.web_tabs().len(), 2);
+    app.driver.update(|window, cx| {
+        let shell = window
+            .root::<Shell>()
+            .flatten()
+            .expect("it is around everything");
+        let part = corso_screens::browser_settings(&shell, window, cx).expect("it is possible");
+        shell.update(cx, |shell, cx| shell.show_in_front(part.into(), window, cx));
+    });
+    let work = ProfileSlug::read("work").unwrap();
+    app.driver.click(&browser::row_menu(&work));
+    app.driver.click(&browser::row_act("remove", &work));
+    app.driver.click(&question::YES);
+    app.driver.wait(Duration::from_secs(1));
+    assert!(program.has_closed(1));
+    let left = memory.read(Layouts::NAME).unwrap();
+    for (id, stays) in [("w", false), ("v", false), ("d", true)] {
+        let target = format!("\"browserId\":\"{id}\"");
+        assert_eq!(left.contains(&target), stays, "{id}");
+    }
+    let browsers = memory.read(Browsers::NAME).unwrap();
+    assert!(browsers.contains("\"d\"") && !browsers.contains("work"));
 }

@@ -26,6 +26,7 @@ struct Kept {
 
 const LONGEST: usize = 128;
 const OF_HOST: &str = "host-";
+const OF_PROFILE: &str = "profile-";
 
 impl PartitionName {
     /// `None` if no folder should have this name.
@@ -37,6 +38,19 @@ impl PartitionName {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// `None` if a folder with this name belongs to no partition. Chromium has some of its own beside them.
+    pub fn of_folder(name: &str) -> Option<Self> {
+        let is_one = name.starts_with(OF_HOST) || name.starts_with(OF_PROFILE);
+        Self::new(name.into()).filter(|_| is_one)
+    }
+
+    /// The profile whose pages keep their things there, unless it is the one that is always there.
+    pub fn profile(&self) -> Option<&str> {
+        // What a host is called does not have this in it.
+        let (before, profile) = self.0.split_once(OF_PROFILE)?;
+        (before.is_empty() || before.starts_with(OF_HOST)).then_some(profile)
     }
 }
 
@@ -96,6 +110,23 @@ mod tests {
             assert_eq!(Partition::new(name.into()), None, "{name}");
         }
         assert!(serde_json::from_str::<Partition>(r#"{"name":"../work"}"#).is_err());
+    }
+
+    #[test]
+    fn folders_tell_whose_they_are() {
+        for (folder, right) in [
+            ("profile-work-2", Some(Some("work-2"))),
+            ("host-a1", Some(None)),
+            ("host-a1-profile-work", Some(Some("work"))),
+            ("host-a1-profile-profile-x", Some(Some("profile-x"))),
+            ("Default", None),
+            ("hyphen-data", None),
+            ("profile-Work", None),
+        ] {
+            let name = PartitionName::of_folder(folder);
+            let profile = name.as_ref().map(PartitionName::profile);
+            assert_eq!(profile, right, "{folder}");
+        }
     }
 
     #[test]

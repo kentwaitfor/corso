@@ -2,12 +2,15 @@
 
 use std::env;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use corso_browser::{ProfileSlug, Profiles};
 use corso_browser_program::{NAME, Program};
+use corso_ui::storage::storage;
 use gpui::App;
 
-use crate::storage;
+use crate::say;
+use crate::storage::folder;
 use crate::tunnels::gates::Opener;
 
 /// Where it is, unless it is with the app.
@@ -17,9 +20,10 @@ const FOLDER: &str = "browser";
 /// Offers web pages, unless there is no place for what they keep. If the program is missing, their
 /// tabs say so.
 pub(crate) fn offer(cx: &mut App) {
-    let Some(data) = storage::folder().map(|folder| folder.join(FOLDER)) else {
+    let Some(data) = folder().map(|folder| folder.join(FOLDER)) else {
         return;
     };
+    clean(&data, cx);
     let start = move || {
         let (engine, told) = Program::start(&place()?, &data)?;
         Ok((Box::new(engine) as _, told))
@@ -32,6 +36,22 @@ pub(crate) fn offer(cx: &mut App) {
         cx,
     );
     corso_screens::browse_with(Box::new(start), Some(Box::new(Opener)), cx);
+}
+
+/// Nothing stays of profiles that are gone. Those that cannot be read may still be there.
+fn clean(data: &Path, cx: &App) {
+    let profiles = Profiles::read(storage(cx).read(Profiles::NAME).as_deref());
+    if !profiles.is_readable() {
+        return;
+    }
+    let is_there = |slug: &str| {
+        let slug = ProfileSlug::read(slug);
+        // What no profile can be called is something else.
+        slug.is_none_or(|slug| profiles.get(&slug).is_some())
+    };
+    if let Err(error) = corso_browser_program::clean(data, is_there) {
+        say(&format!("Something is left of a browser profile: {error}"));
+    }
 }
 
 fn place() -> io::Result<PathBuf> {

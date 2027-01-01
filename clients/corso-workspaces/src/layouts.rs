@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::draft_setup::DraftSetup;
 use crate::explorer::{Explorer, ExplorerView};
-use crate::key::WorkspaceKey;
+use crate::key::{HostId, WorkspaceKey};
 use crate::paned_tabs::{Lost, PanedTabs};
 use crate::panes::{Node, PaneId, Panes};
 use crate::tabs::{ChangesTab, FileSpot, Lines, Subject, Tabs, WantedFile};
@@ -144,6 +144,24 @@ impl Layouts {
         let tabs = Tabs::kept(workspace.clone(), paned, asked, setups, lines, changed);
         self.known.insert(workspace.clone(), tabs.clone());
         tabs
+    }
+
+    /// The workspaces in which one of these is open, as it was kept last.
+    pub fn with_any(&self, subjects: &[Subject]) -> Vec<WorkspaceKey> {
+        let all = self.state.get(LAYOUTS).and_then(Value::as_object);
+        let has_one = |layout: &Value| {
+            let mut panes = Vec::new();
+            collect(&layout["root"], &mut panes);
+            let mut tabs = panes.iter().flat_map(|pane| items(&pane["tabs"]));
+            tabs.any(|tab| subject(tab).is_some_and(|own| subjects.contains(&own)))
+        };
+        let with_one = all.into_iter().flatten().filter(|(_, own)| has_one(own));
+        let key = |(key, _): (&String, _)| {
+            let (host, id) = key.split_once(':')?;
+            let (host, id) = (HostId(host.into()), id.into());
+            Some(WorkspaceKey { host, id })
+        };
+        with_one.filter_map(key).collect()
     }
 
     /// Takes over the tabs of a workspace. `now` is in milliseconds since 1970. False if there is

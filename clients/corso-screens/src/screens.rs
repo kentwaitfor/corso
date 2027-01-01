@@ -127,7 +127,7 @@ pub struct Screens {
     /// Of every workspace that was open since the app started.
     pub(crate) tabs: BTreeMap<WorkspaceKey, Tabs>,
     /// The tabs as they are kept for the next start.
-    layouts: KeptTabs,
+    pub(crate) layouts: KeptTabs,
     /// By the agents. Each one stays where the user scrolled it, as long as it has a tab.
     pub(crate) chats: BTreeMap<AgentKey, Entity<ChatView>>,
     /// The terminals of each workspace that was open, as they were when it was last.

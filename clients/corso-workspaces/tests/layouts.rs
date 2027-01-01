@@ -468,3 +468,35 @@ fn web_pages_are_kept_under_their_own_names() {
     let mut again = Layouts::read(Some(&layouts.text()));
     assert_eq!(again.tabs(&key()).open(), tabs.open());
 }
+
+#[test]
+fn workspaces_with_a_tab_are_found() {
+    let tab = |id: &str| {
+        json!({
+            "tabId": format!("agent_{id}"), "target": { "kind": "agent", "agentId": id },
+            "createdAt": 1,
+        })
+    };
+    let pane = |id: &str, tabs: Value| json!({ "kind": "pane", "pane": { "id": id, "tabIds": [], "focusedTabId": null, "tabs": tabs } });
+    let beside = json!({ "kind": "group", "group": {
+        "id": "g", "direction": "horizontal", "sizes": [0.5, 0.5],
+        "children": [pane("main", json!([tab("b")])), pane("pane_1", json!([tab("a")]))],
+    } });
+    let kept = json!({ "version": 2, "state": { "layoutByWorkspace": {
+        "host:beside": { "focusedPaneId": "main", "root": beside },
+        "host:other": { "focusedPaneId": "main", "root": pane("main", json!([tab("b")])) },
+        "host:newer": { "newer": true },
+    } } });
+    let layouts = Layouts::read(Some(&kept.to_string()));
+    let with = |ids: &[&str]| -> Vec<String> {
+        let subjects: Vec<_> = ids.iter().map(|id| Subject::Agent((*id).into())).collect();
+        layouts
+            .with_any(&subjects)
+            .into_iter()
+            .map(|key| key.id)
+            .collect()
+    };
+    assert_eq!(with(&["a"]), ["beside"]);
+    assert_eq!(with(&["a", "b"]), ["beside", "other"]);
+    assert!(with(&["c"]).is_empty());
+}

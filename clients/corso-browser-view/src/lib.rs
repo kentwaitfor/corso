@@ -12,6 +12,7 @@
 
 mod agents;
 mod bar;
+mod clearing;
 mod clipboard;
 mod document;
 mod hosts;
@@ -22,8 +23,10 @@ mod page;
 mod pane;
 mod picking;
 mod picture;
+mod profile_sheet;
 mod profiles;
 mod routing;
+mod settings;
 mod tabs;
 mod trouble;
 mod window;
@@ -37,4 +40,5 @@ pub use document::draw_documents;
 pub use hosts::{Gates, HostLook};
 pub use pane::BrowserPane;
 pub use picking::Picked;
+pub use settings::ProfileSettings;
 pub use tabs::{BrowserEvent, BrowserTabs, Start, Started};

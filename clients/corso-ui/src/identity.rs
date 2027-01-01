@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::prelude::*;
-use gpui::{App, Div, Role, Toggled, Window, div, px};
+use gpui::{App, Div, Pixels, Role, Toggled, Window, div, px};
 
 use crate::color::Color;
 use crate::control::{Control, Ring};
@@ -97,6 +97,21 @@ pub const fn scheme_of_labels(theme: &Theme) -> Scheme {
 
 /// A small icon in a disc of its color, or in a gray one.
 pub fn badge(icon: Icon, identity: Option<Identity>, sizing: Sizing, theme: &Theme) -> Div {
+    badge_of((px(20.), px(12.)), icon, identity, sizing, theme)
+}
+
+/// The same, as large as in the settings.
+pub fn large_badge(icon: Icon, identity: Option<Identity>, sizing: Sizing, theme: &Theme) -> Div {
+    badge_of((px(24.), px(14.)), icon, identity, sizing, theme)
+}
+
+fn badge_of(
+    (size, glyph): (Pixels, Pixels),
+    icon: Icon,
+    identity: Option<Identity>,
+    sizing: Sizing,
+    theme: &Theme,
+) -> Div {
     let (ground, ink) = match identity {
         Some(identity) => (identity.tint(theme.scheme), identity.ink(theme.scheme)),
         None => (
@@ -106,13 +121,13 @@ pub fn badge(icon: Icon, identity: Option<Identity>, sizing: Sizing, theme: &The
     };
     div()
         .flex_none()
-        .size(px(20.))
+        .size(size)
         .flex()
         .items_center()
         .justify_center()
         .rounded(radius::FULL)
         .bg(ground)
-        .child(icon.draw(px(12.), sizing).text_color(ink))
+        .child(icon.draw(glyph, sizing).text_color(ink))
 }
 
 pub type Choose = Rc<dyn Fn(Identity, &mut Window, &mut App)>;
