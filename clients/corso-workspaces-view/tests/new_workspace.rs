@@ -29,8 +29,9 @@ use serde_json::json;
 
 const WIDE: Size<Pixels> = size(px(1000.), px(800.));
 const PHONE: Size<Pixels> = size(px(390.), px(844.));
-/// The line of a search is so much higher on a Mac than on Linux, where the original was measured.
-const MAC: Pixels = px(1.);
+/// The line of a search is so much higher on a Mac with a sharp screen than on Linux, where the
+/// original was measured.
+const MAC: Pixels = px(0.5);
 const NOW: &str = "2026-01-02T00:00:00Z";
 
 struct Page {

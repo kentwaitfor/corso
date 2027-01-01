@@ -67,6 +67,8 @@ fn a_workspace_in_a_worktree_commits_and_pushes_its_own_branch() {
         app.until_there(&pressed(&changes::file(0)));
         app.git("Commit");
         app.until_heard("Committed");
+        // As in the original, they are counted once their list is open.
+        app.click(&changes::COMMITS);
         app.until_heard("1 workspace commits");
         app.git("Push");
         app.until_heard("Pushed");

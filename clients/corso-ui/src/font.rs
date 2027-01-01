@@ -203,6 +203,16 @@ pub fn code(cx: &App) -> SharedString {
     cx.global::<Families>().code.clone()
 }
 
+/// The family of text that Paseo means to have that of code, while its web page and its desktop app
+/// forget it. Only its phone app shows it so.
+pub fn forgotten_code(cx: &App) -> SharedString {
+    if cfg!(target_os = "ios") {
+        code(cx)
+    } else {
+        interface(cx)
+    }
+}
+
 /// The height that a browser gives to a line of the interface that asks for none. It depends on the
 /// font that the person chose.
 pub fn line_height(size: Pixels, window: &Window) -> Pixels {

@@ -263,7 +263,8 @@ fn options(storage: &dyn Storage, place: Place, cx: &mut App) -> WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(corso_content::own::NAME.into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(16.), px(14.))),
+            // The original opens it with them 4 points lower, and moves them at once.
+            traffic_light_position: Some(point(px(16.), px(10.))),
         }),
         app_id: Some(corso_content::own::SHORT_NAME.into()),
         // On Linux, where the app draws its own buttons.
@@ -328,6 +329,15 @@ pub(crate) mod tests {
             assert!(app.windows().is_empty());
             assert!(daemons.upgrade().is_none(), "it is still connected");
         }
+    }
+
+    #[test]
+    fn the_buttons_of_macos_are_where_the_original_moves_them() {
+        let mut app = TestAppContext::single();
+        let kept = start(&mut app);
+        let options = app.update(|cx| options(&*kept.storage, Place::Last, cx));
+        let place = options.titlebar.and_then(|bar| bar.traffic_light_position);
+        assert_eq!(place, Some(point(px(16.), px(10.))));
     }
 
     #[cfg(not(target_os = "ios"))]

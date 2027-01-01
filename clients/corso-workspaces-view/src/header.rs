@@ -9,9 +9,10 @@ use corso_ui::floating::Side;
 use corso_ui::font::line_height;
 use corso_ui::host_badge::HostBadge;
 use corso_ui::icon::Icon;
-use corso_ui::layout::{Header, Sizing};
+use corso_ui::layout::{Header, Sizing, Viewport};
 use corso_ui::menu::{Entry, Item, Menu, MenuEvent, Opens};
 use corso_ui::names::Named;
+use corso_ui::pointer::sizing;
 use corso_ui::shell::header_in;
 use corso_ui::theme::{ActiveTheme, Theme, radius};
 use corso_ui::tight::tight;
@@ -285,14 +286,20 @@ fn missing(width: Pixels, theme: &Theme) -> Stateful<Div> {
 }
 
 impl HeaderView {
+    /// How round its buttons are. A narrow header can also be in a wide window, beside the sidebar.
+    /// Its buttons are then as small as those of the others.
+    fn round(&self) -> Pixels {
+        match self.header {
+            Header::Compact => radius::FULL,
+            Header::Full => radius::MD,
+        }
+    }
+
     /// Opens the sheet that tells more.
-    fn draw_refusal(&self, cx: &Context<Self>) -> Option<Control> {
+    fn draw_refusal(&self, sizing: Sizing, cx: &Context<Self>) -> Option<Control> {
         let label = self.refusal?;
         let theme = cx.theme();
-        let (sizing, round) = match self.header {
-            Header::Compact => (Sizing::Touch, radius::FULL),
-            Header::Full => (Sizing::Pointer, radius::MD),
-        };
+        let round = self.round();
         let glyph = Icon::TriangleAlert.draw(Place::Header.glyph(sizing), sizing);
         let button = header_button((names::HEADER_REFUSAL, label), sizing, theme)
             .rounded(round)
@@ -307,7 +314,7 @@ impl HeaderView {
         )
     }
 
-    fn draw_menu(&self, cx: &Context<Self>) -> Div {
+    fn draw_menu(&self, sizing: Sizing, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
         let color = theme.colors.foreground_extra_muted;
         let is_narrow = self.header == Header::Compact;
@@ -319,10 +326,7 @@ impl HeaderView {
             false => ACTIONS,
         };
         let named = (names::HEADER_MENU_BUTTON, label);
-        let (sizing, round) = match is_narrow {
-            true => (Sizing::Touch, radius::FULL),
-            false => (Sizing::Pointer, radius::MD),
-        };
+        let round = self.round();
         // Unlike most others here, it keeps its color under a mouse.
         let dots = Icon::Ellipsis.draw(Place::Header.glyph(sizing), sizing);
         let button = header_button(named, sizing, theme).rounded(round).child(
@@ -359,13 +363,23 @@ impl Render for HeaderView {
             self.fill_menu(cx);
         }
         let theme = cx.theme();
-        let (weight, width, project_size) = match header {
-            Header::Full => (FontWeight::LIGHT, px(220.), theme.font_sizes.base),
-            Header::Compact => (FontWeight::MEDIUM, px(140.), theme.font_sizes.sm),
+        let (weight, width) = match header {
+            Header::Full => (FontWeight::LIGHT, px(220.)),
+            Header::Compact => (FontWeight::MEDIUM, px(140.)),
+        };
+        let area = window.viewport_size();
+        let is_phone = Viewport::new(area.width.into(), area.height.into()).is_compact();
+        let project_size = match is_phone {
+            true => theme.font_sizes.sm,
+            false => theme.font_sizes.base,
+        };
+        let sizing = match header {
+            Header::Full => Sizing::Pointer,
+            Header::Compact => sizing(window, cx),
         };
         let switcher = (header == Header::Compact).then(|| self.switcher.clone());
-        let menu = self.draw_menu(cx);
-        let refusal = self.draw_refusal(cx);
+        let menu = self.draw_menu(sizing, cx);
+        let refusal = self.draw_refusal(sizing, cx);
         let (early, late) = match header {
             Header::Compact => (refusal, None),
             Header::Full => (None, refusal),
@@ -402,7 +416,7 @@ impl Render for HeaderView {
             .font_weight(weight)
             .text_color(theme.colors.foreground);
         // Beside the title it would only repeat it. Below it, the original shows it anyway.
-        let shows_project = header == Header::Compact || heading.is_project_news();
+        let shows_project = is_phone || heading.is_project_news();
         let project = heading.project.as_deref().filter(|_| shows_project);
         let project = project.map(|project| {
             line(project, project_size, window)
@@ -412,12 +426,11 @@ impl Render for HeaderView {
         let lines = div().flex();
         place(match header {
             Header::Full => lines.items_center().gap_2().child(title).children(project),
-            Header::Compact => {
-                lines
-                    .flex_col()
-                    .child(title)
-                    .children(home(project, self.badge.clone(), theme))
-            }
+            Header::Compact => lines.flex_col().child(title).children(home(
+                project,
+                self.badge.clone().filter(|_| is_phone),
+                theme,
+            )),
         })
     }
 }

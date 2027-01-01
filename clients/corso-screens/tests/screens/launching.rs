@@ -236,7 +236,8 @@ fn the_choice_has_its_place() {
     app.driver.wait(Duration::from_millis(300));
     let menu = app.driver.find(&fields::LAUNCHES).unwrap();
     assert_eq!(menu.origin - own.origin, point(px(390.), px(-8.)));
-    assert_eq!(menu.size, size(px(260.), px(185.)));
+    // On a sharp screen, each of the two rows with a command is half a point taller.
+    assert_eq!(menu.size, size(px(260.), px(186.)));
     app.driver.click(&fields::launch("bare"));
     app.driver.wait(Duration::from_millis(300));
     let button = app.driver.find(&composer::LAUNCH).unwrap();

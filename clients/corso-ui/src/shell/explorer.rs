@@ -76,7 +76,9 @@ fn toggle(open: bool, dim: bool, sizing: Sizing, press: Press, theme: &Theme) ->
     let tooltip = Tooltip::new("Toggle Explorer sidebar", Side::Left)
         .shortcut(Shortcut::same("E"))
         .at_once();
-    Control::new(name, button, Ring::Inside(radius)).tooltip(tooltip)
+    Control::new(name, button, Ring::Inside(radius))
+        .takes_focus()
+        .tooltip(tooltip)
 }
 
 /// Closes the explorer where it covers the main area.
@@ -92,7 +94,9 @@ fn close(sizing: Sizing, press: Press, theme: &Theme) -> Control {
                 .text_color(theme.colors.foreground_muted),
         );
     let tooltip = Tooltip::new(label(true), Side::Bottom).at_once();
-    Control::new(name, button, Ring::Inside(radius::FULL)).tooltip(tooltip)
+    Control::new(name, button, Ring::Inside(radius::FULL))
+        .takes_focus()
+        .tooltip(tooltip)
 }
 
 impl Shell {
@@ -193,11 +197,12 @@ impl Shell {
             Placement::Over => self.intent.overlay == Overlay::Explorer,
             Placement::Docked | Placement::Hidden => self.intent.explorer_open,
         };
+        let is_full = layout.center.header == crate::layout::Header::Full;
         if Self::keeps_toggle_at_corner(layout, buttons) {
             let room = div().size(Place::Header.size(layout.sizing)).flex_none();
-            return (!open).then(|| room.mr(px(-8.)).into_any_element());
+            let room = room.mr(px(-8.)).when(!is_full, |room| room.ml(px(-8.)));
+            return (!open).then(|| room.into_any_element());
         }
-        let is_full = layout.center.header == crate::layout::Header::Full;
         let press = Self::press_explorer(cx);
         let button = toggle(open, is_full, layout.sizing, press, cx.theme());
         Some(
