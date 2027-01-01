@@ -12,11 +12,11 @@ use corso_protocol::{
     ReadProjectConfigRequestMessage, ReadProjectConfigResponseMessagePayload as WasRead,
     WriteProjectConfigRequestMessage, WriteProjectConfigResponseMessagePayload as Written,
 };
-use corso_screens::Screens;
+use corso_screens::{Removal, Screens};
 use corso_settings::project::{self, File, ReadProblem, Revision, SaveProblem};
-use corso_settings_view::{Project, ProjectStore, Projects};
-use corso_workspaces::{HostId, Told, placed};
-use gpui::{App, SharedString, Task, WeakEntity};
+use corso_settings_view::{HearRemoving, Project, ProjectStore, Projects, Removing};
+use corso_workspaces::{HostId, ProjectHome, Told, placed};
+use gpui::{App, SharedString, Task, WeakEntity, Window};
 use serde_json::{Map, Value};
 
 /// Whether the `paseo.json` there has a setup for new worktrees. `None` if it can't be read.
@@ -77,6 +77,35 @@ impl ProjectStore for Overheard {
 
     fn load_icon(&self, address: &str, cx: &App) -> Task<Result<Arc<[u8]>, String>> {
         self.store.load_icon(address, cx)
+    }
+
+    fn remove(&self, project: &Project, hear: HearRemoving, window: &mut Window, cx: &mut App) {
+        let home = ProjectHome {
+            host: self.host.clone(),
+            id: project.id.to_string(),
+        };
+        let ends = hear.clone();
+        // Without the screens the window is about to close.
+        let _ = self.screens.update(cx, |screens, cx| {
+            let steps = move |is_working, cx: &mut App| {
+                let step = if is_working {
+                    Removing::Working
+                } else {
+                    Removing::Asking
+                };
+                hear(step, cx);
+            };
+            let then = move |removal, _: &mut Window, cx: &mut App| {
+                let is_gone = removal == Removal::Removed;
+                let step = if is_gone {
+                    Removing::Removed
+                } else {
+                    Removing::Kept
+                };
+                ends(step, cx);
+            };
+            screens.remove_project_in_steps(&[home], &project.name, steps, then, window, cx);
+        });
     }
 }
 
@@ -176,6 +205,11 @@ impl ProjectStore for Remote {
     fn load_icon(&self, address: &str, cx: &App) -> Task<Result<Arc<[u8]>, String>> {
         let address = address.to_owned();
         cx.spawn(async move |_| website_icon(&address).await.map(Into::into))
+    }
+
+    /// Only the screens can ask the user.
+    fn remove(&self, _: &Project, hear: HearRemoving, _: &mut Window, cx: &mut App) {
+        cx.defer(move |cx| hear(Removing::Kept, cx));
     }
 }
 
