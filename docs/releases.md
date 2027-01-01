@@ -54,8 +54,11 @@ two variables of the environment are set. They never belong in a file of this re
   without one, to try on the same Mac whether it still runs with Apple's hardened runtime.
 - `CORSO_NOTARY_PROFILE` is the name under which `xcrun notarytool store-credentials` keeps a login in the keychain.
 
-A program needs at least the C library that it was built with. So the Linux packages that people get have to be made on
-Ubuntu 22.04, as Paseo's are, and the script warns on a newer system. GitHub has free runners for that, also with arm64.
+A Linux program runs on the system that it was built on and on newer ones, but often not on older ones, because it
+needs at least the C library that it was built with. So the packages that people get are made on the oldest system that
+they should run on. That is Ubuntu 22.04, as for Paseo's packages, and the script warns on a newer one. GitHub has free
+runners for it, also with arm64. Standard updates for 22.04 end in
+[May 2027](https://ubuntu.com/about/release-cycle). Then the build can move to 24.04.
 
 With `--daemon`, the script makes only the folder `target/package/corso-daemon`: the daemon with everything that it
 needs, without the app. The parts belong side by side. `corso-daemon` in it starts the daemon.
