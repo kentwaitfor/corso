@@ -568,6 +568,48 @@ async fn an_older_daemon_is_not_asked_for_an_agent_twice() {
     );
 }
 
+/// The app draws what it got before it waits again. What comes meanwhile would stay unseen.
+#[tokio::test]
+async fn nothing_of_a_checkout_is_missed_between_two_looks() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let (connected, mut socket) = tokio::join!(client.connect(), welcome(&listener));
+    connected.unwrap();
+    let checkout = client.checkout("/repo");
+    let mut slow = checkout.status();
+    let mut quick = checkout.status();
+    assert_eq!(slow.shown().value, None);
+
+    let daemon = async {
+        let asked = hears(&mut socket, "session.events.set_subscription.request").await;
+        let agreed = json!({ "requestId": asked["requestId"], "subscriptionId": "s" });
+        says(
+            &mut socket,
+            "session.events.set_subscription.response",
+            agreed,
+        )
+        .await;
+        let asked = hears(&mut socket, "checkout_status_request").await;
+        let status = json!({
+            "cwd": "/repo", "requestId": asked["requestId"], "error": null, "isGit": false,
+            "isPaseoOwnedWorktree": false, "repoRoot": null, "currentBranch": null,
+            "isDirty": null, "baseRef": null, "aheadBehind": null, "aheadOfOrigin": null,
+            "behindOfOrigin": null, "hasRemote": false, "remoteUrl": null,
+        });
+        says(&mut socket, "checkout_status_response", status).await;
+    };
+    let came = async {
+        while quick.shown().value.is_none() {
+            quick.changed().await.unwrap();
+        }
+    };
+    let both = async { tokio::join!(daemon, came) };
+    tokio::time::timeout(PATIENCE, both).await.unwrap();
+
+    let seen = tokio::time::timeout(PATIENCE, slow.changed()).await;
+    assert!(seen.expect("it is there already").unwrap().value.is_some());
+}
+
 fn subagent(id: &str, status: &str) -> Value {
     json!({
         "id": id, "parentAgentId": "agent", "provider": "echo", "title": null,
