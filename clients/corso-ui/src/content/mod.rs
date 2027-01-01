@@ -31,7 +31,7 @@ pub use plain::{Lettering, Plain};
 pub use rows::{Rows, Tone, Wrapped};
 pub use selection::{Match, Place, Selection, selectable};
 pub use source::{Chosen, Covered, Cursor, Form, Source, SourceEvent, VimMode};
-pub use style::{Choices, Density};
+pub use style::{Choices, Density, set_code_colors};
 
 pub(crate) fn init(keyboard: crate::shortcut::Keyboard, cx: &mut gpui::App) {
     selection::init(keyboard, cx);

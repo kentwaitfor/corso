@@ -428,7 +428,9 @@ fn content(kind: FileKind) -> Content {
 }
 
 impl Render for FilePane {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = Choices::of(cx);
+        self.view.update(cx, |view, cx| view.set_look(look, cx));
         self.view.clone()
     }
 }
