@@ -6,7 +6,7 @@ use std::time::Duration;
 use corso_browser::{
     AgentTab, Click, Failure, Function, HeldKeys, Loaded, Logged, MouseButton, Spot, logs,
 };
-use corso_browser_view::{Awaited, Came, Files, Logs, Writes};
+use corso_browser_view::{Awaited, Came, Files, Logs, ReadPage, Writes};
 use corso_protocol::{
     BrowserAutomationClickCommandArgs, BrowserAutomationClickCommandArgsButton as Button,
     BrowserAutomationClickCommandArgsModifiersItem as Modifier, BrowserAutomationClickResult,
@@ -14,8 +14,9 @@ use corso_protocol::{
     BrowserAutomationDragResult, BrowserAutomationEvaluateResult, BrowserAutomationFillResult,
     BrowserAutomationHoverResult, BrowserAutomationKeypressResult, BrowserAutomationLogsResult,
     BrowserAutomationNetworkLogEntry, BrowserAutomationResult as Outcome,
-    BrowserAutomationScrollResult, BrowserAutomationSelectResult, BrowserAutomationTypeResult,
-    BrowserAutomationUploadResult, BrowserAutomationWaitResult,
+    BrowserAutomationScrollResult, BrowserAutomationSelectResult, BrowserAutomationSnapshotResult,
+    BrowserAutomationSnapshotResultFormat, BrowserAutomationSnapshotStats,
+    BrowserAutomationTypeResult, BrowserAutomationUploadResult, BrowserAutomationWaitResult,
     BrowserAutomationWaitResultMatched as Matched, Number,
 };
 use corso_ui::composing::is_composing;
@@ -78,6 +79,31 @@ fn click(args: &BrowserAutomationClickCommandArgs) -> Click {
             shift: holds(Modifier::Shift),
         },
     }
+}
+
+fn snapshot(browser_id: String, workspace: String, read: ReadPage) -> Outcome {
+    let ReadPage {
+        url,
+        title,
+        snapshot,
+    } = read;
+    Outcome::Snapshot(Box::new(BrowserAutomationSnapshotResult {
+        command: Default::default(),
+        browser_id,
+        workspace_id: Some(workspace),
+        url,
+        title,
+        format: BrowserAutomationSnapshotResultFormat::default(),
+        snapshot: snapshot.text,
+        truncated: snapshot.is_cut,
+        stats: BrowserAutomationSnapshotStats {
+            node_count: snapshot.nodes,
+            ref_count: snapshot.elements,
+            text_length: snapshot.length,
+            iframe_count: snapshot.iframes,
+            max_depth: snapshot.depth,
+        },
+    }))
 }
 
 fn console(Logged { line, at }: Logged) -> BrowserAutomationConsoleLogEntry {
@@ -229,6 +255,11 @@ impl Screens {
                     }))
                 };
                 told(gave, tell, cx)
+            }
+            Command::Snapshot(_) => {
+                let read = tabs.update(cx, |tabs, cx| tabs.read_page(at, cx));
+                let workspace = place.id.clone();
+                told(read, |read| snapshot(browser_id, workspace, read), cx)
             }
             command => self.use_element(command, at, cx),
         }

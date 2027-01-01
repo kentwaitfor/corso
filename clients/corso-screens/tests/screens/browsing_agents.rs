@@ -502,6 +502,13 @@ fn a_window_offers_itself_with_what_it_can_do() {
         "scroll",
         "evaluate",
         "logs",
+        "snapshot",
+        "click",
+        "fill",
+        "select",
+        "hover",
+        "drag",
+        "upload",
     ]);
     assert_eq!(first["supportedCommands"], commands);
     assert_eq!(first["hostKind"], "desktop app");

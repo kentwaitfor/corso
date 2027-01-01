@@ -31,7 +31,7 @@ mod wishes;
 mod writing;
 
 pub use agents::upload::Files;
-pub use agents::using::{Awaited, Came, Logs, Writes};
+pub use agents::using::{Awaited, Came, Logs, ReadPage, Writes};
 pub use agents::{Done, Shot, Turn};
 pub use document::draw_documents;
 pub use hosts::{Gates, HostLook};

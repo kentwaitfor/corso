@@ -41,7 +41,7 @@ pub trait LetsAgentsBrowse {
 }
 
 /// What the app can do for them. A daemon tells an agent that anything else is not supported.
-const SUPPORTED: [Supported; 15] = [
+const SUPPORTED: [Supported; 22] = [
     Supported::ListTabs,
     Supported::NewTab,
     Supported::Navigate,
@@ -57,6 +57,13 @@ const SUPPORTED: [Supported; 15] = [
     Supported::Scroll,
     Supported::Evaluate,
     Supported::Logs,
+    Supported::Snapshot,
+    Supported::Click,
+    Supported::Fill,
+    Supported::Select,
+    Supported::Hover,
+    Supported::Drag,
+    Supported::Upload,
 ];
 
 /// The daemon does not send what the app has not offered.

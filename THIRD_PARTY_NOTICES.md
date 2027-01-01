@@ -790,6 +790,15 @@ Paseo adapted the way to ask a shell for its variables, now in `clients/corso-sh
 `src/vs/platform/shell/node/shellEnv.ts` of <https://github.com/microsoft/vscode>. It is available under the MIT License,
 with the same text as above, Copyright (c) 2015 - present Microsoft Corporation.
 
+## Playwright
+
+`clients/corso-browser/src/agents/scripts/snapshot.js` describes a web page for an agent. It is copied from Paseo's
+desktop app, which adapted it from the snapshots of <https://github.com/microsoft/playwright>. It is available under the
+[Apache License, Version 2.0](LICENSE), Copyright (c) Microsoft Corporation. The notice of Playwright says:
+
+> This software contains code derived from the Puppeteer project (<https://github.com/puppeteer/puppeteer>), available
+> under the Apache 2.0 license (<https://github.com/puppeteer/puppeteer/blob/master/LICENSE>).
+
 ## Packages that draw diagrams
 
 `clients/corso-mermaid` draws Mermaid diagrams with [merman](https://crates.io/crates/merman/0.14.0), which was made after
