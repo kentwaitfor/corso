@@ -49,6 +49,8 @@ fn comment() -> FromCheckout {
 #[test]
 fn a_pull_request_gets_a_tab_and_is_followed_there() {
     let mut app = sees_changes(&Rc::default());
+    app.driver.click(&changes::COMMITS);
+    assert_eq!(app.of_explorer(), ["commits"]);
     let tab = explorer_tab(ExplorerView::PullRequest);
     assert!(!app.is_there(&tab));
     app.show_checkout(merge_request(7, "success"));

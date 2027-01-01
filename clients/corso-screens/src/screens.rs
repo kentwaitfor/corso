@@ -1191,6 +1191,7 @@ impl Screens {
         for agent in agents {
             self.show_chat(agent, window, cx);
         }
+        self.tell_aside(cx);
     }
 
     fn show_chat(&mut self, agent: AgentKey, window: &mut Window, cx: &mut Context<Self>) {

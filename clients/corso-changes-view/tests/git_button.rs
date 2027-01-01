@@ -7,7 +7,10 @@ use std::time::Duration;
 use corso_changes_view::{GitButton, GitButtonStyle, GitEvent, names};
 use corso_git_actions::{Action, Actions, Archiving, Base, Hosting, Progress, Repository, Ship};
 use corso_git_actions::{Situation, Upstream};
+use corso_shortcuts::Action as Keys;
 use corso_ui::driver::Driver;
+use corso_ui::shortcut::Shortcut;
+use corso_ui::shortcuts::KeyHint;
 use corso_ui::theme::Preference;
 use gpui::{Context, Entity, px, size};
 
@@ -223,4 +226,33 @@ fn a_phone_has_every_step_once() {
     use Action::{Archive, Pull, PullAndPush, Push};
     assert_eq!(order(0, 1), [Pull, Push, PullAndPush, Archive]);
     assert_eq!(order(1, 0), [Push, Pull, PullAndPush, Archive]);
+}
+
+#[test]
+fn the_menu_tells_the_keys_that_archive_the_workspace() {
+    let mut person = Person::sees(GitButtonStyle::Split, actions(idle));
+    let width = |person: &mut Person| {
+        person.driver.click(&names::GIT_ARROW);
+        person.settles();
+        let width = person
+            .driver
+            .find(&names::GIT_MENU)
+            .expect("a menu")
+            .size
+            .width;
+        person.driver.press("escape");
+        person.settles();
+        width
+    };
+    let own = width(&mut person);
+    let button = person.button.clone();
+    let shows = |person: &mut Person, keys: KeyHint| {
+        person
+            .driver
+            .update(|_, cx| button.update(cx, |button, cx| button.set_archives(keys, cx)));
+    };
+    shows(&mut person, Shortcut::same("").into());
+    assert!(width(&mut person) < own);
+    shows(&mut person, Keys::ArchiveWorkspace.into());
+    assert_eq!(width(&mut person), own);
 }
