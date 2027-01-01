@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use corso_protocol::WorkspaceProjectDescriptorPayload;
 use corso_ui::shell::{Asked, Shell};
 use corso_workspaces::HostId;
-use corso_workspaces::adding::{Answer as Found, Attempt, Repository, Target, Wish};
+use corso_workspaces::adding::{Answer as Found, Attempt, KeptAnswers, Repository, Target, Wish};
 use corso_workspaces_view::{AddProject, AddProjectEvent, Home, ListView, names};
 use gpui::prelude::*;
 use gpui::{Context, Entity, PathPromptOptions, WeakEntity, Window};
@@ -41,6 +41,8 @@ pub(crate) struct Projects {
     sheet: Option<WeakEntity<AddProject>>,
     /// Where the last new project went, for each daemon.
     locations: BTreeMap<HostId, String>,
+    folders: KeptAnswers<String>,
+    repositories: KeptAnswers<Repository>,
 }
 
 impl Screens {
@@ -150,9 +152,24 @@ impl Screens {
                 let Some(daemon) = self.hosts.daemon(&question.host) else {
                     return;
                 };
+                let now = cx.background_executor().now();
+                let known = self.projects.folders.recall(&question, now);
+                if let Some(answer) = known.answer {
+                    let question = question.clone();
+                    let _ = sheet.update(cx, |sheet, cx| {
+                        sheet.show_folders(asks, question, answer, window, cx);
+                    });
+                }
+                if !known.is_old {
+                    return;
+                }
                 let answer = daemon.find_folders(&question.text);
-                cx.spawn_in(window, async move |_, cx| {
+                cx.spawn_in(window, async move |screens, cx| {
                     let answer = found(answer.await);
+                    let _ = screens.update(cx, |screens, cx| {
+                        let now = cx.background_executor().now();
+                        screens.projects.folders.keep(&question, &answer, now);
+                    });
                     // The sheet may be closed by then.
                     let _ = sheet.update_in(cx, |sheet, window, cx| {
                         sheet.show_folders(asks, question, answer, window, cx);
@@ -164,9 +181,24 @@ impl Screens {
                 let Some(daemon) = self.hosts.daemon(&question.host) else {
                     return;
                 };
+                let now = cx.background_executor().now();
+                let known = self.projects.repositories.recall(&question, now);
+                if let Some(answer) = known.answer {
+                    let question = question.clone();
+                    let _ = sheet.update(cx, |sheet, cx| {
+                        sheet.show_repositories(question, answer, window, cx);
+                    });
+                }
+                if !known.is_old {
+                    return;
+                }
                 let answer = daemon.find_repositories(&question.text);
-                cx.spawn_in(window, async move |_, cx| {
+                cx.spawn_in(window, async move |screens, cx| {
                     let answer = found(answer.await);
+                    let _ = screens.update(cx, |screens, cx| {
+                        let now = cx.background_executor().now();
+                        screens.projects.repositories.keep(&question, &answer, now);
+                    });
                     let _ = sheet.update_in(cx, |sheet, window, cx| {
                         sheet.show_repositories(question, answer, window, cx);
                     });

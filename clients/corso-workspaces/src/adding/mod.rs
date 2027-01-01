@@ -4,12 +4,14 @@
 //! it, together with what the daemons found.
 
 mod folders;
+mod kept;
 mod remote;
 mod search;
 
 use std::ops::Not;
 
 pub use self::folders::{Folder, locations, short};
+pub use self::kept::{KeptAnswers, Recalled};
 pub use self::search::{Answer, Findings, Question, Search};
 use crate::key::HostId;
 
