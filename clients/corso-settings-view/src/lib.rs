@@ -56,7 +56,7 @@ pub use integrations::{CommandLine, command_row, turn_command};
 pub use local_daemon::{Found, LocalDaemon, LocalHost, Log, NoStart, Process, Stage};
 pub use notifications::Notices;
 pub use page::{AppPage, HostPage, Page};
-pub use projects::{Project, ProjectStore, Projects};
+pub use projects::{HearRemoving, Project, ProjectStore, Projects, Removing};
 pub use screen::{HostChange, Leave, SettingsScreen};
 pub use skills::SkillsForSetup;
 pub use theme_tile::{choose_theme, theme_tiles};

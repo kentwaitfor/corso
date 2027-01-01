@@ -1,10 +1,54 @@
 //! R, after CodeMirror's `r` mode.
 
-use crate::stream::{Kind, Line, Mode, is_word, regex, words};
+use crate::stream::{Kind, Line, Mode, UNIT, closing, is_word, regex, words};
 
-#[derive(Default)]
 pub struct R {
     string: Option<char>,
+    /// The first one is around everything.
+    blocks: Vec<Block>,
+    /// How far this line is indented, or the one of the last block that ended.
+    indented: isize,
+}
+
+struct Block {
+    around: Around,
+    indented: isize,
+    column: usize,
+    /// Whether something comes after it in the same line. It is not known right after its start.
+    has_more: Option<bool>,
+    /// It is a word with something else than a brace after it, so it ends with the line.
+    is_short: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Around {
+    Everything,
+    /// After a word like `if`.
+    Word,
+    Bracket(char),
+}
+
+/// What a token means for the blocks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Sign(char),
+    Word,
+}
+
+impl Default for R {
+    fn default() -> Self {
+        Self {
+            string: None,
+            blocks: vec![Block {
+                around: Around::Everything,
+                indented: -UNIT,
+                column: 0,
+                has_more: Some(false),
+                is_short: false,
+            }],
+            indented: 0,
+        }
+    }
 }
 
 fn is_operator(c: char) -> bool {
@@ -13,13 +57,86 @@ fn is_operator(c: char) -> bool {
 
 impl Mode for R {
     fn token(&mut self, line: &mut Line) -> Option<Kind> {
+        if line.is_at_start() {
+            let block = self.last();
+            block.has_more.get_or_insert(false);
+            if block.is_short {
+                self.pop();
+            }
+            self.indented = line.indentation().cast_signed();
+        }
         if line.eat_space() {
             return None;
         }
-        if let Some(quote) = self.string {
-            return self.string(line, quote);
+        let mut mark = None;
+        let kind = match self.string {
+            Some(quote) => self.string(line, quote),
+            None => self.code(line, &mut mark),
+        };
+        if kind == Some(Kind::Comment) {
+            return kind;
         }
-        match line.next()? {
+        self.last().has_more.get_or_insert(true);
+        if matches!(mark, Some(Mark::Sign(';' | '{' | '}'))) && self.last().around == Around::Word {
+            self.pop();
+        }
+        let around = self.last().around;
+        let starts = match mark {
+            Some(Mark::Word) => Some(Around::Word),
+            Some(Mark::Sign(sign)) => closing(sign).map(Around::Bracket),
+            None => None,
+        };
+        if let Some(around) = starts {
+            self.blocks.push(Block {
+                around,
+                indented: self.indented,
+                column: line.column(),
+                has_more: None,
+                is_short: false,
+            });
+        } else if matches!(mark, Some(Mark::Sign(sign)) if around == Around::Bracket(sign)) {
+            self.pop();
+        } else if around == Around::Word {
+            self.last().is_short = true;
+        }
+        kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        if self.string.is_some() {
+            return Some(0);
+        }
+        let last = self.blocks.last()?;
+        let closes = matches!(last.around, Around::Bracket(end) if after.starts_with(end));
+        let outer = self.blocks.iter().nth_back(1);
+        let block = outer.filter(|_| last.is_short).unwrap_or(last);
+        let stays = match block.around {
+            Around::Word => after.starts_with('{'),
+            _ if block.has_more == Some(true) => {
+                return Some(block.column.cast_signed() + isize::from(!closes));
+            }
+            _ => closes,
+        };
+        Some(block.indented + if stays { 0 } else { UNIT })
+    }
+}
+
+impl R {
+    fn last(&mut self) -> &mut Block {
+        self.blocks.last_mut().expect("the first one stays")
+    }
+
+    fn pop(&mut self) {
+        if self.blocks.len() > 1
+            && let Some(block) = self.blocks.pop()
+        {
+            self.indented = block.indented;
+        }
+    }
+
+    fn code(&mut self, line: &mut Line, mark: &mut Option<Mark>) -> Option<Kind> {
+        let c = line.next()?;
+        match c {
             '#' => {
                 line.skip_to_end();
                 Some(Kind::Comment)
@@ -46,6 +163,12 @@ impl Mode for R {
                 line.eat_while(|c| is_word(c) || c == '.');
                 let word = line.current();
                 let word = word.as_str();
+                // The `else` of `else if` does not start a block of its own.
+                if words!("if else repeat while function for").contains(word)
+                    && !line.sees(regex!(r"^\s*if(\s+|$)"))
+                {
+                    *mark = Some(Mark::Word);
+                }
                 Some(
                     if words!(
                         "NULL NA Inf NaN NA_integer_ NA_real_ NA_complex_ NA_character_ TRUE FALSE"
@@ -77,13 +200,14 @@ impl Mode for R {
                 line.eat_while(is_operator);
                 Some(Kind::Operator)
             }
-            ';' => Some(Kind::Punctuation),
+            '(' | ')' | '[' | ']' | '{' | '}' | ';' => {
+                *mark = Some(Mark::Sign(c));
+                (c == ';').then_some(Kind::Punctuation)
+            }
             _ => None,
         }
     }
-}
 
-impl R {
     fn string(&mut self, line: &mut Line, quote: char) -> Option<Kind> {
         if line.eat('\\') {
             match line.next() {

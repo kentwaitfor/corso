@@ -253,7 +253,7 @@ impl Editor for Hand<'_, '_> {
             Indenting::More => commands::indent_more(&text, selection),
             Indenting::Less => commands::indent_less(&text, selection),
             Indenting::Anew => {
-                let indent = |place| source.line_indent(place, Break::None, self.cx);
+                let indent = source.indents(Break::None, self.cx);
                 let edit = commands::indent_lines(&text, selection, indent);
                 return edit.map_or_else(Update::default, |edit| self.edit(edit));
             }

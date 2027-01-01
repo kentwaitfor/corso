@@ -20,8 +20,7 @@ use corso_content::links::{full_path, relative_path};
 use corso_settings::ThemeChoice;
 use corso_shortcuts::Action;
 use corso_ui::shell::Asked;
-use corso_ui::shortcut::Keyboard;
-use corso_ui::shortcuts::{Answers, ShortcutStore, platform, run};
+use corso_ui::shortcuts::{Answers, ShortcutStore, has_keyboard, platform, run};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{
     Action as OfWorkspace, Closing, ExplorerView, FileSpot, Folder, FolderKey, HostId, OpensIn,
@@ -360,7 +359,7 @@ impl Screens {
         let mut all = root(Root {
             theme: Themes::of(cx).map_or(ThemeChoice::Auto, Themes::chosen),
             grouping: self.arrangement.grouping(),
-            has_keyboard: cfg!(not(target_os = "ios")) || Keyboard::of(cx) == Keyboard::Other,
+            has_keyboard: has_keyboard(cx),
         });
         if let Some(key) = self.open_one(cx) {
             let own = self.known_workspace(key);

@@ -28,6 +28,50 @@ pub struct Match {
     pub is_precise: bool,
 }
 
+/// What can be looked for: a text, or an expression.
+pub trait Look {
+    /// What comes in the place of a match.
+    fn replacement(&self) -> &str;
+
+    /// The first match after a place, or else the first of all.
+    fn next(&self, text: &Text, after: Range<usize>) -> Option<Match>;
+
+    /// The last match before a place, or else the last of all.
+    fn previous(&self, text: &Text, before: Range<usize>) -> Option<Match>;
+
+    /// The matches in the whole text. No two of them overlap.
+    fn all<'a>(&'a self, text: &'a Text) -> Box<dyn Iterator<Item = Match> + 'a>;
+}
+
+impl Look for Query {
+    fn replacement(&self) -> &str {
+        &self.replacement
+    }
+
+    fn next(&self, text: &Text, after: Range<usize>) -> Option<Match> {
+        let whole = text.whole();
+        let ahead = Finder::new(self, text, after.end..whole.len()).next();
+        let found = ahead.or_else(|| {
+            let end = ahead_of(whole, after.start, self.length());
+            Finder::new(self, text, 0..end).next()
+        });
+        found.filter(|found| found.range != after)
+    }
+
+    fn previous(&self, text: &Text, before: Range<usize>) -> Option<Match> {
+        let whole = text.whole();
+        let found = self.last_in(text, 0..before.start).or_else(|| {
+            let start = back_from(whole, before.end, self.length());
+            self.last_in(text, start..whole.len())
+        });
+        found.filter(|found| found.range != before)
+    }
+
+    fn all<'a>(&'a self, text: &'a Text) -> Box<dyn Iterator<Item = Match> + 'a> {
+        Box::new(self.matches(text, 0..text.whole().len()))
+    }
+}
+
 impl Query {
     pub fn new(search: impl Into<String>, replacement: impl Into<String>) -> Self {
         let search = search.into();
@@ -64,26 +108,6 @@ impl Query {
         })
     }
 
-    /// The first one after a place, or else the first of all.
-    fn next(&self, text: &Text, after: Range<usize>) -> Option<Match> {
-        let whole = text.whole();
-        let ahead = Finder::new(self, text, after.end..whole.len()).next();
-        let found = ahead.or_else(|| {
-            let end = ahead_of(whole, after.start, self.length());
-            Finder::new(self, text, 0..end).next()
-        });
-        found.filter(|found| found.range != after)
-    }
-
-    fn previous(&self, text: &Text, before: Range<usize>) -> Option<Match> {
-        let whole = text.whole();
-        let found = self.last_in(text, 0..before.start).or_else(|| {
-            let start = back_from(whole, before.end, self.length());
-            self.last_in(text, start..whole.len())
-        });
-        found.filter(|found| found.range != before)
-    }
-
     fn last_in(&self, text: &Text, part: Range<usize>) -> Option<Match> {
         let mut end = part.end;
         loop {
@@ -105,25 +129,25 @@ impl Query {
 }
 
 /// What is selected when somebody goes on to the next one.
-pub fn find_next(query: &Query, text: &Text, selection: Selection) -> Option<Selection> {
+pub fn find_next(query: &impl Look, text: &Text, selection: Selection) -> Option<Selection> {
     let at = selection.range().end;
     Some(chosen(&query.next(text, at..at)?))
 }
 
-pub fn find_previous(query: &Query, text: &Text, selection: Selection) -> Option<Selection> {
+pub fn find_previous(query: &impl Look, text: &Text, selection: Selection) -> Option<Selection> {
     let at = selection.range().start;
     Some(chosen(&query.previous(text, at..at)?))
 }
 
 /// Replaces what is selected if it is a match, and goes on to the next one.
-pub fn replace_next(query: &Query, text: &Text, selection: Selection) -> Option<Edit> {
+pub fn replace_next(query: &impl Look, text: &Text, selection: Selection) -> Option<Edit> {
     let selected = selection.range();
     let found = query.next(text, selected.start..selected.start)?;
     let (changes, next) = if !found.is_precise {
         (Vec::new(), query.next(text, found.range))
     } else if found.range == selected {
-        let change = Change::new(found.range.clone(), &query.replacement);
-        (vec![change], query.next(text, found.range))
+        let change = replaced(query, found.range.clone());
+        (change.into_iter().collect(), query.next(text, found.range))
     } else {
         (Vec::new(), Some(found))
     };
@@ -135,17 +159,23 @@ pub fn replace_next(query: &Query, text: &Text, selection: Selection) -> Option<
     })
 }
 
-pub fn replace_all(query: &Query, text: &Text, selection: Selection) -> Option<Edit> {
+pub fn replace_all(query: &impl Look, text: &Text, selection: Selection) -> Option<Edit> {
     let changes: Vec<_> = query
-        .matches(text, 0..text.whole().len())
+        .all(text)
         .filter(|found| found.is_precise)
-        .map(|found| Change::new(found.range, &query.replacement))
+        .filter_map(|found| replaced(query, found.range))
         .collect();
     (!changes.is_empty()).then(|| Edit {
         selection: selection.moved(&changes, Side::Before),
         changes,
         kind: Kind::Other,
     })
+}
+
+/// `None` if nothing comes in the place of nothing.
+fn replaced(query: &impl Look, range: Range<usize>) -> Option<Change> {
+    let replacement = query.replacement();
+    (!range.is_empty() || !replacement.is_empty()).then(|| Change::new(range, replacement))
 }
 
 fn chosen(found: &Match) -> Selection {

@@ -219,6 +219,72 @@ impl Pattern {
     }
 }
 
+/// An expression that the editor looks for, with its own keys.
+#[derive(Debug, Clone)]
+pub struct Expression {
+    source: String,
+    ignores_case: bool,
+    /// Without it, nothing can be found.
+    search: Option<Search>,
+}
+
+impl Expression {
+    pub fn new(source: impl Into<String>, ignores_case: bool) -> Self {
+        let source = source.into();
+        let search = Search::new(&source, ignores_case).ok();
+        Self {
+            search: search.filter(|_| !source.is_empty()),
+            source,
+            ignores_case,
+        }
+    }
+
+    /// Another one that treats capitals as this one does.
+    #[must_use]
+    pub fn with_source(&self, source: impl Into<String>) -> Self {
+        Self::new(source, self.ignores_case)
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    pub const fn can_be_read(&self) -> bool {
+        self.search.is_some()
+    }
+
+    pub fn matches<'a>(
+        &'a self,
+        text: &'a str,
+        within: Range<usize>,
+    ) -> impl Iterator<Item = Range<usize>> + use<'a> {
+        let search = self.search.iter();
+        search
+            .flat_map(move |search| search.over(text, within.clone()))
+            .map(|found| found.range)
+    }
+
+    /// The first match after a place, or else the first of all before it.
+    pub fn next(&self, text: &str, after: Range<usize>) -> Option<Range<usize>> {
+        let ahead = self.matches(text, after.end..text.len()).next();
+        ahead.or_else(|| self.matches(text, 0..after.start).next())
+    }
+
+    /// The last match before a place, or else the last of all after it.
+    pub fn previous(&self, text: &str, before: Range<usize>) -> Option<Range<usize>> {
+        let search = self.search.as_ref()?;
+        let found = search.last_over(text, 0..before.start);
+        let found = found.or_else(|| search.last_over(text, before.end..text.len()));
+        found.map(|found| found.range)
+    }
+}
+
+impl From<&Pattern> for Expression {
+    fn from(pattern: &Pattern) -> Self {
+        Self::new(pattern.source(), pattern.ignores_case)
+    }
+}
+
 impl fmt::Display for Pattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let flags = if self.ignores_case { "im" } else { "m" };
@@ -305,7 +371,26 @@ impl Search {
             last_end: None,
         }
     }
+
+    /// The last match in a part of the text, as CodeMirror finds it.
+    pub fn last_over(&self, text: &str, within: Range<usize>) -> Option<Found> {
+        for size in 1.. {
+            let start = within.end.saturating_sub(size * CHUNK_BACK);
+            let start = text.floor_char_boundary(start).max(within.start);
+            let last = self.over(text, start..within.end).last();
+            if start == within.start {
+                return last;
+            }
+            if let Some(last) = last.filter(|last| last.range.start > start + 10) {
+                return Some(last);
+            }
+        }
+        None
+    }
 }
+
+/// So much is looked through at once when going back.
+const CHUNK_BACK: usize = 10000;
 
 /// So much is looked through at once if lines do not matter.
 const CHUNK: usize = 5000;

@@ -3,7 +3,6 @@
 use corso_content::diff::Spot;
 use corso_review::{Comment, Editor};
 use corso_ui::button::ghost_button;
-use corso_ui::clamped::clamped;
 use corso_ui::color::Color;
 use corso_ui::control::{Control, Press, Ring};
 use corso_ui::form;
@@ -38,7 +37,7 @@ pub fn height<'a>(comments: impl Iterator<Item = &'a Comment>, editor: Option<&E
 impl Comments {
     /// None if there is nothing about this line.
     pub(super) fn thread(
-        &self,
+        &mut self,
         spot: &Spot,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -51,7 +50,8 @@ impl Comments {
         let writing = writing.filter(|writing| {
             !writing.place.in_sheet && writing.place.spot == *spot && writing.place.key == *key
         });
-        let changed = writing.and_then(|writing| writing.place.comment.as_ref());
+        let changed = writing.and_then(|writing| writing.place.comment.clone());
+        let changed = changed.as_ref();
         let is_new = writing.is_some() && !comments.iter().any(|own| Some(&own.id) == changed);
         if comments.is_empty() && !is_new {
             return None;
@@ -78,9 +78,16 @@ impl Comments {
         Some(thread.into_any_element())
     }
 
-    fn comment(&self, comment: &Comment, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn comment(
+        &mut self,
+        comment: &Comment,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
-        let size = theme.font_sizes.content;
+        let look = (theme.font_sizes.content, theme.colors.foreground);
+        let words = self.words.draw(comment, look, cx);
+        let theme = cx.theme();
         let sizing = sizing(window, cx);
         let button = |name: Name, label: &'static str, icon: Icon, color: Color, press: Press| {
             let below_mouse = theme.colors.surface3;
@@ -116,15 +123,7 @@ impl Comments {
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(size)
-                    .line_height(size * 1.4)
-                    .text_color(theme.colors.foreground)
-                    .child(clamped(comment.text.clone(), 2)),
-            )
+            .child(div().flex_1().min_w_0().child(words))
             .child(
                 div()
                     .flex_none()

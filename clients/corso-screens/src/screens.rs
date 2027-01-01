@@ -1403,8 +1403,8 @@ impl Screens {
             ListEvent::Pick(key) => self.pick(key, None),
             ListEvent::PickUpTo(key, visible) => self.pick(key, Some(visible)),
             ListEvent::Act(key, action) => self.act_on(key, *action, window, cx),
-            ListEvent::RemoveProject(project, name) => {
-                self.remove_project(project, name, |_, _, _| {}, window, cx);
+            ListEvent::RemoveProject(homes, name) => {
+                self.remove_project(homes, name, |_, _, _| {}, window, cx);
             }
             ListEvent::Label(key, own) => self.label(key, own, window, cx),
             ListEvent::Rename(key, title) => self.rename(key, title.clone(), cx),

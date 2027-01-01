@@ -338,8 +338,15 @@ mod tests {
                 };
             }
             assert!(real.elapsed() < Duration::from_secs(50), "it never ends");
-            std::thread::sleep(Duration::from_micros(500));
-            app.executor().advance_clock(BETWEEN_LOOKS / 5);
+            // The answers come over a real connection. While one is awaited, the made-up time stands still, or else a
+            // busy computer would make the app look slow.
+            let is_waiting = app.dispatcher.advance_clock_to_next_timer();
+            // A lost connection comes back in real time, so the app must not be through with its looks before.
+            std::thread::sleep(if is_waiting {
+                BETWEEN_LOOKS / 100
+            } else {
+                Duration::from_micros(500)
+            });
         }
     }
 
@@ -369,7 +376,7 @@ mod tests {
         };
         let outcome = restarted(host, false);
         assert_eq!(outcome.result, Ok(()));
-        assert!(outcome.took >= BETWEEN_LOOKS * 3, "{:?}", outcome.took);
+        assert_eq!(outcome.took, BETWEEN_LOOKS * 3);
         let [asked] = &outcome.asked[..] else {
             panic!("{:?}", outcome.asked)
         };
@@ -420,8 +427,7 @@ mod tests {
         let why = "Restart acknowledged: true. Error: Replacement worker could not be confirmed. \
             Check daemon status and logs.";
         assert_eq!(outcome.result, Err(why.into()));
-        let range = PATIENCE..PATIENCE + BETWEEN_LOOKS * 2;
-        assert!(range.contains(&outcome.took), "{:?}", outcome.took);
+        assert_eq!(outcome.took, PATIENCE);
     }
 
     #[test]

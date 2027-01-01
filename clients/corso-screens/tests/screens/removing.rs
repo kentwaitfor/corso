@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use serde_json::json;
 
+use super::hosts::SECOND;
 use super::{App, Asked, WIDE, agents, from, row, workspace_archives::loss};
 
 impl RemovesProjects for Asked {
@@ -30,12 +31,16 @@ fn project() -> ProjectHome {
 impl App {
     /// As a page that offers it does. What came of it is in the list then.
     pub(super) fn remove(&mut self) -> Rc<RefCell<Vec<Removal>>> {
+        self.remove_from(&[project()])
+    }
+
+    fn remove_from(&mut self, homes: &[ProjectHome]) -> Rc<RefCell<Vec<Removal>>> {
         let ended = Rc::new(RefCell::new(vec![]));
         let (screens, out) = (self.screens.clone(), ended.clone());
         self.driver.update(|window, cx| {
             screens.update(cx, |screens, cx| {
                 let then = move |removal, _: &mut _, _: &mut _| out.borrow_mut().push(removal);
-                screens.remove_project(&project(), "repo", then, window, cx);
+                screens.remove_project(homes, "repo", then, window, cx);
             });
         });
         self.settle();
@@ -110,6 +115,50 @@ fn the_user_reads_why_a_project_stays() {
     let text = "Update the host to remove projects.";
     assert_eq!(app.message().as_deref(), Some(text));
     assert!(app.removed().is_empty());
+}
+
+#[test]
+fn a_project_is_removed_from_all_its_hosts_together() {
+    let mut app = App::open_to_archive(&[]);
+    app.add_second();
+    let tell = |app: &mut App, is_able: bool| {
+        let mut there = App::told(agents(), true);
+        there.host = Some(SECOND.into());
+        there.workspaces.tells_losses = true;
+        there.workspaces.removes_projects = is_able;
+        app.tell_as(SECOND, there);
+        app.asked.take();
+    };
+    let there = ProjectHome {
+        host: HostId(SECOND.into()),
+        ..project()
+    };
+    let homes = [project(), there];
+
+    // One that can't do it keeps the others from it.
+    tell(&mut app, false);
+    let ended = app.remove_from(&homes);
+    app.driver.click(&question::YES);
+    app.settle();
+    assert_eq!(*ended.borrow(), [Removal::Failed]);
+    assert_eq!(app.removed(), ["inspect one two", "inspect one two"]);
+
+    // The user is asked again only for the one that found more.
+    tell(&mut app, true);
+    let more = Removed::Blocked(vec![("two".into(), vec![loss("More is lost")])]);
+    app.asked
+        .removals
+        .borrow_mut()
+        .extend([Removed::Done, more]);
+    let ended = app.remove_from(&homes);
+    app.driver.click(&question::YES);
+    app.settle();
+    let asked = app.removed();
+    assert_eq!(asked[2..], ["remove repo", "remove repo"]);
+    app.driver.click(&question::YES);
+    app.settle();
+    assert_eq!(app.removed(), ["remove repo with all in it"]);
+    assert_eq!(*ended.borrow(), [Removal::Removed]);
 }
 
 /// `destructive-confirmations.spec.ts`: confirms before archiving a workspace, and before removing a
