@@ -20,6 +20,7 @@ mod page;
 mod pane;
 mod picking;
 mod picture;
+mod profiles;
 mod tabs;
 mod trouble;
 mod window;

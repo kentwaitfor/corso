@@ -1,20 +1,25 @@
 //! The bar over the page: where it is, and how large.
 
-use corso_browser::{Browser, Device, DeviceKind, Purpose, Viewport};
+use corso_browser::{Browser, Device, DeviceKind, ProfileSlug, Purpose, Viewport};
 use corso_browser_link::PageAsk;
 use corso_ui::control::{Control, Press, Ring, Tooltip};
 use corso_ui::floating::Side;
 use corso_ui::font::line_height;
 use corso_ui::icon::Icon;
+use corso_ui::identity::badge;
 use corso_ui::layout::Sizing;
 use corso_ui::names::{Name, Named};
+use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::{ActiveTheme, Theme, icon, radius};
 use corso_ui::toolbar::{End, toolbar};
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, MouseButton, Role, SharedString, Stateful, Window, div, px};
+use gpui::{
+    AnyElement, App, Context, Div, MouseButton, Role, SharedString, Stateful, Window, div, px,
+};
 
 use crate::names;
 use crate::pane::BrowserPane;
+use crate::profiles::look;
 
 const RED: u32 = 0xef4444;
 
@@ -63,7 +68,7 @@ fn control(name: Name, label: &'static str, content: impl IntoElement, theme: &T
     around(name, label, button)
 }
 
-fn around(name: Name, label: &'static str, button: Stateful<Div>) -> Control {
+fn around(name: Name, label: impl Into<SharedString>, button: Stateful<Div>) -> Control {
     Control::new(name, button, Ring::Inside(radius::MD))
         .tooltip(Tooltip::new(label, Side::Bottom).small().at_once())
 }
@@ -146,6 +151,7 @@ impl BrowserPane {
         )
         .child(ways)
         .child(address)
+        .child(self.profile(browser, cx))
         .child(self.devices(browser, theme))
         .child(button(
             (names::TOOLS, "Open browser dev tools"),
@@ -181,6 +187,47 @@ impl BrowserPane {
         )))
     }
 
+    /// Whose cookies and data the page uses, with the menu to change that.
+    fn profile(&self, browser: Option<&Browser>, cx: &Context<Self>) -> Control {
+        let theme = cx.theme();
+        let default = ProfileSlug::default();
+        let slug = browser.map_or(&default, Browser::profile);
+        let (name, identity) = look(slug, self.tabs.read(cx).profiles());
+        let arrow = Icon::ChevronDown.draw(icon::XS, Sizing::Pointer);
+        let content = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(badge(Icon::UserRound, identity, Sizing::Pointer, theme))
+            .child(arrow.text_color(theme.colors.foreground_extra_muted));
+        let label = format!("Browser profile: {name}").into();
+        let button = frame(names::PROFILES, label, theme).w_auto().min_w(px(28.));
+        let button = button.px(px(6.)).child(content);
+        let menu = self.profiles.menu.clone();
+        around(names::PROFILES, name, button)
+            .takes_focus()
+            .on_click(Box::new(move |_, window, cx| {
+                menu.update(cx, |menu, cx| menu.toggle(window, cx));
+            }))
+            .child(div().absolute().inset_0().child(self.profiles.menu.clone()))
+    }
+
+    /// What to say if nobody knows which profiles there are.
+    pub(crate) fn no_profiles(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.tabs.read(cx).profiles().is_readable() {
+            return None;
+        }
+        let again = TextButton::new(names::RETRY, "Retry", Look::Bare)
+            .small()
+            .draw(Sizing::Pointer, window, cx)
+            .on_click(Box::new(
+                cx.listener(|pane, _, _, cx| pane.read_profiles(cx)),
+            ));
+        let text = "Unable to open browser profile";
+        Some(error(text, Some(again), window, cx))
+    }
+
     fn devices(&self, browser: Option<&Browser>, theme: &Theme) -> Control {
         let viewport = browser.map_or(Viewport::Responsive, |browser| browser.viewport);
         let kind = Device::of(viewport).map_or(DeviceKind::Pane, |device| device.kind);
@@ -200,8 +247,9 @@ impl BrowserPane {
     }
 }
 
-/// What went wrong, in one line under the bar.
-pub(crate) fn error(text: &str, window: &Window, theme: &Theme) -> AnyElement {
+/// What went wrong, in one line under the bar. `again` is a button after it.
+pub(crate) fn error(text: &str, again: Option<Control>, window: &Window, cx: &App) -> AnyElement {
+    let theme = cx.theme();
     let size = theme.font_sizes.sm;
     div()
         .named(names::ERROR)
@@ -219,5 +267,6 @@ pub(crate) fn error(text: &str, window: &Window, theme: &Theme) -> AnyElement {
         .line_height(line_height(size, window))
         .text_color(corso_ui::color::Color::hex(RED))
         .child(div().flex_1().min_w_0().truncate().child(text.to_owned()))
+        .children(again)
         .into_any_element()
 }

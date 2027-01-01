@@ -14,6 +14,7 @@ mod menus;
 mod options;
 mod page;
 mod pages;
+mod partitions;
 mod pictures;
 mod questions;
 mod quiet;
@@ -23,8 +24,12 @@ mod sandbox;
 mod surfaces;
 mod tell;
 mod tools;
+mod unseen;
 
+use std::fs::DirBuilder;
 use std::io;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::sync::{Arc, Mutex};
 
@@ -94,6 +99,7 @@ wrap_browser_process_handler! {
                 }
                 None => eprintln!("There is no profile."),
             }
+            partitions::prepare_usual();
             clipboard::open();
             tell(&Tell::Ready { version: version() });
             std::thread::spawn(|| {
@@ -167,6 +173,16 @@ fn leave_no_dumps() {
     }
 }
 
+/// Makes the folder if it is missing. Gives where it really is, because Chromium opens no other profile than the usual one
+/// in a folder that it reaches through a link.
+fn own_folder(folder: &Path) -> io::Result<PathBuf> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)?;
+    folder.canonicalize()
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some(sandbox::TRY) {
         exit(i32::from(!sandbox::attempt()));
@@ -191,7 +207,7 @@ fn main() {
         // This was one of Chromium's other programs. On a Mac they have a file of their own.
         exit(code);
     }
-    let Some(options) = Options::read(std::env::args_os().skip(1)) else {
+    let Some(mut options) = Options::read(std::env::args_os().skip(1)) else {
         eprintln!("{USAGE}");
         exit(2);
     };
@@ -211,6 +227,14 @@ fn main() {
         eprintln!("The app cannot get surfaces: {error}");
         exit(1);
     }
+    match own_folder(&options.data) {
+        Ok(folder) => options.data = folder,
+        Err(error) => {
+            eprintln!("There is no folder for the data: {error}");
+            exit(1);
+        }
+    }
+    partitions::are_in(options.data.clone());
     let data = options.data.to_string_lossy();
     let settings = Settings {
         no_sandbox: 0,
@@ -235,5 +259,6 @@ fn main() {
     run_message_loop();
     pages::forget();
     document::forget();
+    partitions::forget();
     shutdown();
 }

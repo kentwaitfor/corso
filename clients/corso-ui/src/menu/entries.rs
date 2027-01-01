@@ -8,6 +8,7 @@ use crate::color::Color;
 use crate::content::Bitmap;
 use crate::host_icon::Reach;
 use crate::icon::Icon;
+use crate::identity::Identity;
 use crate::menu::row::Row;
 use crate::names::Name;
 use crate::shortcuts::KeyHint;
@@ -99,6 +100,7 @@ pub(super) enum Front {
     Picture(Arc<Bitmap>),
     Dot(Color),
     Host(Icon, Reach),
+    Badge(Icon, Option<Identity>),
 }
 
 /// Whether an item is chosen, for one that can be.
@@ -241,6 +243,13 @@ impl<A> Item<A> {
     #[must_use]
     pub fn host(mut self, machine: Icon, reach: Reach) -> Self {
         self.front = Some(Front::Host(machine, reach));
+        self
+    }
+
+    /// A small icon in a disc of the color by which people know it, or in a gray one.
+    #[must_use]
+    pub fn badge(mut self, icon: Icon, identity: Option<Identity>) -> Self {
+        self.front = Some(Front::Badge(icon, identity));
         self
     }
 

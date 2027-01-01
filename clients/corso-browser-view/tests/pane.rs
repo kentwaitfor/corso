@@ -20,6 +20,8 @@ use gpui::{Context, Entity, MouseButton, Pixels, Window, div, point, px, size};
 mod document;
 #[path = "pane/picking.rs"]
 mod picking;
+#[path = "pane/profiles.rs"]
+mod profiles;
 #[path = "pane/wishes.rs"]
 mod wishes;
 
@@ -187,6 +189,7 @@ fn a_tab_opens_its_page_in_the_room_below_the_bar() {
             page: PageId(1),
             address,
             view,
+            partition: None,
         },
         Ask::Page {
             ask: PageAsk::Focus { focused: false },

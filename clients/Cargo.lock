@@ -1201,6 +1201,8 @@ name = "corso-browser"
 version = "0.22.4-alpha.1"
 dependencies = [
  "corso-browser-link",
+ "icu_normalizer",
+ "icu_properties",
  "serde",
  "serde_json",
  "url",
@@ -1255,6 +1257,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-quartz-core 0.3.2",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]

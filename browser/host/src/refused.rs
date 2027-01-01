@@ -3,11 +3,13 @@
 //! Paseo allows the whole screen and copying, and nothing else that a page has to ask for. Chromium would ask, and it
 //! allows some of it without a question, such as keeping the screen on.
 
+use std::collections::BTreeMap;
 use std::os::raw::c_int;
 
 use cef::{
-    BrowserHost, ContentSettingTypes as Setting, ContentSettingValues, ImplBrowserHost,
-    ImplRequestContext, RequestContext,
+    BrowserHost, CefString, ContentSettingTypes as Setting, ContentSettingValues, ImplBrowserHost,
+    ImplPreferenceManager, ImplRequestContext, ImplValue, RequestContext,
+    preference_manager_get_global, value_create,
 };
 use serde_json::json;
 
@@ -69,9 +71,13 @@ pub fn refuse(profile: &RequestContext) {
     }
 }
 
-/// Refuses all pages what [`refuse`] cannot. This is so as long as the page of this host is open, so it has to be one
-/// that stays.
-pub fn refuse_rest(host: &BrowserHost) {
+/// Refuses all pages in the profile with this folder what [`refuse`] cannot. The profile has to be open already. This is
+/// so as long as the page of this host is open, so it has to be one that stays.
+///
+/// Chromium takes it to be about the profile that was used last, whichever page says it. It looks that up at once, so the
+/// usual one can come back right after.
+pub fn refuse_rest(host: &BrowserHost, folder: &str) {
+    set_last_used(folder);
     for (id, name) in (NUMBER..).zip(WITHOUT_SETTING) {
         let message = json!({
             "id": id,
@@ -82,4 +88,78 @@ pub fn refuse_rest(host: &BrowserHost) {
             eprintln!("Chromium does not refuse {name}.");
         }
     }
+    set_last_used(USUAL);
+}
+
+/// The folder of the profile for pages that need no other one.
+pub const USUAL: &str = "Default";
+
+fn set_last_used(folder: &str) {
+    let Some(settings) = preference_manager_get_global() else {
+        eprintln!("Chromium has no settings for all profiles.");
+        return;
+    };
+    let mut value = value_create();
+    if let Some(value) = &value {
+        value.set_string(Some(&folder.into()));
+    }
+    let mut error = CefString::from("");
+    let name = "profile.last_used".into();
+    if settings.set_preference(Some(&name), value.as_mut(), Some(&mut error)) != 1 {
+        eprintln!("Chromium does not change the profile that was used last: {error}");
+    }
+}
+
+/// What a page that asks is told of these, unless it is "denied".
+const TOLD: &[(&str, &str)] = &[("storage-access", "prompt")];
+
+/// The names that a page can ask about, without those that Paseo allows.
+const ASKED: &[&str] = &[
+    "accelerometer",
+    "background-fetch",
+    "background-sync",
+    "camera",
+    "captured-surface-control",
+    "clipboard-read",
+    "display-capture",
+    "geolocation",
+    "gyroscope",
+    "idle-detection",
+    "keyboard-lock",
+    "local-fonts",
+    "local-network",
+    "local-network-access",
+    "loopback-network",
+    "magnetometer",
+    "microphone",
+    "midi",
+    "notifications",
+    "payment-handler",
+    "periodic-background-sync",
+    "persistent-storage",
+    "pointer-lock",
+    "push",
+    "screen-wake-lock",
+    "storage-access",
+    "window-management",
+];
+
+/// Gives in a page with a safe address what it may do that it should not, and `null` if there is nothing.
+///
+/// That Chromium took all of the above does not yet show that it refuses it.
+pub fn question() -> String {
+    let (asked, told) = (
+        json!(ASKED),
+        json!(BTreeMap::from_iter(TOLD.iter().copied())),
+    );
+    format!(
+        "(async () => {{
+            const [asked, told, wrong] = [{asked}, {told}, []];
+            for (const name of asked) {{
+                const {{ state }} = await navigator.permissions.query({{ name, userVisibleOnly: true }});
+                if (state !== (told[name] ?? 'denied')) wrong.push(`${{name}}: ${{state}}`);
+            }}
+            return wrong.length === 0 ? null : wrong.join(', ');
+        }})()"
+    )
 }

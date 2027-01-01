@@ -2,10 +2,11 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
 use crate::address::Address;
+use crate::profiles::ProfileSlug;
 use crate::viewport::Viewport;
 
 /// Paseo's name for a browser tab. Agents use it too.
@@ -32,8 +33,12 @@ pub enum Routing {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Browser {
     /// Whose cookies it uses.
-    #[serde(default = "default_profile", deserialize_with = "profile")]
-    pub(crate) profile_slug: String,
+    #[serde(
+        rename = "profileSlug",
+        default,
+        deserialize_with = "ProfileSlug::kept"
+    )]
+    pub(crate) profile: ProfileSlug,
     pub(crate) browser_id: BrowserId,
     #[serde(rename = "url")]
     pub address: Address,
@@ -53,32 +58,11 @@ pub struct Browser {
     created_at: Number,
 }
 
-const DEFAULT_PROFILE: &str = "default";
-
-fn default_profile() -> String {
-    DEFAULT_PROFILE.into()
-}
-
-/// One that Paseo would not take is the default one.
-fn profile<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
-    let kept = serde_json::Value::deserialize(from)?;
-    let kept = kept.as_str().filter(|slug| is_profile(slug));
-    Ok(kept.unwrap_or(DEFAULT_PROFILE).into())
-}
-
-fn is_profile(slug: &str) -> bool {
-    let is_part = |part: &str| {
-        let of_part = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-        !part.is_empty() && part.bytes().all(of_part)
-    };
-    slug.len() <= 48 && slug.split('-').all(is_part)
-}
-
 impl Browser {
     /// `at` is in milliseconds since 1970.
     pub fn new(id: BrowserId, address: Option<&str>, at: i64) -> Self {
         Self {
-            profile_slug: default_profile(),
+            profile: ProfileSlug::default(),
             browser_id: id,
             address: address.map_or_else(Address::blank, Address::meant_by),
             title: String::new(),
@@ -91,6 +75,16 @@ impl Browser {
             routing_mode: None,
             created_at: at.into(),
         }
+    }
+
+    #[must_use]
+    pub fn with_profile(mut self, profile: ProfileSlug) -> Self {
+        self.profile = profile;
+        self
+    }
+
+    pub fn profile(&self) -> &ProfileSlug {
+        &self.profile
     }
 
     pub fn id(&self) -> &BrowserId {

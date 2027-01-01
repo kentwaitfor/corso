@@ -16,6 +16,7 @@ use crate::engine::{Engine, Pictures, Told};
 use crate::icons::Icons;
 use crate::menu;
 use crate::picking::Selection;
+use crate::profiles::ProfileSlug;
 use crate::viewport::Viewport;
 use crate::windows::Windows;
 use crate::wish::{UnusedKey, Wish};
@@ -263,10 +264,12 @@ impl Pages {
             }
             None => browser.address.clone(),
         };
+        let partition = browser.profile.partition();
         self.start_page(id, view, |page| Ask::Open {
             page,
             address: address.as_str().into(),
             view,
+            partition,
         });
         refused.is_some()
     }
@@ -367,6 +370,24 @@ impl Pages {
     pub fn resize(&mut self, id: &BrowserId, viewport: Viewport) {
         if let Some(browser) = self.browsers.get_mut(id) {
             browser.viewport = viewport;
+        }
+    }
+
+    /// The page opens anew at its address, with the cookies and data of this profile.
+    pub fn choose_profile(&mut self, id: &BrowserId, profile: ProfileSlug) {
+        let Some(browser) = self.browsers.get_mut(id) else {
+            return;
+        };
+        if browser.profile == profile {
+            return;
+        }
+        browser.profile = profile;
+        browser.can_go_back = false;
+        browser.can_go_forward = false;
+        browser.error = None;
+        if let Some(view) = self.pages.get(id).map(|page| page.view) {
+            self.close(id);
+            self.open(id, view);
         }
     }
 
@@ -544,7 +565,8 @@ impl Pages {
             PageTell::Closed => {
                 page.state = State::Lost;
                 browser.is_loading = false;
-                browser.error = Some(FAILED.into());
+                // It may have said more already.
+                browser.error.get_or_insert_with(|| FAILED.into());
             }
         }
         Heard::Tab(id)

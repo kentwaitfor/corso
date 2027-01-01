@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use corso_browser::{
-    Address, Browser, BrowserId, Browsers, Engine, Heard, Icons, Pages, Running, Told, Trouble,
+    Address, Browser, BrowserId, Browsers, Engine, Heard, Icons, Pages, ProfileSlug, Running, Told,
+    Trouble,
 };
 use corso_browser_link::{Ask, PageAsk, PageId, PageTell, Tell, View};
 
@@ -92,6 +93,7 @@ fn opened(page: u32, at: &str, view: View) -> Ask {
         page: PageId(page),
         address: at.into(),
         view,
+        partition: None,
     }
 }
 
@@ -112,6 +114,37 @@ fn a_tab_that_may_not_go_to_its_address_opens_empty() {
     assert_eq!(tab.asked(), [opened(1, "about:blank", VIEW)]);
     assert_eq!(tab.error(), Some("Blocked unsupported browser URL: file:"));
     assert_eq!(tab.now().address.as_str(), "file:///etc/hosts");
+}
+
+#[test]
+fn another_profile_opens_the_page_anew() {
+    let mut tab = Tab::at(Some("example.com"));
+    tab.loading(false);
+    tab.told(PageTell::PageCrashed {
+        reason: "gone".into(),
+    });
+    tab.asked();
+    let id = tab.id.clone();
+    let work = ProfileSlug::read("work").unwrap();
+    tab.pages.choose_profile(&id, work.clone());
+    let close = Ask::Page {
+        page: PageId(1),
+        ask: PageAsk::Close,
+    };
+    let open = Ask::Open {
+        page: PageId(2),
+        address: "https://example.com".into(),
+        view: VIEW,
+        partition: work.partition(),
+    };
+    assert_eq!(tab.asked(), [close, open]);
+    let now = tab.now();
+    assert!(!now.can_go_back && now.error.is_none());
+    // What the old page still says is not of this one.
+    tab.told(PageTell::Closed);
+    assert_eq!(tab.error(), None);
+    tab.pages.choose_profile(&id, work);
+    assert_eq!(tab.asked(), []);
 }
 
 #[test]
@@ -277,6 +310,13 @@ fn a_page_that_was_lost_is_opened_again() {
     tab.asked();
     tab.told(PageTell::Closed);
     assert_eq!(tab.error(), Some("Failed to load page"));
+    // Unless it is known why.
+    tab.told(PageTell::LoadFailed {
+        address: String::new(),
+        reason: "Unable to open browser profile".into(),
+    });
+    tab.told(PageTell::Closed);
+    assert_eq!(tab.error(), Some("Unable to open browser profile"));
     // Only when somebody asks for it, or it could go on without end.
     tab.pages.show(&id, VIEW);
     assert_eq!(tab.asked(), []);
