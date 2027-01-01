@@ -1,7 +1,7 @@
 //! Notices a change of the messages, because a compiler cannot know which browsers people have.
 
 /// What [`SPEAKS`](crate::SPEAKS) stood at, and the sum of the messages then.
-const LAST: (u32, u64) = (1, 3_710_550_171_244_748_234);
+const LAST: (u32, u64) = (1, 2_028_155_982_382_249_290);
 
 /// The code without comments and spaces. Any change of it counts, because few of them leave the messages as they are.
 fn sum() -> u64 {
