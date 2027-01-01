@@ -28,7 +28,7 @@ pub use editor::{
     Token, Update,
 };
 pub use keys::KeyPress;
-pub use pattern::Pattern;
+pub use pattern::{Expression, Pattern};
 pub use prompt::{Asks, Dialog, Notice, Prompt, Reply};
 pub use state::{Fault, Mode, Outcome, Shared, Vim};
 pub use vim::Press;

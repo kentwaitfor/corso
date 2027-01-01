@@ -25,6 +25,7 @@ pub(super) struct Finding {
     bar: Entity<FindBar>,
     corner: Corner,
     _heard: Subscription,
+    _follows: Subscription,
 }
 
 impl FileView {
@@ -44,18 +45,14 @@ impl FileView {
                     bar
                 }
             });
-            let query = source.read(cx).query();
-            let (text, replacement) = (query.search().to_owned(), query.replacement().to_owned());
-            let found = source.read(cx).found();
-            bar.update(cx, |bar, cx| {
-                bar.set_texts(&text, &replacement, window, cx);
-                bar.show(found, cx);
-            });
             self.finding = Some(Finding {
                 _heard: cx.subscribe_in(&bar, window, Self::hear_find_bar),
+                _follows: cx.observe_in(&source, window, Self::show_sought),
                 corner: Corner::Top,
                 bar,
             });
+            self.show_sought(source.clone(), window, cx);
+            self.show_found(&source, cx);
             cx.notify();
         }
         if let Some(finding) = &self.finding {
@@ -99,7 +96,7 @@ impl FileView {
             }
             FindEvent::ReplacementChanged => {
                 let text = bar.read(cx).replacement(cx).to_owned();
-                source.update(cx, |source, _| source.replace_with(&text));
+                source.update(cx, |source, cx| source.replace_with(&text, cx));
             }
             FindEvent::Next => source.update(cx, Source::find_next),
             FindEvent::Previous => source.update(cx, Source::find_previous),
@@ -124,6 +121,20 @@ impl FileView {
             source.update(cx, Source::close_finding);
         }
         cx.notify();
+    }
+
+    /// Vim's keys can also look for something while the bar is there.
+    fn show_sought(&mut self, source: Entity<Source>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Finding { bar, .. }) = &self.finding else {
+            return;
+        };
+        let [text, replacement] = source.read(cx).sought().map(str::to_owned);
+        let shown = bar.read(cx);
+        if (shown.text(cx), shown.replacement(cx)) != (&text, &replacement) {
+            bar.update(cx, |bar, cx| {
+                bar.set_texts(&text, &replacement, window, cx);
+            });
+        }
     }
 
     /// The editor says how many matches there are.
