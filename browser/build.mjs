@@ -5,6 +5,8 @@
 //   --into <folder>    put it there and not in browser/target/corso-browser-host
 //   --test             also run its tests, which start the real Chromium
 //   --clipboard        with --test on a Mac: also run those that replace what the person has copied
+//   --archive <folder> also make there what people download. On a Mac it needs the variables of scripts/sign-mac.mjs
+//   --edition <n>      with --archive: say that the same Chromium was published before, such as 2 for the second time
 //   --apparmor         only print the file that Ubuntu needs in /etc/apparmor.d to allow its sandbox
 
 import { execFileSync } from "node:child_process";
@@ -15,6 +17,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
+
+import { signer } from "../scripts/sign-mac.mjs";
+import { addLicenses, archiveName, holdsNoPlace, pack, signBrowser, withoutPlaces } from "./archive.mjs";
 
 const TARGET = path.join(import.meta.dirname, "target");
 const PROGRAM = "corso-browser-host";
@@ -152,9 +157,7 @@ async function bundle(cef, folder) {
   await mkdir(resources);
   await copyFile(path.join(cef, "CREDITS.html"), path.join(resources, "CREDITS.html"));
   await copyFile(path.join(cef, "LICENSE.txt"), path.join(resources, "CEF-LICENSE.txt"));
-  // Only for this machine. A Mac starts nothing without any signature.
-  run("codesign", ["--force", "--deep", "--sign", "-", app]);
-  return programIn(folder);
+  return app;
 }
 
 const appArmor = (program) => `abi <abi/4.0>,
@@ -171,6 +174,8 @@ async function main() {
       into: { type: "string", default: path.join(TARGET, PROGRAM) },
       test: { type: "boolean", default: false },
       clipboard: { type: "boolean", default: false },
+      archive: { type: "string" },
+      edition: { type: "string" },
       apparmor: { type: "boolean", default: false },
     },
   });
@@ -181,14 +186,29 @@ async function main() {
   }
   const platform = CEF[process.platform]?.[process.arch];
   if (!platform) throw new Error(`There is no way yet to build it for ${process.platform} on ${process.arch}.`);
+  // Before the long part, so that a mistake costs nothing.
+  const name = options.archive && archiveName(CEF.version, options.edition);
+  const who = options.archive && process.platform === "darwin" ? signer(process.env) : undefined;
+  if (name && process.platform === "darwin" && !who) throw new Error("Other Macs refuse a browser that nobody signed.");
   const cef = await unpack(platform);
   const cargo = (args, cwd = import.meta.dirname) =>
     run("cargo", args, {
       cwd,
-      env: { ...process.env, CEF_PATH: cef, CARGO_TARGET_DIR: TARGET, PASEO_BROWSER_HOST: programIn(folder) },
+      env: { ...process.env, ...(name && withoutPlaces()), CEF_PATH: cef, CARGO_TARGET_DIR: TARGET, PASEO_BROWSER_HOST: programIn(folder) },
     });
   cargo(["build", "--locked", "--release"]);
-  console.log(`Built ${await (process.platform === "darwin" ? bundle : assemble)(cef, folder)}`);
+  if (process.platform === "darwin") {
+    const app = await bundle(cef, folder);
+    if (name) await addLicenses(path.join(app, "Contents/Resources"));
+    // Without anybody's name it is only for this machine. A Mac starts nothing without any signature.
+    if (who) await signBrowser(app, who, TARGET);
+    else run("codesign", ["--force", "--deep", "--sign", "-", app]);
+  } else {
+    await assemble(cef, folder);
+    if (name) await addLicenses(folder);
+  }
+  console.log(`Built ${programIn(folder)}`);
+  if (name) holdsNoPlace(folder, [PROGRAM, "corso-browser-helper"].map((built) => path.join(TARGET, "release", built)));
   // Each test starts a Chromium of its own.
   if (options.test) {
     cargo(["test", "--locked", "--release", "--", "--test-threads=4"]);
@@ -197,6 +217,7 @@ async function main() {
     const clients = path.join(import.meta.dirname, "..", "clients");
     cargo(["test", "--locked", "-p", "corso-browser-program", "--test", "real", "--", "--ignored"], clients);
   }
+  if (name) console.log(`Packed ${await pack(folder, path.resolve(options.archive), name)}`);
 }
 
 try {

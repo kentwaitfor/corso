@@ -22,6 +22,11 @@ The program is then in `browser/target/corso-browser-host`, with everything it n
 260 MB on Linux and 106 MB on a Mac, and the script checks it against a known SHA-256. The tests load pages only from
 your own machine.
 
+`--archive <folder>` also makes what people download: one file with the license texts, and without anything about your
+machine. On a Mac it has to be signed, so it needs the variables that `scripts/sign-mac.mjs` describes. With
+`CORSO_SIGNING_IDENTITY=-` you can try it without a certificate. [docs/releases.md](../docs/releases.md) says how to
+publish it.
+
 Ubuntu 23.10 and later allow Chromium's sandbox only to programs that a file in `/etc/apparmor.d` names:
 
 ```sh
@@ -30,7 +35,7 @@ sudo apparmor_parser --replace /etc/apparmor.d/corso-browser-host
 ```
 
 A Mac needs CMake and Ninja for the build. There the program is `corso-browser-host.app`, because Chromium finds its library
-and its helpers only inside of an app bundle. Its signature is good for your own machine only. Keep the app and the folder
+and its helpers only inside of an app bundle. Without `--archive`, its signature is good for your own machine only. Keep the app and the folder
 for its data off external disks: the system asks before a program may use one, and Chromium's helpers wait for the answer
 without end.
 

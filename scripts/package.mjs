@@ -152,7 +152,7 @@ function licenseTexts(folder) {
 }
 
 /** The crates that end up in a program, without those that only build or test it. */
-function crates(workspace, program) {
+export function crates(workspace, program) {
   const locked = ["--locked", "--manifest-path", path.join(workspace, "Cargo.toml")];
   const tree = read("cargo", ["tree", ...locked, "-p", program, "-e", "normal", "--prefix", "none", "-f", "{p}"]);
   const used = new Set(tree.split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")));
@@ -320,7 +320,7 @@ async function forMac({ version, options, into, work }) {
 /** Whether programs that are built with this C library may not start on the oldest system. */
 export const isTooNew = (glibc) => glibc.localeCompare(OLDEST_GLIBC, "en", { numeric: true }) > 0;
 
-function warnOfNewSystem() {
+export function warnOfNewSystem() {
   const { glibcVersionRuntime: glibc } = process.report.getReport().header;
   if (!glibc || !isTooNew(glibc)) return;
   console.warn(`These packages may not start on systems older than this one, which has glibc ${glibc}.`);

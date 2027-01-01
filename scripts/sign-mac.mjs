@@ -58,13 +58,17 @@ export function programsIn(folder) {
   return files.map((file) => path.join(file.parentPath, file.name)).filter(isProgram);
 }
 
+/** What `codesign` is told for every program. */
+export const signing = ({ identity, isTrial }) =>
+  // Only Apple's clock makes a signature last longer than the certificate.
+  ["--force", "--options", "runtime", isTrial ? "--timestamp=none" : "--timestamp", "--sign", identity];
+
 /** Signs what is inside the app first, because the signature of the app covers it. */
-export async function sign(app, { identity, isTrial }, work) {
+export async function sign(app, who, work) {
   const exceptions = path.join(work, "node.entitlements");
   await writeFile(exceptions, entitlements(FOR_NODE));
   const node = path.join(app, "Contents/MacOS/node");
-  // Only Apple's clock makes a signature last longer than the certificate.
-  const how = ["--force", "--options", "runtime", isTrial ? "--timestamp=none" : "--timestamp", "--sign", identity];
+  const how = signing(who);
   for (const program of programsIn(app)) {
     run("codesign", [...how, ...(program === node ? ["--entitlements", exceptions] : []), program]);
   }
