@@ -7,6 +7,14 @@ use corso_workspaces::adding::{Protocol, Repository, Wish};
 
 use crate::daemon::Shared;
 
+/// None if the daemon did not say why.
+pub(crate) fn reason(why: NotAdded) -> Option<String> {
+    match why {
+        NotAdded::Refused(why) => why,
+        NotAdded::FolderNotFound | NotAdded::Failed(_) => Some(why.to_string()),
+    }
+}
+
 impl AddsProjects for Shared {
     fn find_folders(&self, text: &str) -> Answer<Matches<String>> {
         let (client, text) = (self.client.clone(), text.to_owned());
@@ -51,10 +59,7 @@ impl AddsProjects for Shared {
         let client = self.client.clone();
         Box::pin(async move {
             let added = client.add_project(&new).await;
-            added.map_err(|why| match why {
-                NotAdded::Refused(why) => why,
-                NotAdded::FolderNotFound | NotAdded::Failed(_) => Some(why.to_string()),
-            })
+            added.map_err(reason)
         })
     }
 }

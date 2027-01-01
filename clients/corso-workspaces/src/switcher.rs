@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use corso_client::chat::Time;
 
-use crate::collation::by_text;
 use crate::key::WorkspaceKey;
 use crate::project::{Everything, Host};
 use crate::recent::Recent;
 use crate::workspace::Workspace;
+use corso_collation::by_language;
 
 const MOST: usize = 5;
 
@@ -71,11 +71,11 @@ pub fn candidates(
     } = Everything::of(hosts, None);
     // Where nothing else decides, they stay in the order of the projects and then of the daemons.
     projects.sort_by(|a, b| {
-        by_text(&a.first_name, &b.first_name).then_with(|| by_text(&a.key.0, &b.key.0))
+        by_language(&a.first_name, &b.first_name).then_with(|| by_language(&a.key.0, &b.key.0))
     });
     for project in &mut projects {
         project.workspaces.sort_by(|a, b| {
-            by_text(&a.key.host.0, &b.key.host.0).then_with(|| place(a).cmp(&place(b)))
+            by_language(&a.key.host.0, &b.key.host.0).then_with(|| place(a).cmp(&place(b)))
         });
     }
     loose.sort_by_key(|own| place(own));
@@ -98,7 +98,7 @@ pub fn candidates(
     }
     others.sort_by(|a, b| {
         let by_time = Reverse(a.used).cmp(&Reverse(b.used));
-        by_time.then_with(|| by_text(&a.title, &b.title))
+        by_time.then_with(|| by_language(&a.title, &b.title))
     });
     own.extend(others);
     own.truncate(MOST);

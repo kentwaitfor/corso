@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use corso_settings::host::{Change, HostSettings};
+use corso_settings::installation::Program;
 use corso_settings::providers::{
     Choices, Chosen, Lists, Model, Provider, ProviderChange, Status, Summary, UNKNOWN, count_shown,
     shown_first, toggled,
@@ -33,14 +34,15 @@ use corso_ui::toast::{self, Toast};
 use corso_ui::{color::Color, font};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, Entity, EventEmitter, Role, SharedString, Stateful, Subscription,
-    Task, Toggled, WeakEntity, Window, div, px,
+    AnyElement, App, Context, Div, Entity, EventEmitter, Role, SharedString, Stateful,
+    Subscription, Task, Toggled, WeakEntity, Window, div, px,
 };
 use jiff::{Timestamp, Zoned};
 
 use crate::add_model::AddModel;
 use crate::heading::{Parent, Subject, heading};
 use crate::names;
+use crate::program::{Kept, ProgramCard, Way};
 use crate::tools::{HostStore, unavailable};
 
 /// How long the message stays that takes a reset back.
@@ -59,6 +61,9 @@ struct Opened {
     was_searching: bool,
     /// The daemon was asked to look again.
     looking: Option<Task<()>>,
+    /// As it was drawn last.
+    program: Option<Entity<ProgramCard>>,
+    is_program_looking: bool,
     /// The added model that is being removed.
     removing: Option<String>,
     /// Draws the page again when it says a time that is over.
@@ -95,6 +100,9 @@ pub(crate) struct ProvidersPage {
     saving: BTreeMap<String, Vec<String>>,
     opened: Option<Opened>,
     is_online: bool,
+    /// Whether the daemon knows the programs of its providers.
+    knows_programs: bool,
+    programs: Kept,
     is_compact: bool,
     sizing: Sizing,
 }
@@ -112,6 +120,8 @@ impl ProvidersPage {
             saving: BTreeMap::new(),
             opened: None,
             is_online: false,
+            knows_programs: false,
+            programs: Kept::default(),
             is_compact: false,
             sizing: Sizing::Pointer,
         }
@@ -126,6 +136,7 @@ impl ProvidersPage {
         self.turning = None;
         self.saving.clear();
         self.opened = None;
+        self.programs = Kept::default();
         cx.notify();
     }
 
@@ -157,8 +168,14 @@ impl ProvidersPage {
         cx.notify();
     }
 
-    pub(crate) fn set_online(&mut self, is_online: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_online(
+        &mut self,
+        is_online: bool,
+        knows_programs: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.is_online = is_online;
+        self.knows_programs = knows_programs;
         cx.notify();
     }
 
@@ -180,6 +197,8 @@ impl ProvidersPage {
             search: None,
             was_searching: false,
             looking: None,
+            program: None,
+            is_program_looking: false,
             removing: None,
             tick: None,
         });
@@ -272,7 +291,21 @@ impl ProvidersPage {
         toast::show(toast.named(names::RESET_TOAST), cx);
     }
 
-    fn look_again(&mut self, cx: &mut Context<Self>) {
+    /// The program of a provider that is to see.
+    fn program(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Entity<ProgramCard>> {
+        let way = Way {
+            store: self.store.clone()?,
+            is_online: self.is_online,
+            knows: self.knows_programs,
+            kept: self.programs.clone(),
+        };
+        Some(ProgramCard::of(id, &way, window, cx))
+    }
+
+    fn look_again(&mut self, card: Option<&Entity<ProgramCard>>, cx: &mut Context<Self>) {
+        if let Some(card) = card {
+            card.update(cx, ProgramCard::look_again);
+        }
         let (Some(store), Some(opened)) = (&self.store, &mut self.opened) else {
             return;
         };
@@ -360,7 +393,10 @@ impl ProvidersPage {
     }
 
     fn row(&self, provider: &Provider, window: &mut Window, cx: &mut Context<Self>) -> Control {
-        let summary = provider.summary();
+        let card = self.program(&provider.id, window, cx);
+        let none = Program::default();
+        let program = card.as_ref().map_or(&none, |card| card.read(cx).program());
+        let summary = provider.summary(program);
         let label: SharedString = provider.label.clone().into();
         let control = summary.has_switch().then(|| {
             let name = names::provider_switch(&provider.id);
@@ -500,7 +536,17 @@ impl ProvidersPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let failure = provider.failure().map(|why| {
+        let known = self.program(&provider.id, window, cx);
+        let program = known.as_ref().map(|card| card.read(cx).program().clone());
+        let program = program.unwrap_or_default();
+        let is_looking = known
+            .as_ref()
+            .is_some_and(|card| card.read(cx).is_looking());
+        if let Some(opened) = &mut self.opened {
+            opened.program = known.clone();
+            opened.is_program_looking = is_looking;
+        }
+        let failure = provider.failure(&program).map(|why| {
             let title = format!("{} isn't available", provider.label);
             let look = (Kind::Error, Size::Medium);
             let alert = Alert::new(names::PROVIDER_PROBLEM, look, title, why.to_owned());
@@ -511,9 +557,12 @@ impl ProvidersPage {
         let theme = cx.theme();
         let on = row(texts, (control, Room::Own), self.sizing, theme, window);
         let on = div().mb_6().child(card(theme).child(on));
-        let lists = provider.lists();
+        let sizing = self.sizing;
+        let installation =
+            known.and_then(|card| card.update(cx, |card, cx| card.section(sizing, window, cx)));
+        let lists = provider.lists(&program);
         let own = (lists == Lists::All).then(|| self.models(provider, window, cx));
-        let added = (lists != Lists::None).then(|| self.added(provider, window, cx));
+        let added = (lists != Lists::None).then(|| self.added(provider, lists, window, cx));
         let models = added.map(|added| {
             let both = div().children(own).child(added);
             both.named(names::MODELS_SECTION)
@@ -522,6 +571,7 @@ impl ProvidersPage {
         div()
             .children(failure)
             .child(on)
+            .children(installation)
             .children(models)
             .children(help)
             .named(names::PROVIDER_DETAIL)
@@ -683,7 +733,10 @@ impl ProvidersPage {
         button
             .running(self.is_looking(provider))
             .draw(self.sizing, window, cx)
-            .on_click(Box::new(cx.listener(|this, _, _, cx| this.look_again(cx))))
+            .on_click(Box::new(cx.listener(|this, _, _, cx| {
+                let card = this.opened.as_ref().and_then(|own| own.program.clone());
+                this.look_again(card.as_ref(), cx);
+            })))
     }
 
     fn look_label(&self, provider: &Provider) -> &'static str {
@@ -696,7 +749,8 @@ impl ProvidersPage {
 
     fn is_looking(&self, provider: &Provider) -> bool {
         let opened = self.opened.as_ref();
-        let asked = opened.is_some_and(|opened| opened.looking.is_some());
+        let asked =
+            opened.is_some_and(|opened| opened.looking.is_some() || opened.is_program_looking);
         asked || provider.status == Status::Loading
     }
 
@@ -734,11 +788,17 @@ impl ProvidersPage {
     }
 
     /// Those that a person added.
-    fn added(&self, provider: &Provider, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn added(
+        &self,
+        provider: &Provider,
+        lists: Lists,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let none = Chosen::default();
         let added = &self.choices.of.get(&provider.id).unwrap_or(&none).added;
         // Without the models of the provider there is no search.
-        let searched = match provider.lists() {
+        let searched = match lists {
             Lists::All => self.searched(cx),
             Lists::Added | Lists::None => String::new(),
         };
@@ -844,13 +904,33 @@ const NO_MATCH: &str = "No models match your search";
 fn hint(summary: Summary) -> Hint {
     match summary {
         Summary::Pending => Hint::Pending,
-        Summary::Ready(0) => "Available".into(),
-        Summary::Ready(1) => "1 model".into(),
-        Summary::Ready(count) => format!("{count} models").into(),
+        Summary::Ready { version, models } => {
+            let models = match models {
+                0 => None,
+                1 => Some("1 model".to_owned()),
+                count => Some(format!("{count} models")),
+            };
+            joined([version, models])
+                .unwrap_or("Available".into())
+                .into()
+        }
+        Summary::CanUpdate(version) => {
+            let both = [version, Some("Update available".into())];
+            joined(both).unwrap_or_default().into()
+        }
+        Summary::Updating(Some(version)) => Hint::Busy(format!("Updating to {version}...").into()),
+        Summary::Updating(None) => Hint::Busy("Updating...".into()),
         Summary::Failing(why) => Hint::Wrong(why.map_or(UNKNOWN.into(), Into::into)),
         Summary::NotInstalled => "Not installed".into(),
         Summary::Off => "Disabled".into(),
     }
+}
+
+/// Those that say something, or nothing.
+fn joined(texts: [Option<String>; 2]) -> Option<String> {
+    let texts = texts.into_iter().flatten().filter(|text| !text.is_empty());
+    let texts: Vec<_> = texts.collect();
+    (!texts.is_empty()).then(|| texts.join(" · "))
 }
 
 /// The best first.
@@ -874,7 +954,7 @@ fn beside_title() -> Div {
     div().flex().items_center().min_w_0().gap_1()
 }
 
-fn small(text: impl Into<SharedString>, window: &Window, cx: &gpui::App) -> Stateful<Div> {
+pub(crate) fn small(text: impl Into<SharedString>, window: &Window, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (text, size) = (text.into(), theme.font_sizes.sm);
     div()
@@ -885,7 +965,7 @@ fn small(text: impl Into<SharedString>, window: &Window, cx: &gpui::App) -> Stat
         .child(text)
 }
 
-fn muted(text: &'static str, window: &Window, cx: &gpui::App) -> AnyElement {
+fn muted(text: &'static str, window: &Window, cx: &App) -> AnyElement {
     let text = small(text, window, cx);
     div().py_2().px_4().child(text).into_any_element()
 }
@@ -936,7 +1016,7 @@ fn mark(is_checked: bool, theme: &Theme) -> Div {
         .children(check)
 }
 
-fn title_and_id(model: &Model, window: &Window, cx: &gpui::App) -> [Stateful<Div>; 2] {
+fn title_and_id(model: &Model, window: &Window, cx: &App) -> [Stateful<Div>; 2] {
     let theme = cx.theme();
     let (base, code) = (theme.font_sizes.base, theme.font_sizes.code);
     let title = div()
@@ -957,7 +1037,7 @@ fn title_and_id(model: &Model, window: &Window, cx: &gpui::App) -> [Stateful<Div
     [title, id]
 }
 
-fn texts(model: &Model, window: &Window, cx: &gpui::App) -> Vec<Stateful<Div>> {
+fn texts(model: &Model, window: &Window, cx: &App) -> Vec<Stateful<Div>> {
     let [title, id] = title_and_id(model, window, cx);
     let about = model.description.clone();
     let about = about.map(|about| small(about, window, cx).flex_1().min_w_0().truncate());

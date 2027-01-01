@@ -1,6 +1,6 @@
 //! Details of something, such as the numbers of a turn. A mouse gets them in a card beside it for as
 //! long as it is on one of the two. A finger, which rests nowhere, gets them after a press: in a
-//! narrow window from below, with a title.
+//! narrow window and in a browser from below, with a title.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -83,7 +83,9 @@ impl HoverCard {
 
 impl RenderOnce for HoverCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if is_compact(window) {
+        // Paseo's web app has a sheet for each finger.
+        let is_touched = cfg!(target_family = "wasm") && Pointer::of(cx).is_finger();
+        if is_compact(window) || is_touched {
             self.draw_with_sheet(window, cx).into_any_element()
         } else {
             self.draw_with_card(window, cx).into_any_element()

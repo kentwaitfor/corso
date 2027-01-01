@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use corso_settings::{Device, ThemeChoice};
-use corso_settings_view::Choices;
-use corso_setup::{Host, Step};
-use corso_setup_view::{FirstSetup, SetupEvent, names};
+use corso_settings_view::{Choices, SkillsForSetup};
+use corso_setup::{Host, Step, Suggestion};
+use corso_setup_view::{FirstSetup, SetupEvent, Wanted, names};
 use corso_ui::driver::Driver;
 use corso_ui::layout::Sizing;
 use corso_ui::names::{Name, Named, SHEET_CLOSE};
@@ -68,7 +68,8 @@ impl Try {
         let mut driver = Driver::open(window, Preference::Auto, |window, cx| {
             let choices = cx.new(|_| Choices::load(Device::Desk, Rc::new(Memory::default())));
             let list = cx.new(|_| Providers).into();
-            let setup = cx.new(|_| FirstSetup::new(false, choices.clone(), list));
+            let skills = SkillsForSetup::new(&cx.entity(), cx);
+            let setup = cx.new(|_| FirstSetup::new(false, choices.clone(), list, skills));
             made = Some((cx.entity(), setup, choices));
             let mut shell = Shell::new(window, cx);
             shell.set_window_buttons(WindowButtons::Outside, cx);
@@ -80,8 +81,8 @@ impl Try {
         let (events, own) = (heard.clone(), shell.clone());
         driver.update(|window, cx| {
             window
-                .subscribe(&setup, cx, move |setup, event, window, cx| {
-                    events.borrow_mut().push(*event);
+                .subscribe(&setup, cx, move |setup, event: &SetupEvent, window, cx| {
+                    events.borrow_mut().push(event.clone());
                     if *event == SetupEvent::Opened {
                         own.update(cx, |shell, cx| {
                             shell.open_sheet(names::SETUP, setup, window, cx);
@@ -263,6 +264,33 @@ fn a_theme_is_chosen_at_once() {
     assert_eq!(theme, ThemeChoice::Dark);
 }
 
+const NO_TOOLS: Wanted = Wanted {
+    tools: false,
+    command: None,
+};
+
+#[test]
+fn the_command_is_offered_where_the_app_has_one() {
+    let mut setup = Try::open(DESKTOP);
+    setup.click(&names::step(Step::Orchestration));
+    assert!(!setup.has(&names::COMMAND_LINE));
+    setup.update(|setup, cx| {
+        setup.offer_command();
+        cx.notify();
+    });
+    setup.settle();
+    setup.click(&names::COMMAND_LINE);
+    setup.click(&names::CONTINUE);
+    let wanted = Wanted {
+        tools: true,
+        command: Some(false),
+    };
+    assert!(matches!(
+        setup.take_heard()[..],
+        [SetupEvent::Apply { wanted: heard, .. }] if heard == wanted
+    ));
+}
+
 #[test]
 fn the_end_waits_until_the_tools_are_as_the_user_wants() {
     let mut setup = Try::open(DESKTOP);
@@ -270,8 +298,8 @@ fn the_end_waits_until_the_tools_are_as_the_user_wants() {
     setup.click(&names::TOOLS);
     setup.click(&names::CONTINUE);
     let [
-        SetupEvent::UseTools {
-            is_on: false,
+        SetupEvent::Apply {
+            wanted: NO_TOOLS,
             visit,
         },
     ] = setup.take_heard()[..]
@@ -287,8 +315,8 @@ fn the_end_waits_until_the_tools_are_as_the_user_wants() {
     setup.click(&names::CONTINUE);
     assert_eq!(
         setup.take_heard(),
-        [SetupEvent::UseTools {
-            is_on: false,
+        [SetupEvent::Apply {
+            wanted: NO_TOOLS,
             visit
         }]
     );
@@ -321,4 +349,85 @@ fn it_can_be_seen_again_from_its_beginning() {
     assert_eq!(setup.take_heard(), [SetupEvent::Opened]);
     assert!(!setup.has(&names::ADD_PROJECT));
     assert!(setup.driver.has_focus(&names::step(Step::Appearance)));
+}
+
+fn worked_in(root: &str, sessions: i64) -> Suggestion {
+    Suggestion {
+        root: root.into(),
+        name: root.trim_start_matches('/').into(),
+        sessions,
+        last_used: "2026-06-30T00:00:00.000Z".into(),
+    }
+}
+
+#[test]
+fn folders_that_the_user_worked_in_are_added_before_it_goes_on() {
+    let mut setup = Try::open(DESKTOP);
+    setup.click(&names::step(Step::Projects));
+    assert!(!setup.has(&names::SUGGESTIONS));
+    setup.update(|setup, cx| setup.suggest("2026-07-01T00:00:00Z".parse().unwrap(), cx));
+    let waiting = |at| Name::of(names::READING.as_str(), at);
+    assert!(setup.has(&waiting(2)));
+    setup.update(|setup, cx| {
+        let new = setup.set_suggesting(vec!["claude".into(), "codex".into()], cx);
+        assert_eq!(new, ["claude", "codex"]);
+        let found = vec![worked_in("/shop", 5), worked_in("/notes", 1)];
+        setup.suggested("claude", found, cx);
+    });
+    let (shop, notes) = (names::suggestion("/shop"), names::suggestion("/notes"));
+    assert!(setup.has(&shop) && setup.has(&waiting(0)) && !setup.has(&waiting(1)));
+    setup.update(|setup, cx| setup.suggested("codex", vec![], cx));
+    assert!(!setup.has(&waiting(0)));
+
+    // The one that was used often is on already.
+    setup.click(&notes);
+    setup.click(&names::CONTINUE);
+    let heard = setup.take_heard();
+    let [SetupEvent::AddFolders { roots, visit }] = &heard[..] else {
+        panic!("it did not ask for the folders: {heard:?}");
+    };
+    assert_eq!(roots, &["/shop", "/notes"]);
+    // Nothing changes meanwhile.
+    setup.click(&notes);
+    setup.click(&names::CONTINUE);
+    assert!(setup.take_heard().is_empty());
+    let failed = [("/notes".to_owned(), None)];
+    setup.update(|setup, cx| {
+        setup.set_projects(vec!["/shop".into()], cx);
+        setup.folders_added(*visit, failed.into(), cx);
+    });
+    assert!(!setup.has(&shop), "it is a project now");
+    assert!(setup.has(&notes), "the step stays with the one that failed");
+
+    // Without it nothing is to be added.
+    setup.click(&notes);
+    setup.click(&names::CONTINUE);
+    assert!(setup.has(&names::TOOLS));
+    assert!(setup.take_heard().is_empty());
+}
+
+#[test]
+fn it_goes_on_once_all_folders_are_projects() {
+    let mut setup = Try::open(PHONE);
+    setup.click(&names::CONTINUE);
+    setup.click(&names::CONTINUE);
+    setup.update(|setup, cx| {
+        setup.suggest("2026-07-01T00:00:00Z".parse().unwrap(), cx);
+        setup.set_suggesting(vec![], cx);
+    });
+    assert!(setup.has(&names::NO_SUGGESTIONS));
+    setup.update(|setup, cx| {
+        setup.set_suggesting(vec!["claude".into()], cx);
+        setup.suggested("claude", vec![worked_in("/shop", 3)], cx);
+    });
+    setup.click(&names::CONTINUE);
+    let heard = setup.take_heard();
+    let [SetupEvent::AddFolders { visit, .. }] = &heard[..] else {
+        panic!("it did not ask for the folder: {heard:?}");
+    };
+    setup.update(|setup, cx| {
+        setup.set_projects(vec!["/shop".into()], cx);
+        setup.folders_added(*visit, [].into(), cx);
+    });
+    assert!(setup.has(&names::TOOLS));
 }

@@ -18,15 +18,16 @@ use corso_composer::{
     Context as Held, For, Names, SendBehavior, Situation, Switching, describe, in_chat, present,
     provider_label, sent,
 };
-use corso_composer_view::{BoxEvent, Enlarge, Feed, MessageBox, Purpose};
+use corso_composer_view::{BoxEvent, DrawUsage, Enlarge, Feed, MessageBox, Purpose};
 use corso_protocol::{ActiveTurnBehavior, ProviderSnapshotEntry, QueuedProviderSwitch};
+use corso_ui::hover_card::Around;
 use corso_ui::layout::Viewport;
 use corso_ui::pointer::Pointer;
 use corso_ui::theme::ActiveTheme;
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{AgentKey, Dock, Folder, FolderKey, HostId, Subject, WorkspaceKey};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, Entity, Pixels, WeakEntity, Window, canvas, div, px};
+use gpui::{AnyElement, App, Context, Div, Entity, Pixels, WeakEntity, Window, canvas, div, px};
 
 use crate::archived::Standing;
 use crate::daemon::{Answer, Delivery, Switched, Waited, Withdrawn};
@@ -41,7 +42,13 @@ pub(crate) const SPACE: Pixels = px(16.);
 /// A warning of a provider is to be read before it goes.
 const WARNING: Duration = Duration::from_secs(5);
 
+/// Draws the usage of the account that an agent has. The text is the name of its account for the
+/// host, which an older one does not tell. `None` if the host can't tell the usage.
+pub type AccountUsage = Rc<dyn Fn(&AgentKey, Option<&str>, Around, &App) -> Option<AnyElement>>;
+
 pub(crate) struct Boxes {
+    /// In the details about an agent.
+    usage: Option<AccountUsage>,
     /// By the agents. What is written stays while the user is elsewhere.
     all: BTreeMap<AgentKey, Entity<MessageBox>>,
     /// What is written in them.
@@ -79,6 +86,7 @@ pub(crate) enum Writes {
 impl Boxes {
     pub(crate) fn new(unsent: Entity<Unsent>) -> Self {
         Self {
+            usage: None,
             all: BTreeMap::new(),
             unsent,
             commands: BTreeMap::new(),
@@ -283,6 +291,20 @@ impl Screens {
         Some(self.with_profiles(id.host(), controls))
     }
 
+    /// The details about an agent show its usage from now on.
+    pub fn draw_usage(&mut self, usage: AccountUsage) {
+        self.boxes.usage = Some(usage);
+    }
+
+    fn usage_of(&self, id: &AgentKey) -> Option<DrawUsage> {
+        let usage = self.boxes.usage.clone()?;
+        let scope = self.agent(id)?.said.usage_scope_key.clone();
+        let id = id.clone();
+        Some(Rc::new(move |around, cx: &App| {
+            usage(&id, scope.as_deref(), around, cx)
+        }))
+    }
+
     fn box_feed(&self, id: &AgentKey, chat: &OpenChat) -> Feed {
         let (told, agent) = (self.hosts.told(id.host()), self.agent(id));
         let rows = &chat.chat.rows;
@@ -318,6 +340,7 @@ impl Screens {
             session: agent
                 .and_then(|agent| agent.said.session_metrics.as_deref())
                 .map_or_else(Rc::default, reported),
+            usage: self.usage_of(id),
             queue: queue.unwrap_or_default(),
             switch,
             sent: Rc::from(sent(rows)),

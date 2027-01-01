@@ -5,6 +5,7 @@ use corso_client::checkouts::Git;
 use corso_client::checkouts::branches::BranchDetail;
 use corso_client::creation::NewWorkspace;
 use corso_client::references::Found;
+use corso_hosts::Connection;
 use corso_protocol::{CheckoutWorktree, CreationSnapshotWorkspace};
 use corso_ui::host_badge::HostBadge;
 use corso_ui::icon::Icon;
@@ -37,8 +38,12 @@ pub trait Workspaces {
 pub struct Machine {
     pub label: String,
     pub icon: Option<Icon>,
-    /// Where it is, such as `127.0.0.1:6869`.
-    pub address: Option<String>,
+    /// How it is reached.
+    pub connection: Option<Connection>,
+    /// Whether the app runs on it.
+    pub is_near: bool,
+    /// How long it takes to answer, such as "12ms".
+    pub latency: Option<String>,
     /// How its workspaces tell that they are there. `None` if they do not.
     pub badge: Option<HostBadge>,
 }

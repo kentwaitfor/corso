@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::installation::{Answer, Found, Program, Stage};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Model {
     pub id: String,
@@ -41,8 +43,15 @@ pub struct Provider {
 pub enum Summary {
     /// Nobody knows yet. The line has its place.
     Pending,
-    /// With how many models it has.
-    Ready(usize),
+    /// With the version of its program, if somebody knows it, and how many models it has.
+    Ready {
+        version: Option<String>,
+        models: usize,
+    },
+    /// With the version that is there now.
+    CanUpdate(Option<String>),
+    /// With the version that it gets, if there is only one.
+    Updating(Option<String>),
     /// With what it said, if it said something.
     Failing(Option<String>),
     NotInstalled,
@@ -67,17 +76,48 @@ pub enum Lists {
 }
 
 impl Provider {
-    pub fn summary(&self) -> Summary {
-        // The daemon never looks for what is off.
+    /// An update comes first, because somebody has just started it. Then comes what keeps the
+    /// provider from running.
+    pub fn summary(&self, program: &Program) -> Summary {
+        if program.is_updating() {
+            let only = match program.newer_versions() {
+                Some([only]) => Some(only.clone()),
+                _ => None,
+            };
+            return Summary::Updating(only);
+        }
+        // Turning on what is not there would change nothing.
+        if program.is_missing() {
+            return Summary::NotInstalled;
+        }
         if !self.is_on {
             return Summary::Off;
         }
         match &self.status {
-            Status::Unavailable => Summary::NotInstalled,
-            Status::Failed(_) => Summary::Failing(self.problem().map(Into::into)),
-            // The last count stays while the daemon looks again.
-            Status::Loading if self.models.is_empty() => Summary::Pending,
-            Status::Ready | Status::Loading => Summary::Ready(self.models.len()),
+            Status::Unavailable => return Summary::NotInstalled,
+            Status::Failed(_) => return Summary::Failing(self.problem().map(Into::into)),
+            Status::Ready | Status::Loading => {}
+        }
+        let last = program.updates.last().filter(|_| program.is_supported);
+        if let Some(Stage::Failed(why)) = last.map(|last| &last.stage) {
+            return Summary::Failing(said(why).map(Into::into));
+        }
+        // The last count stays while the daemon looks again.
+        let has_none_yet = self.status == Status::Loading && self.models.is_empty();
+        let is_waiting = program.is_supported && *program.installation() == Answer::Waiting;
+        if has_none_yet || is_waiting {
+            return Summary::Pending;
+        }
+        let version = match program.found() {
+            Some(Found::Installed(version)) => version.clone(),
+            _ => None,
+        };
+        if program.newer_versions().is_some() {
+            return Summary::CanUpdate(version);
+        }
+        Summary::Ready {
+            version,
+            models: self.models.len(),
         }
     }
 
@@ -86,23 +126,28 @@ impl Provider {
         let Status::Failed(Some(why)) = &self.status else {
             return None;
         };
-        Some(why.trim()).filter(|why| !why.is_empty())
+        said(why)
     }
 
     /// What its page says first, if it is on and fails.
-    pub fn failure(&self) -> Option<&str> {
-        let fails = self.is_on && matches!(self.status, Status::Failed(_));
+    pub fn failure(&self, program: &Program) -> Option<&str> {
+        let is_there = !program.is_missing();
+        let fails = self.is_on && is_there && matches!(self.status, Status::Failed(_));
         fails.then(|| self.problem().unwrap_or(UNKNOWN))
     }
 
-    pub const fn lists(&self) -> Lists {
+    pub fn lists(&self, program: &Program) -> Lists {
         match &self.status {
-            _ if !self.is_on => Lists::None,
+            _ if !self.is_on || program.is_missing() => Lists::None,
             Status::Unavailable => Lists::None,
             Status::Failed(_) => Lists::Added,
             Status::Ready | Status::Loading => Lists::All,
         }
     }
+}
+
+fn said(why: &str) -> Option<&str> {
+    Some(why.trim()).filter(|why| !why.is_empty())
 }
 
 /// Of a failure without a reason.
@@ -168,6 +213,7 @@ mod tests {
     //! `shown-models.test.ts` for what the port shows.
 
     use super::*;
+    use crate::installation::{Installation, Newer, News, Update};
 
     fn model(id: &str) -> Model {
         Model {
@@ -191,11 +237,16 @@ mod tests {
 
     #[test]
     fn a_line_says_how_a_provider_is() {
+        let none = Program::default();
+        let ready = |models| Summary::Ready {
+            version: None,
+            models,
+        };
         let failed = |why: &str| Status::Failed(Some(why.into()));
         for (provider, summary, lists) in [
             (
                 provider(true, Status::Ready, &["a", "b"]),
-                Summary::Ready(2),
+                ready(2),
                 Lists::All,
             ),
             (
@@ -205,7 +256,7 @@ mod tests {
             ),
             (
                 provider(true, Status::Loading, &["a"]),
-                Summary::Ready(1),
+                ready(1),
                 Lists::All,
             ),
             (
@@ -229,16 +280,100 @@ mod tests {
                 Lists::Added,
             ),
         ] {
-            assert_eq!((provider.summary(), provider.lists()), (summary, lists));
+            let found = (provider.summary(&none), provider.lists(&none));
+            assert_eq!(found, (summary, lists));
         }
     }
 
     #[test]
     fn only_a_provider_that_is_on_tells_a_failure() {
         let failed = || Status::Failed(None);
-        assert_eq!(provider(true, failed(), &[]).failure(), Some(UNKNOWN));
-        assert_eq!(provider(false, failed(), &[]).failure(), None);
-        assert_eq!(provider(true, Status::Unavailable, &[]).failure(), None);
+        let none = Program::default();
+        assert_eq!(provider(true, failed(), &[]).failure(&none), Some(UNKNOWN));
+        assert_eq!(provider(false, failed(), &[]).failure(&none), None);
+        assert_eq!(
+            provider(true, Status::Unavailable, &[]).failure(&none),
+            None
+        );
+    }
+
+    fn waiting() -> Program {
+        let mut program = Program::default();
+        program.is_supported = true;
+        program
+    }
+
+    fn program(found: Option<Found>) -> Program {
+        let mut program = waiting();
+        program.set_installation(Ok(Some(Installation {
+            found,
+            ..Installation::default()
+        })));
+        program
+    }
+
+    fn installed() -> Program {
+        program(Some(Found::Installed(Some("1.2".into()))))
+    }
+
+    fn newer(versions: &[&str]) -> Answer<Option<Newer>> {
+        let versions = versions.iter().map(|version| (*version).into());
+        Answer::Told(Some(Newer::yes(versions.collect(), None)))
+    }
+
+    #[test]
+    fn a_line_says_which_version_there_is() {
+        let own = provider(true, Status::Ready, &["a", "b"]);
+        let version = Some("1.2".to_owned());
+        let ready = Summary::Ready {
+            version: version.clone(),
+            models: 2,
+        };
+        assert_eq!(own.summary(&installed()), ready);
+        let mut can = installed();
+        can.newer = newer(&["1.3"]);
+        assert_eq!(own.summary(&can), Summary::CanUpdate(version));
+        can.is_starting = true;
+        assert_eq!(own.summary(&can), Summary::Updating(Some("1.3".into())));
+        can.newer = newer(&["1.3", "2.0"]);
+        assert_eq!(own.summary(&can), Summary::Updating(None));
+        // Nobody has looked yet.
+        let waiting = waiting();
+        assert_eq!(own.summary(&waiting), Summary::Pending);
+        let off = provider(false, Status::Unavailable, &[]);
+        assert_eq!(off.summary(&waiting), Summary::Off);
+    }
+
+    #[test]
+    fn a_missing_program_is_no_failure() {
+        let gone = program(Some(Found::NotInstalled));
+        for own in [
+            provider(false, Status::Unavailable, &[]),
+            provider(true, Status::Failed(Some("No such file".into())), &[]),
+        ] {
+            assert_eq!(own.summary(&gone), Summary::NotInstalled);
+            assert_eq!(own.failure(&gone), None);
+            assert_eq!(own.lists(&gone), Lists::None);
+        }
+    }
+
+    #[test]
+    fn a_failed_update_shows_until_the_daemon_forgets_it() {
+        let own = provider(true, Status::Ready, &["a"]);
+        let mut program = installed();
+        let failed = Update::new(
+            "one".into(),
+            Stage::Failed(" No room ".into()),
+            vec![],
+            false,
+        );
+        let _ = program.updates.hear(News::Now(Some(failed)));
+        let failing = Summary::Failing(Some("No room".into()));
+        assert_eq!(own.summary(&program), failing);
+        let off = provider(false, Status::Unavailable, &[]);
+        assert_eq!(off.summary(&program), Summary::Off);
+        let _ = program.updates.hear(News::Gone("one".into()));
+        assert_ne!(own.summary(&program), failing);
     }
 
     #[test]

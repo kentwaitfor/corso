@@ -33,6 +33,7 @@ pub struct Lettering {
 /// Shows a text with all its spaces and line breaks. Lines that are too long go on below.
 pub struct Plain {
     text: Rc<str>,
+    kind: FaceKind,
     lettering: Lettering,
     choices: Choices,
     shaped: Option<Shaped>,
@@ -54,12 +55,20 @@ impl Plain {
     pub fn new(text: &str, lettering: Lettering, choices: Choices) -> Self {
         Self {
             text: text.into(),
+            kind: FaceKind::Text,
             lettering,
             choices,
             shaped: None,
             place: Place::default(),
             selection: None,
         }
+    }
+
+    /// In the font of code.
+    #[must_use]
+    pub const fn code(mut self) -> Self {
+        self.kind = FaceKind::Code;
+        self
     }
 
     /// As in a browser, a selection that started or ended in the text does so at its start then.
@@ -113,7 +122,7 @@ impl Plain {
 
     fn face(&self) -> Face {
         Face {
-            kind: FaceKind::Text,
+            kind: self.kind,
             is_bold: false,
             is_italic: false,
             size: self.lettering.size.into(),

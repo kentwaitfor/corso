@@ -181,6 +181,24 @@ pub(crate) fn link_saying(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let mut link = outward(name, (label, spoken), page.into(), window, cx);
+    if let Some(more) = more {
+        let mut tip = Tooltip::new(more, Side::Top);
+        tip.delay = Duration::ZERO;
+        link = link.tooltip(tip);
+    }
+    // As far from the edge as the title is on the other side.
+    div().mr_1().child(link).into_any_element()
+}
+
+/// Leads out of the app, to a page that somebody else may have named.
+pub(crate) fn outward(
+    name: Name,
+    (label, spoken): (&'static str, &'static str),
+    page: SharedString,
+    window: &Window,
+    cx: &App,
+) -> Control {
     const DOCS: &str = "docs-link";
     let theme = cx.theme();
     let size = theme.font_sizes.sm;
@@ -203,13 +221,6 @@ pub(crate) fn link_saying(
         .hover(move |link| link.text_color(foreground))
         .child(label)
         .child(arrow);
-    let mut link = Control::new(name, link, Ring::Around(radius::BASE))
-        .on_click(Box::new(move |_, _, cx| cx.open_url(page)));
-    if let Some(more) = more {
-        let mut tip = Tooltip::new(more, Side::Top);
-        tip.delay = Duration::ZERO;
-        link = link.tooltip(tip);
-    }
-    // As far from the edge as the title is on the other side.
-    div().mr_1().child(link).into_any_element()
+    Control::new(name, link, Ring::Around(radius::BASE))
+        .on_click(Box::new(move |_, _, cx| cx.open_url(&page)))
 }

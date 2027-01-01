@@ -15,7 +15,9 @@ use corso_ui::text_button::{Look, TextButton};
 use corso_ui::theme::ActiveTheme;
 use corso_ui::toast::{self, Toast};
 use gpui::prelude::*;
-use gpui::{Context, Entity, EventEmitter, SharedString, Task, WeakEntity, Window, div};
+use gpui::{
+    AnyView, App, Context, Entity, EventEmitter, SharedString, Task, WeakEntity, Window, div,
+};
 
 use crate::heading::link;
 use crate::names;
@@ -24,8 +26,16 @@ use crate::tools::HostStore;
 const PAGE: &str = "https://paseo.sh/docs/skills";
 const TITLE: &str = "Paseo skills";
 
-/// The part of the page about them.
+/// The row in the first setup. Its switch only tells what the person wants, until it is applied.
+#[derive(Debug, Clone, Copy)]
+struct Setup {
+    wants: bool,
+    is_applying: bool,
+}
+
+/// The part of the page about them, or its row in the first setup.
 pub(crate) struct SkillsCard {
+    setup: Option<Setup>,
     shell: WeakEntity<Shell>,
     store: Option<Rc<dyn HostStore>>,
     is_online: bool,
@@ -34,14 +44,17 @@ pub(crate) struct SkillsCard {
     is_shown: bool,
     skills: Option<Skills>,
     reading: Option<Task<()>>,
-    /// What changes them now.
-    working: Option<Task<()>>,
+    /// Something changes them now.
+    is_working: bool,
+    /// Counts the hosts, so that the answer of one is never taken for another's.
+    round: usize,
     sizing: Sizing,
 }
 
 impl SkillsCard {
     pub(crate) fn new(shell: &Entity<Shell>) -> Self {
         Self {
+            setup: None,
             shell: shell.downgrade(),
             store: None,
             is_online: false,
@@ -49,8 +62,19 @@ impl SkillsCard {
             is_shown: false,
             skills: None,
             reading: None,
-            working: None,
+            is_working: false,
+            round: 0,
             sizing: Sizing::Pointer,
+        }
+    }
+
+    fn for_setup(shell: &Entity<Shell>) -> Self {
+        Self {
+            setup: Some(Setup {
+                wants: true,
+                is_applying: false,
+            }),
+            ..Self::new(shell)
         }
     }
 
@@ -58,7 +82,8 @@ impl SkillsCard {
         self.store = store;
         self.skills = None;
         self.reading = None;
-        self.working = None;
+        self.is_working = false;
+        self.round += 1;
         self.read(cx);
         cx.notify();
     }
@@ -102,9 +127,11 @@ impl SkillsCard {
         cx.notify();
     }
 
-    /// Installs or updates what is selected, or removes all.
-    fn work(&mut self, installs: bool, cx: &mut Context<Self>) {
-        let Some(store) = &self.store else { return };
+    /// Installs or updates what is selected, or removes all. Tells whether the host has them then.
+    fn work(&mut self, installs: bool, cx: &mut Context<Self>) -> Task<Option<bool>> {
+        let Some(store) = &self.store else {
+            return Task::ready(None);
+        };
         let (done, problem) = if installs {
             let problem = "Unable to update orchestration skills.";
             (store.install_skills(cx), problem)
@@ -112,20 +139,31 @@ impl SkillsCard {
             let problem = "Unable to uninstall orchestration skills.";
             (store.uninstall_skills(cx), problem)
         };
-        self.working = Some(cx.spawn(async move |card, cx| {
-            let done = done.await;
-            let _ = card.update(cx, |card, cx| {
-                match done {
-                    Ok(skills) => card.take(skills, cx),
-                    Err(_) => fail(problem, cx),
-                }
-                if let Some(done) = card.working.take() {
-                    done.detach();
-                }
-                cx.notify();
-            });
-        }));
+        self.is_working = true;
         cx.notify();
+        let round = self.round;
+        cx.spawn(async move |card, cx| {
+            let done = done.await;
+            let told = card.update(cx, |card, cx| {
+                if card.round != round {
+                    return None;
+                }
+                card.is_working = false;
+                cx.notify();
+                match done {
+                    Ok(skills) => {
+                        let are_installed = skills.are_installed();
+                        card.take(skills, cx);
+                        Some(are_installed)
+                    }
+                    Err(_) => {
+                        fail(problem, cx);
+                        None
+                    }
+                }
+            });
+            told.ok().flatten()
+        })
     }
 
     fn work_if(question: Question, installs: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -133,8 +171,8 @@ impl SkillsCard {
         cx.spawn(async move |card, cx| {
             if answer.await {
                 let _ = card.update(cx, |card, cx| {
-                    if card.working.is_none() {
-                        card.work(installs, cx);
+                    if !card.is_working {
+                        card.work(installs, cx).detach();
                     }
                 });
             }
@@ -144,12 +182,53 @@ impl SkillsCard {
 
     fn turn(&mut self, are_installed: bool, window: &mut Window, cx: &mut Context<Self>) {
         if are_installed {
-            let text = "Removes all Paseo orchestration skills from ~/.agents, ~/.claude, ~/.codex, and ~/.gemini/config on this host.";
-            let question = Question::new("Uninstall Paseo skills?", text, "Uninstall");
-            Self::work_if(question, false, window, cx);
+            Self::work_if(removal(), false, window, cx);
         } else {
-            self.work(true, cx);
+            self.work(true, cx).detach();
         }
+    }
+
+    /// Brings the host in line with the switch of the first setup. Ends with whether that worked,
+    /// or was not needed.
+    fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let Some(setup) = self.setup.filter(|_| self.is_offered()) else {
+            return Task::ready(true);
+        };
+        let wants = setup.wants && self.skills.as_ref().is_none_or(Skills::has_wanted);
+        if self.skills.as_ref().map(Skills::are_installed) == Some(wants) {
+            return Task::ready(true);
+        }
+        self.setup = Some(Setup {
+            is_applying: true,
+            ..setup
+        });
+        cx.notify();
+        let agreed = (!wants).then(|| ask(removal(), window, cx));
+        cx.spawn(async move |card, cx| {
+            let may_go_on = match agreed {
+                Some(answer) => answer.await,
+                None => true,
+            };
+            let has_them = if may_go_on {
+                match card.update(cx, |card, cx| card.work(wants, cx)) {
+                    Ok(done) => done.await,
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
+            let _ = card.update(cx, |card, cx| {
+                if let Some(setup) = &mut card.setup {
+                    setup.is_applying = false;
+                }
+                cx.notify();
+            });
+            has_them == Some(wants)
+        })
+    }
+
+    const fn is_offered(&self) -> bool {
+        self.is_online && self.has_skills
     }
 
     fn choose(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -171,8 +250,9 @@ impl SkillsCard {
     }
 
     fn row(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let is_working = self.working.is_some();
-        let may_work = !is_working && self.skills.is_some();
+        let is_working = self.is_working;
+        let is_applying = self.setup.is_some_and(|setup| setup.is_applying);
+        let may_work = !is_working && !is_applying && self.skills.is_some();
         let skills = self.skills.as_ref();
         let are_installed = skills.is_some_and(Skills::are_installed);
         let has_wanted = skills.is_some_and(Skills::has_wanted);
@@ -184,7 +264,7 @@ impl SkillsCard {
         let update = update.map(|update| {
             let label = if is_working { "Working..." } else { "Update" };
             TextButton::new(names::UPDATE_SKILLS, label, Look::Outlined)
-                .disabled(is_working)
+                .disabled(is_working || is_applying)
                 .draw(self.sizing, window, cx)
                 .on_click(Box::new(cx.listener(move |_, _, window, cx| {
                     let question = Question::new("Update Paseo skills?", update.clone(), "Update");
@@ -197,12 +277,23 @@ impl SkillsCard {
             .on_click(Box::new(cx.listener(|this, _, window, cx| {
                 this.choose(window, cx);
             })));
-        let turn = cx.listener(move |this, _, window, cx| this.turn(are_installed, window, cx));
-        let may_turn = may_work && (are_installed || has_wanted);
+        // With nothing chosen there is nothing to install.
+        let is_on = match self.setup {
+            Some(setup) => setup.wants && (skills.is_none() || has_wanted),
+            None => are_installed,
+        };
+        let turn = cx.listener(move |this, _, window, cx| match &mut this.setup {
+            Some(setup) => {
+                setup.wants = !is_on;
+                cx.notify();
+            }
+            None => this.turn(are_installed, window, cx),
+        });
+        let may_turn = may_work && (is_on || has_wanted);
         let turn = switch(
             names::SKILLS_SWITCH,
             TITLE,
-            are_installed,
+            is_on,
             may_turn.then(|| Box::new(turn) as _),
             self.sizing,
             window,
@@ -246,7 +337,10 @@ fn fail(text: &'static str, cx: &mut gpui::App) {
 
 impl Render for SkillsCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = if self.is_online && self.has_skills {
+        if self.setup.is_some() {
+            return self.row(window, cx).into_any_element();
+        }
+        let content = if self.is_offered() {
             let row = self.row(window, cx);
             let card = rows([row], cx.theme()).named(names::SKILLS_CARD);
             card.into_any_element()
@@ -257,7 +351,63 @@ impl Render for SkillsCard {
             end: Some(link(names::SKILLS_PAGE, "Skills", PAGE, None, window, cx)),
             ..Beside::default()
         };
-        section_with("Skills", beside, content, cx.theme(), window)
+        section_with("Skills", beside, content, cx.theme(), window).into_any_element()
+    }
+}
+
+fn removal() -> Question {
+    let text = "Removes all Paseo orchestration skills from ~/.agents, ~/.claude, ~/.codex, and ~/.gemini/config on this host.";
+    Question::new("Uninstall Paseo skills?", text, "Uninstall")
+}
+
+/// The skills in the last step of the first setup.
+#[derive(Clone)]
+pub struct SkillsForSetup(pub(crate) Entity<SkillsCard>);
+
+impl SkillsForSetup {
+    pub fn new(shell: &Entity<Shell>, cx: &mut App) -> Self {
+        Self(cx.new(|_| SkillsCard::for_setup(shell)))
+    }
+
+    pub(crate) fn set_store(&self, store: Option<Rc<dyn HostStore>>, cx: &mut App) {
+        self.0.update(cx, |card, cx| card.set_store(store, cx));
+    }
+
+    pub(crate) fn set_online(&self, is_online: bool, has_skills: bool, cx: &mut App) {
+        self.0
+            .update(cx, |card, cx| card.set_online(is_online, has_skills, cx));
+    }
+
+    /// Whether the host lets clients manage its skills. Until then there is no row.
+    pub fn are_offered(&self, cx: &App) -> bool {
+        self.0.read(cx).is_offered()
+    }
+
+    /// The setup starts from its first step.
+    pub fn begin(&self, cx: &mut App) {
+        self.0.update(cx, |card, cx| {
+            card.setup = Some(Setup {
+                wants: true,
+                is_applying: false,
+            });
+            card.set_shown(true, cx);
+            cx.notify();
+        });
+    }
+
+    /// Nothing more is asked of the host.
+    pub fn end(&self, cx: &mut App) {
+        self.0.update(cx, |card, cx| card.set_shown(false, cx));
+    }
+
+    pub fn row(&self, sizing: Sizing, cx: &mut App) -> AnyView {
+        self.0.update(cx, |card, _| card.fit(sizing));
+        self.0.clone().into()
+    }
+
+    /// Brings the host in line with the switch. Ends with whether that worked.
+    pub fn apply(&self, window: &mut Window, cx: &mut App) -> Task<bool> {
+        self.0.update(cx, |card, cx| card.apply(window, cx))
     }
 }
 

@@ -6,6 +6,7 @@ mod sample;
 use std::time::Duration;
 
 use corso_settings::host::{Change, HostSettings};
+use corso_settings::installation::{Found, Installation, Newer, News, Stage, Update};
 use corso_settings::providers::{Choices, Chosen, Model, Provider, ProviderChange, Status};
 use corso_settings_view::{HostPage, Page, names};
 use corso_ui::driver::Driver;
@@ -13,7 +14,7 @@ use corso_ui::names::{Name, SHEET_BACK, SHEET_CLOSE};
 use corso_ui::shell::Shell;
 use corso_ui::theme::Preference;
 use gpui::{Pixels, Size, px, size};
-use sample::{App, shell};
+use sample::{App, SLOW, shell};
 
 const WIDE: Size<Pixels> = size(px(1200.), px(1500.));
 
@@ -73,6 +74,36 @@ impl Person {
             });
         });
         Self { driver, app }
+    }
+
+    /// What the daemon finds when it looks for a program.
+    fn install(&self, installation: Installation) {
+        let programs = &self.app.settings.programs;
+        *programs.installation.borrow_mut() = Some(Ok(installation));
+    }
+
+    fn newer(&self, newer: Newer) {
+        *self.app.settings.programs.newer.borrow_mut() = Some(Ok(newer));
+    }
+
+    /// How many hear of updates.
+    fn hearing(&self) -> usize {
+        let hear = self.app.settings.programs.hear.borrow();
+        hear.iter().filter(|hear| hear.strong_count() > 0).count()
+    }
+
+    fn hear(&mut self, news: News) {
+        let hear = self.app.settings.programs.hear.borrow().clone();
+        self.driver.update(|_, cx| {
+            for hear in hear.iter().filter_map(|hear| hear.upgrade()) {
+                hear(news.clone(), cx);
+            }
+        });
+        self.driver.wait(Duration::from_millis(50));
+    }
+
+    fn asked(&self) -> Vec<(&'static str, bool)> {
+        self.app.settings.programs.asked.take()
     }
 
     fn choose(&mut self, settings: HostSettings) {
@@ -266,6 +297,55 @@ fn a_person_adds_and_removes_models() {
 }
 
 #[test]
+fn the_button_says_that_a_model_is_being_added() {
+    let mut person = Person::new();
+    person.tell(Ok(vec![provider("one", Status::Ready, &["a"])]));
+    person.click(&names::provider("one"));
+    person.click(&names::ADD_MODEL);
+    person.click(&names::MODEL_ID);
+    person.driver.type_text("new");
+    person.app.settings.is_slow.set(true);
+    person.click(&names::SAVE_MODEL);
+    let button = person.driver.heard(&names::SAVE_MODEL).expect("a button");
+    assert_eq!(button.label.as_deref(), Some("Adding..."));
+    // It is not saved twice.
+    person.click(&names::SAVE_MODEL);
+    assert_eq!(person.changes(), [ProviderChange::AddModel("new".into())]);
+    person.driver.wait(SLOW);
+    person.driver.wait(Duration::from_millis(400));
+    assert!(!person.has(&names::ADD_MODEL_SHEET));
+}
+
+#[test]
+fn a_long_error_fits_into_a_narrow_window() {
+    let mut person = Person::new();
+    let narrow = size(px(390.), px(844.));
+    person.driver.resize(narrow);
+    let long = "/a/path/without/any/space".repeat(12);
+    let why = format!("The program ended before it answered.\n{long}\nexit code 1");
+    person.tell(Ok(vec![provider("one", Status::Failed(Some(why)), &[])]));
+    let fits = |person: &mut Person, name: &Name| {
+        let place = person.driver.find(name).expect("it is there");
+        assert!(
+            place.left() >= px(0.) && place.right() <= narrow.width,
+            "{place:?}"
+        );
+        place
+    };
+    let row = fits(&mut person, &names::provider("one"));
+    // One line of it, and the switch keeps its place.
+    assert!(row.size.height < px(90.), "{row:?}");
+    let switch = fits(&mut person, &names::provider_switch("one"));
+    assert!(switch.right() <= row.right());
+    person.click(&names::provider("one"));
+    let problem = fits(&mut person, &names::PROVIDER_PROBLEM);
+    assert!(
+        problem.size.height > px(100.),
+        "all of it is to read: {problem:?}"
+    );
+}
+
+#[test]
 fn a_provider_opens_over_a_list_of_models() {
     let mut person = Person::new();
     let screen = person.app.screen.clone();
@@ -334,4 +414,141 @@ fn the_setup_opens_a_provider_as_a_page_of_its_own() {
         assert!(!person.has(&names::PROVIDER_SHEET));
         assert!(person.has(&names::provider("one")));
     }
+}
+
+fn installed(version: &str) -> Installation {
+    Installation {
+        found: Some(Found::Installed(Some(version.into()))),
+        update_page: Some("https://example.com/update".into()),
+        can_update: true,
+        ..Installation::default()
+    }
+}
+
+fn update(stage: Stage, output: &[&str]) -> Update {
+    let output = output.iter().map(|text| (*text).into()).collect();
+    Update::new("one".into(), stage, output, false)
+}
+
+#[test]
+fn a_program_is_updated_from_its_page() {
+    let mut person = Person::new();
+    person.install(installed("1.2"));
+    person.newer(Newer::yes(vec!["1.3".into()], Some("A big one".into())));
+    person.tell(Ok(vec![provider("one", Status::Ready, &["a"])]));
+    person.driver.wait(Duration::from_millis(50));
+    assert!(person.says("1.2 · Update available"));
+    person.click(&names::provider("one"));
+    assert_eq!(person.hearing(), 1);
+    assert!(person.has(&names::PROGRAM) && person.has(&names::PROGRAM_VERSION));
+    assert!(person.says("Update available") && person.says("A big one"));
+    assert!(!person.has(&names::UPDATE_RUN));
+
+    person.click(&names::START_UPDATE);
+    assert!(person.asked().contains(&("update", false)));
+    let label = |person: &mut Person| {
+        let button = person.driver.heard(&names::START_UPDATE);
+        button.and_then(|button| button.label)
+    };
+    assert_eq!(label(&mut person).as_deref(), Some("Updating..."));
+    // It has not written anything.
+    assert!(!person.has(&names::UPDATE_RUN));
+    person.hear(News::More(update(Stage::Running, &["Fetching\n"])));
+    assert!(person.has(&names::UPDATE_OUTPUT));
+    // Nobody starts it twice.
+    person.click(&names::START_UPDATE);
+    assert!(person.asked().is_empty());
+
+    person.install(installed("1.3"));
+    person.newer(Newer::No);
+    person.hear(News::More(update(
+        Stage::Done(Some("All good".into())),
+        &[],
+    )));
+    assert_eq!(person.asked(), [("version", false), ("newer", false)]);
+    assert!(person.says("Updated") && person.has(&names::UPDATE_MESSAGE));
+    assert!(person.says("Up to date") && person.has(&names::UPDATE_OUTPUT));
+    assert_eq!(label(&mut person).as_deref(), Some("Update"));
+
+    person.click(&names::PROVIDER_BACK);
+    assert!(person.says("1.3 · 1 model"));
+}
+
+#[test]
+fn an_update_that_fails_leads_to_the_instructions() {
+    let mut person = Person::new();
+    person.install(installed("1.2"));
+    person.newer(Newer::Unknown(Some("No network".into())));
+    person.tell(Ok(vec![provider("one", Status::Ready, &["a"])]));
+    person.click(&names::provider("one"));
+    assert!(person.says("Couldn't check for updates") && person.says("No network"));
+    let programs = &person.app.settings.programs;
+    programs.refusal.set(Some("Another one runs"));
+    person.click(&names::START_UPDATE);
+    assert!(person.says("Update failed") && person.has(&names::UPDATE_MESSAGE));
+    assert!(person.has(&names::FAILED_UPDATE_GUIDE));
+    // The next start takes that away.
+    person.click(&names::START_UPDATE);
+    assert!(!person.has(&names::UPDATE_RUN));
+    person.hear(News::More(update(Stage::Failed("No room".into()), &["x"])));
+    assert!(person.says("Update failed") && person.has(&names::UPDATE_OUTPUT));
+    person.click(&names::PROVIDER_BACK);
+    assert!(person.says("No room"));
+    person.hear(News::Gone("one".into()));
+    assert!(person.says("1.2 · 1 model"));
+}
+
+#[test]
+fn a_page_says_when_the_program_is_not_there() {
+    let mut person = Person::new();
+    let guide = Some("https://example.com/install".to_owned());
+    person.install(Installation {
+        found: Some(Found::NotInstalled),
+        install_page: guide.clone(),
+        ..Installation::default()
+    });
+    let mut off = provider("one", Status::Failed(Some("No such file".into())), &[]);
+    off.is_on = false;
+    person.tell(Ok(vec![off]));
+    person.driver.wait(Duration::from_millis(50));
+    // To turn it on would change nothing.
+    assert!(person.says("Not installed"));
+    assert!(!person.has(&names::provider_switch("one")));
+    person.click(&names::provider("one"));
+    assert!(person.has(&names::INSTALL_PROGRAM) && !person.has(&names::PROVIDER_PROBLEM));
+    assert!(!person.has(&names::PROGRAM_UPDATES));
+
+    // Nobody could look. The daemon is asked again, and not for what it still knows.
+    person.install(Installation {
+        found: Some(Found::Failed("It crashed".into())),
+        install_page: guide,
+        ..Installation::default()
+    });
+    person.asked();
+    person.click(&names::LOOK_AGAIN);
+    assert_eq!(person.asked(), [("version", true)]);
+    assert!(person.says("Couldn't check this installation") && person.says("It crashed"));
+    assert!(person.has(&names::INSTALL_GUIDE));
+}
+
+#[test]
+fn nobody_follows_a_program_that_is_not_to_see() {
+    let mut person = Person::new();
+    person.install(installed("1.2"));
+    let both = ["one", "two"].map(|id| provider(id, Status::Ready, &["a"]));
+    person.tell(Ok(both.into()));
+    person.driver.wait(Duration::from_millis(50));
+    assert_eq!(person.hearing(), 2);
+    person.click(&names::provider("one"));
+    assert_eq!(person.hearing(), 1);
+    person.click(&names::PROVIDER_BACK);
+    assert_eq!(person.hearing(), 2);
+    let screen = person.app.screen.clone();
+    person.driver.update(|_, cx| {
+        screen.update(cx, |screen, cx| {
+            screen.open(Page::Host(HostPage::Tools), cx);
+        });
+    });
+    person.driver.wait(Duration::from_millis(50));
+    assert_eq!(person.hearing(), 0);
 }

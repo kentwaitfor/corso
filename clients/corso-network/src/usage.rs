@@ -6,7 +6,7 @@ use corso_protocol::{
     ProviderUsageListRequestMessage, SessionEventSubscription, SessionEventsSetSubscriptionRequest,
     SessionOutboundMessage, UsageListReportsRequestMessage,
 };
-use corso_usage::list::Wanted;
+use corso_usage::list::{Wanted, Which};
 use corso_usage::{Report, ReportId};
 
 use crate::client::{Client, Event, News, Subscription, new_id};
@@ -48,13 +48,23 @@ impl Client {
             return Err(Failure::NotAsked("Update the host to see usage.".into()));
         };
         if !server.can("usageSources") {
-            return self.usage_of_providers(wanted.only).await;
+            return match wanted.which {
+                Which::All => self.usage_of_providers(None).await,
+                Which::One(id) => self.usage_of_providers(Some(id)).await,
+                // It does not know that.
+                Which::OfAgent(_) => Ok(vec![]),
+            };
         }
+        let (agent_id, report_ids) = match wanted.which {
+            Which::All => (None, None),
+            Which::One(id) => (None, Some(vec![id.0])),
+            Which::OfAgent(agent) => (Some(agent), None),
+        };
         let asked = UsageListReportsRequestMessage {
             r#type: Default::default(),
-            agent_id: None,
+            agent_id,
             request_id: new_id(),
-            report_ids: wanted.only.map(|id| vec![id.0]),
+            report_ids,
             force_refresh: Some(wanted.is_forced),
         };
         let id = asked.request_id.clone();

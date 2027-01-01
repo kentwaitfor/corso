@@ -1,8 +1,11 @@
 //! What is on each step.
 
+use std::collections::HashMap;
+
 use corso_setup::Step;
 use corso_ui::card::{Room, line, row, row_with, rows};
 use corso_ui::color::Color;
+use corso_ui::content::Picture;
 use corso_ui::control::{Control, Press};
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
@@ -15,6 +18,9 @@ use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, SharedString, Window, div, px};
 
 use crate::names;
+
+/// The icons that the daemon found in folders.
+pub(crate) type Icons = HashMap<String, Picture>;
 
 /// It stays the same in every theme.
 const ADDED: Color = Color::hex(0x4ade80);
@@ -67,17 +73,34 @@ pub(crate) fn add_project(sizing: Sizing, window: &Window, cx: &App) -> Control 
         .draw(sizing, window, cx)
 }
 
+/// The icon of a folder, which may not be a project yet.
+pub(crate) fn folder_icon(
+    root: &str,
+    name: &str,
+    icons: &Icons,
+    window: &Window,
+) -> impl IntoElement + use<> {
+    // Below Paseo's smallest size.
+    project_tile(root, initial(name).or(Some("?".into())), icon::MD)
+        .showing(icons.get(root).cloned())
+        .text_size(px(10.))
+        .line_height(line(px(10.), window))
+        .font_weight(FontWeight::SEMIBOLD)
+}
+
 /// The folders that the daemon has as projects.
-pub(crate) fn added(roots: &[SharedString], sizing: Sizing, window: &Window, cx: &App) -> Div {
+pub(crate) fn added(
+    roots: &[SharedString],
+    icons: &Icons,
+    sizing: Sizing,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let theme = cx.theme();
     let small = theme.font_sizes.sm;
     let rows_of = roots.iter().map(|root| {
         let name = last_part(root);
-        // Below Paseo's smallest size.
-        let tile = project_tile(root, initial(name).or(Some("?".into())), icon::MD)
-            .text_size(px(10.))
-            .line_height(line(px(10.), window))
-            .font_weight(FontWeight::SEMIBOLD);
+        let tile = folder_icon(root, name, icons, window);
         let badge = div()
             .flex()
             .items_center()
@@ -102,7 +125,7 @@ pub(crate) fn added(roots: &[SharedString], sizing: Sizing, window: &Window, cx:
 }
 
 /// Without `turn` nobody can change it now.
-pub(crate) fn tools(
+pub(crate) fn tools_row(
     is_on: bool,
     turn: Option<Press>,
     sizing: Sizing,
@@ -123,8 +146,7 @@ pub(crate) fn tools(
         Some("Let Corso and plugins give tools to agents.".into()),
     );
     let own = (own.into_any_element(), Room::Own);
-    let theme = cx.theme();
-    rows([row(texts, own, sizing, theme, window)], theme)
+    row(texts, own, sizing, cx.theme(), window)
 }
 
 fn last_part(path: &str) -> &str {

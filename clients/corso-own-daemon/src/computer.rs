@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::home::Home;
 use crate::lock::{Instance, Lock, Pid};
-use crate::machine::{Launcher, Machine, Unreadable};
+use crate::machine::{Launcher, Machine, NotLeft, Unreadable};
 
 const LOG_LINES: usize = 30;
 
@@ -57,6 +57,36 @@ impl Computer {
 
     fn lock_file(&self) -> PathBuf {
         self.home.path().join("paseo.pid")
+    }
+
+    /// Lets the program of the daemon stop what is in the folder. It answers once that is done, and
+    /// the error has the code and the text that it gave.
+    fn stop(&self, more: &[&str]) -> Result<(), (String, String)> {
+        let unknown = |why: String| (String::new(), why);
+        let answer = Command::new(&self.program)
+            .args(["stop", "--json", "--home"])
+            .arg(self.home.path())
+            .args(more)
+            .env_clear()
+            .envs(&self.variables)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| unknown(error.to_string()))?;
+        if answer.status.success() {
+            return Ok(());
+        }
+        let told = [&answer.stderr, &answer.stdout];
+        let told = told.into_iter().find_map(|text| {
+            let all: Value = serde_json::from_slice(text).ok()?;
+            let text = |name: &str| all["error"][name].as_str().map(str::to_owned);
+            text("code").zip(text("message"))
+        });
+        Err(told.unwrap_or_else(|| {
+            unknown(format!(
+                "The daemon's program could not stop it: {}",
+                answer.status
+            ))
+        }))
     }
 
     fn signal(&self, pid: Pid, signal: Signal) -> Result<(), String> {
@@ -113,6 +143,18 @@ impl Machine for Computer {
 
     fn ask_to_end(&mut self, pid: Pid) -> Result<(), String> {
         self.signal(pid, Signal::TERM)
+    }
+
+    fn leave_terminals(&mut self) -> Result<(), NotLeft> {
+        self.stop(&["--keep-terminals"])
+            .map_err(|(code, why)| match code.as_str() {
+                "TERMINALS_KEEP_UNSUPPORTED" => NotLeft::CannotKeep,
+                _ => NotLeft::Failed(why),
+            })
+    }
+
+    fn end_terminals(&mut self) -> Result<(), String> {
+        self.stop(&[]).map_err(|(_, why)| why)
     }
 
     fn own_pid(&self) -> Pid {

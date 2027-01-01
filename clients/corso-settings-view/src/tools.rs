@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use corso_settings::host::{Change, HostSettings, Phase, ToolGroup};
+use corso_settings::installation::{Installation, Newer, News, Update};
 use corso_settings::skills::{Saved, Selection, Skills};
 use corso_ui::card::{
     Folding, Hint, Room, card, folding_row, line, nested_row, row, rows, section, text_name,
@@ -23,6 +24,9 @@ use crate::skills::SkillsCard;
 /// Hears how far an update is.
 pub type Tell = Rc<dyn Fn(Phase, &mut App)>;
 
+/// Hears about the updates of a provider.
+pub type Hear = Rc<dyn Fn(News, &mut App)>;
+
 /// Reaches a daemon to change its settings. An error is what a person reads.
 pub trait HostStore {
     fn change(&self, change: Change, cx: &App) -> Task<Result<(), String>>;
@@ -35,6 +39,24 @@ pub trait HostStore {
 
     /// Lets the daemon look again how a provider is. What it finds comes with the providers.
     fn look_again(&self, provider: &str, cx: &App) -> Task<Result<(), String>>;
+
+    /// The program of a provider, if there is anything to tell. The daemon keeps what it found for
+    /// a while, unless it is to look `again`.
+    fn installation(
+        &self,
+        provider: &str,
+        again: bool,
+        cx: &App,
+    ) -> Task<Result<Option<Installation>, String>>;
+
+    /// Whether there is a newer program, if the provider can tell. This can take a while.
+    fn newer(&self, provider: &str, again: bool, cx: &App) -> Task<Result<Option<Newer>, String>>;
+
+    /// Starts the updater of the provider.
+    fn start_update(&self, provider: &str, cx: &App) -> Task<Result<Option<Update>, String>>;
+
+    /// Tells what happens to the program of the provider, until the task is dropped.
+    fn follow_updates(&self, provider: &str, hear: Hear, cx: &App) -> Task<()>;
 
     fn skills(&self, cx: &App) -> Task<Result<Skills, String>>;
 
