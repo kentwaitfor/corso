@@ -11,6 +11,7 @@ pub mod capped;
 pub mod card;
 pub mod clamped;
 pub mod color;
+pub mod composing;
 pub mod content;
 pub mod control;
 pub mod curve;

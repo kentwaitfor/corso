@@ -9,8 +9,8 @@ use async_channel::{Receiver, Sender, bounded};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use corso_browser::{
-    AgentAddress, BrowserId, Dialog, Dialogs, Failure, GateState, HostName, Routing, SeenTab,
-    Viewport, Way,
+    AgentAddress, AgentTab, BrowserId, Dialog, Dialogs, Failure, GateState, HostName, Routing,
+    SeenTab, Viewport, Way,
 };
 use corso_browser_link::{CallId, PageAsk, Skipped, View};
 use gpui::{AsyncApp, BackgroundExecutor, Context, FutureExt as _, Task, WeakEntity};
@@ -18,6 +18,9 @@ use image::{GenericImage as _, ImageFormat, RgbaImage};
 use serde_json::{Value, json};
 
 use crate::tabs::BrowserTabs;
+
+pub(crate) mod upload;
+pub(crate) mod using;
 
 /// How long an agent waits for a page to be there, to have its new size, or to be drawn.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -134,10 +137,12 @@ impl BrowserTabs {
         self.pages.is_there(id)
     }
 
-    /// A tab for the list of an agent, if it has a page.
-    pub fn seen(&self, id: &BrowserId) -> Option<SeenTab> {
-        let browser = self.get(id).filter(|_| self.is_there(id))?;
-        Some(browser.into())
+    /// A tab for the list of an agent, if it has a page. From then on, the agent can read its console.
+    pub fn seen(&mut self, at: &AgentTab) -> Option<SeenTab> {
+        let id = &at.id;
+        let seen = self.get(id).filter(|_| self.is_there(id))?.into();
+        self.pages.hear_console(at);
+        Some(seen)
     }
 
     /// The page says this in a window over it. Gives the answer for it if an agent is busy with the page. Then no
@@ -239,17 +244,18 @@ impl BrowserTabs {
     /// Gives the page of a tab this size, and waits until it has it.
     pub fn resize_for_agent(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         (width, height): (u32, u32),
         cx: &mut Context<Self>,
     ) -> Task<Result<(), Failure>> {
+        let id = &at.id;
         self.resize(id, Viewport::Fixed { width, height }, cx);
         if !self.pages.stretch(id, width, height) {
             return Task::ready(Ok(()));
         }
-        let id = id.clone();
+        let at = at.clone();
         cx.spawn(async move |tabs, cx| {
-            let page = Page { tabs, id };
+            let page = Page { tabs, at };
             let executor = cx.background_executor().clone();
             let has_it = page.gets_size(width, height, cx);
             let has_it = has_it.with_timeout(PATIENCE, &executor).await;
@@ -259,22 +265,17 @@ impl BrowserTabs {
     }
 
     /// Goes there, and waits until the page has loaded.
-    pub fn navigate(
-        &mut self,
-        id: &BrowserId,
-        url: &str,
-        cx: &mut Context<Self>,
-    ) -> Task<Done<()>> {
+    pub fn navigate(&mut self, at: &AgentTab, url: &str, cx: &mut Context<Self>) -> Task<Done<()>> {
         let address = match AgentAddress::new(url) {
             Ok(address) => address,
             Err(failure) => return Task::ready(Err(failure).into()),
         };
-        self.for_agent(id, cx, async move |page, cx| page.go(&address, cx).await)
+        self.for_agent(at, cx, async move |page, cx| page.go(&address, cx).await)
     }
 
     /// Does not wait for the page.
-    pub fn turn(&mut self, id: &BrowserId, turn: Turn, cx: &mut Context<Self>) -> Task<Done<()>> {
-        self.for_agent(id, cx, async move |page, cx| {
+    pub fn turn(&mut self, at: &AgentTab, turn: Turn, cx: &mut Context<Self>) -> Task<Done<()>> {
+        self.for_agent(at, cx, async move |page, cx| {
             page.update(cx, |tabs, id| {
                 let browser = tabs.get(id).ok_or_else(|| Failure::no_tab(id))?;
                 let ask = match turn {
@@ -288,6 +289,7 @@ impl BrowserTabs {
                     Turn::Forward => PageAsk::Forward,
                     Turn::Reload => PageAsk::Reload { anew: false },
                 };
+                tabs.pages.forget_elements(id);
                 tabs.ask(id, ask);
                 Ok(())
             })?
@@ -297,11 +299,11 @@ impl BrowserTabs {
     /// A picture of what is in view, or of all of the page.
     pub fn shoot(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         is_full: bool,
         cx: &mut Context<Self>,
     ) -> Task<Done<Shot>> {
-        self.for_agent(id, cx, async move |page, cx| {
+        self.for_agent(at, cx, async move |page, cx| {
             let camera = page.update(cx, |tabs, _| tabs.agents.camera.clone())?;
             let _ = camera.1.recv().await;
             let _camera = Camera(camera.0);
@@ -314,14 +316,15 @@ impl BrowserTabs {
     /// Runs this for an agent. Until it is done, nobody is asked what the page wants to know.
     fn for_agent<T: 'static>(
         &mut self,
-        id: &BrowserId,
+        at: &AgentTab,
         cx: &mut Context<Self>,
         does: impl AsyncFnOnce(&Page, &mut AsyncApp) -> Result<T, Failure> + 'static,
     ) -> Task<Done<T>> {
-        let dialogs = self.agents.watch(id);
-        let id = id.clone();
+        self.pages.hear_console(at);
+        let dialogs = self.agents.watch(&at.id);
+        let at = at.clone();
         cx.spawn(async move |tabs, cx| {
-            let result = does(&Page { tabs, id }, cx).await;
+            let result = does(&Page { tabs, at }, cx).await;
             Done {
                 result,
                 dialogs: dialogs.take().into_all(),
@@ -333,12 +336,12 @@ impl BrowserTabs {
 /// The page that an agent is busy with.
 struct Page {
     tabs: WeakEntity<BrowserTabs>,
-    id: BrowserId,
+    at: AgentTab,
 }
 
 impl Page {
     fn closed(&self) -> Failure {
-        Failure::tab_closed(&self.id)
+        Failure::tab_closed(&self.at.id)
     }
 
     fn update<T>(
@@ -347,8 +350,8 @@ impl Page {
         does: impl FnOnce(&mut BrowserTabs, &BrowserId) -> T,
     ) -> Result<T, Failure> {
         let tabs = self.tabs.update(cx, |tabs, _| {
-            let is_there = tabs.is_there(&self.id);
-            is_there.then(|| does(tabs, &self.id))
+            let is_there = tabs.is_there(&self.at.id);
+            is_there.then(|| does(tabs, &self.at.id))
         });
         tabs.ok().flatten().ok_or_else(|| self.closed())
     }
@@ -356,23 +359,7 @@ impl Page {
     async fn call(&self, method: &str, params: Value, cx: &mut AsyncApp) -> Result<Value, Failure> {
         let answer = self.update(cx, |tabs, id| tabs.call(id, method, params))?;
         let answer = answer.recv().await.map_err(|_| self.closed())?;
-        answer.map_err(Failure::other)
-    }
-
-    /// What a script gives. It waits for a promise.
-    async fn script(&self, script: &str, cx: &mut AsyncApp) -> Result<Value, Failure> {
-        let params = json!({
-            "expression": script, "awaitPromise": true, "returnByValue": true,
-        });
-        let mut answer = self.call("Runtime.evaluate", params, cx).await?;
-        if let Some(thrown) = answer.get("exceptionDetails") {
-            let says = thrown.pointer("/exception/description");
-            let says = says.or_else(|| thrown.get("text"));
-            let says = says.and_then(Value::as_str).unwrap_or_default();
-            return Err(Failure::other(says));
-        }
-        let value = answer.pointer_mut("/result/value");
-        Ok(value.map(Value::take).unwrap_or_default())
+        answer.map_err(|says| Failure::remote(&format!("Error: {says}")))
     }
 
     async fn gets_size(&self, width: u32, height: u32, cx: &mut AsyncApp) -> Result<(), Failure> {
@@ -385,6 +372,7 @@ impl Page {
 
     async fn go(&self, address: &AgentAddress, cx: &mut AsyncApp) -> Result<(), Failure> {
         let url = address.as_str();
+        self.update(cx, |tabs, id| tabs.pages.forget_elements(id))?;
         let went = self
             .call("Page.navigate", json!({ "url": url }), cx)
             .await?;

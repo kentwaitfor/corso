@@ -86,6 +86,8 @@ mod boxes;
 mod browsing;
 #[path = "screens/browsing_agents.rs"]
 mod browsing_agents;
+#[path = "screens/browsing_agents_pages.rs"]
+mod browsing_agents_pages;
 #[path = "screens/center.rs"]
 mod center;
 #[path = "screens/center_entries.rs"]

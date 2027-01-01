@@ -12,6 +12,9 @@ use corso_browser::{Browser, BrowserId, Browsers, Drawing, Heard, Icons, Pages, 
 use corso_browser_link::{PageAsk, View};
 use corso_browser_program::Program;
 
+#[path = "real/agents.rs"]
+mod agents;
+
 const VIEW: View = View {
     width: 200,
     height: 100,
@@ -93,10 +96,16 @@ impl Drop for Tab {
 }
 
 fn serve(listener: TcpListener) {
+    serve_page(
+        listener,
+        "<!doctype html><title>There</title><body style='background:#080'>",
+    );
+}
+
+fn serve_page(listener: TcpListener, page: &'static str) {
     spawn(move || {
         for mut connection in listener.incoming().flatten() {
             let _ = connection.read(&mut [0; 4096]);
-            let page = "<!doctype html><title>There</title><body style='background:#080'>";
             let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
             let _ = write!(
                 connection,

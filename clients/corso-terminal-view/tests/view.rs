@@ -324,6 +324,7 @@ fn an_input_method_sends_only_what_is_ready(cx: &mut TestAppContext) {
         view.replace_and_mark_text_in_range(None, "日本", None, window, cx);
     });
     assert_eq!(used.sent(), "");
+    assert!(used.view.update(used.cx, |view, _| view.is_composing()));
     used.view.update_in(used.cx, |view, window, cx| {
         use gpui::EntityInputHandler;
         view.replace_text_in_range(None, "日本", window, cx);
@@ -331,6 +332,7 @@ fn an_input_method_sends_only_what_is_ready(cx: &mut TestAppContext) {
         view.unmark_text(window, cx);
     });
     assert_eq!(used.sent(), "日本");
+    assert!(!used.view.update(used.cx, |view, _| view.is_composing()));
 }
 
 /// GPUI asks for these before it lets iOS show its keyboard.

@@ -161,6 +161,8 @@ pub enum PageAsk {
         method: String,
         params: serde_json::Value,
     },
+    /// From now on, [`PageTell::Console`] brings each line that the page writes to its console.
+    HearConsole,
     /// What a menu or a key does with the text of the page.
     Edit {
         edit: Edit,
@@ -258,6 +260,25 @@ pub struct Message {
     pub text: String,
     /// Whether it asks for yes or no.
     pub asks: bool,
+}
+
+/// A line in the console of a page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsoleLine {
+    pub level: Level,
+    pub text: String,
+    /// The address of the script, if there is one.
+    pub source: String,
+    pub number: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    Verbose,
+    Info,
+    Warning,
+    Error,
 }
 
 /// What a page wanted to show, and nobody sees.
@@ -410,6 +431,10 @@ pub enum PageTell {
     Answered {
         id: CallId,
         result: Result<serde_json::Value, String>,
+    },
+    /// The page wrote to its console.
+    Console {
+        line: ConsoleLine,
     },
     /// The program that draws the page ended. The other pages go on, and `Reload` starts a new one.
     PageCrashed {

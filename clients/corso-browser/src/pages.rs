@@ -3,12 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CallId, CaptureId, Copied, Cursor, PageAsk, PageId, PageTell, Partition,
-    Place, ScriptId, Skipped, Tell, View,
+    Area, Ask, Buffer, CallId, CaptureId, ConsoleLine, Copied, Cursor, PageAsk, PageId, PageTell,
+    Partition, Place, ScriptId, Skipped, Tell, View,
 };
 use serde_json::Value;
 
 use crate::address::Address;
+use crate::agents::elements::{SeenElement, SeenElements};
+use crate::agents::logs::{Console, Logged};
+use crate::agents::{AgentTab, AgentWindow};
 use crate::browser::{Browser, BrowserId, Routing};
 use crate::browsers::Browsers;
 use crate::documents::Documents;
@@ -72,6 +75,8 @@ pub enum Heard {
     Answered(CallId, Result<Value, String>),
     /// A page wanted to show this, and went on without.
     Skipped(BrowserId, Skipped),
+    /// A page wrote this to its console.
+    Logged(BrowserId, ConsoleLine),
     /// A page put this on the clipboard.
     Copied(Copied),
 }
@@ -95,6 +100,10 @@ struct Page {
     state: State,
     /// Why it did not load, and Chromium's number for that.
     failure: Option<(String, i32)>,
+    /// What agents can name on it, for each window that they use.
+    seen: BTreeMap<AgentWindow, SeenElements>,
+    /// What it wrote since an agent used it first through a window.
+    consoles: BTreeMap<AgentWindow, Console>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -267,6 +276,56 @@ impl Pages {
         failure.map(|(reason, number)| (reason.as_str(), *number))
     }
 
+    /// What its page writes to its console is kept from now on, for the agents that use this window.
+    pub fn hear_console(&mut self, AgentTab { id, window }: &AgentTab) {
+        let Some(page) = self.pages.get_mut(id) else {
+            return;
+        };
+        let is_first = page.consoles.is_empty();
+        page.consoles.entry(*window).or_default();
+        if is_first {
+            self.ask(id, PageAsk::HearConsole);
+        }
+    }
+
+    pub fn log(&mut self, id: &BrowserId, line: &Logged) {
+        let page = self.pages.get_mut(id).into_iter();
+        for console in page.flat_map(|page| page.consoles.values_mut()) {
+            console.add(line.clone());
+        }
+    }
+
+    pub fn console(&self, AgentTab { id, window }: &AgentTab) -> Option<&Console> {
+        self.pages.get(id)?.consoles.get(window)
+    }
+
+    /// An agent can name these elements of its page now, and no others.
+    pub fn remember(&mut self, AgentTab { id, window }: &AgentTab, seen: SeenElements) {
+        if let Some(page) = self.pages.get_mut(id) {
+            page.seen.insert(*window, seen);
+        }
+    }
+
+    /// Its page goes somewhere else.
+    pub fn forget_elements(&mut self, id: &BrowserId) {
+        if let Some(page) = self.pages.get_mut(id) {
+            page.seen.clear();
+        }
+    }
+
+    pub fn element(&self, AgentTab { id, window }: &AgentTab, name: &str) -> Option<SeenElement> {
+        let seen = self.pages.get(id)?.seen.get(window)?;
+        seen.get(name, *window)
+    }
+
+    /// The window is gone, and with it what agents have learned through it.
+    pub fn leave_window(&mut self, window: AgentWindow) {
+        for page in self.pages.values_mut() {
+            page.seen.remove(&window);
+            page.consoles.remove(&window);
+        }
+    }
+
     /// Gives its page this size, and keeps the scale of the screen that it is on. Gives whether there is one.
     pub fn stretch(&mut self, id: &BrowserId, width: u32, height: u32) -> bool {
         let page = self.pages.get(id).filter(|_| self.is_there(id));
@@ -360,6 +419,8 @@ impl Pages {
                 partition,
                 state,
                 failure: None,
+                seen: BTreeMap::new(),
+                consoles: BTreeMap::new(),
             },
         );
     }
@@ -598,6 +659,8 @@ impl Pages {
             partition: opener.partition.clone(),
             state: State::Shown,
             failure: None,
+            seen: BTreeMap::new(),
+            consoles: BTreeMap::new(),
         };
         let id = BrowserId(format!("window-{}", page.0));
         self.windows.add(id.clone(), from.clone());
@@ -634,6 +697,7 @@ impl Pages {
             PageTell::Result { id, result } => return Heard::Ran(id, result),
             PageTell::Captured { id, png } => return Heard::Captured(id, png),
             PageTell::Answered { id, result } => return Heard::Answered(id, result),
+            PageTell::Console { line } => return Heard::Logged(id, line),
             PageTell::Skipped { skipped } => return Heard::Skipped(id, skipped),
             // Answers to what a page does not ask any more are lost on the way.
             PageTell::SaysNoMore => return Heard::Nothing,

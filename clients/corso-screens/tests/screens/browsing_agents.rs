@@ -53,7 +53,7 @@ impl LetsAgentsBrowse for Asked {
     }
 }
 
-fn command(name: &str, args: &Value) -> Value {
+pub(super) fn command(name: &str, args: &Value) -> Value {
     json!({ "command": name, "args": args })
 }
 
@@ -74,7 +74,28 @@ fn of_page(id: &str) -> Vec<Value> {
     let own = json!({ "browserId": id });
     let there = json!({ "browserId": id, "url": "https://example.com/other" });
     let mut all = vec![command("navigate", &there)];
-    all.extend(["back", "forward", "reload", "screenshot"].map(|name| command(name, &own)));
+    let alone = [
+        "back",
+        "forward",
+        "reload",
+        "screenshot",
+        "snapshot",
+        "logs",
+    ];
+    all.extend(alone.map(|name| command(name, &own)));
+    let more = json!({
+        "wait": { "text": "Hello" }, "type": { "text": "Hello" }, "keypress": { "key": "Enter" },
+        "scroll": { "deltaX": 0, "deltaY": 1 }, "evaluate": { "function": "() => 1" },
+        "click": { "ref": "@e1" }, "fill": { "ref": "@e1", "value": "" },
+        "select": { "ref": "@e1", "value": "" }, "hover": { "ref": "@e1" },
+        "drag": { "sourceRef": "@e1", "targetRef": "@e2" },
+        "upload": { "ref": "@e1", "filePaths": ["a.txt"] },
+    });
+    for (name, args) in more.as_object().expect("commands") {
+        let mut args = args.clone();
+        args["browserId"] = id.into();
+        all.push(command(name, &args));
+    }
     all
 }
 
@@ -82,7 +103,7 @@ fn new_tab(url: &str) -> Value {
     command("new_tab", &json!({ "url": url }))
 }
 
-fn error(code: &str, message: &str) -> Value {
+pub(super) fn error(code: &str, message: &str) -> Value {
     json!({ "code": code, "message": message, "retryable": false })
 }
 
@@ -93,7 +114,7 @@ fn no_tab(id: &str) -> Value {
 
 impl App {
     /// An agent of this workspace asks the daemon with this number.
-    fn agent_asks(&mut self, daemon: usize, workspace: Option<&str>, command: &Value) {
+    pub(super) fn agent_asks(&mut self, daemon: usize, workspace: Option<&str>, command: &Value) {
         let mut asked = json!({
             "type": "browser.automation.execute.request", "requestId": "ask", "agentId": "a",
             "command": command,
@@ -108,7 +129,7 @@ impl App {
         self.driver.wait(Duration::from_millis(50));
     }
 
-    fn answered(&self) -> Option<Value> {
+    pub(super) fn answered(&self) -> Option<Value> {
         let mut answers = self.asked.browsing.answers.take();
         assert!(answers.len() < 2, "{answers:?}");
         let answer = answers.pop()?;
@@ -116,21 +137,21 @@ impl App {
         Some(answer)
     }
 
-    fn agent_gets(&mut self, workspace: &str, command: &Value) -> Value {
+    pub(super) fn agent_gets(&mut self, workspace: &str, command: &Value) -> Value {
         self.agent_asks(0, Some(workspace), command);
         let answer = self.answered().expect("an answer");
         assert_eq!(answer["ok"], true, "{answer}");
         answer["result"].clone()
     }
 
-    fn agent_fails(&mut self, workspace: Option<&str>, command: &Value) -> Value {
+    pub(super) fn agent_fails(&mut self, workspace: Option<&str>, command: &Value) -> Value {
         self.agent_asks(0, workspace, command);
         let answer = self.answered().expect("an answer");
         assert_eq!(answer["ok"], false, "{answer}");
         answer["error"].clone()
     }
 
-    fn lent_tabs(&mut self, workspace: &str) -> Vec<String> {
+    pub(super) fn lent_tabs(&mut self, workspace: &str) -> Vec<String> {
         let tabs = self.agent_gets(workspace, &command("list_tabs", &json!({})));
         let tabs = tabs["tabs"].as_array().expect("tabs").iter();
         let id = |tab: &Value| tab["browserId"].as_str().expect("an id").to_owned();
@@ -155,7 +176,7 @@ fn agents() -> Vec<Agent> {
 }
 
 /// The person has workspace "one" open, with a tab.
-fn with_tab() -> (App, Program, String) {
+pub(super) fn with_tab() -> (App, Program, String) {
     let (mut app, program) = browsing(&Rc::default());
     app.tell(agents());
     let id = app.opens_tab();
@@ -184,7 +205,8 @@ fn an_agent_uses_a_tab_that_the_person_has_opened() {
     let own = json!({ "browserId": id });
     let reloaded = app.agent_gets("one", &command("reload", &own));
     assert_eq!(reloaded, json!({ "command": "reload", "browserId": id }));
-    assert_eq!(program.asks(), [PageAsk::Reload { anew: false }]);
+    let asked = [PageAsk::HearConsole, PageAsk::Reload { anew: false }];
+    assert_eq!(program.asks(), asked);
     // Nobody is asked whether it may.
     assert!(!app.is_there(&QUESTION));
 
@@ -362,7 +384,7 @@ fn a_tab_of_an_agent_opens_behind_what_the_person_sees() {
     assert!(app.lent_tabs("one").contains(&id));
     // It can close what it has opened.
     app.agent_gets("one", &command("close_tab", &json!({ "browserId": id })));
-    assert_eq!(program.asks(), [PageAsk::Close]);
+    assert_eq!(program.asks().pop(), Some(PageAsk::Close));
     assert_eq!(app.web_tabs().len(), 1);
 
     // Also in a workspace that the person has not open.
@@ -474,6 +496,12 @@ fn a_window_offers_itself_with_what_it_can_do() {
         "screenshot",
         "resize",
         "close_tab",
+        "wait",
+        "type",
+        "keypress",
+        "scroll",
+        "evaluate",
+        "logs",
     ]);
     assert_eq!(first["supportedCommands"], commands);
     assert_eq!(first["hostKind"], "desktop app");
@@ -481,11 +509,6 @@ fn a_window_offers_itself_with_what_it_can_do() {
     assert!(label(&first).starts_with("Desktop · Window 1 ("));
     assert!(label(&second).starts_with("Desktop · Window 2 ("));
     assert_ne!(first["instanceId"], second["instanceId"]);
-
-    let snapshot = command("snapshot", &json!({ "browserId": "x" }));
-    let mut app = app;
-    let failed = app.agent_fails(Some("one"), &snapshot);
-    assert_eq!(failed["code"], "browser_unsupported");
 }
 
 #[test]

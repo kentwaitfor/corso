@@ -14,6 +14,7 @@ fn error(failure: Failure) -> BrowserAutomationError {
     let code = match failure.kind {
         FailureKind::NoTab => Code::BrowserTabNotFound,
         FailureKind::TabClosed => Code::BrowserTabClosed,
+        FailureKind::StaleRef => Code::BrowserStaleRef,
         FailureKind::TooLate => Code::BrowserTimeout,
         FailureKind::NothingDrawn => Code::ScreenshotNoFrame,
         FailureKind::Denied => Code::BrowserDenied,

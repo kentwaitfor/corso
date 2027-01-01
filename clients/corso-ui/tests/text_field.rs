@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use corso_ui::composing::is_composing;
 use corso_ui::device::Device;
 use corso_ui::driver::Driver;
 use corso_ui::names::Name;
@@ -300,6 +301,9 @@ fn an_input_method_writes_japanese() {
         assert_eq!(selected.range, 2..4);
         assert!(field.is_composing());
     });
+    let composes =
+        |writer: &mut Writer| writer.driver.update(|window, cx| is_composing(window, cx));
+    assert!(composes(&mut writer));
     writer.driver.press("escape");
     writer.field(|field, window, cx| {
         field.replace_text_in_range(None, "日本語", window, cx);
@@ -308,6 +312,14 @@ fn an_input_method_writes_japanese() {
         let text = field.text_for_range(1..3, &mut range, window, cx);
         assert_eq!((text.as_deref(), range), (Some("😀日"), Some(0..3)));
     });
+    assert!(!composes(&mut writer));
+    // Only what has the keyboard counts.
+    writer.field(|field, window, cx| {
+        field.replace_and_mark_text_in_range(None, "に", None, window, cx);
+    });
+    assert!(composes(&mut writer));
+    writer.driver.update(|window, cx| window.blur(cx));
+    assert!(!composes(&mut writer));
 }
 
 #[test]

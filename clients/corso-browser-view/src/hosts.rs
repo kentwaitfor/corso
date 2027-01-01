@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use corso_browser::{BrowserId, Gate, HostName, Way};
+use corso_browser::{AgentWindow, BrowserId, Gate, HostName, Way};
 use corso_ui::host_badge::Ink;
 use corso_ui::icon::Icon;
 use gpui::{App, Context, EntityId, SharedString};
@@ -66,6 +66,7 @@ impl BrowserTabs {
 
     /// The window is gone, and with it its connections.
     pub fn leave_window(&mut self, window: EntityId, cx: &mut Context<Self>) {
+        self.pages.leave_window(AgentWindow(window.as_u64()));
         let left = |ways: &mut BTreeMap<EntityId, Way>| ways.remove(&window).is_some();
         let hosts = self.hosts.ways.iter_mut();
         let hosts = hosts.filter_map(|(host, ways)| left(ways).then(|| host.clone()));

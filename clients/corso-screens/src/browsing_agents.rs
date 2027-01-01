@@ -4,7 +4,9 @@
 //! is a setting of the daemon. An agent only gets to the tabs of its own workspace on that daemon, and of those only to
 //! the ones whose page this window has opened.
 
-use corso_browser::{BrowserId, Failure, HostName, Routing};
+use std::path::PathBuf;
+
+use corso_browser::{AgentTab, AgentWindow, BrowserId, Failure, HostName, Routing};
 use corso_browser_view::{Done, Shot, Turn};
 use corso_protocol::{
     BrowserAutomationBackResult, BrowserAutomationCloseTabResult, BrowserAutomationCommand,
@@ -23,6 +25,7 @@ use uuid::Uuid;
 use crate::daemon::{Daemon, Hear};
 use crate::screens::Screens;
 
+mod using;
 mod words;
 
 /// Lets the agents of a daemon use the web pages of a window.
@@ -38,7 +41,7 @@ pub trait LetsAgentsBrowse {
 }
 
 /// What the app can do for them. A daemon tells an agent that anything else is not supported.
-const SUPPORTED: [Supported; 9] = [
+const SUPPORTED: [Supported; 15] = [
     Supported::ListTabs,
     Supported::NewTab,
     Supported::Navigate,
@@ -48,7 +51,16 @@ const SUPPORTED: [Supported; 9] = [
     Supported::Screenshot,
     Supported::Resize,
     Supported::CloseTab,
+    Supported::Wait,
+    Supported::Type,
+    Supported::Keypress,
+    Supported::Scroll,
+    Supported::Evaluate,
+    Supported::Logs,
 ];
+
+/// The daemon does not send what the app has not offered.
+const NOT_SUPPORTED: &str = "This browser command is not supported by the desktop app.";
 
 const NO_PLACE: &str = "Browser automation requires a server and workspace context.";
 const NO_PLACE_TO_OPEN: &str = "Cannot create a browser tab without a workspace context.";
@@ -145,6 +157,12 @@ fn told<T: 'static>(
     })
 }
 
+/// The tab as agents have it that use this window.
+fn for_agents(id: BrowserId, cx: &Context<Screens>) -> AgentTab {
+    let window = AgentWindow(cx.entity_id().as_u64());
+    AgentTab { id, window }
+}
+
 /// A side of a page, in its own units.
 fn side(asked: i64) -> u32 {
     u32::try_from(asked.max(1)).unwrap_or(u32::MAX)
@@ -192,7 +210,9 @@ impl Screens {
             host,
             id: id.into(),
         });
-        let outcome = self.perform(asked.command, place, window, cx);
+        let from = asked.cwd.as_deref().map(str::trim);
+        let from = from.filter(|from| !from.is_empty()).map(PathBuf::from);
+        let outcome = self.perform(asked.command, place, from, window, cx);
         let request = asked.request_id;
         cx.spawn(async move |_, _| daemon.answer_agent(words::answer(request, outcome.await)))
             .detach();
@@ -202,6 +222,7 @@ impl Screens {
         &mut self,
         command: BrowserAutomationCommand,
         place: Option<WorkspaceKey>,
+        from: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Coming {
@@ -237,7 +258,7 @@ impl Screens {
                 None => failed(Failure::denied(NO_PLACE_TO_RESIZE)),
             },
             command => match place {
-                Some(place) => self.use_page(command, &place, cx),
+                Some(place) => self.use_page(command, &place, from, cx),
                 None => failed(Failure::denied(NO_PLACE)),
             },
         }
@@ -248,6 +269,7 @@ impl Screens {
         &mut self,
         command: BrowserAutomationCommand,
         place: &WorkspaceKey,
+        from: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Coming {
         use BrowserAutomationCommand as Command;
@@ -260,24 +282,24 @@ impl Screens {
             Command::Forward(own) => &own.args.browser_id,
             Command::Reload(own) => &own.args.browser_id,
             Command::Screenshot(own) => &own.args.browser_id,
-            // The daemon does not send what the app has not offered.
-            _ => {
-                let says = "This browser command is not supported by the desktop app.";
-                return failed(Failure::unsupported(says));
-            }
+            command => match using::page_of(command) {
+                Some(id) => id,
+                None => return failed(Failure::unsupported(NOT_SUPPORTED)),
+            },
         };
         let browser_id = id.clone();
         let id = BrowserId(browser_id.clone());
         if !self.is_reached(place, &id, cx) {
             return failed(Failure::no_tab(&id));
         }
+        let at = for_agents(id, cx);
         let tabs = self.browsing.tabs.clone();
         let turn =
-            |turn, cx: &mut Context<Self>| tabs.update(cx, |tabs, cx| tabs.turn(&id, turn, cx));
+            |turn, cx: &mut Context<Self>| tabs.update(cx, |tabs, cx| tabs.turn(&at, turn, cx));
         match command {
             Command::Navigate(own) => {
                 let url = own.args.url;
-                let went = tabs.update(cx, |tabs, cx| tabs.navigate(&id, &url, cx));
+                let went = tabs.update(cx, |tabs, cx| tabs.navigate(&at, &url, cx));
                 let tell = move |()| {
                     Outcome::Navigate(Box::new(BrowserAutomationNavigateResult {
                         command: Default::default(),
@@ -316,7 +338,7 @@ impl Screens {
             }
             Command::Screenshot(own) => {
                 let is_full = own.args.full_page.unwrap_or_default();
-                let shot = tabs.update(cx, |tabs, cx| tabs.shoot(&id, is_full, cx));
+                let shot = tabs.update(cx, |tabs, cx| tabs.shoot(&at, is_full, cx));
                 let tell = move |shot: Shot| {
                     Outcome::Screenshot(Box::new(BrowserAutomationScreenshotResult {
                         command: Default::default(),
@@ -329,7 +351,7 @@ impl Screens {
                 };
                 told(shot, tell, cx)
             }
-            _ => failed(Failure::no_tab(&id)),
+            command => self.use_in_page(command, (place, from), &at, cx),
         }
     }
 
@@ -340,13 +362,19 @@ impl Screens {
         is_own && self.browsing.attached.contains(&id.0) && self.browsing.tabs.read(cx).is_there(id)
     }
 
-    fn list_for_agent(&self, place: &WorkspaceKey, cx: &App) -> BrowserAutomationListTabsResult {
+    fn list_for_agent(
+        &self,
+        place: &WorkspaceKey,
+        cx: &mut Context<Self>,
+    ) -> BrowserAutomationListTabsResult {
         let shown = self.tabs.get(place).and_then(Tabs::selected);
         let ids = self.browsing.attached.iter();
         let ids = ids.map(|id| BrowserId(id.clone()));
-        let ids = ids.filter(|id| self.is_reached(place, id, cx));
-        let tabs = ids.filter_map(|id| {
-            let tab = self.browsing.tabs.read(cx).seen(&id)?;
+        let ids: Vec<_> = ids.filter(|id| self.is_reached(place, id, cx)).collect();
+        let tabs = ids.into_iter().filter_map(|id| {
+            let at = for_agents(id, cx);
+            let tab = (self.browsing.tabs).update(cx, |tabs, _| tabs.seen(&at))?;
+            let id = at.id;
             let is_active = matches!(shown, Some(Subject::Browser(shown)) if *shown == id.0);
             Some(BrowserAutomationTabInfo {
                 browser_id: id.0,
@@ -464,8 +492,9 @@ impl Screens {
         if !self.has_browser(place, id, cx) {
             return failed(Failure::no_tab(id));
         }
+        let at = for_agents(id.clone(), cx);
         let resized = self.browsing.tabs.update(cx, |tabs, cx| {
-            tabs.resize_for_agent(id, (width, height), cx)
+            tabs.resize_for_agent(&at, (width, height), cx)
         });
         let result = BrowserAutomationResizeResult {
             command: Default::default(),

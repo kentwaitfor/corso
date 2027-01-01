@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use cef::*;
 use corso_browser_link::{
-    Area, CallId, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId,
+    Area, CallId, CaptureId, ConsoleLine, Cursor, Level, PageId, PageTell, PixelArea, Place,
+    ScriptId,
 };
 
 use crate::document;
@@ -414,6 +415,27 @@ wrap_display_handler! {
 
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             self.page.tell(PageTell::Title { title: text(title) });
+        }
+
+        fn on_console_message(
+            &self,
+            _browser: Option<&mut Browser>,
+            level: LogSeverity,
+            message: Option<&CefString>,
+            source: Option<&CefString>,
+            line: c_int,
+        ) -> c_int {
+            if self.page.tells_console.get() {
+                let level = match level {
+                    LogSeverity::ERROR | LogSeverity::FATAL => Level::Error,
+                    LogSeverity::WARNING => Level::Warning,
+                    LogSeverity::INFO => Level::Info,
+                    _ => Level::Verbose,
+                };
+                let line = ConsoleLine { level, text: text(message), source: text(source), number: line };
+                self.page.tell(PageTell::Console { line });
+            }
+            0
         }
 
         fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: c_int) {

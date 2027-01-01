@@ -6,6 +6,12 @@ use url::Url;
 
 use crate::browser::{Browser, BrowserId};
 
+pub mod elements;
+pub mod evaluating;
+pub mod input;
+pub mod logs;
+mod text;
+
 /// Why something was not done, for the agent that asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -21,6 +27,8 @@ pub enum FailureKind {
     NoTab,
     /// It went while the agent used it.
     TabClosed,
+    /// The page has no element any more that the agent names.
+    StaleRef,
     TooLate,
     /// The page has nothing to see yet.
     NothingDrawn,
@@ -75,6 +83,45 @@ impl Failure {
         }
     }
 
+    pub fn stale(element: &str) -> Self {
+        Self::new(
+            FailureKind::StaleRef,
+            format!(
+                "Browser element reference {element} is stale. Take a new snapshot and try again."
+            ),
+        )
+    }
+
+    /// The element was hidden, covered or moving for too long.
+    pub fn not_ready(element: &str) -> Self {
+        Self::late(format!(
+            "Timed out waiting for browser element {element} to become actionable."
+        ))
+    }
+
+    pub fn not_focused(element: &str) -> Self {
+        Self::late(format!(
+            "Browser element {element} did not accept focus for typing. Click it first and try again."
+        ))
+    }
+
+    /// A click could end what the person writes.
+    pub fn person_writes() -> Self {
+        let says = "The user is typing with an input method, so pointer input was not sent. Retry in a moment.";
+        Self {
+            again: true,
+            ..Self::denied(says)
+        }
+    }
+
+    /// Something took too long, and may work another time.
+    pub fn late(says: impl Into<String>) -> Self {
+        Self {
+            again: true,
+            ..Self::new(FailureKind::TooLate, says)
+        }
+    }
+
     pub fn nothing_drawn() -> Self {
         let says = "The tab has not painted yet. Retry the screenshot.";
         Self {
@@ -90,13 +137,23 @@ impl Failure {
         Self::new(FailureKind::Other, says)
     }
 
-    /// A page did not load. Paseo passes on what its two processes say to each other.
+    /// What a function of an agent threw, as it is.
+    pub fn threw(says: String) -> Self {
+        Self::new(FailureKind::Other, says)
+    }
+
+    /// Chromium refused something. Paseo passes on what its two processes say to each other.
+    pub fn remote(says: &str) -> Self {
+        Self::other(format!(
+            "Error invoking remote method 'paseo:browser:execute-automation-command': {says}"
+        ))
+    }
+
+    /// A page did not load.
     pub fn not_loaded(reason: &str, number: i32, address: &str) -> Self {
         let reason = reason.strip_prefix("net::").unwrap_or(reason);
         let address: String = address.chars().take(2048).collect();
-        Self::other(format!(
-            "Error invoking remote method 'paseo:browser:execute-automation-command': Error: {reason} ({number}) loading '{address}'"
-        ))
+        Self::remote(&format!("Error: {reason} ({number}) loading '{address}'"))
     }
 }
 
@@ -117,6 +174,17 @@ impl AgentAddress {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A window of the app, as agents use it. What one has learned of a page through it counts in no other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AgentWindow(pub u64);
+
+/// A tab for the agents that use a window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentTab {
+    pub id: BrowserId,
+    pub window: AgentWindow,
 }
 
 /// A tab in the list for an agent.

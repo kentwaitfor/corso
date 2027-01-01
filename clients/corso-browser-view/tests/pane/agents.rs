@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use corso_browser::{Dialog, DialogKind, Failure, FailureKind};
+use corso_browser::{AgentTab, AgentWindow, Dialog, DialogKind, Failure, FailureKind};
 use corso_browser_link::{CallId, Message, QuestionId, Skipped, View};
 use corso_browser_view::{Done, Shot, Turn};
 use gpui::Task;
@@ -30,12 +30,16 @@ impl<T> Coming<T> {
 impl Person {
     fn agent<T: 'static, D: Into<Done<T>> + 'static>(
         &mut self,
-        asks: impl FnOnce(&mut BrowserTabs, &BrowserId, &mut Context<BrowserTabs>) -> Task<D>,
+        asks: impl FnOnce(&mut BrowserTabs, &AgentTab, &mut Context<BrowserTabs>) -> Task<D>,
     ) -> Coming<T> {
         let coming = Rc::new(RefCell::new(None));
-        let (tabs, id, slot) = (self.tabs.clone(), self.id.clone(), coming.clone());
+        let (tabs, slot) = (self.tabs.clone(), coming.clone());
+        let at = AgentTab {
+            id: self.id.clone(),
+            window: AgentWindow(1),
+        };
         self.driver.update(move |_, cx| {
-            let task = tabs.update(cx, |tabs, cx| asks(tabs, &id, cx));
+            let task = tabs.update(cx, |tabs, cx| asks(tabs, &at, cx));
             cx.spawn(async move |_| {
                 let done = task.await.into();
                 slot.replace(Some(done));
@@ -168,8 +172,9 @@ fn an_agent_goes_only_where_the_page_has_been() {
         )
     };
     let refused = |says: &str| (Err(says.into()), vec![]);
-    let back = turns(&mut person, Turn::Back);
-    assert_eq!(back, refused("There is nothing to go back to."));
+    let (back, asked) = turns(&mut person, Turn::Back);
+    assert_eq!(asked, [PageAsk::HearConsole]);
+    assert_eq!((back, vec![]), refused("There is nothing to go back to."));
     let forward = turns(&mut person, Turn::Forward);
     assert_eq!(forward, refused("There is nothing to go forward to."));
     // It does not wait for any of these.

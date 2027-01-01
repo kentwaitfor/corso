@@ -11,8 +11,8 @@ use gpui::{
 
 use super::Source;
 use super::editing::plain;
-use crate::activity;
 use crate::text_field::utf16;
+use crate::{activity, composing};
 
 impl Source {
     fn whole(&self) -> &str {
@@ -120,6 +120,12 @@ impl EntityInputHandler for Source {
         let (range, text, now) = (self.meant(range), plain(text), (self.clock)(cx));
         let selected = selected.map(|selected| utf16::range_to(&text, &selected));
         self.buffer.compose(range, &text, selected, now);
+        let source = cx.weak_entity();
+        let still_does = move |cx: &gpui::App| {
+            let source = source.upgrade();
+            source.is_some_and(|source| source.read(cx).buffer.composing().is_some())
+        };
+        composing::began(&self.focus, still_does, window, cx);
         self.changed(cx);
         window.invalidate_character_coordinates();
     }

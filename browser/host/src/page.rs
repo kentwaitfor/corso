@@ -59,6 +59,8 @@ pub struct Page {
     /// The list of a choice, which Chromium draws apart from the page.
     pub list: RefCell<Option<Layer>>,
     pub questions: Questions,
+    /// Whether the app wants to know what the page writes to its console.
+    pub tells_console: Cell<bool>,
     /// Keys that went down and that Chromium may still give back.
     keys: RefCell<VecDeque<Pressed>>,
     /// Whether what is typed goes into a text.
@@ -105,6 +107,7 @@ impl Page {
             pictures: RefCell::default(),
             list: RefCell::default(),
             questions: Questions::default(),
+            tells_console: Cell::new(false),
             keys: RefCell::default(),
             #[cfg(target_os = "macos")]
             writes: Cell::default(),
@@ -403,6 +406,7 @@ impl Page {
                     self.tell(PageTell::Captured { id, png: None });
                 }
             }
+            PageAsk::HearConsole => self.tells_console.set(true),
             PageAsk::Call { id, method, params } => {
                 let message = json!({ "id": tools::CALLS + id.0 as c_int, "method": method, "params": params });
                 if host.send_dev_tools_message(Some(message.to_string().as_bytes())) != 1 {
