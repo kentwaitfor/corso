@@ -616,10 +616,12 @@ impl<'a> Session<'a> {
             return;
         }
         if overlay.is_some() {
-            self.vim.shown = None;
+            self.hide_shown();
         }
         if pattern.can_be_shown() {
             self.vim.shown = Some(pattern.clone());
+            self.vim.searched = Some(pattern.clone());
+            self.vim.tells_search = true;
         }
         self.vim.state.overlay = Some(pattern);
         self.vim.state.has_searched = true;
@@ -627,9 +629,15 @@ impl<'a> Session<'a> {
 
     /// What is about to be shown is shown still. The original forgets to stop it.
     pub fn clear_highlight(&mut self) {
-        self.vim.shown = None;
+        self.hide_shown();
         self.vim.state.overlay = None;
         self.vim.state.has_searched = true;
+    }
+
+    /// Hiding it also makes it what the editor looks for, even if that was something else meanwhile.
+    fn hide_shown(&mut self) {
+        self.vim.shown = None;
+        self.vim.tells_search = self.vim.searched.is_some();
     }
 
     // Handles of lines, for `:g`.

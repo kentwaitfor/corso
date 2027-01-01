@@ -325,7 +325,7 @@ fn a_project_has_a_menu_at_the_mouse() {
     );
     driver.click(&item);
     driver.wait(Duration::from_secs(1));
-    let wanted = [ListEvent::RemoveProject(homes[0].clone(), title)];
+    let wanted = [ListEvent::RemoveProject(homes.clone(), title)];
     assert_eq!(events(&mut driver, &app), wanted, "it does not fold");
 
     // While that goes on, it says so and can't be chosen again.

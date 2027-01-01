@@ -6,7 +6,7 @@ mod sample;
 use std::time::Duration;
 
 use corso_settings::project::{SaveProblem, ScriptId};
-use corso_settings_view::{HostPage, Page, Projects, Reach, names};
+use corso_settings_view::{HostPage, Page, Projects, Reach, Removing, names};
 use corso_ui::driver::Driver;
 use corso_ui::names::Name;
 use corso_ui::question::{NO, YES};
@@ -188,6 +188,42 @@ fn a_script_is_removed_after_a_question() {
     person.click(&names::SAVE_PROJECT);
     let scripts = &person.app.files.config("shop")["scripts"];
     assert_eq!(scripts.as_object().expect("scripts").len(), 1);
+}
+
+#[test]
+fn a_project_is_removed_from_its_page() {
+    let mut person = Person::at("shop");
+    let tell = |person: &mut Person, step: Removing| {
+        let removal = person.app.files.removal.borrow().clone();
+        let (_, hear) = removal.expect("it was asked for");
+        person.driver.update(|_, cx| hear(step, cx));
+        person.driver.wait(Duration::from_millis(100));
+    };
+    let label = |person: &mut Person| {
+        let heard = person.driver.heard(&names::REMOVE_PROJECT);
+        heard.and_then(|heard| heard.label)
+    };
+    person.click(&names::REMOVE_PROJECT);
+    tell(&mut person, Removing::Asking);
+    assert_eq!(label(&mut person).as_deref(), Some("Remove"));
+    tell(&mut person, Removing::Kept);
+
+    person.click(&names::REMOVE_PROJECT);
+    tell(&mut person, Removing::Working);
+    assert_eq!(label(&mut person).as_deref(), Some("Removing..."));
+    // The page stays although the project is not in the list any more.
+    person.driver.update(|_, cx| {
+        person.app.screen.update(cx, |screen, cx| {
+            let mut left = projects();
+            left.all.retain(|own| own.name != "shop");
+            screen.set_projects(left, cx);
+        });
+    });
+    assert_eq!(label(&mut person).as_deref(), Some("Removing..."));
+    tell(&mut person, Removing::Removed);
+    assert!(!person.has(&names::REMOVE_PROJECT));
+    assert!(!person.has(&names::project(&project_key("shop"))));
+    assert!(!person.has(&names::PROJECT_BACK), "it is the list");
 }
 
 #[test]

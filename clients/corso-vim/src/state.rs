@@ -281,6 +281,10 @@ pub struct Vim {
     pub(crate) mode: Mode,
     /// Whose matches are shown.
     pub(crate) shown: Option<Rc<Pattern>>,
+    /// The last one that was shown.
+    pub(crate) searched: Option<Rc<Pattern>>,
+    /// The editor looks for that one too from now on.
+    pub(crate) tells_search: bool,
     pub(crate) lost: Option<Forgotten>,
     pub(crate) awaits_copy: bool,
     pub(crate) wants_focus: bool,

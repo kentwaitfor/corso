@@ -14,7 +14,8 @@ use corso_ui::names::{
     SIDEBAR_ADD_HOST, SIDEBAR_ADD_PROJECT, SIDEBAR_FOOTER_OVERFLOW, SIDEBAR_HELP, SIDEBAR_MORE,
     SIDEBAR_SCHEDULES, SIDEBAR_USAGE_ICON, listed_host,
 };
-use corso_ui::pointer::{Pointer, sizing};
+use corso_ui::pointer::sizing;
+use corso_ui::shortcuts::has_keyboard;
 use corso_ui::theme::{ActiveTheme, icon};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, SharedString, Window, px};
@@ -237,7 +238,7 @@ impl HelpButton {
             Item::new(name, label, choice).icon_of(icon, icon::SM)
         };
         // Where people use a finger, there is no keyboard for them.
-        let shortcuts = (!Pointer::of(cx).is_finger()).then(|| {
+        let shortcuts = has_keyboard(cx).then(|| {
             let choice = Choice::Wish(Wish::Shortcuts);
             item(
                 names::SHORTCUTS,

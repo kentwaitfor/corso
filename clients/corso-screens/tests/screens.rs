@@ -293,6 +293,8 @@ struct Asked {
     refuses: RefCell<Option<String>>,
     /// The workspace of an agent that is in no list.
     works_in: RefCell<Option<String>>,
+    /// It does not say where an imported session belongs.
+    imports_into_none: Cell<bool>,
 }
 
 impl Default for Asked {
@@ -338,6 +340,7 @@ impl Default for Asked {
             inspects_later: Rc::default(),
             revision: RefCell::default(),
             works_in: RefCell::default(),
+            imports_into_none: Cell::default(),
         }
     }
 }

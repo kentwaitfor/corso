@@ -196,7 +196,7 @@ fn a_large_text_is_not_even_read() {
 fn a_page_scrolls_to_the_link_that_the_keyboard_is_on() {
     let text = "Some words\n\n".repeat(100) + "[far](b.md)\n\n" + &"More words\n\n".repeat(100);
     let mut person = Person::reads("a.md", &text);
-    let link = Name::of("link", "0-0-0");
+    let link = Name::of("link", "1-0-0");
     for _ in 0..10 {
         person.driver.press("tab");
         person.driver.update(|window, cx| window.focus_next(cx));
@@ -231,6 +231,21 @@ fn a_page_can_be_seen_as_its_source() {
     person.tell(found(Content::Text, b"# Two"));
     person.click(&names::FILE_PREVIEW);
     assert!(person.sees(&names::MARKDOWN) && !person.sees(&names::FRONT_MATTER));
+}
+
+#[test]
+fn what_the_start_of_a_page_says_can_be_selected() {
+    let mut person = Person::reads("a.md", "---\nname: some words\nkind: page\n---\n# One\n");
+    let table = person.driver.find(&names::FRONT_MATTER).expect("a table");
+    let value = table.top_right() + gpui::point(px(-40.), px(18.));
+    person.driver.click_times(value, 3);
+    assert_eq!(person.copies().as_deref(), Some("some words"));
+    let key = table.origin + gpui::point(px(16.), px(18.));
+    person.driver.click_times(key, 3);
+    assert_eq!(person.copies().as_deref(), Some("name"));
+    let below = table.bottom_left() + gpui::point(px(16.), px(-18.));
+    person.driver.click_times(below, 3);
+    assert_eq!(person.copies().as_deref(), Some("kind"));
 }
 
 #[test]

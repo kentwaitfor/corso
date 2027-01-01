@@ -18,8 +18,8 @@ use corso_settings::providers::{Chosen, Model, Provider, Status};
 use corso_settings::skills::{Saved, Selection, Skills, State};
 use corso_settings::terminals::Profile;
 use corso_settings_view::{
-    AppPage, Choices, Hear, Host, HostPage, HostStore, Known, Leave, Page, Project, ProjectStore,
-    Projects, Reach, SettingsScreen, Speed, Tell, Updates, Way, names,
+    AppPage, Choices, Hear, HearRemoving, Host, HostPage, HostStore, Known, Leave, Page, Project,
+    ProjectStore, Projects, Reach, SettingsScreen, Speed, Tell, Updates, Way, names,
 };
 use corso_shortcuts::Platform;
 use corso_ui::names::Name;
@@ -265,6 +265,8 @@ pub struct Files {
     pub renamed: RefCell<Vec<(String, Option<String>)>>,
     /// Those that got an icon, or lost it.
     pub icons: RefCell<Vec<(String, Option<Vec<u8>>)>>,
+    /// The one that is being removed, and who hears how that goes.
+    pub removal: RefCell<Option<(String, HearRemoving)>>,
 }
 
 /// The icon of the only website that there is.
@@ -302,6 +304,10 @@ impl Files {
 impl ProjectStore for Files {
     fn read(&self, root: &str, _: &gpui::App) -> Task<Result<File, ReadProblem>> {
         Task::ready(self.all.borrow()[root].clone())
+    }
+
+    fn remove(&self, project: &Project, hear: HearRemoving, _: &mut Window, _: &mut gpui::App) {
+        self.removal.replace(Some((project.id.to_string(), hear)));
     }
 
     fn write(

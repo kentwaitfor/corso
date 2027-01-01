@@ -1,13 +1,18 @@
 //! Groovy, after CodeMirror's `groovy` mode.
 
-use crate::stream::{Kind, Line, Mode, is_digit, is_word, regex, words};
+use crate::stream::{
+    Around, Blocks, Kind, Line, Mode, UNIT, closing, is_digit, is_word, regex, words,
+};
 
 pub struct Groovy {
     /// The parts of the code around the next token.
     inside: Vec<Inside>,
     /// Whether a value can come next, so that a slash starts a pattern.
     expects_value: bool,
+    /// Whether the statement goes on in the next line.
+    goes_on: bool,
     is_after_dot: bool,
+    blocks: Blocks,
 }
 
 #[derive(Clone, Copy)]
@@ -28,36 +33,71 @@ impl Default for Groovy {
         Self {
             inside: Vec::new(),
             expects_value: true,
+            goes_on: true,
             is_after_dot: false,
+            blocks: Blocks::default(),
         }
     }
 }
 
 impl Mode for Groovy {
     fn token(&mut self, line: &mut Line) -> Option<Kind> {
+        if line.is_at_start() {
+            self.blocks.last_mut().has_more.get_or_insert(false);
+            self.blocks.indented = line.indentation().cast_signed();
+            if self.blocks.around().is_statement() && !self.goes_on {
+                self.blocks.pop();
+            }
+        }
         if line.eat_space() {
             return None;
         }
-        let mut after = None;
-        let kind = self.next(line, &mut after);
-        if kind != Some(Kind::Comment) {
-            self.expects_value = match after {
-                Some(After::Value | After::Dot) => true,
-                Some(After::Close) => false,
-                None => matches!(kind, None | Some(Kind::Operator | Kind::Keyword)),
-            };
-            self.is_after_dot = after == Some(After::Dot);
+        let mut mark = None;
+        let kind = self.next(line, &mut mark);
+        if kind == Some(Kind::Comment) {
+            return kind;
         }
+        self.blocks.last_mut().has_more.get_or_insert(true);
+        self.follow(mark, line.column());
+        self.expects_value = match mark {
+            Some(Mark::Sign(sign)) => !matches!(sign, ')' | ']' | '}'),
+            Some(_) => true,
+            None => matches!(kind, None | Some(Kind::Operator | Kind::Keyword)),
+        };
+        self.goes_on = self.expects_value && mark != Some(Mark::Alone);
+        self.is_after_dot = mark == Some(Mark::Sign('.'));
         kind
+    }
+
+    fn indent(&self, after: &str) -> Option<isize> {
+        if !matches!(self.inside.last(), None | Some(Inside::Braces(_))) {
+            return None;
+        }
+        let block = self.blocks.last();
+        let ended = block.around.is_statement() && !self.goes_on;
+        let block = self.blocks.outer().filter(|_| ended).unwrap_or(block);
+        let closes = matches!(block.around, Around::Bracket(end) if after.starts_with(end));
+        let stays = match block.around {
+            Around::Statement { .. } => after.starts_with('{'),
+            _ if block.has_more == Some(true) => {
+                return Some(block.column.cast_signed() + isize::from(!closes));
+            }
+            _ => closes,
+        };
+        Some(block.indented + if stays { 0 } else { UNIT })
     }
 }
 
-/// What a punctuation mark means for the next token.
+/// What a token means for the next one and for the blocks.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum After {
-    Value,
-    Dot,
-    Close,
+enum Mark {
+    Sign(char),
+    Arrow,
+    Label,
+    /// A word that starts a statement, also in another one.
+    Statement,
+    /// A word that can be a whole statement.
+    Alone,
 }
 
 fn is_name(c: char) -> bool {
@@ -65,20 +105,51 @@ fn is_name(c: char) -> bool {
 }
 
 impl Groovy {
-    fn next(&mut self, line: &mut Line, after: &mut Option<After>) -> Option<Kind> {
+    /// Goes in and out of blocks.
+    fn follow(&mut self, mark: Option<Mark>, column: usize) {
+        let blocks = &mut self.blocks;
+        let around = blocks.around();
+        let sign = match mark {
+            Some(Mark::Sign(sign)) => Some(sign),
+            _ => None,
+        };
+        let outer = blocks.outer().map(|outer| outer.around);
+        if around.is_statement() && matches!(sign, Some(';' | ':')) {
+            blocks.pop();
+        } else if around.is_statement()
+            && mark == Some(Mark::Arrow)
+            && outer == Some(Around::Bracket('}'))
+        {
+            blocks.pop();
+            blocks.last_mut().has_more = Some(false);
+        } else if let Some(end) = sign.and_then(closing) {
+            blocks.push(Around::Bracket(end), blocks.indented, column);
+        } else if sign == Some('}') {
+            blocks.close_brace();
+        } else if sign.is_some_and(|sign| around == Around::Bracket(sign)) {
+            blocks.pop();
+        } else if matches!(around, Around::Everything | Around::Bracket('}'))
+            || around.is_statement() && mark == Some(Mark::Statement)
+        {
+            let statement = Around::Statement { is_switch: false };
+            blocks.push(statement, blocks.indented, column);
+        }
+    }
+
+    fn next(&mut self, line: &mut Line, mark: &mut Option<Mark>) -> Option<Kind> {
         match self.inside.last_mut() {
-            None => self.code(line, after),
+            None => self.code(line, mark),
             Some(Inside::Braces(depth)) => {
                 match line.peek() {
                     Some('}') if *depth == 1 => {
                         self.inside.pop();
-                        return self.next(line, after);
+                        return self.next(line, mark);
                     }
                     Some('}') => *depth -= 1,
                     Some('{') => *depth += 1,
                     _ => {}
                 }
-                self.code(line, after)
+                self.code(line, mark)
             }
             Some(Inside::Name) => {
                 let is_dot = line.eat('.');
@@ -92,7 +163,7 @@ impl Groovy {
                     self.inside.pop();
                 }
                 if !is_dot && !is_name {
-                    return self.next(line, after);
+                    return self.next(line, mark);
                 }
                 is_name.then_some(Kind::Variable)
             }
@@ -104,20 +175,12 @@ impl Groovy {
         }
     }
 
-    fn code(&mut self, line: &mut Line, after: &mut Option<After>) -> Option<Kind> {
+    fn code(&mut self, line: &mut Line, mark: &mut Option<Mark>) -> Option<Kind> {
         let c = line.next()?;
         match c {
             '"' | '\'' => return self.string(line, c),
-            '[' | '{' | '(' | ',' | ';' | ':' => {
-                *after = Some(After::Value);
-                return None;
-            }
-            '.' => {
-                *after = Some(After::Dot);
-                return None;
-            }
-            ']' | '}' | ')' => {
-                *after = Some(After::Close);
+            '[' | ']' | '{' | '}' | '(' | ')' | ',' | ';' | ':' | '.' => {
+                *mark = Some(Mark::Sign(c));
                 return None;
             }
             c if is_digit(c) => {
@@ -138,7 +201,7 @@ impl Groovy {
                 }
             }
             '-' if line.eat('>') => {
-                *after = Some(After::Value);
+                *mark = Some(Mark::Arrow);
                 return None;
             }
             _ => {}
@@ -156,7 +219,7 @@ impl Groovy {
             return Some(Kind::Property);
         }
         if line.eat(':') {
-            *after = Some(After::Value);
+            *mark = Some(Mark::Label);
             return Some(Kind::Property);
         }
         let word = line.current();
@@ -167,6 +230,12 @@ impl Groovy {
             instanceof int interface long native new package private protected public return short \
             static strictfp super switch synchronized threadsafe throw throws trait transient try \
             void volatile while").contains(word.as_str()) {
+            let starts = words!("catch class def do else enum finally for if interface switch trait try while");
+            if starts.contains(word.as_str()) {
+                *mark = Some(Mark::Statement);
+            } else if matches!(word.as_str(), "return" | "break" | "continue") {
+                *mark = Some(Mark::Alone);
+            }
             Kind::Keyword
         } else {
             Kind::Variable

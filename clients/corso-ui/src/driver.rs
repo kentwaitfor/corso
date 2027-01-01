@@ -152,6 +152,23 @@ impl Driver {
         self.window.simulate_click(place, keys);
     }
 
+    /// Clicks several times in a row. Three times takes a whole paragraph.
+    pub fn click_times(&mut self, position: Point<Pixels>, times: usize) {
+        for click_count in 1..=times {
+            self.window.simulate_event(MouseDownEvent {
+                position,
+                click_count,
+                ..MouseDownEvent::default()
+            });
+            self.window.simulate_event(MouseUpEvent {
+                position,
+                click_count,
+                ..MouseUpEvent::default()
+            });
+        }
+        self.window.run_until_parked();
+    }
+
     /// Moves the mouse to the middle of an element.
     pub fn hover(&mut self, name: &Name) {
         let Some(place) = self.find(name) else {
