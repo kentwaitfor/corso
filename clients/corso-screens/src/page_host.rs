@@ -49,8 +49,8 @@ impl Start {
     }
 }
 
-/// The daemon and its machine, for the lists of them.
-pub(crate) fn machine_of(host: &HostId, told: &Told) -> Machine {
+/// A daemon with its machine, for the lists of them.
+pub fn machine_of(host: &HostId, told: &Told) -> Machine {
     let machine = &told.machine;
     let label = Some(&machine.label).filter(|label| !label.is_empty());
     Machine {

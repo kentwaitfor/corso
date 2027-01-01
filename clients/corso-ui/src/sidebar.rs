@@ -25,6 +25,9 @@ use crate::toast;
 pub struct Menus {
     /// The help, in the footer of a wide sidebar.
     pub help: Option<AnyView>,
+    /// The hosts, there and over the list of a phone.
+    pub hosts: Option<AnyView>,
+    pub phone_hosts: Option<AnyView>,
     /// What finds no room in that footer.
     pub rest: Option<Rest>,
     /// The rest of the footer, in the bar over a phone's list.
@@ -174,8 +177,8 @@ pub(crate) fn top_of_list(
     usage: (UsageRow, Press),
     has_mouse: bool,
     close: Press,
-    display: Press,
-    is_display_open: bool,
+    display: (Press, bool),
+    hosts: Option<AnyView>,
     theme: &Theme,
 ) -> Div {
     let inset = layout.sidebar.region.insets.right;
@@ -186,7 +189,7 @@ pub(crate) fn top_of_list(
             (inset, has_mouse),
             close,
             display,
-            is_display_open,
+            hosts,
             theme,
         )))
         .children({
@@ -406,8 +409,13 @@ fn footer(
         button.tooltip(tooltip)
     };
     let mut button = |action: FooterAction| {
-        if let Some(help) = menus.help.as_ref().filter(|_| action == FooterAction::Help) {
-            return help.clone().into_any_element();
+        let own = match action {
+            FooterAction::Help => menus.help.as_ref(),
+            FooterAction::Hosts => menus.hosts.as_ref(),
+            _ => None,
+        };
+        if let Some(own) = own {
+            return own.clone().into_any_element();
         }
         let label = action.label();
         let tooltip = Tooltip {
@@ -465,8 +473,8 @@ fn footer(
 fn logo_line(
     (inset, has_mouse): (f32, bool),
     close: Press,
-    display: Press,
-    is_display_open: bool,
+    (display, is_display_open): (Press, bool),
+    hosts: Option<AnyView>,
     theme: &Theme,
 ) -> Div {
     let button = |named, icon| floating_button(named, icon, theme);
@@ -501,7 +509,10 @@ fn logo_line(
                     .highlighted(is_display_open, theme)
                     .on_click(display),
                 )
-                .child(button((names::SIDEBAR_HOSTS, "Hosts"), Icon::Server))
+                .child(hosts.map_or_else(
+                    || button((names::SIDEBAR_HOSTS, "Hosts"), Icon::Server).into_any_element(),
+                    IntoElement::into_any_element,
+                ))
                 .when(has_mouse, |capsule| {
                     capsule.child(
                         button((names::SIDEBAR_CLOSE, "Close sidebar"), Icon::X).on_click(close),

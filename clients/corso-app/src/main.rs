@@ -23,6 +23,7 @@ mod full_session;
 mod help;
 mod host_config;
 mod host_lifecycle;
+mod host_list;
 mod hosts;
 mod icons;
 mod importing;
