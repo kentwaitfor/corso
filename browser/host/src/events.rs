@@ -6,6 +6,7 @@ use std::rc::Rc;
 use cef::*;
 use corso_browser_link::{Area, CaptureId, Cursor, PageId, PageTell, PixelArea, Place, ScriptId};
 
+use crate::document;
 use crate::menus::Menus;
 use crate::page::{Kind, Page, Pressed, settings_of_pages, window_of_pages};
 use crate::pages;
@@ -269,6 +270,9 @@ wrap_life_span_handler! {
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut c_int>,
         ) -> c_int {
+            if self.page.kind == Kind::Document {
+                return 1;
+            }
             let address = text(target_url);
             if !address.is_empty() && !is_from_the_web(&address) {
                 return 1;
@@ -462,6 +466,12 @@ wrap_load_handler! {
             self.page.tell(PageTell::Loading { loading: is_loading == 1, back: can_go_back == 1, forward: can_go_forward == 1 });
         }
 
+        fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: c_int) {
+            if let Some(frame) = frame.filter(|frame| frame.is_main() == 1) {
+                self.page.show_document(frame);
+            }
+        }
+
         fn on_load_error(
             &self,
             _browser: Option<&mut Browser>,
@@ -493,12 +503,17 @@ wrap_request_handler! {
         ) -> c_int {
             let Some(request) = request else { return 0 };
             let address = CefString::from(&request.url()).to_string();
-            let is_own = matches!(self.page.kind, Kind::Tools(_)) && address.starts_with("devtools:");
-            let is_refused = !is_own && !is_from_the_web(&address);
-            if is_redirect == 0 && frame.is_some_and(|frame| frame.is_main() == 1) {
+            let is_main = frame.is_some_and(|frame| frame.is_main() == 1);
+            let is_allowed = match self.page.kind {
+                Kind::Web => is_from_the_web(&address),
+                Kind::Tools(_) => is_from_the_web(&address) || address.starts_with("devtools:"),
+                Kind::Document if is_main => address == "about:blank",
+                Kind::Document => document::may_go(&address),
+            };
+            if is_redirect == 0 && is_main {
                 self.page.tell(PageTell::Leaves { address });
             }
-            is_refused.into()
+            (!is_allowed).into()
         }
 
         /// A click that asks for another tab.
@@ -510,7 +525,9 @@ wrap_request_handler! {
             _target_disposition: WindowOpenDisposition,
             _user_gesture: c_int,
         ) -> c_int {
-            self.page.tell(PageTell::WantsPage { address: text(target_url) });
+            if self.page.kind != Kind::Document {
+                self.page.tell(PageTell::WantsPage { address: text(target_url) });
+            }
             1
         }
 

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use corso_ui::system_view::{Place, SystemView, system_view};
 use gpui::prelude::*;
-use gpui::{AnyElement, Bounds, Pixels, Point, Window};
+use gpui::{AnyElement, App, Bounds, Pixels, Point, Window};
 use objc2::rc::Retained;
 use objc2::{DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -184,7 +184,7 @@ impl SystemView for Phone {
 }
 
 impl Page for Phone {
-    fn load(&self, document: &Document) {
+    fn load(&self, document: &Document, _: &mut App) {
         if let Some((web, _)) = &*self.web.borrow() {
             web.load(document);
         }

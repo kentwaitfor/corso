@@ -13,6 +13,7 @@ gpui = { version = "=0.3.0", default-features = false }
 image = { version = "0.25", default-features = false }
 corso-browser = { path = "../corso-browser" }
 corso-browser-link = { path = "../corso-browser-link" }
+corso-html-preview = { path = "../corso-html-preview" }
 corso-shortcuts = { path = "../corso-shortcuts" }
 corso-ui = { path = "../corso-ui" }
 serde_json = "1"

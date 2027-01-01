@@ -26,13 +26,13 @@ impl HtmlPreview {
     ///
     /// It can only be in this window.
     pub fn new(html: &str, window: &mut Window, cx: &mut App) -> Option<Self> {
-        Some(Self::on(page::of_this_system(window, cx)?, html))
+        Some(Self::on(page::of_this_system(window, cx)?, html, cx))
     }
 
     /// With another page than that of the system, for tests.
-    pub fn on(page: Rc<dyn Page>, html: &str) -> Self {
+    pub fn on(page: Rc<dyn Page>, html: &str, cx: &mut App) -> Self {
         let document = Document::new(html);
-        load(&*page, &document);
+        load(&*page, &document, cx);
         Self { document, page }
     }
 
@@ -40,16 +40,16 @@ impl HtmlPreview {
     pub fn show(&mut self, html: &str, cx: &mut Context<Self>) {
         let document = Document::new(html);
         if self.document != document {
-            load(&*self.page, &document);
+            load(&*self.page, &document, cx);
             self.document = document;
             cx.notify();
         }
     }
 }
 
-fn load(page: &dyn Page, document: &Document) {
+fn load(page: &dyn Page, document: &Document, cx: &mut App) {
     if !is_too_large(document) {
-        page.load(document);
+        page.load(document, cx);
     }
 }
 

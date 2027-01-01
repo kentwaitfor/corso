@@ -12,6 +12,7 @@
 
 mod bar;
 mod clipboard;
+mod document;
 #[cfg(target_os = "macos")]
 mod layer;
 pub mod names;
@@ -25,6 +26,7 @@ mod window;
 mod wishes;
 mod writing;
 
+pub use document::draw_documents;
 pub use pane::BrowserPane;
 pub use picking::Picked;
 pub use tabs::{BrowserEvent, BrowserTabs, Start, Started};

@@ -1241,6 +1241,7 @@ dependencies = [
  "corso-browser",
  "corso-browser-link",
  "corso-browser-surfaces",
+ "corso-html-preview",
  "corso-shortcuts",
  "corso-ui",
  "gpui",

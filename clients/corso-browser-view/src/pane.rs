@@ -338,9 +338,14 @@ impl BrowserPane {
 
 impl Render for BrowserPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_document = self.tabs.read(cx).is_document(&self.id);
         #[cfg(target_os = "macos")]
         if let Some(layer) = &self.layer {
-            layer.set_ground(cx.theme().colors.surface0.into(), cx);
+            let ground = match is_document {
+                true => gpui::white(),
+                false => cx.theme().colors.surface0.into(),
+            };
+            layer.set_ground(ground, cx);
         }
         let tabs = self.tabs.read(cx);
         let browser = tabs.get(&self.id);
@@ -352,8 +357,12 @@ impl Render for BrowserPane {
         if !tabs.is_possible() {
             return ground.child(self.notice(None, window, cx));
         }
-        if tabs.is_window(&self.id) {
+        if is_document && let Some(trouble) = tabs.trouble() {
+            return ground.child(self.notice(Some(trouble), window, cx));
+        }
+        if is_document || tabs.is_window(&self.id) {
             let page = browser.map(|browser| self.frame(browser, window, cx));
+            let ground = ground.when(is_document, |ground| ground.bg(gpui::white()));
             return ground.children(page).child(self.page_menu.clone());
         }
         let failure = browser.and_then(|browser| browser.error.as_deref());

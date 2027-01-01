@@ -44,6 +44,13 @@ pub enum Ask {
         address: String,
         view: View,
     },
+    /// Open a page that only shows this document, which nobody trusts. Its scripts run, but it belongs to no address,
+    /// opens nothing and leaves nothing behind. `address` is all of it, as `data:`. [`PageAsk::Load`] shows another one.
+    OpenDocument {
+        page: PageId,
+        address: String,
+        view: View,
+    },
     Page {
         page: PageId,
         ask: PageAsk,

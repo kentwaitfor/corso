@@ -3,7 +3,7 @@
 //! The usual switches for this are not enough: Chromium still asked Google for the time, for updates and for one more
 //! address. What cannot be switched off gets an address where nobody answers.
 
-use cef::{ImplPreferenceManager, ImplValue};
+use cef::{ImplPreferenceManager, ImplValue, RequestContext};
 
 /// Nobody listens there.
 const NOBODY: &str = "http://127.0.0.1:9/";
@@ -54,11 +54,7 @@ const NUMBERS: &[(&str, i32)] = &[
     ("profile.default_content_setting_values.popups", 1),
 ];
 
-pub fn set_profile() {
-    let Some(profile) = cef::request_context_get_global_context() else {
-        eprintln!("There is no profile.");
-        return;
-    };
+pub fn set_profile(profile: &RequestContext) {
     let set = |name: &str, fill: &dyn Fn(&cef::Value)| {
         let mut error = cef::CefString::from("");
         let mut value = cef::value_create();

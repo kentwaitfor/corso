@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::address::Address;
 use crate::browser::{Browser, BrowserId};
 use crate::browsers::Browsers;
+use crate::documents::Documents;
 use crate::engine::{Engine, Pictures, Told};
 use crate::icons::Icons;
 use crate::menu;
@@ -99,6 +100,7 @@ enum State {
 pub struct Pages {
     browsers: Browsers,
     windows: Windows,
+    documents: Documents,
     icons: Icons,
     running: Running,
     pages: BTreeMap<BrowserId, Page>,
@@ -114,6 +116,7 @@ impl Pages {
         Self {
             browsers,
             windows: Windows::default(),
+            documents: Documents::default(),
             icons,
             running: Running::NotYet,
             pages: BTreeMap::new(),
@@ -125,9 +128,36 @@ impl Pages {
         &self.browsers
     }
 
-    /// What is known of a tab, or of a window that a page opened.
+    /// What is known of a tab, of a window that a page opened, or of a page with a document.
     pub fn get(&self, id: &BrowserId) -> Option<&Browser> {
-        self.browsers.get(id).or_else(|| self.windows.get(id))
+        let other = || self.windows.get(id).or_else(|| self.documents.get(id));
+        self.browsers.get(id).or_else(other)
+    }
+
+    /// Whether it is a page with a document, and not a tab.
+    pub fn is_document(&self, id: &BrowserId) -> bool {
+        self.documents.has(id)
+    }
+
+    /// Makes room for a page with a document. [`Self::remove`] takes it away again.
+    pub fn add_document(&mut self) -> BrowserId {
+        self.documents.add()
+    }
+
+    /// Gives the page another document. `address` is all of it, as `data:`.
+    pub fn show_document(&mut self, id: &BrowserId, address: String) {
+        if !self.documents.show(id, address.clone()) {
+            return;
+        }
+        match self.pages.get(id) {
+            Some(page) if page.state == State::Shown => self.ask(id, PageAsk::Load { address }),
+            Some(page) => {
+                let view = page.view;
+                self.ask(id, PageAsk::Close);
+                self.open(id, view);
+            }
+            None => {}
+        }
     }
 
     /// Whether it is a window of a page, and not a tab.
@@ -171,6 +201,7 @@ impl Pages {
     pub fn remove(&mut self, id: &BrowserId) {
         self.close(id);
         self.browsers.remove(id);
+        self.documents.remove(id);
         self.icons.forget(&self.browsers);
     }
 
@@ -211,8 +242,16 @@ impl Pages {
     }
 
     fn open(&mut self, id: &BrowserId, view: View) -> bool {
-        let (Running::Yes(engine), Some(browser)) = (&mut self.running, self.browsers.get_mut(id))
-        else {
+        if let Some(address) = self.documents.address(id) {
+            let address = address.to_owned();
+            self.start_page(id, view, |page| Ask::OpenDocument {
+                page,
+                address,
+                view,
+            });
+            return false;
+        }
+        let (Running::Yes(_), Some(browser)) = (&self.running, self.browsers.get_mut(id)) else {
             return false;
         };
         let refused = browser.address.refused();
@@ -224,13 +263,22 @@ impl Pages {
             }
             None => browser.address.clone(),
         };
-        self.count += 1;
-        let page = PageId(self.count);
-        engine.ask(&Ask::Open {
+        self.start_page(id, view, |page| Ask::Open {
             page,
             address: address.as_str().into(),
             view,
         });
+        refused.is_some()
+    }
+
+    /// Does nothing if there is no program.
+    fn start_page(&mut self, id: &BrowserId, view: View, ask: impl FnOnce(PageId) -> Ask) {
+        let Running::Yes(engine) = &mut self.running else {
+            return;
+        };
+        self.count += 1;
+        let page = PageId(self.count);
+        engine.ask(&ask(page));
         let state = State::Shown;
         self.pages.insert(
             id.clone(),
@@ -240,7 +288,6 @@ impl Pages {
                 state,
             },
         );
-        refused.is_some()
     }
 
     /// Does nothing if there is no page.
@@ -398,6 +445,7 @@ impl Pages {
         }
         let browser = self.browsers.get_mut(&id);
         let browser = browser.or_else(|| self.windows.get_mut(&id));
+        let browser = browser.or_else(|| self.documents.get_mut(&id));
         let (Some(browser), Some(page)) = (browser, self.pages.get_mut(&id)) else {
             return Heard::Nothing;
         };

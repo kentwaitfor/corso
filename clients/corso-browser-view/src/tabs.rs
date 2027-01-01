@@ -130,6 +130,34 @@ impl BrowserTabs {
         self.pages.is_window(id)
     }
 
+    /// Whether it is a page with a document, and not a tab.
+    pub(crate) fn is_document(&self, id: &BrowserId) -> bool {
+        self.pages.is_document(id)
+    }
+
+    /// Makes room for a page with a document. [`Self::close`] takes it away again.
+    pub(crate) fn add_document(&mut self) -> BrowserId {
+        self.pages.add_document()
+    }
+
+    pub(crate) fn show_document(
+        &mut self,
+        id: &BrowserId,
+        address: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.pages.show_document(id, address);
+        self.changed(id.clone(), cx);
+    }
+
+    /// Starts the program if nobody did yet. Gives why there are no pages.
+    pub(crate) fn starts(&mut self, cx: &mut Context<Self>) -> Option<Trouble> {
+        if self.pages.has_to_start() {
+            self.start(cx);
+        }
+        self.trouble()
+    }
+
     /// The picture of its page, as a PNG in base64.
     pub fn icon(&self, id: &BrowserId) -> Option<&str> {
         self.pages.icon(id)

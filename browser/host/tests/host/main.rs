@@ -6,6 +6,7 @@
 mod capture;
 #[cfg(target_os = "linux")]
 mod clipboard;
+mod document;
 mod input;
 mod life;
 mod pages;
