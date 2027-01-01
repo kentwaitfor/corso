@@ -6,6 +6,8 @@ mod background_work;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod browser;
 mod changing;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod command_line;
 mod daemon;
 mod diagrams;
 mod download;

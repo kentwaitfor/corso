@@ -81,7 +81,7 @@ fn program() -> Option<PathBuf> {
 
 /// The command `corso`, for the agents and terminals of the daemon. A package for a Mac has it in a
 /// folder beside the one with the programs.
-fn command(program: &Path) -> Option<PathBuf> {
+pub(crate) fn command(program: &Path) -> Option<PathBuf> {
     let folder = program.parent()?;
     let places = [folder.join("bin"), folder.join("../Resources/bin")];
     let all = places.map(|place| place.join("corso"));
@@ -138,7 +138,9 @@ fn variables() -> Vec<(OsString, OsString)> {
 }
 
 /// Work that waits must not hold up the windows. It can take minutes, so it gets a thread.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+pub(crate) async fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
     let (done, waiting) = tokio::sync::oneshot::channel();
     let thread = std::thread::Builder::new().spawn(move || {
         // Nobody may wait for it any more.

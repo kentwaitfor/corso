@@ -1144,6 +1144,7 @@ paseo packages/app/src/styles/settings*
 paseo packages/app/src/utils/project-config-form*
 paseo packages/desktop/src/integrations/
 paseo packages/desktop/src/settings/
+ours  clients/corso-app/src/command_line.rs
 ours  clients/corso-app/src/host_config.rs
 ours  clients/corso-app/src/profiles.rs
 ours  clients/corso-app/src/project_config.rs
