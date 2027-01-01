@@ -121,9 +121,22 @@ jobs:
       - name: Build and test the program that runs Chromium
         run: node scripts/check.mjs all --only browser-test
 
+  # Also when main did not change, because Chromium does.
+  published:
+    name: Published Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: See whether a fix of Chromium is missing for more than 7 days
+        run: node scripts/browser-version.mjs
+
   report:
-    needs: [plan, linux, browser]
-    if: always() && needs.linux.result != 'skipped'
+    needs: [plan, linux, browser, published]
+    if: always() && (needs.linux.result != 'skipped' || needs.published.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -135,7 +148,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RESULT: ${{ needs.linux.result == 'success' && needs.browser.result == 'success' && 'success' || 'failure' }}
+          RESULT: ${{ needs.linux.result == 'success' && needs.browser.result == 'success' && needs.published.result == 'success' && 'success' || 'failure' }}
           GOOD: ${{ needs.plan.outputs.good }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

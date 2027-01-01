@@ -22,7 +22,7 @@ pub struct Made {
     pub title: String,
     pub keywords: Vec<String>,
     pub shown: Shown,
-    pub subtitle: Option<&'static str>,
+    pub subtitle: Option<String>,
     pub value: Option<String>,
     pub task: Task<Paseo>,
 }
@@ -115,7 +115,7 @@ impl Section {
             look: Look::Action {
                 section: self.title.map(Into::into),
                 title: made.title,
-                subtitle: made.subtitle.map(Into::into),
+                subtitle: made.subtitle,
                 value: made.value,
             },
             icon: Some(made.icon),

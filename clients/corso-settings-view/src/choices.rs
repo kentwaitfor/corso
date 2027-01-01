@@ -3,10 +3,13 @@
 use std::rc::Rc;
 
 use corso_settings::{DESKTOP_SETTINGS, Desktop, Device, Kept, Settings, ThemeChoice, Write, load};
+use corso_ui::content::set_code_colors;
 use corso_ui::font;
 use corso_ui::storage::Storage;
 use corso_ui::theme::{FontSizes, Preference, ThemeName, set_content_width, set_font_sizes};
 use gpui::{App, Context, px};
+
+use crate::select::colors;
 
 /// The choices. Who shows one of them observes this.
 pub struct Choices {
@@ -68,6 +71,7 @@ impl Choices {
         let width = own.content_width.most().map(|width| px(width as f32));
         set_content_width(width, cx);
         font::choose(&own.interface_font.names(), &own.code_font.names(), cx);
+        set_code_colors(colors(own.syntax_theme), cx);
     }
 
     fn write(&self, Write { name, text }: &Write) {

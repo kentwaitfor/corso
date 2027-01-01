@@ -1,6 +1,7 @@
 //! The tabs that the user closed, so that they can come back.
 //!
-//! Only those of agents can. A terminal has ended, and what was in a draft is gone.
+//! Some can't. A terminal has ended, what was in a draft is gone, a web page would load anew, and a new
+//! tab holds nothing.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,17 +10,51 @@ use corso_client::directory::Agent;
 
 use crate::key::WorkspaceKey;
 use crate::paned_tabs::TabPlace;
+use crate::side_pane::Wish;
+use crate::tabs::Subject;
 
-/// The tab of an agent as it was when it closed.
+/// A tab as it was when it closed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClosedTab {
-    pub agent: String,
-    /// The agent was archived with it.
+    pub subject: Subject,
+    /// It is of an agent that was archived with it.
     pub is_archived: bool,
     /// The agent before that, if it was known.
     pub was: Option<Arc<Agent>>,
     /// `None` if it had no tab.
     pub(crate) place: Option<TabPlace>,
+    /// Where the user went in it last.
+    pub(crate) spot: Option<Wish>,
+}
+
+impl ClosedTab {
+    pub fn agent(&self) -> Option<&str> {
+        match &self.subject {
+            Subject::Agent(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+impl Subject {
+    /// Whether they show the same. All tabs with all changes do.
+    pub(crate) fn is_alike(&self, other: &Self) -> bool {
+        self == other || matches!((self, other), (Self::Changes(_), Self::Changes(_)))
+    }
+
+    /// Whether its tab shows the same again after it was closed.
+    pub(crate) const fn can_come_back(&self) -> bool {
+        match self {
+            Self::Terminal(_) | Self::Draft(_) | Self::New(_) | Self::Browser(_) => false,
+            Self::Agent(_)
+            | Self::Subagent(_)
+            | Self::File(_)
+            | Self::Changes(_)
+            | Self::Commit(_)
+            | Self::Setup(_)
+            | Self::View(_) => true,
+        }
+    }
 }
 
 /// Of each workspace the last ones. The newest comes last.
@@ -32,7 +67,7 @@ impl ClosedTabs {
     /// Adds tabs that closed together, from left to right.
     pub fn push(&mut self, workspace: &WorkspaceKey, tabs: impl IntoIterator<Item = ClosedTab>) {
         for tab in tabs {
-            self.forget(workspace, &tab.agent);
+            self.forget(workspace, &tab.subject);
             let own = self.0.entry(workspace.clone()).or_default();
             own.push(tab);
             if own.len() > Self::MOST {
@@ -46,9 +81,9 @@ impl ClosedTabs {
         self.0.get_mut(workspace)?.pop()
     }
 
-    pub fn forget(&mut self, workspace: &WorkspaceKey, agent: &str) {
+    pub fn forget(&mut self, workspace: &WorkspaceKey, subject: &Subject) {
         if let Some(own) = self.0.get_mut(workspace) {
-            own.retain(|tab| tab.agent != agent);
+            own.retain(|tab| !tab.subject.is_alike(subject));
         }
     }
 
@@ -64,10 +99,11 @@ mod tests {
 
     fn tab(agent: &str) -> ClosedTab {
         ClosedTab {
-            agent: agent.into(),
+            subject: Subject::Agent(agent.into()),
             is_archived: true,
             was: None,
             place: None,
+            spot: None,
         }
     }
 
@@ -82,12 +118,12 @@ mod tests {
         let all: Vec<_> = (0..12).map(|at| at.to_string()).collect();
         closed.push(&here, all.iter().map(|id| tab(id)));
         closed.push(&here, [tab("5")]);
-        closed.forget(&here, "11");
+        closed.forget(&here, &Subject::Agent("11".into()));
         assert!(closed.has_any(&here) && !closed.has_any(&there));
         assert_eq!(closed.pop(&there), None);
         let mut back = String::new();
         while let Some(tab) = closed.pop(&here) {
-            back += &format!("{} ", tab.agent);
+            back += &format!("{} ", tab.agent().unwrap());
         }
         assert_eq!(back, "5 10 9 8 7 6 4 3 2 ");
         assert!(!closed.has_any(&here));

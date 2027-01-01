@@ -11,6 +11,7 @@ use corso_command_center::{Entry, Look, Shown, SublistName, Task, sort};
 use corso_command_center_view::{Glyph, Looks};
 use corso_composer::controls::{Chosen, Controls, Level, Shape, ToggleOption};
 use corso_composer::models::{Models, Offer, Provider, Row};
+use corso_composer::profiles::{Glyph as Picked, Hue, Look as OfProfile, Profile};
 use corso_git_actions::{self as git, Actions, Method, Progress};
 use corso_protocol::{AgentMode, AgentRewindMode, ProviderSnapshotEntry};
 use corso_settings::ThemeChoice;
@@ -348,6 +349,7 @@ fn does(does: &Do) -> Value {
             TabDo::CloseOthers => "workspace.tab.close-others",
         }),
         Do::Model { provider, model } => json!([["model", provider, model]]),
+        Do::Profile(id) => json!([["profile", id]]),
         Do::Agent(Choice::Mode(mode)) => json!([["mode", mode]]),
         Do::Agent(Choice::Thinking(level)) => json!([["thinking", level]]),
         Do::Agent(Choice::Option(key, value)) => json!([["option", key, value]]),
@@ -362,7 +364,9 @@ fn does(does: &Do) -> Value {
 /// How Lucide calls it, and how thick its lines are.
 fn drawn(entry: &Entry<Paseo>) -> Value {
     let (icon, lines) = match entry.icon.expect("an icon") {
-        Glyph::Usual(icon) | Glyph::Colored(icon, _) => (icon, json!(2)),
+        Glyph::Usual(icon) | Glyph::Colored(icon, _) | Glyph::Shaded { icon, .. } => {
+            (icon, json!(2))
+        }
         Glyph::Bold(icon) => (icon, json!(2.2)),
         Glyph::Bolder(icon) => (icon, json!(2.4)),
         Glyph::Swatch(color) => return json!(["swatch", format!("#{color:06x}")]),
@@ -479,5 +483,65 @@ fn the_command_center_has_what_the_original_has() {
             assert_eq!(*ours, all[*theirs], "story {number}");
         }
         assert_eq!(ours.len(), story.entries.len(), "story {number}");
+    }
+}
+
+/// As in `agent-control-contributions.test.ts`.
+#[test]
+fn the_profiles_are_in_a_list_of_their_own() {
+    let profile = |id: &str, glyph, hue| Profile {
+        id: id.into(),
+        provider: "claude".into(),
+        model: "opus".into(),
+        name: format!("The {id}"),
+        summary: "Claude Code · Opus · Plan".into(),
+        look: OfProfile { glyph, hue },
+    };
+    let mut now = Controls::default();
+    now.models.profiles = Some(vec![]);
+    assert!(agent(&now).is_empty());
+
+    now.models.profiles = Some(vec![
+        profile("reviewer", Some(Picked::Bug), Some(Hue::Violet)),
+        profile("other", None, None),
+    ]);
+    let all = agent(&now);
+    let [opens] = &all[..] else {
+        panic!("it has {} entries", all.len());
+    };
+    let told = plain(opens);
+    assert_eq!(told["id"], "agent:apply-profile");
+    assert_eq!(
+        (&told["title"], &told["sectionTitle"], &told["visibility"]),
+        (&json!("Apply profile"), &json!("Agent"), &json!("always"))
+    );
+    let list = opens.opens().unwrap();
+    assert_eq!(list.name, SublistName::Profiles);
+    assert_eq!(
+        (&*list.title, &*list.placeholder),
+        ("Apply profile", "Search profiles...")
+    );
+    let icons = [
+        Glyph::Shaded {
+            icon: Icon::Bug,
+            light: 0x6d_49b5,
+            dark: 0xa3_92d5,
+        },
+        Glyph::Usual(Icon::Star),
+    ];
+    assert_eq!(list.entries.len(), icons.len());
+    for ((entry, id), icon) in list.entries.iter().zip(["reviewer", "other"]).zip(icons) {
+        assert_eq!(entry.id, format!("agent:profiles:{id}"));
+        assert_eq!(entry.keywords, ["Claude Code · Opus · Plan"]);
+        assert_eq!(entry.icon, Some(icon));
+        assert!(matches!(&entry.task, Task::Run(Do::Profile(own)) if own == id));
+        let Look::Action {
+            title, subtitle, ..
+        } = &entry.look
+        else {
+            panic!("a profile is never the one that is chosen");
+        };
+        assert_eq!(*title, format!("The {id}"));
+        assert_eq!(subtitle.as_deref(), Some("Claude Code · Opus · Plan"));
     }
 }
