@@ -1,6 +1,4 @@
 //! The projects of a host: the list of them, and the page of one.
-//!
-//! Not there yet: removing a project.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -66,6 +64,21 @@ pub struct Projects {
     pub problem: Option<SharedString>,
 }
 
+/// How far the removal of a project is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Removing {
+    /// The user is asked.
+    Asking,
+    /// The daemon works on it.
+    Working,
+    Removed,
+    /// The user does not want it, or has read why it did not work.
+    Kept,
+}
+
+/// Hears each step.
+pub type HearRemoving = Rc<dyn Fn(Removing, &mut App)>;
+
 /// Reaches the daemon with the projects.
 pub trait ProjectStore {
     fn read(&self, root: &str, cx: &App) -> Task<Result<File, ReadProblem>>;
@@ -87,6 +100,10 @@ pub trait ProjectStore {
 
     /// Gets a picture, or the icon of a website, for a project.
     fn load_icon(&self, address: &str, cx: &App) -> Task<Result<Arc<[u8]>, String>>;
+
+    /// Removes a project from the daemon, if the user agrees. The last step is [`Removing::Removed`]
+    /// or [`Removing::Kept`].
+    fn remove(&self, project: &Project, hear: HearRemoving, window: &mut Window, cx: &mut App);
 }
 
 /// What was read of a project. It stays while it is read again.
@@ -115,6 +132,8 @@ pub(crate) struct ProjectPages {
     files: BTreeMap<SharedString, Read>,
     /// Of the open project, by its folder.
     form: Option<(SharedString, Entity<ProjectForm>)>,
+    /// Its page stays as it is until that is over. True while the daemon works.
+    removing: Option<(Project, bool)>,
     sizing: Sizing,
     is_compact: bool,
 }
@@ -129,6 +148,7 @@ impl ProjectPages {
             open: None,
             files: BTreeMap::new(),
             form: None,
+            removing: None,
             sizing: Sizing::Pointer,
             is_compact: false,
         }
@@ -144,6 +164,7 @@ impl ProjectPages {
         self.projects = Projects::default();
         self.files.clear();
         self.form = None;
+        self.removing = None;
         self.open = None;
         cx.notify();
     }
@@ -188,8 +209,10 @@ impl ProjectPages {
     /// The open one, if it can be changed.
     fn project(&self) -> Option<&Project> {
         let open = self.open.as_ref()?;
-        let project = self.projects.all.iter().find(|own| own.id == *open)?;
-        (self.is_online && !project.root.trim().is_empty()).then_some(project)
+        let project = self.projects.all.iter().find(|own| own.id == *open);
+        let project = project.filter(|own| self.is_online && !own.root.trim().is_empty());
+        let removing = self.removing.as_ref().map(|(project, _)| project);
+        project.or(removing.filter(|own| own.id == *open))
     }
 
     /// The page can be open before the project is known.
@@ -253,6 +276,34 @@ impl ProjectPages {
             });
         })
         .detach();
+    }
+
+    fn remove(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone().filter(|_| self.removing.is_none()) else {
+            return;
+        };
+        self.removing = Some((project.clone(), false));
+        let (pages, id) = (cx.weak_entity(), project.id.clone());
+        let hear = move |step, cx: &mut App| {
+            // The settings may be closed, or about another host.
+            let _ = pages.update(cx, |pages, cx| pages.hear_removing(&id, step, cx));
+        };
+        store.remove(project, Rc::new(hear), window, cx);
+    }
+
+    fn hear_removing(&mut self, id: &SharedString, step: Removing, cx: &mut Context<Self>) {
+        let Some((_, is_working)) = self.removing.as_mut().filter(|(own, _)| own.id == *id) else {
+            return;
+        };
+        match step {
+            Removing::Asking => *is_working = false,
+            Removing::Working => *is_working = true,
+            Removing::Removed | Removing::Kept => self.removing = None,
+        }
+        if step == Removing::Removed && self.open.as_ref() == Some(id) {
+            self.open(None, cx);
+        }
+        cx.notify();
     }
 
     fn edit(&self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
@@ -435,7 +486,7 @@ impl ProjectPages {
                 .problem(&project, problem, window, cx)
                 .into_any_element(),
         };
-        page.child(content).child(self.removal(window, cx))
+        page.child(content).child(self.removal(project, window, cx))
     }
 
     /// The project is gone, or its host can't be reached.
@@ -510,11 +561,22 @@ impl ProjectPages {
         div().pt_2().mb_6().child(alert.draw(window, cx))
     }
 
-    fn removal(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        // It can't be done yet.
-        let remove = TextButton::new(names::REMOVE_PROJECT, "Remove", Look::Outlined)
-            .disabled(true)
-            .draw(self.sizing, window, cx);
+    fn removal(
+        &self,
+        project: Project,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let removing = self.removing.as_ref();
+        let is_working =
+            removing.is_some_and(|(own, is_working)| *is_working && own.id == project.id);
+        let label = if is_working { "Removing..." } else { "Remove" };
+        let remove = TextButton::new(names::REMOVE_PROJECT, label, Look::Outlined)
+            .running(is_working)
+            .draw(self.sizing, window, cx)
+            .on_click(Box::new(cx.listener(move |this, _, window, cx| {
+                this.remove(&project, window, cx);
+            })));
         let hint = "Removes this project from Corso without deleting files on disk";
         let theme = cx.theme();
         let row = row(
