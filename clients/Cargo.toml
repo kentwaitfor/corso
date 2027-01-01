@@ -12,6 +12,10 @@ publish = false
 [profile.dev]
 debug = "line-tables-only"
 
+# Without optimization the tests of the views spend most of their time in GPUI. Checks for overflows and the like stay on.
+[profile.dev.package."*"]
+opt-level = 1
+
 # For the program that draws diagrams in browsers, which is loaded when it is needed.
 [profile.small]
 inherits = "release"
