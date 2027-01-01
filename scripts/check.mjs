@@ -50,7 +50,7 @@ export const CHECKS_IN_ORDER = [
     needs: "scripts/check.test.mjs",
     // One of its tests reads the map.
     when: (file) => CHECKS.test(file) || file === "docs/upstream/map.txt",
-    commands: () => [["node", "--test", "scripts/check.test.mjs", "scripts/private-details.test.mjs", "scripts/queue-approval.test.mjs", "scripts/decisions.test.mjs", "scripts/drop-own-builds.test.mjs", "scripts/upstream-map.test.mjs", "scripts/package.test.mjs", "tools/corso-command/bundle.test.mjs"]],
+    commands: () => [["node", "--test", "scripts/check.test.mjs", "scripts/private-details.test.mjs", "scripts/queue-approval.test.mjs", "scripts/decisions.test.mjs", "scripts/drop-own-builds.test.mjs", "scripts/upstream-map.test.mjs", "scripts/package.test.mjs", "scripts/sign-mac.test.mjs", "tools/corso-command/bundle.test.mjs"]],
   },
   {
     name: "private-details",
@@ -224,6 +224,21 @@ export const CHECKS_IN_ORDER = [
       ...librariesOfGpui(),
       ["npm", "ci", "--no-audit", "--no-fund"],
       ["node", "../clients/compare/check.mjs", ...(seed ? ["--seed", seed] : [])],
+    ],
+  },
+  {
+    // The app with the port's own daemon through whole sessions, from the first project to a push.
+    name: "client-daemon",
+    // The tests of the units build the same program there.
+    job: "client-original",
+    caches: ["clients", "daemon"],
+    needs: "clients/corso-app/src/full_session.rs",
+    when: (file) => CLIENTS.test(file) || RUST.test(file),
+    folder: "clients",
+    commands: () => [
+      ...librariesOfGpui(),
+      ["cargo", "build", "--locked", "--manifest-path", "../Cargo.toml", "-p", "corso-daemon"],
+      ["cargo", "test", "--locked", "--workspace", "--bin", "corso-app", "full_session", "--", "--ignored"],
     ],
   },
   {
