@@ -9,6 +9,8 @@ mod changing;
 mod daemon;
 mod diagrams;
 mod download;
+#[cfg(target_os = "macos")]
+mod end;
 #[cfg(target_family = "wasm")]
 mod file_input;
 #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
@@ -147,6 +149,8 @@ fn start(storage: Rc<dyn Storage>, cx: &mut App) {
     menus::init(cx);
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     signals::follow(cx);
+    #[cfg(target_os = "macos")]
+    end::follow(cx);
     let mut kept = Kept::new(storage, choices, cx);
     kept.shelf = storage::shelf(kept.hosts.read(cx).ids());
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
