@@ -14,6 +14,7 @@ use gpui::{
 };
 use serde_json::Value;
 
+use crate::control;
 use crate::device::Device;
 use crate::names::Name;
 use crate::question;
@@ -381,6 +382,11 @@ impl Driver {
         let id = format!("{:?}", ElementId::from(name.shared()));
         let focused = tree["gpui_focus"].as_str();
         focused.is_some_and(|node| tree["nodes"][node]["element_id"] == id)
+    }
+
+    /// Whether a button shows with its ring that keys go to it.
+    pub fn has_ring(&mut self, name: &Name) -> bool {
+        self.has_focus(name) && self.update(|window, cx| control::has_ring(window, cx))
     }
 
     /// Chooses files in the system's dialog that is open, or closes it with `None`.
