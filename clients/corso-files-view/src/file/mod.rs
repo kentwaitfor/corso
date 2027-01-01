@@ -454,7 +454,8 @@ impl FileView {
             self.ask_for_pictures(cx);
             return;
         }
-        let has_vim_keys = self.has_vim_keys && text.source.is_none();
+        let is_new = text.source.is_none();
+        let has_vim_keys = self.has_vim_keys && is_new;
         let (source, _) = text.source.get_or_insert_with(|| {
             let choices = choices.clone();
             let label = "File content";
@@ -489,7 +490,9 @@ impl FileView {
         let path = &self.location.path;
         source.update(cx, |source, cx| {
             source.set_look(form, choices, cx);
-            if source.set_text(lines.as_deref().unwrap_or(&whole), cx) && is_colored {
+            let has_changed = source.set_text(lines.as_deref().unwrap_or(&whole), cx);
+            // An empty text is no change, but somebody may write in it.
+            if (has_changed || is_new) && is_colored {
                 source.color_as(path, cx);
             }
             if has_vim_keys {

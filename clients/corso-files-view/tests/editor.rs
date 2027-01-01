@@ -516,6 +516,15 @@ fn new_lines_are_indented_by_the_language() {
 }
 
 #[test]
+fn a_file_that_was_empty_knows_its_language() {
+    let mut person = Person::opens("a.ts", "");
+    person.click(&names::EDITOR);
+    person.types("f(");
+    person.presses("enter");
+    assert_eq!(person.text(), "f(\n  ");
+}
+
+#[test]
 fn lines_are_commented_out_and_back() {
     let code = "const a = (\n  <p>\n    one\n  </p>\n);\n";
     let mut person = Person::opens("a.tsx", code);
