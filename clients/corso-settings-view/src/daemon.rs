@@ -18,6 +18,7 @@ use gpui::prelude::*;
 use gpui::{App, Context, Div, Entity, SharedString, WeakEntity, Window, div, px};
 
 use crate::host::{Host, Reach, Updates};
+use crate::host_sheet::HostSheet;
 use crate::hosts::{Known, draw_problem};
 use crate::local_daemon::LocalDaemonCard;
 use crate::names;
@@ -54,6 +55,7 @@ struct Doing {
 
 pub(crate) struct DaemonPage {
     shell: WeakEntity<Shell>,
+    editing: HostSheet<ResumeSheet>,
     store: Option<Rc<dyn HostStore>>,
     host: Option<Host>,
     known: Option<Known>,
@@ -74,6 +76,7 @@ impl DaemonPage {
         cx.observe(&local, |_, _, cx| cx.notify()).detach();
         Self {
             shell: shell.downgrade(),
+            editing: HostSheet::default(),
             store: None,
             host: None,
             known: None,
@@ -104,6 +107,7 @@ impl DaemonPage {
         cx: &mut Context<Self>,
     ) {
         (self.host, self.known) = (host, known);
+        self.editing.host_is(self.is_online(), cx);
         cx.notify();
     }
 
@@ -158,14 +162,13 @@ impl DaemonPage {
         cx.notify();
     }
 
-    fn edit_prompt(&self, prompt: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_prompt(&mut self, prompt: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(store) = self.store.clone() else {
             return;
         };
         let sheet = cx.new(|cx| ResumeSheet::new(prompt, store, window, cx));
-        let _ = self.shell.update(cx, |shell, cx| {
-            shell.open_sheet(names::RESUME_SHEET, sheet, window, cx);
-        });
+        self.editing
+            .open(names::RESUME_SHEET, sheet, &self.shell, window, cx);
     }
 
     fn restart(&mut self, closes_terminals: bool, window: &mut Window, cx: &mut Context<Self>) {

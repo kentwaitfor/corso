@@ -1,5 +1,7 @@
 //! The sheet for adding a project.
 
+use std::time::Duration;
+
 use corso_composer_view::names as composer;
 use corso_screens::{Added, AddsProjects, Answer, Matches, names};
 use corso_ui::names as shell;
@@ -87,6 +89,27 @@ fn a_project_is_added() {
     assert_eq!(asked[0], asked[1]);
     assert!(asked[0].starts_with("create beta in "), "{asked:?}");
     assert!(!app.is_there(&list::ADDING));
+}
+
+#[test]
+fn what_was_found_is_kept_for_a_while() {
+    let mut app = App::open(WIDE);
+    app.tell(agents());
+    let mut seek = |wait| {
+        app.driver.wait(Duration::from_secs(wait));
+        app.asked.take();
+        app.driver.click(&shell::SIDEBAR_ADD_PROJECT);
+        app.settle();
+        app.driver.type_text("alpha");
+        app.settle();
+        app.driver.press("escape");
+        app.settle();
+        assert!(!app.is_there(&list::ADDING));
+        app.asked.take()
+    };
+    assert!(seek(0).contains(&"find alpha".to_owned()));
+    assert_eq!(seek(1), [""; 0]);
+    assert!(seek(15).contains(&"find alpha".to_owned()));
 }
 
 impl App {

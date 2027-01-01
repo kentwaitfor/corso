@@ -648,9 +648,7 @@ impl Screens {
             }
             FieldsEvent::NoProject => self.move_page(cx, Choosing::leave_project),
             FieldsEvent::AddHost => {
-                let _ = self
-                    .shell
-                    .update(cx, |_, cx| cx.emit(Asked::DirectConnection));
+                let _ = self.shell.update(cx, |_, cx| cx.emit(Asked::AddHost));
             }
             FieldsEvent::AddProject => {
                 let host = self.host();
