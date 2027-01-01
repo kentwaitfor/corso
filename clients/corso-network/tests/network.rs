@@ -8,7 +8,7 @@ use corso_client::connection::State;
 use corso_client::creation::{NewAgent, NewWorkspace};
 use corso_client::files::ReadFile;
 use corso_client::files::download::NotDownloaded;
-use corso_client::hello::{ClientId, Introduction};
+use corso_client::hello::{ClientId, Introduction, Password};
 use corso_client::presence::Focus;
 use corso_client::prompts::Draft;
 use corso_client::{Failure, Settings};
@@ -20,8 +20,9 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UnixListener};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::{WebSocketStream, accept_async};
+use tokio_tungstenite::{WebSocketStream, accept_async, accept_hdr_async};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -200,6 +201,40 @@ async fn it_connects_again_by_itself() {
             State::Connected
         ]
     ));
+}
+
+/// The connection that is there stays.
+#[tokio::test]
+async fn a_new_password_is_told_the_next_time() {
+    let (listener, port) = listener().await;
+    let client = client(port);
+    let (connected, mut socket) = tokio::join!(client.connect(), welcome(&listener));
+    connected.unwrap();
+    // That somebody is there is told as soon as it is connected.
+    let first = socket.next().await.unwrap().unwrap();
+    assert!(first.to_text().unwrap().contains("heartbeat"), "{first:?}");
+    client.set_password(Password::new("made-up".into()));
+    let more = tokio::time::timeout(Duration::from_millis(100), socket.next()).await;
+    assert!(
+        more.is_err(),
+        "nothing is said about the password: {more:?}"
+    );
+    drop(socket);
+    end(&client).await;
+
+    let asked = async {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut told = None;
+        #[allow(clippy::result_large_err, reason = "the library wants it")]
+        let hear = |request: &Request, answer: Response| {
+            told = request.headers().get("authorization").cloned();
+            Ok(answer)
+        };
+        let _ = accept_hdr_async(stream, hear).await;
+        told.unwrap()
+    };
+    let (_, told) = tokio::join!(client.connect(), asked);
+    assert_eq!(told, "Bearer made-up");
 }
 
 /// Nobody notices more of it than that the daemon is asked anew.

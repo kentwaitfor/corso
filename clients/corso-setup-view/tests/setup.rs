@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use corso_devices_view::Devices;
 use corso_settings::{Device, ThemeChoice};
 use corso_settings_view::{Choices, SkillsForSetup};
 use corso_setup::{Host, Step, Suggestion};
@@ -68,8 +69,12 @@ impl Try {
         let mut driver = Driver::open(window, Preference::Auto, |window, cx| {
             let choices = cx.new(|_| Choices::load(Device::Desk, Rc::new(Memory::default())));
             let list = cx.new(|_| Providers).into();
-            let skills = SkillsForSetup::new(&cx.entity(), cx);
-            let setup = cx.new(|_| FirstSetup::new(false, choices.clone(), list, skills));
+            let shell = cx.entity();
+            let skills = SkillsForSetup::new(&shell, cx);
+            let devices = cx.new(|cx| Devices::new(&shell, cx));
+            let parts = (skills, devices);
+            let setup =
+                cx.new(|cx| FirstSetup::new(false, choices.clone(), list, parts, window, cx));
             made = Some((cx.entity(), setup, choices));
             let mut shell = Shell::new(window, cx);
             shell.set_window_buttons(WindowButtons::Outside, cx);
@@ -108,6 +113,18 @@ impl Try {
         this.settle();
         assert_eq!(this.take_heard(), [SetupEvent::Opened]);
         this
+    }
+
+    fn says(&mut self) -> String {
+        let button = self.driver.heard(&names::CONTINUE).expect("a button");
+        button.label.unwrap_or_default()
+    }
+
+    /// Only the step about a phone is left.
+    #[track_caller]
+    fn assert_went_on(&mut self) {
+        assert!(self.has(&corso_devices_view::names::RELAY));
+        assert!(self.take_heard().is_empty());
     }
 
     fn settle(&mut self) {
@@ -219,6 +236,7 @@ fn the_user_goes_through_the_steps_and_back() {
     assert!(setup.has(&PROVIDERS));
     setup.click(&names::step(Step::Orchestration));
     assert!(setup.has(&names::TOOLS));
+    setup.click(&names::step(Step::Phone));
     assert!(!setup.has(&names::SKIP));
     assert!(setup.take_heard().is_empty());
 }
@@ -321,6 +339,9 @@ fn the_end_waits_until_the_tools_are_as_the_user_wants() {
         }]
     );
     setup.update(|setup, cx| setup.applied(visit, true, cx));
+    setup.assert_went_on();
+    assert_eq!(setup.says(), "Finish");
+    setup.click(&names::CONTINUE);
     assert_eq!(setup.take_heard(), [SetupEvent::Completed]);
     setup.settle();
     assert!(!setup.has(&names::SETUP));
@@ -441,4 +462,29 @@ fn it_goes_on_once_all_folders_are_projects() {
         setup.folders_added(*visit, [].into(), cx);
     });
     assert!(setup.has(&names::TOOLS));
+}
+
+#[test]
+fn a_phone_connects_from_a_sheet_over_the_setup() {
+    let relay = corso_devices_view::names::RELAY_STEP;
+    let mut setup = Try::open(DESKTOP);
+    setup.click(&names::step(Step::Phone));
+    setup.click(&corso_devices_view::names::RELAY);
+    assert!(setup.has(&relay) && setup.has(&names::SETUP));
+    setup.driver.press("escape");
+    for _ in 0..5 {
+        setup.settle();
+    }
+    assert!(!setup.has(&relay) && setup.has(&names::SETUP));
+    assert!(setup.take_heard().is_empty());
+}
+
+#[test]
+fn on_a_phone_there_is_no_step_for_one() {
+    let mut setup = Try::open(PHONE);
+    for _ in 0..3 {
+        setup.click(&names::CONTINUE);
+    }
+    assert!(setup.has(&names::TOOLS));
+    assert_eq!(setup.says(), "Finish");
 }

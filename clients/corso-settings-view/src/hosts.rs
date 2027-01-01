@@ -284,6 +284,7 @@ impl Hosts {
             .child(glyph);
         let detail = Detail {
             spoken: None,
+            badge: None,
             label: host.label.clone(),
             hint: host.hint().map(Into::into),
             icon: Some(leading.into_any_element()),

@@ -41,6 +41,11 @@ pub(crate) fn heading(step: Step, window: &Window, cx: &App) -> Div {
             "Let agents use Corso",
             "Let your agents create workspaces and talk to other agents",
         ),
+        Step::Phone => (
+            "Take your agents with you",
+            "The fully featured native mobile app allows you to control any Corso computer from \
+             your phone",
+        ),
     };
     let theme = cx.theme();
     let (large, base) = (theme.font_sizes.xl, theme.font_sizes.base);

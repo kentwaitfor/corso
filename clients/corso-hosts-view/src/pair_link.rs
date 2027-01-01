@@ -5,6 +5,7 @@ use corso_ui::form;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::{Name, Named};
+use corso_ui::secret::{Secret, Size};
 use corso_ui::sheet::{Done, Filling};
 use corso_ui::text_button::{Look, TextButton};
 use corso_ui::text_field::{Kind, TextField, TextFieldEvent};
@@ -15,7 +16,7 @@ use gpui::{
     div,
 };
 
-use crate::fields::{Drawn, Secret, draw_secret, labelled, secret, text, text_field};
+use crate::fields::{labelled, secret, text, text_field};
 use crate::refusal::{LINK, draw_refusal};
 use crate::{Back, Connect, Connecting, names};
 
@@ -180,18 +181,12 @@ impl Filling for PairLink {
                 }
                 cx.notify();
             }));
-            let drawn = Drawn {
-                is_small: false,
-                is_wrong: false,
-                sizing,
-                is_disabled: false,
-            };
             let label = format!("Password for {}", self.pairing.host());
-            labelled(label.into(), window, cx).child(draw_secret(
+            labelled(label.into(), window, cx).child(secret.draw(
                 (names::LINK_PASSWORD, names::LINK_PASSWORD_EYE),
-                secret,
                 on_eye,
-                drawn,
+                form::State::Usual,
+                (sizing, Size::Usual),
                 window,
                 cx,
             ))

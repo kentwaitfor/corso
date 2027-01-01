@@ -1179,10 +1179,12 @@ paseo packages/desktop/src/daemon/
 paseo packages/desktop/src/diagnostics/
 paseo packages/desktop/src/login-shell-env*
 ours  clients/corso-app/src/daemon*
+ours  clients/corso-app/src/devices.rs
 ours  clients/corso-app/src/help.rs
 ours  clients/corso-app/src/host*
 ours  clients/corso-app/src/local_daemon.rs
 ours  clients/corso-app/src/setup.rs
+ours  clients/corso-devices*
 ours  clients/corso-diagnostics/
 ours  clients/corso-help-view/
 ours  clients/corso-hosts*

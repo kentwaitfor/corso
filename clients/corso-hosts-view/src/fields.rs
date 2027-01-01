@@ -10,6 +10,7 @@ use corso_ui::form;
 use corso_ui::icon::Icon;
 use corso_ui::layout::Sizing;
 use corso_ui::names::{Name, Named};
+use corso_ui::secret::{self, HIDDEN, Secret};
 use corso_ui::text_field::{Help, Kind, TextField};
 use corso_ui::theme::{ActiveTheme, icon, radius};
 use gpui::prelude::*;
@@ -48,11 +49,6 @@ pub(crate) struct Place {
     pub(crate) selection: Range<usize>,
 }
 
-pub(crate) struct Secret {
-    pub(crate) field: Entity<TextField>,
-    is_revealed: bool,
-}
-
 impl Place {
     fn new(field: Entity<TextField>, cx: &App) -> Self {
         let mut place = Self {
@@ -80,17 +76,6 @@ impl Place {
 fn show(field: &Entity<TextField>, text: &str, window: &Window, cx: &mut App) {
     if field.read(cx).text() != text {
         field.update(cx, |field, cx| field.set_text(text, window, cx));
-    }
-}
-
-impl Secret {
-    /// Only the user reveals and hides it.
-    pub(crate) fn turn(&mut self, cx: &mut App) {
-        self.is_revealed = !self.is_revealed;
-        let kind = Kind::Secret {
-            is_revealed: self.is_revealed,
-        };
-        self.field.update(cx, |field, cx| field.set_kind(kind, cx));
     }
 }
 
@@ -124,11 +109,8 @@ pub(crate) fn secret(
     window: &mut Window,
     cx: &mut App,
 ) -> Secret {
-    let kind = Kind::Secret { is_revealed: false };
-    Secret {
-        field: text_field(texts, kind, TextInputAction::Done, text, window, cx),
-        is_revealed: false,
-    }
+    let action = TextInputAction::Done;
+    Secret::new(text_field(texts, HIDDEN, action, text, window, cx))
 }
 
 fn prompt_field(prompt: &Prompt, window: &mut Window, cx: &mut App) -> Secret {
@@ -268,6 +250,15 @@ pub(crate) struct Drawn {
     pub(crate) is_wrong: bool,
 }
 
+impl Drawn {
+    const fn state(self) -> form::State {
+        match self.is_wrong {
+            true => form::State::Wrong,
+            false => form::State::disabled(self.is_disabled),
+        }
+    }
+}
+
 type PressDown = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
 /// What the parts of the form do when they are pressed.
@@ -291,7 +282,7 @@ pub(crate) fn draw_form(
         labelled(label.into(), window, cx).child(form::field(
             Name::of(name.as_str(), "container"),
             field,
-            form::State::disabled(drawn.is_disabled),
+            drawn.state(),
             drawn.sizing,
             window,
             cx,
@@ -337,14 +328,7 @@ pub(crate) fn draw_uri(
     cx: &App,
 ) -> Div {
     let frame = Name::of(names::URI.as_str(), "container");
-    let field = form::field(
-        frame,
-        uri,
-        form::State::disabled(drawn.is_disabled),
-        drawn.sizing,
-        window,
-        cx,
-    );
+    let field = form::field(frame, uri, drawn.state(), drawn.sizing, window, cx);
     let prompt = prompt.map(|(prompt, secret)| {
         let label = format!("Password for {}", prompt.host);
         labelled(label.into(), window, cx).child(draw_secret(
@@ -384,69 +368,19 @@ pub(crate) fn text(window: &Window, cx: &App) -> Div {
 
 /// A field with an eye that shows what it hides.
 pub(crate) fn draw_secret(
-    (name, eye): (Name, Name),
+    names: (Name, Name),
     secret: &Secret,
     on_eye: Press,
     drawn: Drawn,
     window: &Window,
     cx: &App,
-) -> impl IntoElement {
-    let theme = cx.theme();
-    let highlight = theme.colors.interaction_highlight;
-    let is_small = drawn.is_small && drawn.sizing == Sizing::Pointer;
-    // The eye, how far it goes beyond the line of text, and the room after it.
-    let (size, beyond, edge, drawing) = match drawn.sizing {
-        Sizing::Pointer if is_small => (px(20.), px(1.5), px(6.), icon::XS),
-        Sizing::Pointer => (px(24.), px(2.), px(8.), icon::SM),
-        // It is as high as the field with its line.
-        Sizing::Touch => (px(44.), px(2.), px(0.), icon::SM),
+) -> impl IntoElement + use<> {
+    let size = match drawn.is_small {
+        true => secret::Size::Small,
+        false => secret::Size::Usual,
     };
-    let (glyph, label) = if secret.is_revealed {
-        (Icon::EyeOff, "Hide password")
-    } else {
-        (Icon::Eye, "Show password")
-    };
-    let button = div()
-        .named(eye.clone())
-        .role(Role::Button)
-        .aria_label(label)
-        .size(size)
-        .flex_none()
-        .my(-beyond)
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(radius::MD)
-        .when(!drawn.is_disabled, |button| {
-            button
-                .hover(move |style| style.bg(highlight))
-                .active(move |style| style.bg(highlight))
-        })
-        // The field would take the focus back.
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(
-            glyph
-                .draw(drawing, drawn.sizing)
-                .text_color(theme.colors.foreground_muted),
-        );
-    let mut eye = Control::new(eye, button, Ring::Around(radius::MD));
-    if !drawn.is_disabled {
-        eye = eye.on_click(on_eye);
-    }
-    let frame = Name::of(name.as_str(), "container");
-    let state = match drawn.is_wrong {
-        true => form::State::Wrong,
-        false => form::State::disabled(drawn.is_disabled),
-    };
-    let field = if is_small {
-        form::small_field
-    } else {
-        form::field
-    };
-    field(frame, &secret.field, state, drawn.sizing, window, cx)
-        .gap_2()
-        .pr(edge)
-        .child(eye)
+    let shape = (drawn.sizing, size);
+    secret.draw(names, on_eye, drawn.state(), shape, window, cx)
 }
 
 fn tls(is_on: bool, on_press: Press, drawn: Drawn, window: &Window, cx: &App) -> Control {

@@ -34,10 +34,8 @@ pub(crate) fn rail(open: Open, go_to: impl Fn(Step) -> Press, window: &Window, c
                 .font_weight(FontWeight::MEDIUM)
                 .child("Corso"),
         );
-    let steps = Step::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(at, step)| item(step, at, open, theme).on_click(go_to(step)));
+    let steps = open.steps().iter().copied().enumerate();
+    let steps = steps.map(|(at, step)| item(step, at, open, theme).on_click(go_to(step)));
     div()
         .w(WIDTH)
         .flex_none()
@@ -61,6 +59,7 @@ fn item(step: Step, at: usize, open: Open, theme: &Theme) -> Control {
         Step::Providers => "Providers",
         Step::Projects => "Projects",
         Step::Orchestration => "Orchestration",
+        Step::Phone => "Mobile",
     };
     let (is_shown, is_done) = (at == open.index(), at < open.index());
     let (back, edge, front) = if is_shown || is_done {
