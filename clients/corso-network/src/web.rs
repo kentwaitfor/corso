@@ -11,6 +11,8 @@ pub enum LoadError {
     TooLarge,
     #[error("The server does not answer.")]
     TimedOut,
+    #[error("The server has no such file ({0}).")]
+    Status(u16),
     #[error("{0}")]
     Failed(String),
 }
@@ -28,7 +30,7 @@ pub(crate) struct Reply {
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use native::fetch;
 #[cfg(not(target_family = "wasm"))]
-pub use native::load;
+pub use native::{Pieces, load, stream};
 
 #[cfg(target_family = "wasm")]
 pub(crate) use browser::fetch;
@@ -45,6 +47,7 @@ mod native {
     use hyper::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, HOST, LOCATION, USER_AGENT};
     use hyper::{Request, Response};
     use hyper_util::rt::TokioIo;
+    use tokio::sync::mpsc;
     use tokio::time::timeout;
     use url::{Position, Url};
 
@@ -100,6 +103,61 @@ mod native {
             })
         });
         async { loading.await.unwrap_or_else(|why| Err(failed(why))) }
+    }
+
+    /// How many pieces may wait for the one who reads them.
+    const AHEAD: usize = 16;
+
+    /// A file as it arrives.
+    #[derive(Debug)]
+    pub struct Pieces(mpsc::Receiver<Result<Vec<u8>, LoadError>>);
+
+    impl Pieces {
+        /// `None` at the end of the file. It can be read on any executor.
+        ///
+        /// # Errors
+        ///
+        /// If the rest does not come.
+        pub async fn next(&mut self) -> Result<Option<Vec<u8>>, LoadError> {
+            self.0.recv().await.transpose()
+        }
+    }
+
+    /// Loads a file that is too large to keep in memory, on the Tokio runtime around the call. Unlike [`load`], it takes
+    /// nothing that the server calls an error. It stops when nobody has the pieces any more.
+    #[must_use]
+    pub fn stream(address: &str) -> Pieces {
+        let address = address.to_owned();
+        let (sender, pieces) = mpsc::channel(AHEAD);
+        tokio::spawn(async move {
+            let sending = send(&address, &sender);
+            let sent = tokio::select! {
+                sent = sending => sent,
+                () = sender.closed() => return,
+            };
+            if let Err(why) = sent {
+                // Nobody has to hear it.
+                let _ = sender.send(Err(why)).await;
+            }
+        });
+        Pieces(pieces)
+    }
+
+    async fn send(
+        address: &str,
+        sender: &mpsc::Sender<Result<Vec<u8>, LoadError>>,
+    ) -> Result<(), LoadError> {
+        let response = follow(address, ANYTHING).await?;
+        if !response.status().is_success() {
+            return Err(LoadError::Status(response.status().as_u16()));
+        }
+        let mut body = response.into_body();
+        while let Some(piece) = next(&mut body).await? {
+            if sender.send(Ok(piece.into())).await.is_err() {
+                break;
+            }
+        }
+        Ok(())
     }
 
     fn failed(why: impl std::fmt::Display) -> LoadError {
@@ -159,16 +217,23 @@ mod native {
 
     async fn read(mut body: Incoming, most: usize) -> Result<Vec<u8>, LoadError> {
         let mut bytes = Vec::new();
+        while let Some(piece) = next(&mut body).await? {
+            bytes.extend_from_slice(&piece);
+            if bytes.len() > most {
+                return Err(LoadError::TooLarge);
+            }
+        }
+        Ok(bytes)
+    }
+
+    async fn next(body: &mut Incoming) -> Result<Option<Bytes>, LoadError> {
         loop {
             let frame = timeout(PATIENCE, body.frame()).await;
             let Some(frame) = frame.map_err(|_| LoadError::TimedOut)? else {
-                return Ok(bytes);
+                return Ok(None);
             };
             if let Ok(piece) = frame.map_err(failed)?.into_data() {
-                bytes.extend_from_slice(&piece);
-            }
-            if bytes.len() > most {
-                return Err(LoadError::TooLarge);
+                return Ok(Some(piece));
             }
         }
     }

@@ -71,6 +71,10 @@ because it fills the build caches.
 It opens an issue named "Nightly checks are failing", assigned to the maintainer, with the failed parts and what was
 merged since the last good run. The next good run closes it. Fix or undo the cause before merging unrelated work.
 
+One part looks at no code: "Published Chromium" reads the list of browsers that people can download. It fails when a fix
+of Chromium has been out for more than 7 days and the list does not have it. `node scripts/browser-version.mjs` shows
+the same, and also says when something newer has come since.
+
 GitHub can drop a scheduled run, so a merge starts one if the last is over three days old. It can also be started
 by hand from the repository's Actions page.
 
