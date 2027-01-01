@@ -176,7 +176,7 @@ impl Screens {
                 self.forget_draft(key, id, cx);
             }
         }
-        let agents = self.closed_agents(key, closed);
+        let can_come_back = self.closed_tabs(key, closed);
         if let Some(tabs) = self.tabs.get_mut(key) {
             let subjects: Vec<_> = closed.iter().map(|(tab, _)| tab.clone()).collect();
             tabs.close(&subjects);
@@ -187,7 +187,7 @@ impl Screens {
                 self.browsing.close(id, cx);
             }
         }
-        self.archive_closed(key, agents, is_one, window, cx);
+        self.archive_closed(key, can_come_back, is_one, window, cx);
         let terminal = |(tab, _): &(Subject, Loss)| match tab {
             Subject::Terminal(id) => Some(id.clone()),
             _ => None,
