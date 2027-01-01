@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use corso_ui::storage::storage;
-use corso_workspaces::{Layouts, Tabs, WorkspaceKey};
+use corso_workspaces::{Layouts, Subject, Tabs, WorkspaceKey};
 use gpui::{App, Global};
 
 pub(crate) struct KeptTabs {
@@ -43,6 +43,11 @@ impl KeptTabs {
         let tabs = self.shared.borrow_mut().tabs(workspace);
         self.own.keep(&tabs, 0);
         tabs
+    }
+
+    /// The workspaces in which one of these is open, in any window.
+    pub(crate) fn with_any(&self, subjects: &[Subject]) -> Vec<WorkspaceKey> {
+        self.shared.borrow().with_any(subjects)
     }
 
     /// Takes over what this window has. `now` is in milliseconds since 1970.

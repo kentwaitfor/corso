@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use corso_browser_link::{
-    Area, Ask, Buffer, CallId, CaptureId, ConsoleLine, Copied, Cursor, PageAsk, PageId, PageTell,
-    Partition, Place, ScriptId, Skipped, Tell, View,
+    Area, Ask, Buffer, CallId, CaptureId, ClearId, ConsoleLine, Copied, Cursor, PageAsk, PageId,
+    PageTell, Partition, Place, ScriptId, Skipped, Tell, View,
 };
 use serde_json::Value;
 
@@ -79,6 +79,8 @@ pub enum Heard {
     Logged(BrowserId, ConsoleLine),
     /// A page put this on the clipboard.
     Copied(Copied),
+    /// What was asked of a profile is over, and whether nothing is left.
+    Cleared(ClearId, bool),
 }
 
 /// What concerns only the place where a page is drawn.
@@ -616,6 +618,7 @@ impl Pages {
             Told::Said(Tell::Ready { .. }) => return Heard::Nothing,
             Told::Said(Tell::NoSandbox) => return self.stops(Trouble::NoSandbox),
             Told::Said(Tell::Copied { copied }) => return Heard::Copied(copied),
+            Told::Said(Tell::Cleared { id, done }) => return Heard::Cleared(id, done),
             Told::Said(Tell::Page { page, tell }) => (page, tell),
         };
         // It may be of a tab that was closed in the meantime.

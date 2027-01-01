@@ -204,6 +204,7 @@ impl BrowserPane {
             | BrowserEvent::WantsTab { .. }
             | BrowserEvent::Wants { .. }
             | BrowserEvent::Window { .. }
+            | BrowserEvent::Gone(_)
             | BrowserEvent::ToFront(_) => {}
         }
     }

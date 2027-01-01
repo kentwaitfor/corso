@@ -97,6 +97,8 @@ pub struct SettingsScreen {
     appearance: Entity<Appearance>,
     sidebar: Entity<Sidebar>,
     chat: Entity<Chat>,
+    /// What is below it about web pages, where the app can show them.
+    browser: Option<AnyView>,
     shortcuts: Entity<ShortcutsPage>,
     notifications: Entity<Notifications>,
     about: Entity<About>,
@@ -177,6 +179,7 @@ impl SettingsScreen {
             appearance,
             sidebar,
             chat,
+            browser: None,
             shortcuts: cx.new(|cx| ShortcutsPage::new(window, cx)),
             notifications,
             about: cx.new(|_| About::new(shell.downgrade())),
@@ -207,6 +210,12 @@ impl SettingsScreen {
     pub fn set_command(&mut self, command: Rc<dyn CommandLine>, cx: &mut Context<Self>) {
         self.integrations
             .update(cx, |part, cx| part.set_command(command, cx));
+    }
+
+    /// What is below the chat's settings about web pages.
+    pub fn set_browser(&mut self, part: Option<AnyView>, cx: &mut Context<Self>) {
+        self.browser = part;
+        cx.notify();
     }
 
     /// What shows notices on this desktop. Without it, the settings say nothing of the system.
@@ -910,7 +919,11 @@ impl SettingsScreen {
             ),
             Page::App(AppPage::Appearance) => Some(div().child(self.appearance.clone())),
             Page::App(AppPage::Sidebar) => Some(div().child(self.sidebar.clone())),
-            Page::App(AppPage::Chat) => Some(div().child(self.chat.clone())),
+            Page::App(AppPage::Chat) => Some(
+                div()
+                    .child(self.chat.clone())
+                    .children(self.browser.clone()),
+            ),
             Page::App(AppPage::Shortcuts) => Some(div().child(self.shortcuts.clone())),
             Page::App(AppPage::Notifications) => Some(div().child(self.notifications.clone())),
             Page::App(AppPage::About) => Some(div().child(self.about.clone())),

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::browser::{Browser, BrowserId};
+use crate::profiles::ProfileSlug;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Browsers(BTreeMap<BrowserId, Browser>);
@@ -55,6 +56,14 @@ impl Browsers {
 
     pub fn all(&self) -> impl Iterator<Item = &Browser> {
         self.0.values()
+    }
+
+    /// The tabs whose pages have the cookies and data of this profile.
+    pub fn with_profile(&self, profile: &ProfileSlug) -> impl Iterator<Item = &BrowserId> {
+        let own = self
+            .all()
+            .filter(move |browser| browser.profile() == profile);
+        own.map(Browser::id)
     }
 
     pub(crate) fn has_icon(&self, address: &str) -> bool {

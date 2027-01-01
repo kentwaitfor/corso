@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use corso_attachments::{Area, Element, MadeBy, cut, written_out};
 use corso_browser::{Address, BrowserId, HostName, Mark, Marks, Selection};
 use corso_browser_view::{
-    BrowserEvent, BrowserPane, BrowserTabs, Gates, Picked, Start, draw_documents,
+    BrowserEvent, BrowserPane, BrowserTabs, Gates, Picked, ProfileSettings, Start, draw_documents,
 };
 use corso_ui::content::Picture;
+use corso_ui::shell::Shell;
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::{State, Subject, Tab, WorkspaceKey};
 use corso_workspaces_view::PageIcons;
@@ -91,6 +92,18 @@ fn for_clipboard(element: &Element) -> ClipboardItem {
         None => vec![text],
     };
     ClipboardItem { entries }
+}
+
+/// The part of the settings with the profiles, unless this app cannot show web pages.
+pub fn browser_settings(
+    shell: &Entity<Shell>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<ProfileSettings>> {
+    let tabs = shared(cx);
+    let is_possible = tabs.read(cx).is_possible();
+    let shell = shell.downgrade();
+    is_possible.then(|| cx.new(|cx| ProfileSettings::new(shell, tabs, window, cx)))
 }
 
 /// What a window has of them.
@@ -331,6 +344,24 @@ impl Screens {
         }
     }
 
+    /// In all workspaces, also where nobody has been since the start.
+    fn close_browsers(&mut self, gone: &[BrowserId], window: &mut Window, cx: &mut Context<Self>) {
+        let tab = |id: &BrowserId| Subject::Browser(id.0.clone());
+        let gone: Vec<_> = gone.iter().map(tab).collect();
+        for place in self.layouts.with_any(&gone) {
+            self.tabs_in(&place);
+        }
+        for tabs in self.tabs.values_mut() {
+            tabs.close(&gone);
+        }
+        for tab in &gone {
+            if let Subject::Browser(id) = tab {
+                self.browsing.close(id, cx);
+            }
+        }
+        self.show(window, cx);
+    }
+
     fn hear_browsers(
         &mut self,
         _: &Entity<BrowserTabs>,
@@ -347,6 +378,7 @@ impl Screens {
             | BrowserEvent::ToFront(_)
             | BrowserEvent::Hosts
             | BrowserEvent::Profiles => {}
+            BrowserEvent::Gone(gone) => self.close_browsers(gone, window, cx),
             // As in Paseo, it opens where the user is.
             BrowserEvent::WantsTab { from, address } => {
                 let tab = Subject::Browser(from.0.clone());

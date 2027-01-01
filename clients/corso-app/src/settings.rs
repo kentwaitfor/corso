@@ -11,7 +11,7 @@ use corso_ui::shell::{Asked, ProviderWanted, SettingsPage, SettingsWanted, Shell
 use corso_ui::storage::Storage;
 use corso_workspaces::OpensRequest;
 use gpui::prelude::*;
-use gpui::{App, Entity, Window};
+use gpui::{AnyView, App, Entity, Window};
 
 const DEVICE: Device = if cfg!(target_os = "ios") {
     Device::Phone
@@ -137,6 +137,8 @@ pub(crate) fn follow(
     })
     .detach();
     let screen = cx.new(|cx| SettingsScreen::new(shell, choices, window, cx));
+    let browser = corso_screens::browser_settings(shell, window, cx).map(AnyView::from);
+    screen.update(cx, |screen, cx| screen.set_browser(browser, cx));
     let settings = screen.clone();
     window
         .subscribe(shell, cx, move |shell, asked, window, cx| {

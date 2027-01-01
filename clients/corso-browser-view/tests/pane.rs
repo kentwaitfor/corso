@@ -26,6 +26,8 @@ mod picking;
 mod profiles;
 #[path = "pane/routing.rs"]
 mod routing;
+#[path = "pane/settings.rs"]
+mod settings;
 #[path = "pane/wishes.rs"]
 mod wishes;
 

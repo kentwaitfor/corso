@@ -13,12 +13,11 @@ use gpui::prelude::*;
 use gpui::{
     App, Context, Entity, EventEmitter, Keystroke, Subscription, WeakEntity, Window, div, px, size,
 };
-use uuid::Uuid;
 
 use crate::names;
 use crate::pane::BrowserPane;
 
-const DEFAULT: &str = "Default";
+pub(crate) const DEFAULT: &str = "Default";
 
 pub(crate) const fn identity(color: ProfileColor) -> Identity {
     match color {
@@ -35,7 +34,7 @@ pub(crate) const fn identity(color: ProfileColor) -> Identity {
     }
 }
 
-const fn color(identity: Identity) -> ProfileColor {
+pub(crate) const fn color(identity: Identity) -> ProfileColor {
     match identity {
         Identity::Violet => ProfileColor::Violet,
         Identity::Sky => ProfileColor::Sky,
@@ -142,10 +141,9 @@ impl BrowserPane {
             return;
         }
         let (name, color) = (form.field.read(cx).text().to_owned(), color(form.color));
-        let random = Uuid::new_v4().simple().to_string()[..8].to_owned();
-        let made = self.tabs.update(cx, |tabs, cx| {
-            tabs.create_profile(&name, color, &random, cx)
-        });
+        let made = self
+            .tabs
+            .update(cx, |tabs, cx| tabs.create_profile(&name, color, cx));
         match made {
             Ok(slug) => {
                 self.choose_profile(slug, cx);

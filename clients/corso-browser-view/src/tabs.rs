@@ -13,9 +13,11 @@ use corso_browser_link::{Ask, CallId, CaptureId, Copied, PageAsk, Place, ScriptI
 use corso_ui::storage::storage;
 use gpui::{App, Context, EntityId, EventEmitter, Task, WeakEntity, Window};
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::agents::Agents;
 use crate::agents::using::logged;
+use crate::clearing::Clearings;
 use crate::clipboard;
 use crate::hosts::{Gates, Known};
 use crate::pane::BrowserPane;
@@ -36,6 +38,8 @@ pub enum BrowserEvent {
     Program,
     /// The profiles that there are.
     Profiles,
+    /// The profile of these tabs was removed, and they close with it.
+    Gone(Vec<BrowserId>),
     /// How it goes with the computers that pages come through.
     Hosts,
     /// The page of `from` asked for a tab beside it.
@@ -99,6 +103,7 @@ pub struct BrowserTabs {
     captures: Waiting<CaptureId, Option<String>>,
     pub(crate) calls: Waiting<CallId, Ran>,
     pub(crate) agents: Agents,
+    pub(crate) clearings: Clearings,
     _hearing: Task<()>,
 }
 
@@ -127,6 +132,7 @@ impl BrowserTabs {
             captures: Waiting::new(),
             calls: Waiting::new(),
             agents: Agents::default(),
+            clearings: Clearings::default(),
             _hearing: Task::ready(()),
         }
     }
@@ -259,7 +265,7 @@ impl BrowserTabs {
         self.show_profiles(Profiles::read(kept.as_deref()), cx);
     }
 
-    fn show_profiles(&mut self, profiles: Profiles, cx: &mut Context<Self>) {
+    pub(crate) fn show_profiles(&mut self, profiles: Profiles, cx: &mut Context<Self>) {
         if self.profiles != profiles {
             self.profiles = profiles;
             cx.emit(BrowserEvent::Profiles);
@@ -271,17 +277,13 @@ impl BrowserTabs {
         &mut self,
         name: &str,
         color: ProfileColor,
-        random: &str,
         cx: &mut Context<Self>,
     ) -> Result<ProfileSlug, ProfileProblem> {
-        self.read_profiles(cx);
-        let mut profiles = self.profiles.clone();
-        let slug = profiles.create(name, color, random)?;
-        if let Some(text) = profiles.text() {
-            storage(cx).write(Profiles::NAME, &text);
-        }
-        self.show_profiles(profiles, cx);
-        Ok(slug)
+        let random = &Uuid::new_v4().simple().to_string()[..8];
+        self.change_profiles(
+            |profiles, retired| profiles.create(name, color, random, retired),
+            cx,
+        )
     }
 
     pub(crate) fn choose_profile(
@@ -446,6 +448,7 @@ impl BrowserTabs {
             Heard::Nothing => {}
             Heard::Tab(id) => self.changed(id, cx),
             Heard::Program => {
+                self.clearings.end();
                 self.forget_answers();
                 self.forget(|_, _| false, cx);
                 cx.emit(BrowserEvent::Program);
@@ -490,6 +493,7 @@ impl BrowserTabs {
             Heard::Answered(id, answer) => self.calls.gets(&id, answer),
             Heard::Skipped(id, skipped) => self.note_skipped(&id, &skipped),
             Heard::Logged(id, line) => self.pages.log(&id, &logged(line)),
+            Heard::Cleared(id, is_done) => self.clearings.hear(id, is_done),
             Heard::Copied(copied) => {
                 clipboard::write(&copied, cx);
                 self.shared = Some(copied);
