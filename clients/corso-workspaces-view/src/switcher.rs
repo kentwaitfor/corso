@@ -1,6 +1,6 @@
 //! The list of the tabs, which a button in the header opens in a narrow window.
 
-use corso_ui::button::header_button;
+use corso_ui::button::{Place, header_button};
 use corso_ui::control::{Control, Ring};
 use corso_ui::font::line_height;
 use corso_ui::icon::Icon;
@@ -8,6 +8,7 @@ use corso_ui::layout::{Header, Sizing};
 use corso_ui::menu::{Menu, MenuEvent};
 use corso_ui::names::Named;
 use corso_ui::picker::{Choice, Look, Opens, Picker, PickerEvent};
+use corso_ui::pointer::sizing;
 use corso_ui::shell::header_in;
 use corso_ui::text_button::{Look as Outfit, TextButton};
 use corso_ui::theme::{ActiveTheme, icon, radius};
@@ -162,7 +163,12 @@ impl Render for SwitcherView {
         let theme = cx.theme();
         let color = theme.colors.foreground_muted;
         // Its line is as thick as those of the icons beside it.
-        let line = icon::TOUCH_MD * (1.75 / 24.);
+        let sizing = sizing(window, cx);
+        let stroke = match sizing {
+            Sizing::Touch => 1.75,
+            Sizing::Pointer => 1.5,
+        };
+        let line = Place::Header.glyph(sizing) * (stroke / 24.);
         let badge = div()
             .min_w_4()
             .min_h_4()
@@ -180,14 +186,10 @@ impl Render for SwitcherView {
             .text_color(color)
             .child(self.tabs.len().to_string());
         let label = format!("Switch tabs ({} open)", self.tabs.len());
-        let button = header_button(
-            (names::SWITCHER_BUTTON, "Switch tabs"),
-            Sizing::Touch,
-            theme,
-        )
-        .aria_label(label)
-        .rounded(radius::FULL)
-        .child(badge);
+        let button = header_button((names::SWITCHER_BUTTON, "Switch tabs"), sizing, theme)
+            .aria_label(label)
+            .rounded(radius::FULL)
+            .child(badge);
         let picker = self.picker.clone();
         let button = Control::new(names::SWITCHER_BUTTON, button, Ring::Inside(radius::FULL))
             .on_click(Box::new(move |_, window, cx| {

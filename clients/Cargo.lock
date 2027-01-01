@@ -1303,6 +1303,7 @@ dependencies = [
  "corso-highlight",
  "corso-protocol",
  "corso-review",
+ "corso-shortcuts",
  "corso-ui",
  "gpui",
  "gpui_platform",

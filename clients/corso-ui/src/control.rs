@@ -385,8 +385,9 @@ impl Control {
         self
     }
 
-    /// The mouse gives it the focus too, even if the button keeps the press from what is behind it. For
-    /// one that opens something: once that closes, the keyboard is here again.
+    /// The mouse gives it the focus too, as in a browser, even if the button keeps the press from what
+    /// is behind it. What had the focus before then loses it. Where the button opens something, the
+    /// keyboard is here again once that closes.
     #[must_use]
     pub const fn takes_focus(mut self) -> Self {
         self.takes_focus = true;

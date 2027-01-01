@@ -34,11 +34,15 @@ pub(super) struct Look {
 impl Look {
     fn of(window: &Window) -> Self {
         let style = window.text_style();
+        let row = style
+            .line_height
+            .to_pixels(style.font_size, window.rem_size());
         Self {
             font: style.font(),
             color: style.color,
             size: style.font_size.to_pixels(window.rem_size()),
-            row_height: window.line_height(),
+            // GPUI itself rounds it to whole points, and a sharp screen can show half of one.
+            row_height: window.pixel_snap(row),
         }
     }
 

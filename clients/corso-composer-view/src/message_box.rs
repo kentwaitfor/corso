@@ -226,6 +226,8 @@ pub struct MessageBox {
     /// How many lines the text had then.
     rows: usize,
     is_large: bool,
+    /// The user is with something else beside it, such as another pane.
+    is_aside: bool,
     hold: Hold,
     _heard: [Subscription; 8],
 }
@@ -319,6 +321,7 @@ impl MessageBox {
             width: None,
             rows: 1,
             is_large: false,
+            is_aside: false,
             hold: Hold::None,
         };
         shortcuts::answer(&cx.entity(), window, cx);
@@ -758,7 +761,7 @@ impl MessageBox {
         let theme = cx.theme();
         let size = theme.font_sizes.content;
         // Paseo's phone app has none, but its web page also has it on a phone.
-        let has_hint = !cfg!(target_os = "ios") && !self.is_large;
+        let has_hint = !cfg!(target_os = "ios") && !self.is_large && !self.is_aside;
         let fixed = self.fixed().cloned();
         let has_hint = has_hint && !self.is_focused && self.text(cx).is_empty() && fixed.is_none();
         let hint = has_hint.then(|| {
@@ -801,7 +804,7 @@ impl MessageBox {
                     .min_w_0()
                     .pr(after)
                     .when(self.launching().is_some(), |text| {
-                        text.font_family(font::code(cx))
+                        text.font_family(font::forgotten_code(cx))
                     })
                     .map(|text| match fixed {
                         Some(command) => text.child(Self::draw_fixed(command, cx)),
@@ -988,6 +991,14 @@ impl MessageBox {
     ) {
         self.completion
             .update(cx, |own, cx| own.found(query, files, cx));
+    }
+
+    /// The keys that lead to a box lead to another one while the user is in another pane.
+    pub fn set_aside(&mut self, is_aside: bool, cx: &mut Context<Self>) {
+        if self.is_aside != is_aside {
+            self.is_aside = is_aside;
+            cx.notify();
+        }
     }
 
     /// Something lies over the box, so what it offers has to wait.
