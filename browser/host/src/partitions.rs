@@ -6,8 +6,7 @@
 //!
 //! The places of other hosts reach the network only through a [`proxy`].
 //!
-//! No other page opens in a place before its keeper has seen that all of it is refused. Chromium may open a profile that
-//! only is in memory where it cannot open the right one, and allows more there.
+//! No other page opens in a place before its keeper has seen that all of it is refused.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -308,7 +307,7 @@ fn prepare(name: &PartitionName) {
     });
 }
 
-/// Fails if nothing can be written in the folder. Chromium goes on then, and forgets everything at the end.
+/// Fails if nothing can be written in the folder.
 fn can_keep(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let trial = folder.join("corso-trial");
