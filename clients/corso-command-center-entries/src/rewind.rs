@@ -45,7 +45,7 @@ pub fn rewind(agent: &AgentSnapshotPayloadCapabilities) -> Vec<Rc<Entry<Paseo>>>
             _ => &["rewind last turn", "rewind chat"],
         };
         REWIND.action(Made {
-            subtitle: Some("This action cannot be undone"),
+            subtitle: Some("This action cannot be undone".into()),
             ..action(
                 format!("rewind:{id}"),
                 Rank::from(rank),

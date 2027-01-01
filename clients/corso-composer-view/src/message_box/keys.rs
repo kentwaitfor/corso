@@ -52,8 +52,7 @@ impl Answers for MessageBox {
 
 impl MessageBox {
     fn next_choice(&self, action: Action) -> Option<Choice> {
-        let controls = self.feed.controls.as_ref();
-        let controls = controls.filter(|_| self.feed.is_open())?;
+        let controls = self.open_controls()?;
         match action {
             Action::NextMode => Controls::next_mode(controls),
             Action::NextEffort => Controls::next_level(controls),

@@ -346,6 +346,11 @@ impl MessageBox {
         cx.notify();
     }
 
+    /// What can be changed about the agent, unless nothing can be at the moment.
+    pub fn open_controls(&self) -> Option<&Controls> {
+        self.feed.controls.as_ref().filter(|_| self.feed.is_open())
+    }
+
     pub fn text<'a>(&self, cx: &'a App) -> &'a str {
         self.field.read(cx).text()
     }

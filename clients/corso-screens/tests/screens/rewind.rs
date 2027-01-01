@@ -14,6 +14,7 @@ use serde_json::json;
 
 use corso_ui::shortcut::Keyboard;
 
+use super::center::entry;
 use super::{App, WIDE, agent, from, kept, row};
 
 pub(crate) const ROW: &str = "row";
@@ -142,4 +143,42 @@ fn nothing_is_sent_while_the_agent_goes_back() {
     assert_eq!(app.written(), "Newer\n");
     app.driver.click(&composer::SEND);
     assert_eq!(app.asked.take(), ["send a: Newer"]);
+}
+
+#[test]
+fn the_command_center_goes_back_to_before_the_last_message() {
+    let mut app = open_rewindable();
+    app.look_for("rewind");
+    assert!(!app.is_there(&entry("rewind:rewind:both")));
+    app.asked.take();
+    app.take_entry("rewind:rewind:files");
+    app.driver.wait(FRAME);
+    assert_eq!(app.asked.take(), ["rewind a to m with Files"]);
+    assert_eq!(app.written(), "");
+
+    app.look_for("rewind chat");
+    app.asked.take();
+    app.take_entry("rewind:rewind:conversation");
+    app.driver.wait(FRAME);
+    assert_eq!(
+        app.asked.take().last().unwrap(),
+        "rewind a to m with Conversation"
+    );
+    assert_eq!(app.written(), "Before");
+}
+
+#[test]
+fn the_command_center_offers_to_go_back_only_when_the_last_message_is_known() {
+    let mut app = open_rewindable();
+    let only_pictures = Prompt {
+        message_id: Some("m".into()),
+        images: vec![Image::Uploaded(from(json!({
+            "id": "p", "fileName": "shot.svg", "mimeType": "image/svg+xml", "size": 1,
+            "path": "/there/shot.svg",
+        })))],
+        ..Prompt::default()
+    };
+    show_row(&mut app, Content::Prompt(only_pictures));
+    app.look_for("rewind");
+    assert!(!app.is_there(&entry("rewind:rewind:conversation")));
 }

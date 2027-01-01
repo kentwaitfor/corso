@@ -195,6 +195,7 @@ impl Screens {
         let chat = self.chat_of(agent).filter(|_| is_seen);
         if let Some(chat) = chat.and_then(|chat| chat.open.clone()) {
             self.show_box(agent, &chat, window, cx);
+            self.show_center_soon(cx);
         }
     }
 

@@ -8,7 +8,7 @@ use corso_client::files::{Read, ReadFile};
 use corso_protocol::{AgentAttachment, AgentRewindMode, UploadedImage};
 use corso_ui::toast::{self, Toast};
 use corso_workspaces::AgentKey;
-use gpui::{Context, Window};
+use gpui::{Context, Task, Window};
 
 use crate::daemon::Daemon;
 use crate::screens::Screens;
@@ -60,6 +60,7 @@ fn item(attachment: AgentAttachment) -> Item {
 }
 
 impl Screens {
+    /// The task ends when the agent is back, or could not go. There is none if it goes back already.
     pub(crate) fn rewind(
         &mut self,
         agent: &AgentKey,
@@ -68,19 +69,17 @@ impl Screens {
         prompt: &Prompt,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let Some(daemon) = self.hosts.daemon(agent.host()).cloned() else {
-            return;
-        };
+    ) -> Option<Task<()>> {
+        let daemon = self.hosts.daemon(agent.host())?.clone();
         if !self.rewinding.insert(agent.clone()) {
-            return;
+            return None;
         }
         self.refresh_box(agent, window, cx);
         // With the files alone, the message stays in the chat.
         let back = (mode != AgentRewindMode::Files).then(|| prompt.clone());
 
         let (agent, message) = (agent.clone(), message.to_owned());
-        cx.spawn_in(window, async move |screens, cx| {
+        Some(cx.spawn_in(window, async move |screens, cx| {
             // The daemon may not have them any more once it went back.
             let mut pictures = vec![];
             let images = back.iter().flat_map(|prompt| prompt.images.clone());
@@ -110,8 +109,7 @@ impl Screens {
                     }
                 }
             });
-        })
-        .detach();
+        }))
     }
 
     fn put_back(

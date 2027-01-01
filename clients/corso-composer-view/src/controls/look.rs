@@ -8,7 +8,8 @@ use corso_ui::theme::{Scheme, Theme};
 use gpui::prelude::*;
 use gpui::{Pixels, Svg};
 
-const fn icon_of(glyph: Glyph) -> Icon {
+/// The icon that somebody chose for a profile.
+pub const fn icon_of(glyph: Glyph) -> Icon {
     match glyph {
         Glyph::Code => Icon::Code,
         Glyph::Terminal => Icon::Terminal,
@@ -42,9 +43,9 @@ const fn icon_of(glyph: Glyph) -> Icon {
     }
 }
 
-/// How a hue looks in a theme.
-pub const fn color_of(hue: Hue, scheme: Scheme) -> Color {
-    let (light, dark) = match hue {
+/// How a hue looks in a light theme and in a dark one, such as `0x6d49b5`.
+pub const fn shades_of(hue: Hue) -> (u32, u32) {
+    match hue {
         Hue::Violet => (0x6d49b5, 0xa392d5),
         Hue::Sky => (0x3d6985, 0x6aa6ce),
         Hue::Emerald => (0x3e6e5d, 0x6cae96),
@@ -55,7 +56,12 @@ pub const fn color_of(hue: Hue, scheme: Scheme) -> Color {
         Hue::Red => (0x9c4243, 0xd88381),
         Hue::Amber => (0x716239, 0xb29d64),
         Hue::Blue => (0x39649e, 0x7ba1d5),
-    };
+    }
+}
+
+/// How a hue looks in a theme.
+pub const fn color_of(hue: Hue, scheme: Scheme) -> Color {
+    let (light, dark) = shades_of(hue);
     Color::hex(match scheme {
         Scheme::Light => light,
         Scheme::Dark => dark,
