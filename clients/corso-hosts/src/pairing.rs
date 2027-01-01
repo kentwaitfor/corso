@@ -1,5 +1,5 @@
 use crate::javascript::trim;
-use crate::{DaemonKey, Offer, Password, ServerId, Target, is_pairing_link};
+use crate::{DaemonKey, NotAnOffer, Offer, Password, ServerId, Target, is_pairing_link};
 
 /// What the form for a pairing link holds.
 #[derive(Clone, Default)]
@@ -28,9 +28,8 @@ pub enum NoLink {
     Other,
     #[error("Offer payload is empty")]
     Empty,
-    /// The original says here what its parser didn't like.
-    #[error("Invalid pairing link")]
-    Broken,
+    #[error(transparent)]
+    Broken(#[from] NotAnOffer),
 }
 
 /// Whoever has the link can pair, so it stays out of logs.
@@ -96,9 +95,7 @@ impl Pairing {
         if encoded.is_some_and(|encoded| trim(encoded).is_empty()) {
             return Err(NoLink::Empty);
         }
-        if link.parse::<Offer>().is_err() {
-            return Err(NoLink::Broken);
-        }
+        link.parse::<Offer>()?;
         Ok(Target::Relay {
             link: link.to_owned(),
             password: Password::new(self.password.clone()),
@@ -168,9 +165,56 @@ mod tests {
         assert_eq!(why(" "), Some(NoLink::Missing));
         assert_eq!(why("https://app.paseo.sh"), Some(NoLink::Other));
         assert_eq!(why("https://app.paseo.sh/#offer= "), Some(NoLink::Empty));
-        assert_eq!(why("https://app.paseo.sh/#offer=e"), Some(NoLink::Broken));
-        assert_eq!(why("relay://relay.example/srv_a"), Some(NoLink::Broken));
+        assert_eq!(
+            why("https://app.paseo.sh/#offer=e"),
+            Some(NotAnOffer::Offer.into())
+        );
+        assert_eq!(
+            why("relay://relay.example/srv_a"),
+            Some(NotAnOffer::Uri.into())
+        );
         assert_eq!(why(FIRST), None);
         assert_eq!(why(OFFER), None);
+    }
+
+    #[test]
+    fn a_broken_link_gets_the_words_of_the_original() {
+        let (host, srv) = (
+            "relay://relay.example:443",
+            "relay://relay.example:443/srv_a",
+        );
+        let uri = "Invalid relay connection URI";
+        let no_daemon = "Relay connection URI requires a server id and key";
+        for (link, words) in [
+            ("https://app/#connect=%".into(), "URI malformed"),
+            ("https://app/#connect=tcp%3A%2F%2Fbox%3A1".into(), uri),
+            ("relay://relay.example/srv_a?key=AAAA".into(), uri),
+            ("relay://me@relay.example:443/srv_a?key=AAAA".into(), uri),
+            (format!("{host}/%?key=AAAA"), "URI malformed"),
+            (format!("{host}/?key=AAAA"), no_daemon),
+            (format!("{host}/a%2Fb?key=AAAA"), no_daemon),
+            (format!("{srv}?security=none"), no_daemon),
+            (
+                "relay://relay.example:0/srv_a?key=AAAA".into(),
+                "Invalid host:port: port must be between 1 and 65535",
+            ),
+            (
+                format!("{srv}?key=AAAA&security=none&route=a&route=b"),
+                "Relay connection URI has an unsupported security mode",
+            ),
+            (
+                format!("{srv}?key=AAAA&route=a&route=b"),
+                "Relay connection URI has duplicate route parameters",
+            ),
+            (
+                format!("{srv}?key=AAAA&route=a"),
+                "Relay connection URI has an invalid route",
+            ),
+        ] {
+            let mut pairing = Pairing::default();
+            pairing.edit(link.as_str());
+            let why = pairing.target().expect_err("it is broken");
+            assert_eq!(why.to_string(), words, "{link}");
+        }
     }
 }

@@ -13,7 +13,7 @@ use gpui::{
 
 use super::header::{Heading, close_button, heading, search_row};
 use super::{Gone, Leave, Panel, Stops, panel};
-use crate::control::{Control, Press};
+use crate::control::{Control, Press, ring_focused};
 use crate::curve::{ease, ease_out};
 use crate::icon::Icon;
 use crate::layout::Sizing;
@@ -71,6 +71,9 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     /// behind it, and should have a way [back](Self::has_back).
     const HAS_CLOSE: bool = true;
 
+    /// Whether it is gone at once, and does not fade out or slide away.
+    const VANISHES: bool = false;
+
     fn title(&self) -> SharedString;
 
     /// Before the title.
@@ -101,6 +104,12 @@ pub trait Filling: EventEmitter<Done> + Sized + 'static {
     /// The field that has the keyboard from the start, also on a phone.
     fn first_field(&self) -> Option<Entity<TextField>> {
         self.search().filter(|_| Self::STARTS_IN_SEARCH)
+    }
+
+    /// Whether its first button shows from the start that it has the keyboard, as in a browser when
+    /// a sheet opens before anybody did anything.
+    fn shows_focus(&self) -> bool {
+        false
     }
 
     /// Whether what had the keyboard is gone, which this says once. In a dialog, its first button
@@ -298,6 +307,9 @@ impl<F: Filling> Form<F> {
         }
         self.filling
             .update(cx, |filling, cx| filling.left(window, cx));
+        if F::VANISHES {
+            cx.emit(Gone);
+        }
         cx.notify();
     }
 
@@ -362,6 +374,9 @@ impl<F: Filling> Form<F> {
         if std::mem::take(&mut self.is_new) && !is_compact(window) && self.focus.is_focused(window)
         {
             focus_beside(&self.focus, false, window, cx);
+            if self.filling.read(cx).shows_focus() {
+                ring_focused(window, cx);
+            }
         }
     }
 

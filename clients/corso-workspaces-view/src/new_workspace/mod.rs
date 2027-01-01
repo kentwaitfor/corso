@@ -384,12 +384,7 @@ impl FieldsView {
     }
 
     fn fill_hosts(&self, cx: &mut Context<Self>) {
-        let hosts = self.shown.hosts.iter().map(|host| {
-            let pick = hosts::Pick::Host(host.id.clone());
-            Row::new(pick, host.label.clone()).named(names::host(&host.id))
-        });
-        let add = Row::new(hosts::Pick::Add, "Add host").named(names::ADD_HOST);
-        let choices = hosts.chain([add]).collect();
+        let choices = hosts::rows(&self.shown.hosts, names::host, names::ADD_HOST);
         let chosen = Some(hosts::Pick::Host(self.shown.host.clone()));
         self.hosts
             .update(cx, |picker, cx| picker.show(choices, chosen, cx));

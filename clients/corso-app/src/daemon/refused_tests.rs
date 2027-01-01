@@ -39,7 +39,11 @@ fn know(app: &mut TestAppContext, ports: &[u16]) -> Kept {
 
 /// The connections are real, so it takes real time.
 #[track_caller]
-fn until(app: &mut TestAppContext, what: &str, is_so: impl Fn(&mut TestAppContext) -> bool) {
+pub(super) fn until(
+    app: &mut TestAppContext,
+    what: &str,
+    is_so: impl Fn(&mut TestAppContext) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !is_so(app) {
         assert!(Instant::now() < deadline, "too late: {what}");
@@ -53,7 +57,7 @@ fn until(app: &mut TestAppContext, what: &str, is_so: impl Fn(&mut TestAppContex
     }
 }
 
-fn is_there(app: &TestAppContext, window: AnyWindowHandle, name: &Name) -> bool {
+pub(super) fn is_there(app: &TestAppContext, window: AnyWindowHandle, name: &Name) -> bool {
     let name: &'static str = name.as_str().to_owned().leak();
     let mut window = VisualTestContext::from_window(window, app);
     window.debug_bounds(name).is_some()

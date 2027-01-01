@@ -118,6 +118,7 @@ pub use icons::{HasIcons, IconOf, ProjectIcon};
 pub use importing::{Imported, ImportsSessions};
 pub use labels::LabelsWorkspaces;
 pub use last::last_host;
+pub use page_host::machine_of;
 pub use programs::Programs;
 pub use reading::Reading;
 pub use removing::{Removal, RemovesProjects};

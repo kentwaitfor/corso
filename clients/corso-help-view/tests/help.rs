@@ -4,12 +4,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use corso_help_view::{Diagnostics, HelpButton, HostVersion, Stage, Version, Wish, names};
+use corso_help_view::{
+    Diagnostics, HelpButton, HostVersion, ListedHost, Stage, Version, Wish, names,
+};
 use corso_ui::driver::Driver;
 use corso_ui::footer::FooterAction;
+use corso_ui::host_icon::Reach;
+use corso_ui::icon::Icon;
 use corso_ui::names::{
-    MENU_BUTTON, Name, SIDEBAR_ADD_PROJECT, SIDEBAR_ARCHIVED, SIDEBAR_FOOTER_OVERFLOW,
-    SIDEBAR_HELP, SIDEBAR_MORE, SIDEBAR_SCHEDULES, SIDEBAR_USAGE_ICON,
+    MENU_BUTTON, Name, SIDEBAR_ADD_HOST, SIDEBAR_ADD_PROJECT, SIDEBAR_ARCHIVED,
+    SIDEBAR_FOOTER_OVERFLOW, SIDEBAR_HELP, SIDEBAR_HOSTS, SIDEBAR_MORE, SIDEBAR_SCHEDULES,
+    SIDEBAR_USAGE_ICON, listed_host,
 };
 use corso_ui::pointer::Pointer;
 use corso_ui::shell::{Menus, Shell};
@@ -18,7 +23,7 @@ use corso_ui::theme::Preference;
 use corso_ui::toast::TOAST;
 use corso_ui::window_buttons::WindowButtons;
 use gpui::prelude::*;
-use gpui::{Context, Entity, Pixels, Size, Task, Window, px, size};
+use gpui::{Context, Entity, Pixels, Size, Task, Window, div, px, size};
 
 const DESKTOP: Size<Pixels> = size(px(1200.), px(800.));
 const PHONE: Size<Pixels> = size(px(390.), px(844.));
@@ -39,6 +44,15 @@ fn host(id: &str, label: &'static str, version: Version) -> HostVersion {
         id: id.into(),
         label: label.into(),
         version,
+    }
+}
+
+fn listed(id: &str) -> ListedHost {
+    ListedHost {
+        id: id.into(),
+        label: id.to_owned().into(),
+        machine: Icon::Server,
+        reach: Reach::Online,
     }
 }
 
@@ -74,7 +88,7 @@ fn open_with(
         for button in [&footer, &rest, &phone] {
             let heard = heard.clone();
             cx.subscribe(button, move |_, _, wish: &Wish, _| {
-                heard.borrow_mut().push(*wish);
+                heard.borrow_mut().push(wish.clone());
             })
             .detach();
             button.update(cx, |button, cx| {
@@ -85,6 +99,7 @@ fn open_with(
             help: Some(footer.clone().into()),
             rest: Some(HelpButton::rest_of_footer(&rest)),
             more: Some(phone.clone().into()),
+            ..Menus::default()
         };
         shell.show_menus(menus, cx);
         shell.show_usage(width.is_none(), cx);
@@ -255,6 +270,48 @@ fn that_menu_has_the_help_on_a_page() {
     app.driver.press("escape");
     settle(&mut app.driver);
     assert!(app.driver.find(&names::REST_MENU).is_none());
+}
+
+/// The button for what finds no room, without a sidebar. None is ever so narrow that it lacks the
+/// room for the hosts.
+struct Alone(Entity<HelpButton>);
+
+impl Render for Alone {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().pt(px(600.)).child(self.0.clone())
+    }
+}
+
+#[test]
+fn that_menu_has_the_hosts_on_a_page() {
+    let wishes = Wishes::default();
+    let heard = wishes.clone();
+    let mut driver = Driver::open(DESKTOP, Preference::Auto, |_, cx| {
+        let rest = cx.new(HelpButton::in_full_footer);
+        cx.subscribe(&rest, move |_, _, wish: &Wish, _| {
+            heard.borrow_mut().push(wish.clone());
+        })
+        .detach();
+        rest.update(cx, |rest, cx| {
+            rest.show_rest(&[FooterAction::Hosts], cx);
+            rest.list_hosts(["near", "far"].map(listed).into(), cx);
+        });
+        Alone(rest)
+    });
+    for (name, wish) in [
+        (listed_host("far"), Wish::OpenHost("far".into())),
+        (SIDEBAR_ADD_HOST, Wish::AddHost),
+        (names::MANAGE_HOSTS, Wish::ManageHosts),
+    ] {
+        driver.click(&SIDEBAR_FOOTER_OVERFLOW);
+        settle(&mut driver);
+        driver.click(&SIDEBAR_HOSTS);
+        settle(&mut driver);
+        assert!(driver.find(&listed_host("near")).is_some());
+        driver.click(&name);
+        assert_eq!(wishes.take(), [wish]);
+        assert!(driver.find(&names::REST_MENU).is_none());
+    }
 }
 
 #[test]
