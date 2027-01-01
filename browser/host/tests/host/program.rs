@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
 use std::net::TcpListener;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,7 +13,7 @@ use std::thread::{panicking, sleep, spawn};
 use std::time::{Duration, Instant};
 
 use corso_browser_link::{
-    Ask, Buffer, Memory, PageAsk, PageId, PageTell, ScriptId, Tell, View, receive, send,
+    Ask, Buffer, Memory, PageAsk, PageId, PageTell, Partition, ScriptId, Tell, View, receive, send,
 };
 use serde_json::Value;
 
@@ -31,8 +32,26 @@ pub fn path() -> PathBuf {
         .into()
 }
 
+/// It goes with all that is in it when this is dropped.
+#[derive(Default)]
+pub struct Folder(PathBuf);
+
+impl Deref for Folder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// An empty folder of its own for each test.
-pub fn folder() -> PathBuf {
+pub fn folder() -> Folder {
     static NUMBER: AtomicU32 = AtomicU32::new(0);
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
     // Chromium's programs wait forever for a folder on an external disk, because a Mac asks the person first.
@@ -43,12 +62,12 @@ pub fn folder() -> PathBuf {
     };
     let folder = all.join(format!("host-{}-{number}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
-    folder
+    Folder(folder)
 }
 
 pub struct Program {
     pub child: Child,
-    pub data: PathBuf,
+    pub data: Folder,
     input: Option<ChildStdin>,
     told: Receiver<Tell>,
     /// What came while something else was waited for.
@@ -93,32 +112,58 @@ impl Picture {
 
 impl Program {
     pub fn start(options: &[&str]) -> Self {
-        let mut program = Self::start_from(&path(), options);
-        program.wait("Ready", |tell| {
+        Self::start_from(&path(), options).ready()
+    }
+
+    pub fn ready(mut self) -> Self {
+        self.wait("Ready", |tell| {
             matches!(tell, Tell::Ready { .. }).then_some(())
         });
-        program
+        self
+    }
+
+    /// Ends it as the app does, and starts it again with the data that it kept.
+    pub fn start_again(mut self) -> Self {
+        let programs = self.programs();
+        self.ask(&Ask::Quit);
+        assert_eq!(self.is_gone(&programs).to_string(), "exit status: 0");
+        let data = std::mem::take(&mut self.data);
+        Self::start_in(data, &path(), &[]).ready()
+    }
+
+    pub fn start_from(path: &Path, options: &[&str]) -> Self {
+        Self::start_in(folder(), path, options)
     }
 
     /// On a Mac it gives surfaces, as in the app.
     #[cfg(target_os = "macos")]
-    pub fn start_from(path: &Path, options: &[&str]) -> Self {
+    pub fn start_in(data: Folder, path: &Path, options: &[&str]) -> Self {
         let inbox = corso_browser_surfaces::Inbox::open().unwrap();
         let name = inbox.name().to_owned();
-        Self::start_plain(path, &[&["--surfaces-to", &name], options].concat(), inbox)
+        let options = [&["--surfaces-to", &name], options].concat();
+        Self::start_plain_in(data, path, &options, inbox)
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn start_from(path: &Path, options: &[&str]) -> Self {
-        Self::start_plain(path, options)
+    pub fn start_in(data: Folder, path: &Path, options: &[&str]) -> Self {
+        Self::start_plain_in(data, path, options)
     }
 
+    #[cfg(target_os = "macos")]
     pub fn start_plain(
+        path: &Path,
+        options: &[&str],
+        inbox: corso_browser_surfaces::Inbox,
+    ) -> Self {
+        Self::start_plain_in(folder(), path, options, inbox)
+    }
+
+    fn start_plain_in(
+        data: Folder,
         path: &Path,
         options: &[&str],
         #[cfg(target_os = "macos")] inbox: corso_browser_surfaces::Inbox,
     ) -> Self {
-        let data = folder();
         let log = File::create(data.join("log")).unwrap();
         let mut child = Command::new(path)
             .arg(data.join("data"))
@@ -164,10 +209,16 @@ impl Program {
     }
 
     pub fn open(&mut self, page: PageId, address: &str) {
+        self.open_in(None, page, address);
+    }
+
+    pub fn open_in(&mut self, partition: Option<&str>, page: PageId, address: &str) {
+        let partition = partition.map(|name| Partition::new(name.into()).unwrap());
         self.ask(&Ask::Open {
             page,
             address: address.into(),
             view: VIEW,
+            partition,
         });
     }
 
@@ -404,19 +455,21 @@ impl Program {
             assert!(Instant::now() < end, "program {left} is still there");
             sleep(Duration::from_millis(20));
         }
+        let left = self.files_with_pictures();
+        assert!(left.is_empty(), "pictures are left: {left:?}");
+        status
+    }
+
+    fn files_with_pictures(&self) -> Vec<PathBuf> {
         let name = format!("corso-browser-{}-", self.child.id());
         let memory = if cfg!(target_os = "linux") {
             "/dev/shm".into()
         } else {
             std::env::temp_dir()
         };
-        let left: Vec<_> = fs::read_dir(memory)
-            .unwrap()
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|file| file.starts_with(&name))
-            .collect();
-        assert_eq!(left, [""; 0], "pictures are left");
-        status
+        let files = fs::read_dir(memory).into_iter().flatten().flatten();
+        let is_own = |file: &fs::DirEntry| file.file_name().to_string_lossy().starts_with(&name);
+        files.filter(is_own).map(|file| file.path()).collect()
     }
 }
 
@@ -442,11 +495,21 @@ impl Drop for Program {
             let log = fs::read(self.data.join("log")).unwrap_or_default();
             eprintln!("Its log:\n{}", String::from_utf8_lossy(&log));
         }
-        if self.child.try_wait().ok().flatten().is_none() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        // Only then does it take away what it made in the folders of the system.
+        self.hang_up();
+        let end = Instant::now() + Duration::from_secs(5);
+        while matches!(self.child.try_wait(), Ok(None)) {
+            if Instant::now() > end {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                break;
+            }
+            sleep(Duration::from_millis(5));
         }
-        let _ = fs::remove_dir_all(&self.data);
+        // The app takes them away once it has them open.
+        for file in self.files_with_pictures() {
+            let _ = fs::remove_file(file);
+        }
     }
 }
 

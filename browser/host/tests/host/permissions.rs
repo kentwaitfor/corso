@@ -19,8 +19,17 @@ const PAGE: &str = "<!doctype html><title>Asks</title>
 <body style='margin: 0; background: green'><button style='width: 300px; height: 300px' onclick='press()'>Ask</button>";
 
 fn start() -> Program {
+    start_in(None)
+}
+
+fn start_in(partition: Option<&str>) -> Program {
     let mut program = Program::start(&[]);
-    program.open_fully(ONE, &format!("http://127.0.0.1:{}/", serve(PAGE)));
+    program.open_in(
+        partition,
+        ONE,
+        &format!("http://127.0.0.1:{}/", serve(PAGE)),
+    );
+    program.loaded(ONE);
     program.of(ONE, PageAsk::Focus { focused: true });
     // Chromium drops the input that comes before the first picture.
     program.see(ONE, "the page", |picture| picture.at(350, 200) == GREEN);
@@ -85,11 +94,37 @@ fn a_page_knows_at_once_what_it_may_do() {
         matches!(tell, PageTell::Closed).then_some(())
     });
     assert_eq!(other(program.run(ONE, script)), right);
+
+    // And in a place of its own, also when the first page there goes away.
+    let partition = Some("profile-work");
+    let (first, second) = (PageId(3), PageId(4));
+    for page in [first, second] {
+        program.open_in(
+            partition,
+            page,
+            &format!("http://127.0.0.1:{}/", serve(PAGE)),
+        );
+        program.loaded(page);
+        assert_eq!(other(program.run(page, script)), right);
+    }
+    program.of(first, PageAsk::Close);
+    program.wait_of(first, "the end", |tell| {
+        matches!(tell, PageTell::Closed).then_some(())
+    });
+    assert_eq!(other(program.run(second, script)), right);
 }
 
 #[test]
 fn nothing_else_is_allowed_after_a_press_either() {
-    let mut program = start();
+    nothing_else_is_allowed(start());
+}
+
+#[test]
+fn nothing_else_is_allowed_in_a_place_of_its_own_either() {
+    nothing_else_is_allowed(start_in(Some("profile-work")));
+}
+
+fn nothing_else_is_allowed(mut program: Program) {
     let refused = "NotAllowedError";
     for (script, right) in [
         ("Notification.requestPermission()", "denied"),

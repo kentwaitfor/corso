@@ -19,7 +19,7 @@ use corso_client::directory::{self, Directory, Intent, IntentId, StopId, WishId,
 use corso_client::files::open::OpenFiles;
 use corso_client::files::{self, Folder, Read, ReadFile};
 use corso_client::hello::Rejection;
-use corso_client::hello::{Introduction, ServerInfo};
+use corso_client::hello::{Introduction, Password, ServerInfo};
 use corso_client::presence::{Focus, Presence};
 use corso_client::prompts::{Draft, check_size};
 use corso_client::subagents::{self, Subagents};
@@ -117,6 +117,7 @@ type Answered = oneshot::Sender<Result<Arc<SessionOutboundMessage>, Failure>>;
 pub(crate) enum Order {
     Connect(oneshot::Sender<Result<(), Failure>>),
     CameToFront,
+    SetPassword(Option<Password>),
     SetReconnects(bool),
     MoveTo(Address, oneshot::Sender<Result<(), Failure>>),
     KeepIn(Kept),
@@ -214,6 +215,11 @@ impl Client {
     /// Call this when the user comes back to the app, or the network does.
     pub fn came_to_front(&self) {
         let _ = self.orders.send(Order::CameToFront);
+    }
+
+    /// What to tell the daemon the next time. The connection that is there stays.
+    pub fn set_password(&self, password: Option<Password>) {
+        let _ = self.orders.send(Order::SetPassword(password));
     }
 
     /// What the user is with in the app. The daemon hears it at once, and whether they are there
@@ -1208,6 +1214,7 @@ impl<N: Network> Driver<N> {
                 self.connection.connect(now);
             }
             Order::CameToFront => self.connection.came_to_front(now),
+            Order::SetPassword(password) => self.connection.set_password(password),
             Order::SetReconnects(reconnects) => self.connection.set_reconnects(reconnects),
             Order::MoveTo(address, done) => self.prepare(address, done),
             Order::KeepIn(kept) => self.keep_in(kept),

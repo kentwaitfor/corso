@@ -62,7 +62,10 @@ impl Checkout {
 
     /// How far its actions are, whoever started them.
     pub fn progress(&self) -> Progresses {
-        Progresses(self.clone())
+        Progresses {
+            checkout: self.clone(),
+            seen: BTreeMap::new(),
+        }
     }
 
     /// Asks again for all that somebody watches here, after something else than an action changed it.
@@ -203,6 +206,7 @@ impl Checkout {
             checkout: self.clone(),
             part,
             of,
+            seen: Fetched::default(),
         }
     }
 
@@ -212,20 +216,29 @@ impl Checkout {
         }
     }
 
-    /// Waits until this part of what there is to see is another one. `None` if the client is closed.
-    async fn changed<V: PartialEq>(&mut self, see: impl Fn(&ShownCheckout) -> V) -> Option<V> {
-        let folder = &self.folder;
-        let see = |shown: &checkouts::Shown| {
-            let nothing = ShownCheckout::default();
-            see(shown.get(folder).map_or(&nothing, |shown| shown))
-        };
-        let before = see(&self.shown.borrow_and_update());
+    /// What there is to see of this part now.
+    fn see<V>(&self, of: impl Fn(&ShownCheckout) -> V) -> V {
+        let all = self.shown.borrow();
+        all.get(&self.folder)
+            .map_or_else(|| of(&ShownCheckout::default()), |shown| of(shown))
+    }
+
+    /// Waits until this part is another one than what was seen last, which may long be so.
+    /// `None` if the client is closed.
+    async fn changed<V: Clone + PartialEq>(
+        &mut self,
+        seen: &mut V,
+        of: impl Fn(&ShownCheckout) -> V,
+    ) -> Option<V> {
         loop {
-            self.shown.changed().await.ok()?;
-            let now = see(&self.shown.borrow_and_update());
-            if now != before {
+            // Before looking, so nothing that comes meanwhile is missed.
+            self.shown.mark_unchanged();
+            let now = self.see(&of);
+            if now != *seen {
+                seen.clone_from(&now);
                 return Some(now);
             }
+            self.shown.changed().await.ok()?;
         }
     }
 }
@@ -235,20 +248,22 @@ pub struct Watched<T> {
     checkout: Checkout,
     part: Part,
     of: fn(&ShownCheckout) -> &Fetched<T>,
+    /// What [`Watched::shown`] or [`Watched::changed`] gave last.
+    seen: Fetched<T>,
 }
 
 impl<T: Clone + PartialEq> Watched<T> {
-    pub fn shown(&self) -> Fetched<T> {
-        let all = self.checkout.shown.borrow();
-        all.get(&self.checkout.folder)
-            .map(|shown| (self.of)(shown).clone())
-            .unwrap_or_default()
+    pub fn shown(&mut self) -> Fetched<T> {
+        let of = self.of;
+        self.seen = self.checkout.see(|shown| of(shown).clone());
+        self.seen.clone()
     }
 
-    /// Waits until there is something else to see. `None` if the client is closed.
+    /// Waits until there is something else to see than last time. `None` if the client is closed.
     pub async fn changed(&mut self) -> Option<Fetched<T>> {
         let of = self.of;
-        self.checkout.changed(|shown| of(shown).clone()).await
+        let of = |shown: &ShownCheckout| of(shown).clone();
+        self.checkout.changed(&mut self.seen, of).await
     }
 }
 
@@ -270,25 +285,27 @@ impl<T> Drop for Watched<T> {
 }
 
 /// How far the actions in a folder are.
-pub struct Progresses(Checkout);
+pub struct Progresses {
+    checkout: Checkout,
+    /// What [`Progresses::shown`] gave last.
+    seen: BTreeMap<ActionKind, Progress>,
+}
 
 impl Progresses {
     pub fn of(&self, action: ActionKind) -> Progress {
-        let all = self.0.shown.borrow();
-        let shown = all.get(&self.0.folder);
-        shown.map_or(Progress::Idle, |shown| shown.progress(action))
+        self.checkout.see(|shown| shown.progress(action))
     }
 
     /// Those that are not idle.
-    pub fn shown(&self) -> BTreeMap<ActionKind, Progress> {
-        let all = self.0.shown.borrow();
-        let shown = all.get(&self.0.folder);
-        shown.map(|shown| shown.actions.clone()).unwrap_or_default()
+    pub fn shown(&mut self) -> BTreeMap<ActionKind, Progress> {
+        self.seen = self.checkout.see(|shown| shown.actions.clone());
+        self.seen.clone()
     }
 
-    /// Waits until one of them is further. `None` if the client is closed.
+    /// Waits until one of them is further than last time. `None` if the client is closed.
     pub async fn changed(&mut self) -> Option<()> {
-        self.0.changed(|shown| shown.actions.clone()).await?;
+        let of = |shown: &ShownCheckout| shown.actions.clone();
+        self.checkout.changed(&mut self.seen, of).await?;
         Some(())
     }
 }

@@ -330,11 +330,19 @@ impl Selection {
             .texts
             .iter()
             .filter_map(|(place, shown)| Some((place, &shown.content, shown.seen.as_ref()?)));
+        let outside =
+            |start: Pixels, at: Pixels, end: Pixels| f32::from((start - at).max(at - end)).max(0.);
+        // Only texts side by side differ in the second one.
         let distance = |(_, _, seen): &(&Place, &Content, &Seen)| {
-            let (top, bottom) = (seen.visible.top(), seen.visible.bottom());
-            f32::from((top - point.y).max(point.y - bottom)).max(0.)
+            let seen = &seen.visible;
+            let above = outside(seen.top(), point.y, seen.bottom());
+            (above, outside(seen.left(), point.x, seen.right()))
         };
-        let (place, content, seen) = seen.min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+        let (place, content, seen) = seen.min_by(|a, b| {
+            let ((above, beside), (other_above, other_beside)) = (distance(a), distance(b));
+            let by_side = || beside.total_cmp(&other_beside);
+            above.total_cmp(&other_above).then_with(by_side)
+        })?;
         let point = point - seen.bounds.origin;
         let caret = |spot| Caret {
             place: *place,
@@ -475,7 +483,11 @@ fn copied_markdown(parts: &[Selected]) -> Option<String> {
 
 /// What is selected of a text without Markdown.
 fn part_of(text: &str, selected: Range<Spot>) -> &str {
-    let place = |spot: Spot| if spot.leaf > 0 { text.len() } else { spot.at };
+    let place = |spot: Spot| match spot.leaf {
+        // The "…" of a shortened text is behind its end.
+        0 => spot.at.min(text.len()),
+        _ => text.len(),
+    };
     text.get(place(selected.start)..place(selected.end))
         .unwrap_or_default()
 }

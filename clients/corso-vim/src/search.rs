@@ -11,9 +11,6 @@ use crate::session::Session;
 use crate::state::{Fault, Outcome};
 use crate::units::FAR;
 
-/// So much is looked through at once when going back.
-const CHUNK: usize = 10000;
-
 /// Goes from match to match.
 #[derive(Debug, Clone)]
 pub struct Finder {
@@ -60,17 +57,7 @@ impl Finder {
     }
 
     fn find_before(&self, text: &str, to: usize) -> Option<Found> {
-        for size in 1.. {
-            let start = text.floor_char_boundary(to.saturating_sub(size * CHUNK));
-            let last = self.search.over(text, start..to).last();
-            if start == 0 {
-                return last;
-            }
-            if let Some(last) = last.filter(|last| last.range.start > start + 10) {
-                return Some(last);
-            }
-        }
-        None
+        self.search.last_over(text, 0..to)
     }
 
     /// What was found is something else now.

@@ -232,7 +232,8 @@ fn a_page_gets_the_files_that_were_chosen() {
 #[test]
 fn a_download_goes_where_the_person_wants() {
     let mut program = start();
-    let to = folder().join("saved.txt");
+    let folder = folder();
+    let to = folder.join("saved.txt");
     let save = "const link = document.createElement('a'); link.download = 'notes.txt';
         link.href = 'data:text/plain,Hello'; link.click()";
     click_for(&mut program, save);

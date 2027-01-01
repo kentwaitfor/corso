@@ -148,7 +148,7 @@ impl Screens {
             Launch::PullRequest => Some(Subject::PULL_REQUEST),
             Launch::Browser => {
                 let is_possible = self.browsing.is_possible(cx);
-                is_possible.then(|| self.browsing.open(None, cx))
+                is_possible.then(|| self.browsing.open(None, None, cx))
             }
             Launch::Terminal => None,
         }

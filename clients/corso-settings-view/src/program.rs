@@ -10,6 +10,7 @@ use corso_ui::color::Color;
 use corso_ui::content::{Choices, Lettering, Place, Plain, Selection, selectable};
 use corso_ui::control::{Control, Press};
 use corso_ui::layout::Sizing;
+use corso_ui::link::outside;
 use corso_ui::loader::{SpinnerSize, spinner};
 use corso_ui::names::{Name, Named};
 use corso_ui::text_button::{Look, TextButton};
@@ -20,7 +21,6 @@ use gpui::{
     px,
 };
 
-use crate::heading::outward;
 use crate::names;
 use crate::tools::{Hear, HostStore};
 
@@ -257,13 +257,7 @@ impl ProgramCard {
         const VERSION: &str = "Version";
         let guide = known.install_page.clone().map(|page| {
             let label = "Install instructions";
-            outward(
-                names::INSTALL_GUIDE,
-                (label, label),
-                page.into(),
-                window,
-                cx,
-            )
+            outside(names::INSTALL_GUIDE, (label, label), page, window, cx)
         });
         let problem = match self.program.installation() {
             Answer::Waiting => {
@@ -456,7 +450,7 @@ impl ProgramCard {
         let guide = known.update_page.clone().filter(|_| has_failed);
         let guide = guide.map(|page| {
             let (name, texts) = (names::FAILED_UPDATE_GUIDE, (UPDATE_GUIDE, UPDATE_GUIDE));
-            let guide = outward(name, texts, page.into(), window, cx);
+            let guide = outside(name, texts, page, window, cx);
             div().mt_1().flex().child(guide)
         });
         let below = div()

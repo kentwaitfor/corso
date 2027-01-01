@@ -1,6 +1,8 @@
 //! What some languages say about indenting. The others only know their brackets.
 
+use super::{clike, groovy, lua, r, ruby, sql, swift};
 use crate::Language;
+use crate::stream::indenting::{Indent, Indenter};
 
 pub enum Rule {
     /// A step more than the line where it starts, but not a line that starts like this.
@@ -32,6 +34,22 @@ pub fn rule(language: Language, kind: &str) -> Option<Rule> {
     }
 }
 
+/// What indents lines in a language that is read line by line, if it says something about it.
+pub fn by_line(language: Language, code: &[u16]) -> Option<Box<dyn Indent + '_>> {
+    Some(match language {
+        Language::Dart => Box::new(Indenter::<clike::Clike<clike::Dart>>::new(code)),
+        Language::Groovy => Box::new(Indenter::<groovy::Groovy>::new(code)),
+        Language::Kotlin => Box::new(Indenter::<clike::Clike<clike::Kotlin>>::new(code)),
+        Language::Lua => Box::new(Indenter::<lua::Lua>::new(code)),
+        Language::R => Box::new(Indenter::<r::R>::new(code)),
+        Language::Ruby => Box::new(Indenter::<ruby::Ruby>::new(code)),
+        Language::Scala => Box::new(Indenter::<clike::Clike<clike::Scala>>::new(code)),
+        Language::Sql => Box::new(Indenter::<sql::Sql>::new(code)),
+        Language::Swift => Box::new(Indenter::<swift::Swift>::new(code)),
+        _ => return None,
+    })
+}
+
 /// Whether a line is indented anew, as soon as this is written before the caret.
 pub fn is_indented_anew(language: Language, before: &str) -> bool {
     let line = without_indent(before);
@@ -43,6 +61,16 @@ pub fn is_indented_anew(language: Language, before: &str) -> bool {
                 || line.starts_with("default:")
                 || words.iter().any(|word| starts_with_word(line, word))
         }
+        Language::Dart | Language::Kotlin => {
+            let is_case = line
+                .strip_prefix("case ")
+                .is_some_and(|case| case.ends_with(':'));
+            is_case || ["default:", "{", "{}", "}"].contains(&line)
+        }
+        Language::Groovy | Language::Scala => ["{", "}"].contains(&line),
+        Language::Lua => ["end", "until", "else", ")", "}"].contains(&line),
+        Language::Ruby => ["end", "rescue", "elsif", "else", "}"].contains(&line),
+        Language::Swift => [")", "}", "]"].contains(&line),
         _ => false,
     }
 }

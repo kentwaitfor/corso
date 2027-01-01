@@ -253,6 +253,7 @@ impl Source {
     /// Finds the colors for a file with this name, while the text can already be seen, and again after each change.
     pub fn color_as(&mut self, path: &str, cx: &mut Context<Self>) {
         self.colored_as = Some(path.to_owned());
+        self.buffer.set_words(self.words());
         self.color(cx);
     }
 
@@ -303,7 +304,8 @@ impl Source {
         } else {
             0
         };
-        self.buffer = Buffer::new(Arc::new(Text::new(text.into()))).selecting(Selection::at(place));
+        let text = Text::new(text.into()).with_words(self.words());
+        self.buffer = Buffer::new(Arc::new(text)).selecting(Selection::at(place));
         self.colors = Arc::new([]);
         self.coding = Coding::default();
         self.laid = None;

@@ -6,7 +6,7 @@ use std::ops::Range;
 use super::buffer::{Change, Edit, Kind, Selection, Side, moved};
 use super::text::Text;
 use crate::characters::is_space;
-use crate::diff::clusters::{self, Category, category};
+use crate::diff::clusters::{self, Category};
 
 /// What a line is indented by.
 const UNIT: usize = 2;
@@ -65,7 +65,7 @@ pub fn beside_letter(text: &Text, at: usize, direction: Direction) -> usize {
 pub fn beside_word(text: &Text, at: usize, direction: Direction) -> usize {
     let (mut at, mut kind) = (at, Category::Space);
     while let Some(part) = letter(text, at, direction) {
-        let next = category(&text.whole()[part.clone()]);
+        let next = text.words().category(&text.whole()[part.clone()]);
         if kind == Category::Space {
             kind = next;
         }
@@ -127,7 +127,7 @@ pub fn word_to_delete(text: &Text, at: usize, direction: Direction) -> usize {
     let (mut end, mut kind) = (start, None);
     while let Some(part) = beside(content, end, direction) {
         let letter = &content[part.clone()];
-        let next = category(letter);
+        let next = text.words().category(letter);
         if kind.is_some_and(|kind| kind != next) {
             break;
         }
@@ -165,16 +165,38 @@ impl Indent {
     }
 }
 
+/// How far a line is indented, as its language says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Width {
+    Like(Indent),
+    Columns(usize),
+}
+
+impl From<Indent> for Width {
+    fn from(indent: Indent) -> Self {
+        Self::Like(indent)
+    }
+}
+
+impl Width {
+    fn spaces(&self, text: &Text) -> String {
+        match self {
+            Self::Like(indent) => indent.spaces(text),
+            Self::Columns(columns) => spaces(*columns),
+        }
+    }
+}
+
 /// What the language says about a new line.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Broken {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Broken<W = Width> {
     /// Without it, the line is as the one before.
-    pub indent: Option<Indent>,
+    pub indent: Option<W>,
     /// The caret is in a pair of brackets with nothing else in it. The closing one goes in a line of its own.
     pub between: Option<Range<usize>>,
 }
 
-pub fn break_line(text: &Text, selection: Selection, broken: Broken) -> Edit {
+pub fn break_line(text: &Text, selection: Selection, broken: Broken<impl Into<Width>>) -> Edit {
     write_break(text, selection.range(), selection.range(), broken)
 }
 
@@ -184,7 +206,7 @@ pub fn below(text: &Text, selection: Selection) -> usize {
 }
 
 /// Starts a line below this one.
-pub fn add_line(text: &Text, selection: Selection, indent: Option<Indent>) -> Edit {
+pub fn add_line(text: &Text, selection: Selection, indent: Option<impl Into<Width>>) -> Edit {
     let end = below(text, selection);
     let broken = Broken {
         indent,
@@ -194,11 +216,11 @@ pub fn add_line(text: &Text, selection: Selection, indent: Option<Indent>) -> Ed
 }
 
 /// Indents the line of the caret anew.
-pub fn indent_anew(text: &Text, selection: Selection, indent: Indent) -> Option<Edit> {
+pub fn indent_anew(text: &Text, selection: Selection, indent: impl Into<Width>) -> Option<Edit> {
     let line = text.range(text.line_at(selection.head));
     let (now, wanted) = (
         self::indent(&text.whole()[line.clone()]),
-        indent.spaces(text),
+        indent.into().spaces(text),
     );
     let changes = vec![Change::new(line.start..line.start + now.len(), &*wanted)];
     (now != wanted).then(|| Edit {
@@ -209,22 +231,27 @@ pub fn indent_anew(text: &Text, selection: Selection, indent: Indent) -> Option<
 }
 
 /// Indents the selected lines anew. `indent` tells how far the line that starts at a place is indented, if that is known.
-pub fn indent_lines(
+pub fn indent_lines<W: Into<Width>>(
     text: &Text,
     selection: Selection,
-    mut indent: impl FnMut(usize) -> Option<Indent>,
+    mut indent: impl FnMut(usize) -> Option<W>,
 ) -> Option<Edit> {
     // Lines go by those above, as these are by then.
     let mut wanted = HashMap::new();
     by_line(text, selection, Kind::Other, |line| {
         let whole = text.whole();
-        let Indent { like, steps } = indent(line.start)?;
-        let mut width = column(&whole[like.clone()]);
-        let above = text.line_at(like.start);
-        if let Some(wanted) = wanted.get(&above).filter(|_| like != (0..0)) {
-            width = (width + wanted).saturating_sub(column(self::indent(text.line(above))));
-        }
-        width += steps * UNIT;
+        let mut width = match indent(line.start)?.into() {
+            Width::Columns(columns) => columns,
+            Width::Like(Indent { like, steps }) => {
+                let mut width = column(&whole[like.clone()]);
+                let above = text.line_at(like.start);
+                if let Some(wanted) = wanted.get(&above).filter(|_| like != (0..0)) {
+                    let now = column(self::indent(text.line(above)));
+                    width = (width + wanted).saturating_sub(now);
+                }
+                width + steps * UNIT
+            }
+        };
         let content = &whole[line.clone()];
         let now = self::indent(content);
         if now.len() == content.len() {
@@ -243,12 +270,12 @@ fn write_break(
     text: &Text,
     selected: Range<usize>,
     mut range: Range<usize>,
-    Broken { indent, between }: Broken,
+    Broken { indent, between }: Broken<impl Into<Width>>,
 ) -> Edit {
     let whole = text.whole();
     let line = text.range(text.line_at(selected.start));
     let above = |place| self::indent(text.line(text.line_at(place)));
-    let indent = indent.map(|indent| indent.spaces(text));
+    let indent = indent.map(|indent| indent.into().spaces(text));
     let indent = indent.unwrap_or_else(|| spaces(column(above(range.start))));
     let mut added = format!("\n{indent}");
     if let Some(between) = between {
@@ -379,7 +406,7 @@ pub fn word(text: &Text, at: usize) -> Selection {
     let edge = |direction| {
         let mut to = at - line.start;
         while let Some(part) = beside(content, to, direction)
-            && category(&content[part.clone()]) == Category::Word
+            && text.words().category(&content[part.clone()]) == Category::Word
         {
             to = far_end(&part, direction);
         }

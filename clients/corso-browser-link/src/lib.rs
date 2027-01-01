@@ -6,6 +6,7 @@
 //!
 //! All places and sizes are in the page's own units, unless a name says `pixels`.
 
+mod partition;
 mod shapes;
 
 use std::io::{self, BufRead, Write};
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+pub use partition::Partition;
 pub use shapes::{Area, PixelArea, Point, View};
 
 /// The app gives each page a number, and never the same one twice.
@@ -43,6 +45,9 @@ pub enum Ask {
         page: PageId,
         address: String,
         view: View,
+        /// Without one, the page shares its cookies and data with all others that have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        partition: Option<Partition>,
     },
     /// Open a page that only shows this document, which nobody trusts. Its scripts run, but it belongs to no address,
     /// opens nothing and leaves nothing behind. `address` is all of it, as `data:`. [`PageAsk::Load`] shows another one.
@@ -516,6 +521,7 @@ mod tests {
                     height: 600,
                     scale: 2.,
                 },
+                partition: Partition::new("profile-work".into()),
             },
             Ask::Page {
                 page: PageId(7),

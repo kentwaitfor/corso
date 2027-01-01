@@ -4,10 +4,10 @@ mod chips;
 mod choosing;
 mod managing;
 mod new;
-mod swatches;
 
 use corso_ui::color::Color;
-use corso_ui::theme::{Scheme, Theme};
+use corso_ui::identity::{Identity, scheme_of_labels};
+use corso_ui::theme::Theme;
 use corso_workspaces::LabelColor;
 
 pub(crate) use self::chips::chips;
@@ -15,50 +15,42 @@ pub(crate) use self::choosing::{Labelling, entry, opens_form};
 pub use self::managing::{ManageLabels, ManageLabelsEvent};
 pub(crate) use self::new::FormEvent;
 
-/// The colors for a dark theme are there in Paseo's light one too, except in its phone app. A style
-/// of its web app does not know the theme, and the app for the desktop is the web app.
-const fn scheme(theme: &Theme) -> Scheme {
-    match cfg!(target_os = "ios") {
-        true => theme.scheme,
-        false => Scheme::Dark,
+pub(crate) const fn identity(color: LabelColor) -> Identity {
+    match color {
+        LabelColor::Violet => Identity::Violet,
+        LabelColor::Sky => Identity::Sky,
+        LabelColor::Emerald => Identity::Emerald,
+        LabelColor::Orange => Identity::Orange,
+        LabelColor::Pink => Identity::Pink,
+        LabelColor::Indigo => Identity::Indigo,
+        LabelColor::Teal => Identity::Teal,
+        LabelColor::Red => Identity::Red,
+        LabelColor::Amber => Identity::Amber,
+        LabelColor::Blue => Identity::Blue,
+    }
+}
+
+const fn color_of(identity: Identity) -> LabelColor {
+    match identity {
+        Identity::Violet => LabelColor::Violet,
+        Identity::Sky => LabelColor::Sky,
+        Identity::Emerald => LabelColor::Emerald,
+        Identity::Orange => LabelColor::Orange,
+        Identity::Pink => LabelColor::Pink,
+        Identity::Indigo => LabelColor::Indigo,
+        Identity::Teal => LabelColor::Teal,
+        Identity::Red => LabelColor::Red,
+        Identity::Amber => LabelColor::Amber,
+        Identity::Blue => LabelColor::Blue,
     }
 }
 
 /// The color of a label in a text or a dot. It is as easy to read as the colors of states.
 pub fn ink(color: LabelColor, theme: &Theme) -> Color {
-    Color::hex(match scheme(theme) {
-        Scheme::Light => match color {
-            LabelColor::Violet => 0x6d49b5,
-            LabelColor::Sky => 0x3d6985,
-            LabelColor::Emerald => 0x3e6e5d,
-            LabelColor::Orange => 0x845838,
-            LabelColor::Pink => 0x974168,
-            LabelColor::Indigo => 0x5251c2,
-            LabelColor::Teal => 0x3e6d6c,
-            LabelColor::Red => 0x9c4243,
-            LabelColor::Amber => 0x716239,
-            LabelColor::Blue => 0x39649e,
-        },
-        Scheme::Dark => match color {
-            LabelColor::Violet => 0xa392d5,
-            LabelColor::Sky => 0x6aa6ce,
-            LabelColor::Emerald => 0x6cae96,
-            LabelColor::Orange => 0xcc8f64,
-            LabelColor::Pink => 0xd87da3,
-            LabelColor::Indigo => 0x9299d5,
-            LabelColor::Teal => 0x6cacab,
-            LabelColor::Red => 0xd88381,
-            LabelColor::Amber => 0xb29d64,
-            LabelColor::Blue => 0x7ba1d5,
-        },
-    })
+    identity(color).ink(scheme_of_labels(theme))
 }
 
 /// Below a text in the same color.
 fn ground(color: LabelColor, theme: &Theme) -> Color {
-    let alpha = match scheme(theme) {
-        Scheme::Light => 0x1f,
-        Scheme::Dark => 0x29,
-    };
-    ink(color, theme).alpha(alpha as f32 / 255.)
+    identity(color).tint(scheme_of_labels(theme))
 }

@@ -118,11 +118,20 @@ impl Browsing {
     }
 
     /// Makes a page that no tab shows yet.
-    pub(crate) fn open(&self, address: Option<&str>, cx: &mut App) -> Subject {
+    pub(crate) fn open(
+        &self,
+        address: Option<&str>,
+        from: Option<&BrowserId>,
+        cx: &mut App,
+    ) -> Subject {
         let id = Uuid::new_v4().to_string();
         let now = Timestamp::now().as_millisecond();
         self.tabs.update(cx, |tabs, cx| {
-            tabs.open(BrowserId(id.clone()), address, now, cx);
+            let id = BrowserId(id.clone());
+            match from {
+                Some(from) => tabs.open_from(from, id, address, now, cx),
+                None => tabs.open(id, address, now, cx),
+            }
         });
         Subject::Browser(id)
     }
@@ -174,10 +183,21 @@ impl Screens {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.new_browser_from(None, address, window, cx);
+    }
+
+    /// `from` is the page that asked for it.
+    fn new_browser_from(
+        &mut self,
+        from: Option<&BrowserId>,
+        address: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.selected.is_none() || !self.browsing.is_possible(cx) {
             return;
         }
-        let page = self.browsing.open(address, cx);
+        let page = self.browsing.open(address, from, cx);
         self.await_no_agent();
         if let Some(tabs) = self.open_tabs() {
             tabs.go_to(page);
@@ -295,12 +315,13 @@ impl Screens {
             BrowserEvent::Drawn(_)
             | BrowserEvent::Wants { .. }
             | BrowserEvent::Window { .. }
-            | BrowserEvent::ToFront(_) => {}
+            | BrowserEvent::ToFront(_)
+            | BrowserEvent::Profiles => {}
             // As in Paseo, it opens where the user is.
             BrowserEvent::WantsTab { from, address } => {
-                let from = Subject::Browser(from.0.clone());
-                if self.open_tabs().is_some_and(|tabs| tabs.has(&from)) {
-                    self.new_browser(Some(address.as_str()), window, cx);
+                let tab = Subject::Browser(from.0.clone());
+                if self.open_tabs().is_some_and(|tabs| tabs.has(&tab)) {
+                    self.new_browser_from(Some(from), Some(address.as_str()), window, cx);
                 }
             }
         }

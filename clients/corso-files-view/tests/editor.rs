@@ -525,6 +525,33 @@ fn a_file_that_was_empty_knows_its_language() {
 }
 
 #[test]
+fn lines_of_ruby_are_indented_by_its_words() {
+    let mut person = Person::opens("a.rb", "x");
+    person.click(&names::EDITOR);
+    person.presses("ctrl-a");
+    for (line, caret) in [("def a", "2:3"), ("if b ||", "3:7"), ("c", "4:5")] {
+        person.types(line);
+        person.presses("enter");
+        assert_eq!(person.cursor(), caret, "after {line}");
+    }
+    person.types("end");
+    let after = "def a\n  if b ||\n      c\n  end";
+    assert_eq!(person.text(), after);
+
+    // The lines after the first go by how it is indented by then.
+    person.presses("ctrl-a");
+    person.types("  def a\nb\n    end\n");
+    let indented = "def a\n  b\nend\n";
+    person.presses("ctrl-a ctrl-alt-\\");
+    assert_eq!(person.text(), indented);
+    person.presses("ctrl-z");
+    person.file(|file, cx| file.set_vim_keys(true, cx));
+    person.click(&names::EDITOR);
+    person.types("gg=G");
+    assert_eq!(person.text(), indented);
+}
+
+#[test]
 fn lines_are_commented_out_and_back() {
     let code = "const a = (\n  <p>\n    one\n  </p>\n);\n";
     let mut person = Person::opens("a.tsx", code);
@@ -596,6 +623,27 @@ fn a_word_is_selected_with_a_key() {
     person.click(&names::EDITOR);
     let line: usize = person.cursor().split(':').next().unwrap().parse().unwrap();
     assert!(line > 50, "the page is still at line {line}");
+}
+
+#[test]
+fn a_sign_belongs_to_a_word_if_the_language_says_so() {
+    for (path, selected, left) in [
+        ("a.pl", "$one", "1:1"),
+        ("a.r", "one.two", "1:2"),
+        ("a.txt", "one", "1:6"),
+    ] {
+        let mut person = Person::opens(path, "$one.two\n");
+        person.click(&names::EDITOR);
+        person.presses("ctrl-home right right ctrl-d");
+        assert_eq!(person.selected(), selected, "{path}");
+        // Also in a text that came from the disk later.
+        person.others(Some("$one.two\n\n"));
+        person.presses("ctrl-home end ctrl-left");
+        if path == "a.pl" {
+            person.presses("ctrl-left ctrl-left");
+        }
+        assert_eq!(person.cursor(), left, "{path}");
+    }
 }
 
 #[test]
@@ -1077,6 +1125,114 @@ fn vim_finds_and_runs_commands() {
     assert_eq!(heard.value.as_deref(), Some("%s/one/1/g"));
     person.presses("escape");
     assert!(!person.sees(&field) && person.driver.has_focus(&names::EDITOR));
+}
+
+impl Person {
+    /// Writes in a field of the bar, in the place of what is there.
+    fn fills(&mut self, field: &Name, text: &str) {
+        self.click(field);
+        self.presses("ctrl-a");
+        self.types(text);
+    }
+
+    /// A step of `compare/finding-original.mjs`.
+    fn does(&mut self, step: &str) {
+        let bar = &names::FILE_FIND;
+        let replacement = Names::replacement(bar);
+        let (name, rest) = step.split_once(' ').unwrap_or((step, ""));
+        if matches!(name, "with" | "replace") && !self.sees(&replacement) {
+            self.click(&Names::more(bar));
+        }
+        match (name, rest) {
+            ("vim", keys) => {
+                for part in keys.split_inclusive(['\n', '>']) {
+                    let (letters, key) = match part {
+                        _ if part.ends_with('\n') => (part.trim_end(), "enter"),
+                        _ => (part.trim_end_matches("<Esc>"), "escape"),
+                    };
+                    for letter in letters.chars() {
+                        // Vim's row also looks at keys that come up again, which typing leaves out.
+                        if letter.is_ascii_lowercase() {
+                            self.driver.press(&letter.to_string());
+                        } else {
+                            self.types(&letter.to_string());
+                        }
+                    }
+                    if letters != part {
+                        self.presses(key);
+                    }
+                }
+            }
+            ("f3" | "shift-f3", _) => self.presses(name),
+            ("open", _) => {
+                let tab = self.tab.clone();
+                self.driver.update(|window, cx| {
+                    let file = tab.read(cx).file.clone().expect("it is open");
+                    assert!(file.update(cx, |file, cx| file.find(window, cx)));
+                });
+            }
+            ("close", _) => self.click(&Names::close(bar)),
+            ("next", _) => self.click(&Names::next(bar)),
+            ("previous", _) => self.click(&Names::previous(bar)),
+            ("find", text) => self.fills(&Names::field(bar), text),
+            ("with", text) => self.fills(&replacement, text),
+            ("replace", "") => self.click(&Names::replace(bar)),
+            ("replace", "all") => self.click(&Names::replace_all(bar)),
+            ("click", _) => self.click(&names::EDITOR),
+            _ => panic!("no step is called {step}"),
+        }
+        self.driver.wait(Duration::from_millis(120));
+    }
+
+    /// The fields of the bar and what it says, as long as it is there.
+    fn bar(&mut self) -> Option<[String; 3]> {
+        let bar = &names::FILE_FIND;
+        let mut field = |name: &Name| self.driver.heard(name)?.value;
+        let text = field(&Names::field(bar))?;
+        // The row for it may be closed.
+        let replacement = field(&Names::replacement(bar)).unwrap_or_default();
+        Some([text, replacement, self.found()])
+    }
+}
+
+/// `compare/finding-original.mjs` did the same in Paseo's editor.
+#[test]
+fn the_bar_and_vim_look_for_the_same_as_in_the_original() {
+    let mut wrong = vec![];
+    for line in include_str!("original-finding.jsonl").lines() {
+        let case: serde_json::Value = serde_json::from_str(line).unwrap();
+        let text = case[0].as_str().unwrap();
+        let mut person = Person::uses_vim(text);
+        let steps = case[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(case[2].as_array().unwrap());
+        for (at, (step, wanted)) in steps.enumerate() {
+            person.does(step.as_str().unwrap());
+            let word = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+            let bar = wanted[2].as_array().map(|bar| {
+                let found = match (bar[2].as_u64().unwrap(), bar[3].as_u64().unwrap()) {
+                    _ if bar[0] == "" => String::new(),
+                    (_, 0) => "No matches".into(),
+                    (0, total) => format!("{total} matches"),
+                    (current, total) => format!("{current} of {total}"),
+                };
+                [word(&bar[0]), word(&bar[1]), found]
+            });
+            let wanted = (word(&wanted[0]), word(&wanted[1]), bar, word(&wanted[3]));
+            let text = person.saved();
+            let seen = (person.cursor(), person.mode(), person.bar(), text);
+            if seen != wanted {
+                wrong.push(format!(
+                    "{line}\n{}, step {at}:\nnot {seen:?}\nbut {wanted:?}",
+                    case[1]
+                ));
+                break;
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n\n"));
 }
 
 #[test]

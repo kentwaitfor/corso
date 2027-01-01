@@ -22,6 +22,7 @@ use crate::bar::{device_items, error};
 use crate::names;
 use crate::page::Pointer;
 use crate::picking::{Card, Picked, Picking};
+use crate::profiles::ProfileMenu;
 use crate::tabs::{BrowserEvent, BrowserTabs};
 use crate::window;
 use crate::wishes::Whole;
@@ -34,6 +35,7 @@ pub struct BrowserPane {
     /// What the field got last, unless somebody types in it.
     written: String,
     pub(crate) menu: Entity<Menu<Viewport>>,
+    pub(crate) profiles: ProfileMenu,
     pub(crate) page_menu: Entity<Menu<Does>>,
     /// Where the page is in the window.
     pub(crate) origin: Cell<Point<Pixels>>,
@@ -132,6 +134,7 @@ impl BrowserPane {
             address,
             written: String::new(),
             menu,
+            profiles: ProfileMenu::new(window, cx),
             page_menu,
             origin: Cell::default(),
             whole: None,
@@ -169,6 +172,10 @@ impl BrowserPane {
         match event {
             BrowserEvent::Changed(id) if *id == self.id => {
                 self.follow(window, cx);
+                cx.notify();
+            }
+            BrowserEvent::Profiles => {
+                self.fill_profiles(cx);
                 cx.notify();
             }
             BrowserEvent::Drawn(id) if *id == self.id => cx.notify(),
@@ -220,6 +227,7 @@ impl BrowserPane {
         });
         let items = items.collect();
         self.menu.update(cx, |menu, cx| menu.show(items, cx));
+        self.fill_profiles(cx);
         if is_loading {
             self.stop_picking(cx);
         }
@@ -366,9 +374,13 @@ impl Render for BrowserPane {
             return ground.children(page).child(self.page_menu.clone());
         }
         let failure = browser.and_then(|browser| browser.error.as_deref());
+        let failure = match failure {
+            Some(text) => Some(error(text, None, window, cx)),
+            None => self.no_profiles(window, cx),
+        };
         ground
             .child(self.bar(browser, cx))
-            .children(failure.map(|text| error(text, window, cx.theme())))
+            .children(failure)
             .map(|ground| match (tabs.trouble(), browser) {
                 (Some(trouble), _) => ground.child(self.notice(Some(trouble), window, cx)),
                 (None, Some(browser)) => {

@@ -1,6 +1,6 @@
 //! The names of what is drawn here. Paseo has only one for the page, and labels for the rest.
 
-use corso_browser::BrowserId;
+use corso_browser::{BrowserId, ProfileSlug};
 use corso_ui::names::Name;
 
 pub const BACK: Name = Name::new("browser-back");
@@ -9,6 +9,15 @@ pub const REFRESH: Name = Name::new("browser-refresh");
 pub const ADDRESS: Name = Name::new("browser-url");
 pub const DEVICES: Name = Name::new("browser-device-size");
 pub const DEVICE_MENU: Name = Name::new("browser-device-size-menu");
+pub const PROFILES: Name = Name::new("browser-profile-picker");
+pub const PROFILE_MENU: Name = Name::new("browser-profile-menu");
+pub const NEW_PROFILE: Name = Name::new("browser-profile-create-trigger");
+pub const PROFILE_NAME: Name = Name::new("browser-create-profile-input");
+pub const PROFILE_COLORS: Name = Name::new("browser-create-profile-colors");
+pub const CREATE_PROFILE: Name = Name::new("browser-create-profile-submit");
+pub const PROFILE_PROBLEM: Name = Name::new("browser-create-profile-error");
+/// Reads the profiles again.
+pub const RETRY: Name = Name::new("browser-profiles-retry");
 pub const TOOLS: Name = Name::new("browser-dev-tools");
 /// Paseo calls these two "Annotate element" and "Screenshot element".
 pub const PICK: Name = Name::new("browser-annotate-element");
@@ -35,6 +44,10 @@ pub fn page(id: &BrowserId) -> Name {
 /// `index` is its place in the menu.
 pub fn page_menu_item(index: usize) -> Name {
     Name::of("browser-page-menu", index)
+}
+
+pub fn profile(slug: &ProfileSlug) -> Name {
+    Name::of("browser-profile-option", slug)
 }
 
 /// `index` is its place among [`corso_browser::DEVICES`].

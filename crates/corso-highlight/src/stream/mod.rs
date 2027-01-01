@@ -2,9 +2,12 @@
 
 use std::rc::Rc;
 
+mod blocks;
+pub mod indenting;
 mod line;
 pub mod pattern;
 
+pub use blocks::{Around, Blocks, closing};
 pub use line::{Line, is_digit, is_space, is_word};
 pub use pattern::Pattern;
 pub(crate) use pattern::regex;
@@ -82,7 +85,16 @@ pub trait Mode: Default {
     fn token(&mut self, line: &mut Line) -> Option<Kind>;
 
     fn blank_line(&mut self) {}
+
+    /// How many columns a line is indented that comes next and starts with this after its spaces. `None` if the
+    /// language does not say.
+    fn indent(&self, _after: &str) -> Option<isize> {
+        None
+    }
 }
+
+/// How many columns lines are indented for each step.
+pub const UNIT: isize = 2;
 
 /// Parts of the code and what they are, in order.
 pub type Tokens = Vec<(std::ops::Range<usize>, Kind)>;
@@ -93,6 +105,41 @@ const CHUNK: usize = 512;
 const MAX_LINE: usize = 10_000;
 /// How often a language may be asked for a token without going on.
 const MAX_TRIES: usize = 10;
+
+/// A language that does not go on.
+struct Stuck;
+
+/// Reads the tokens of a line that start before `until`. After one that starts behind `most`, it stops too.
+fn read_line(
+    mode: &mut impl Mode,
+    line: &mut Line,
+    until: usize,
+    most: usize,
+    mut put: impl FnMut(std::ops::Range<usize>, Kind),
+) -> Result<(), Stuck> {
+    if line.is_at_end() {
+        mode.blank_line();
+    }
+    while line.pos < until {
+        line.start = line.pos;
+        let mut kind = None;
+        let mut tries = 0;
+        while line.pos <= line.start {
+            if tries == MAX_TRIES {
+                return Err(Stuck);
+            }
+            kind = mode.token(line);
+            tries += 1;
+        }
+        if let Some(kind) = kind {
+            put(line.start..line.pos, kind);
+        }
+        if line.start > most {
+            break;
+        }
+    }
+    Ok(())
+}
 
 /// Reads a text in one language.
 pub struct Reader<M> {
@@ -131,30 +178,15 @@ impl<M: Mode> Reader<M> {
         let rest = &self.code[self.pos..];
         let length = rest.iter().position(|unit| *unit == u16::from(b'\n'));
         let mut line = Line::new(&rest[..length.unwrap_or(rest.len())]);
-        if line.is_at_end() {
-            self.mode.blank_line();
-        }
-        while !line.is_at_end() {
-            line.start = line.pos;
-            let mut kind = None;
-            let mut tries = 0;
-            while line.pos <= line.start {
-                if tries == MAX_TRIES {
-                    // The original fails here too, and then the code has no colors.
-                    self.tokens.clear();
-                    self.pos = self.end;
-                    return;
-                }
-                kind = self.mode.token(&mut line);
-                tries += 1;
-            }
-            if let Some(kind) = kind {
-                let range = self.pos + line.start..self.pos + line.pos;
-                self.tokens.push((range, kind));
-            }
-            if line.start > MAX_LINE {
-                break;
-            }
+        let (end, pos, tokens) = (line.text.len(), self.pos, &mut self.tokens);
+        let put = |range: std::ops::Range<usize>, kind| {
+            tokens.push((pos + range.start..pos + range.end, kind));
+        };
+        if read_line(&mut self.mode, &mut line, end, MAX_LINE, put).is_err() {
+            // The original fails here too, and then the code has no colors.
+            self.tokens.clear();
+            self.pos = self.end;
+            return;
         }
         self.pos += line.text.len() + 1;
     }

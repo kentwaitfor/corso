@@ -6,8 +6,8 @@ use std::io;
 use async_channel::{Receiver, Sender, bounded};
 use corso_browser::Viewport;
 use corso_browser::{
-    Address, Browser, BrowserId, Browsers, Drawing, Engine, Heard, Icons, Pages, Running,
-    Selection, Told, Trouble, Wish,
+    Address, Browser, BrowserId, Browsers, Drawing, Engine, Heard, Icons, Pages, ProfileColor,
+    ProfileProblem, ProfileSlug, Profiles, Running, Selection, Told, Trouble, Wish,
 };
 use corso_browser_link::{Ask, CaptureId, Copied, PageAsk, Place, ScriptId, View};
 use corso_ui::storage::storage;
@@ -31,6 +31,8 @@ pub enum BrowserEvent {
     Drawn(BrowserId),
     /// The program started or stopped, and with it all pages.
     Program,
+    /// The profiles that there are.
+    Profiles,
     /// The page of `from` asked for a tab beside it.
     WantsTab { from: BrowserId, address: Address },
     /// Only this pane does what the page asks. There can be more of them, in other windows.
@@ -75,6 +77,7 @@ type Ran = Result<Value, String>;
 
 pub struct BrowserTabs {
     pages: Pages,
+    profiles: Profiles,
     start: Option<Start>,
     surfaces: BTreeMap<BrowserId, Surface>,
     /// Those that show a page. The one that somebody used last is at the end.
@@ -103,6 +106,7 @@ impl BrowserTabs {
                 Browsers::read(kept.as_deref()),
                 Icons::read(icons.as_deref()),
             ),
+            profiles: Profiles::read(storage(cx).read(Profiles::NAME).as_deref()),
             start,
             surfaces: BTreeMap::new(),
             panes: Vec::new(),
@@ -169,7 +173,26 @@ impl BrowserTabs {
 
     /// `at` is in milliseconds since 1970. The page is opened when somebody sees it.
     pub fn open(&mut self, id: BrowserId, address: Option<&str>, at: i64, cx: &mut Context<Self>) {
-        self.pages.add(Browser::new(id.clone(), address, at));
+        self.add(Browser::new(id, address, at), cx);
+    }
+
+    /// As [`Self::open`], for one that a page asked for. It has the cookies and data of that page.
+    pub fn open_from(
+        &mut self,
+        from: &BrowserId,
+        id: BrowserId,
+        address: Option<&str>,
+        at: i64,
+        cx: &mut Context<Self>,
+    ) {
+        let profile = self.get(from).map(|from| from.profile().clone());
+        let browser = Browser::new(id, address, at).with_profile(profile.unwrap_or_default());
+        self.add(browser, cx);
+    }
+
+    fn add(&mut self, browser: Browser, cx: &mut Context<Self>) {
+        let id = browser.id().clone();
+        self.pages.add(browser);
         self.changed(id, cx);
     }
 
@@ -195,6 +218,51 @@ impl BrowserTabs {
 
     pub fn resize(&mut self, id: &BrowserId, viewport: Viewport, cx: &mut Context<Self>) {
         self.pages.resize(id, viewport);
+        self.changed(id.clone(), cx);
+    }
+
+    pub(crate) fn profiles(&self) -> &Profiles {
+        &self.profiles
+    }
+
+    /// Another window of the app, or a person, may have changed them.
+    pub(crate) fn read_profiles(&mut self, cx: &mut Context<Self>) {
+        let kept = storage(cx).read(Profiles::NAME);
+        self.show_profiles(Profiles::read(kept.as_deref()), cx);
+    }
+
+    fn show_profiles(&mut self, profiles: Profiles, cx: &mut Context<Self>) {
+        if self.profiles != profiles {
+            self.profiles = profiles;
+            cx.emit(BrowserEvent::Profiles);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn create_profile(
+        &mut self,
+        name: &str,
+        color: ProfileColor,
+        random: &str,
+        cx: &mut Context<Self>,
+    ) -> Result<ProfileSlug, ProfileProblem> {
+        self.read_profiles(cx);
+        let mut profiles = self.profiles.clone();
+        let slug = profiles.create(name, color, random)?;
+        if let Some(text) = profiles.text() {
+            storage(cx).write(Profiles::NAME, &text);
+        }
+        self.show_profiles(profiles, cx);
+        Ok(slug)
+    }
+
+    pub(crate) fn choose_profile(
+        &mut self,
+        id: &BrowserId,
+        profile: ProfileSlug,
+        cx: &mut Context<Self>,
+    ) {
+        self.pages.choose_profile(id, profile);
         self.changed(id.clone(), cx);
     }
 

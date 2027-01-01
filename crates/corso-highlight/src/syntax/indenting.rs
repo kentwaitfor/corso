@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use super::{Structure, Syntax};
-use crate::languages::indenting::{Rule, rule};
+use crate::languages::indenting::{Rule, by_line, rule};
 use crate::lezer::{Index, Nodes, Side};
+use crate::stream::indenting;
 
 /// So much of a line is looked at.
 const SEEN: usize = 100;
@@ -14,6 +15,29 @@ pub enum Break {
     One,
     /// What is after the place goes in a line of its own.
     Two,
+}
+
+/// Says how far lines are indented in a language that is read line by line. It is asked about one line after the other,
+/// and takes those before as indented already.
+pub struct Indenter<'a> {
+    syntax: &'a Syntax,
+    lines: Box<dyn indenting::Indent + 'a>,
+}
+
+impl Indenter<'_> {
+    /// How many columns the line is indented that starts at a place, or after the breaks there. `None` leaves it as
+    /// the line before the break is.
+    pub fn columns(&mut self, place: usize, breaks: Break) -> Option<usize> {
+        let code = &self.syntax.code;
+        let at = code.unit(place);
+        let after = if breaks == Break::Two {
+            String::new()
+        } else {
+            code.text(at..code.line_end(at))
+        };
+        self.lines
+            .columns(at, after.trim_start_matches(super::is_space))
+    }
 }
 
 /// How far a line is indented.
@@ -58,6 +82,14 @@ impl Syntax {
             && self.code.after_spaces(between.clone()) == between.end
             && self.code.line_end(between.start) >= between.end;
         (is_pair && is_free).then(|| self.code.places(between))
+    }
+
+    /// Some languages that are read line by line tell this instead of [`Self::indent`].
+    pub fn indenter(&self) -> Option<Indenter<'_>> {
+        Some(Indenter {
+            syntax: self,
+            lines: by_line(self.language?, &self.code.0)?,
+        })
     }
 
     /// How far the line is indented that starts at a place, or after the breaks there.
