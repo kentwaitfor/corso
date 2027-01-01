@@ -59,7 +59,8 @@ impl Screens {
                     .update(cx, |list, cx| list.toggle_display(window, cx));
             }
             // The app hears these.
-            Asked::DirectConnection
+            Asked::AddHost
+            | Asked::DirectConnection
             | Asked::RemoteSsh
             | Asked::PairingLink
             | Asked::OpenSettings
@@ -177,9 +178,7 @@ impl Screens {
             }
             AddProjectEvent::Browse => Self::browse(sheet, window, cx),
             AddProjectEvent::AddHost => {
-                let _ = self
-                    .shell
-                    .update(cx, |_, cx| cx.emit(Asked::DirectConnection));
+                let _ = self.shell.update(cx, |_, cx| cx.emit(Asked::AddHost));
             }
         }
     }

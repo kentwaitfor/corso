@@ -1418,6 +1418,7 @@ pub(crate) fn connect(
     // The shell keeps them.
     window
         .subscribe(shell, cx, move |_, asked, window, cx| match asked {
+            Asked::AddHost => daemons.update(cx, |daemons, cx| daemons.ask_how(window, cx)),
             Asked::DirectConnection => daemons.update(cx, |daemons, cx| {
                 daemons.ask_where(window, cx);
             }),
