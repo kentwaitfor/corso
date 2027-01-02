@@ -18,6 +18,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 
+import { sandboxRule } from "../scripts/package.mjs";
 import { signer } from "../scripts/sign-mac.mjs";
 import { addLicenses, archiveName, holdsNoPlace, pack, signBrowser, withoutPlaces } from "./archive.mjs";
 
@@ -160,14 +161,6 @@ async function bundle(cef, folder) {
   return app;
 }
 
-const appArmor = (program) => `abi <abi/4.0>,
-include <tunables/global>
-
-profile ${PROGRAM} "${program}" flags=(unconfined) {
-  userns,
-}
-`;
-
 async function main() {
   const { values: options } = parseArgs({
     options: {
@@ -181,7 +174,7 @@ async function main() {
   });
   const folder = path.resolve(options.into);
   if (options.apparmor) {
-    process.stdout.write(appArmor(path.join(folder, PROGRAM)));
+    process.stdout.write(sandboxRule(PROGRAM, path.join(folder, PROGRAM)));
     return;
   }
   const platform = CEF[process.platform]?.[process.arch];

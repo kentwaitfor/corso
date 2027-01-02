@@ -121,6 +121,46 @@ Description: ${SUMMARY}
  needs for Claude. The programs of the agents are not in it.
 `;
 
+/** Ubuntu 23.10 and later allow Chromium's sandbox only to programs that a file like this one names. */
+export const sandboxRule = (name, program) => `abi <abi/4.0>,
+include <tunables/global>
+
+profile ${name} "${program}" flags=(unconfined) {
+  userns,
+}
+`;
+
+/** The app downloads its browser into the home folder. A rule can't know of an `XDG_CONFIG_HOME` somewhere else. */
+export const DOWNLOADED_BROWSER = `@{HOME}/.config/${PACKAGE}/browser-program/*/corso-browser-host`;
+const RULE = `${PACKAGE}-browser`;
+const RULE_PLACE = `/etc/apparmor.d/${RULE}`;
+
+/** Ubuntu 22.04 doesn't know such a rule and doesn't need it. There it would only be an error at each start. */
+export const afterInstall = () => `#!/bin/sh
+set -e
+rule=/opt/${PACKAGE}/apparmor-rule
+case "$1" in
+  configure | abort-remove)
+    if apparmor_parser --skip-kernel-load --skip-cache "$rule" >/dev/null 2>&1; then
+      cp "$rule" ${RULE_PLACE}
+      if [ -e /sys/kernel/security/apparmor/profiles ]; then
+        apparmor_parser --replace ${RULE_PLACE} || echo "The browser of ${NAME} may only work after a restart." >&2
+      fi
+    else
+      rm -f ${RULE_PLACE}
+    fi
+    ;;
+esac
+`;
+
+export const beforeRemoval = () => `#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -e ${RULE_PLACE} ]; then
+  apparmor_parser --remove ${RULE_PLACE} >/dev/null 2>&1 || true
+  rm -f ${RULE_PLACE}
+fi
+`;
+
 /** The texts of packages that come without one, from their own repositories. */
 const COLLECTED = path.join(ROOT, "licenses");
 const collected = JSON.parse(readFileSync(path.join(COLLECTED, "packages.json"), "utf8"));
@@ -352,6 +392,7 @@ async function forLinux({ version, options, into, work }) {
   await fill({ programs: app, resources: app, options, work });
   if (options.folder) return [app];
   await copyFile(path.join(ICONS, "512.png"), path.join(app, "icon.png"));
+  await writeFile(path.join(app, "apparmor-rule"), sandboxRule(RULE, DOWNLOADED_BROWSER));
   const names = fileNames(version, process.arch);
   const tar = path.join(into, names.tar);
   readableForAll(root);
@@ -369,6 +410,8 @@ async function forLinux({ version, options, into, work }) {
   const about = { version, architecture: process.arch, kilobytes: kilobytes(root), needs: needs(work, programs) };
   await mkdir(path.join(root, "DEBIAN"));
   await writeFile(path.join(root, "DEBIAN/control"), control(about));
+  await writeFile(path.join(root, "DEBIAN/postinst"), afterInstall(), { mode: 0o755 });
+  await writeFile(path.join(root, "DEBIAN/prerm"), beforeRemoval(), { mode: 0o755 });
   readableForAll(root);
   const deb = path.join(into, names.deb);
   run("dpkg-deb", ["--root-owner-group", "--build", root, deb]);

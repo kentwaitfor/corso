@@ -60,6 +60,12 @@ they should run on. That is Ubuntu 22.04, as for Paseo's packages, and the scrip
 runners for it, also with arm64. Standard updates for 22.04 end in
 [May 2027](https://ubuntu.com/about/release-cycle). Then the build can move to 24.04.
 
+Ubuntu 23.10 and later allow Chromium's sandbox only to programs that a file in `/etc/apparmor.d` names. So the `.deb`
+adds one for the browser that the app downloads, and takes it away when it is removed. Any program that the person puts
+into that folder under the browser's name gets the same permission. With the `.tar.gz`, or with a `XDG_CONFIG_HOME` of
+your own, you have to do it yourself: copy `apparmor-rule` from the app's folder to `/etc/apparmor.d/corso-browser`,
+change the path in it if yours is another one, and run `sudo apparmor_parser --replace /etc/apparmor.d/corso-browser`.
+
 With `--daemon`, the script makes only the folder `target/package/corso-daemon`: the daemon with everything that it
 needs, without the app. The parts belong side by side. `corso-daemon` in it starts the daemon.
 
