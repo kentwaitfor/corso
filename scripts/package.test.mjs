@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { NAME, PACKAGE, SCHEME, control, debianVersion, desktopEntry, fileNames, holds, infoPlist, isClaudeCode, isTooNew, licenseEntry, remapped } from "./package.mjs";
+import { DOWNLOADED_BROWSER, NAME, PACKAGE, SCHEME, afterInstall, beforeRemoval, control, debianVersion, desktopEntry, fileNames, holds, infoPlist, isClaudeCode, isTooNew, licenseEntry, remapped } from "./package.mjs";
 
 test("packages are called as Paseo's are", () => {
   const start = NAME.replaceAll(" ", "-");
@@ -75,4 +77,14 @@ test("a system with a newer C library than Paseo's is told apart", () => {
 test("the system can use the app's short name and its scheme", () => {
   assert.match(PACKAGE, /^[a-z][a-z0-9-]+$/);
   assert.match(SCHEME, /^[a-z][a-z0-9+.-]*$/);
+});
+
+test("Ubuntu's rule names the folder that the app downloads its browser into", () => {
+  const app = readFileSync(new URL("../clients/corso-app/src/browser.rs", import.meta.url), "utf8");
+  const folder = app.match(/^const DOWNLOADS: &str = "(.+)";$/m)[1];
+  assert.equal(DOWNLOADED_BROWSER, `@{HOME}/.config/${PACKAGE}/${folder}/*/corso-browser-host`);
+});
+
+test("a shell can read what a .deb runs", () => {
+  for (const script of [afterInstall(), beforeRemoval()]) execFileSync("sh", ["-n"], { input: script });
 });
